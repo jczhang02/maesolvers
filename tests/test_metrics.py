@@ -268,14 +268,9 @@ def _seed(error):
 def test_summarize_all_seeds_succeed():
     results = [_seed(e) for e in np.linspace(1e-3, 1e-2, 10)]
     s = summarize(results, threshold=5.5e-3)
-    assert s == Summary(
-        median=pytest.approx(5.5e-3),  # ty: ignore[invalid-argument-type]
-        q05=pytest.approx(1.45e-3),  # ty: ignore[invalid-argument-type]
-        q95=pytest.approx(9.55e-3),  # ty: ignore[invalid-argument-type]
-        success_rate=0.5,
-        seeds=10,
-        failed=0,
-    )
+    assert isinstance(s, Summary)
+    assert (s.median, s.q05, s.q95) == pytest.approx((5.5e-3, 1.45e-3, 9.55e-3))
+    assert (s.success_rate, s.seeds, s.failed) == (0.5, 10, 0)
 
 
 def test_summarize_counts_failed_seeds_as_infinite():

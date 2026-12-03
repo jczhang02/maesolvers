@@ -139,7 +139,7 @@ def test_frame_weights_are_minus_the_derivatives_of_frame_values():
 def test_frame_weights_split_evenly_where_every_split_attains_the_supremum():
     assert frame_weights(np.array([1.5]), np.array([1.5]), np.array([0.0])) == 0.5
     # f = 0: the weight goes to the smaller difference.
-    weights = frame_weights(np.array([1.0, 3.0]), np.array([3.0, 1.0]), 0.0)  # ty: ignore[invalid-argument-type]
+    weights = frame_weights(np.array([1.0, 3.0]), np.array([3.0, 1.0]), np.array(0.0))
     np.testing.assert_allclose(weights, [1.0, 0.0])
 
 
