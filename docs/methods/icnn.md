@@ -57,7 +57,7 @@ The other ICNN of the roadmap, Caboussat and Peruso (2025), trains an ICNN on th
 |---|---|---|---|
 | `DirichletICNN` | `width`, `depth` | $10$, $5$ | units per hidden layer and hidden layers of the network (`ICNN`) |
 | `DirichletICNN` | `init_std` | $1$ | standard deviation of every initial parameter of the network (`ICNN`) |
-| `ICNN` | `alpha` | $0$ | coefficient of $\alpha \lvert x \rvert^2 / 2$ added to the network, whose Hessian is then at least $\alpha I$; not in the paper, not a field of the presets: compose `NeuralSolver(network=ICNN(alpha=0.25), ...)`, the baseline of the QS-PINN note (`qs_pinn.md`) |
+| `ICNN` | `alpha` | $0$ | coefficient of $\alpha \lvert x \rvert^2 / 2$ added to the network, whose Hessian is then at least $\alpha I$; not in the paper, not a field of the presets: compose `NeuralSolver(network=ICNN(alpha=0.25), ...)` |
 | `DirichletICNN` | `boundary_weight` | $100$ | $C$, the weight of the boundary misfit (`PenaltyLoss`), positive: without the ansatz, this term alone imposes $g$ |
 | `DirichletICNN` | `interior_points`, `boundary_points` | $3000$, $400$ | collocation points inside and on the boundary (`UniformSampler`) |
 | `NeuralSolver` | `max_steps` | $10000$ (preset), $1000$ | most training steps |
