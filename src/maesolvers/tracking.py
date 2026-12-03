@@ -28,7 +28,7 @@ import numbers
 import os
 import subprocess
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
@@ -76,7 +76,7 @@ def git_tags() -> dict[str, str]:
 @contextmanager
 def run(
     experiment: str, params: Mapping[str, Any] | None = None, **kwargs: Any
-) -> Iterator[ActiveRun]:
+) -> Generator[ActiveRun, None, None]:
     """Start an MLflow run in ``experiment``, tagged with :func:`git_tags`.
 
     Parameters

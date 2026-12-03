@@ -36,11 +36,12 @@ Activation = Literal["sigmoid", "tanh", "softplus"]
 
 def _activation(value: object) -> Activation:
     """Check an activation's name against :data:`Activation`; return it."""
-    if value not in get_args(Activation):
-        raise ValueError(
-            f"activation must be 'sigmoid', 'tanh' or 'softplus', got {value!r}"
-        )
-    return value  # type: ignore[return-value]
+    for name in get_args(Activation):
+        if value == name:
+            return name
+    raise ValueError(
+        f"activation must be 'sigmoid', 'tanh' or 'softplus', got {value!r}"
+    )
 
 
 class Network(ABC):
@@ -461,5 +462,6 @@ class IdentityStart(Network):
         points = np.concatenate([collocation.interior, collocation.boundary])
         fit = _torch.fit_gradient(module, points, points, self.fit_steps, self.fit_tol)
         report = {**getattr(module, "report", {}), "identity_fit": fit}
-        module.report = report  # pyright: ignore[reportArgumentType]
+        # torch types Module.__setattr__ for tensors and modules only; any value works.
+        module.report = report  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-assignment]
         return module

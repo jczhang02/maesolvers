@@ -121,11 +121,12 @@ def _root_below_spectrum(
 ) -> np.ndarray:
     """Solve the 3D case of :func:`smallest_root` for ``c > 0`` by monotone Newton steps."""
     off = {(k, m): np.abs(a[k, m]) for k in range(3) for m in range(k + 1, 3)}
-    gershgorin = np.minimum.reduce(
+    gershgorin = np.min(
         [
             a[k, k] - sum(off[min(k, m), max(k, m)] for m in range(3) if m != k)
             for k in range(3)
-        ]
+        ],
+        axis=0,
     )
     t = gershgorin - np.cbrt(c)
     if start is not None:

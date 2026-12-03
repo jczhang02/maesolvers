@@ -7,7 +7,7 @@ Imported only inside methods that run during a solve, so that
 from __future__ import annotations
 
 import itertools
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterator, Sequence
 from contextlib import contextmanager
 
 import numpy as np
@@ -272,7 +272,8 @@ class Switching(torch.optim.Optimizer):
         self.first, self.then, self.after = first, then, after
         self.calls = 0
 
-    def step(self, closure: Callable[[], torch.Tensor]) -> torch.Tensor:  # type: ignore[override]
+    # torch types the closure as returning a float; the loss here is a tensor.
+    def step(self, closure: Callable[[], torch.Tensor]) -> torch.Tensor:  # pyright: ignore[reportIncompatibleMethodOverride]  # ty: ignore[incompatible-method-override]
         """Take one step of ``first`` for the first ``after`` calls, of ``then`` after.
 
         Parameters
@@ -288,7 +289,7 @@ class Switching(torch.optim.Optimizer):
         """
         optimizer = self.first if self.calls < self.after else self.then
         self.calls += 1
-        return optimizer.step(closure)  # pyright: ignore[reportCallIssue, reportArgumentType]
+        return optimizer.step(closure)  # pyright: ignore[reportCallIssue, reportArgumentType]  # ty: ignore[no-matching-overload]
 
 
 class Ansatz(torch.nn.Module):
@@ -321,7 +322,7 @@ class Ansatz(torch.nn.Module):
 
 
 @contextmanager
-def building(seed: int) -> Iterator[None]:
+def building(seed: int) -> Generator[None, None, None]:
     """Build modules in float64 from a seeded generator, leaving torch's state as it was.
 
     Parameters
