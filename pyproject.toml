@@ -75,6 +75,11 @@ typeCheckingMode = "standard"
 # The oldest Python the package supports, whatever the interpreter running pyright.
 pythonVersion = "3.10"
 
+# ty checks types in the editor; CI still runs pyright with the settings above.
+# ty takes the oldest Python from requires-python, so it needs no version here.
+[tool.ty.src]
+include = ["src"]
+
 [tool.ruff]
 line-length = 88
 
