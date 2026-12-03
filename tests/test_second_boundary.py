@@ -9,6 +9,7 @@ from typing import ClassVar
 import numpy as np
 import pytest
 import scipy.sparse as sp
+from narrow import present, transport_of
 
 from maesolvers import (
     SOLVERS,
@@ -217,7 +218,7 @@ def test_the_directions_default_to_the_face_normals_of_a_box_target():
         (disk, 8, 8),
     ):
         grid = SecondBoundary(n=4, directions=directions).discretize(problem)
-        target = problem.boundary.target
+        target = transport_of(problem).target
         expected = face_normals() if count == 4 else uniform_directions(count)
         allowed = admissible(grid.box_grid, expected)
         assert len(grid.support) == np.sum(allowed)
@@ -237,7 +238,7 @@ def test_the_jacobian_is_the_derivative_of_the_residual(interior, stencil):
     scheme = SecondBoundary(n=8, interior=interior, stencil=stencil)
     grid = scheme.discretize(T16)
     rng = np.random.default_rng(0)
-    u = T16.exact(grid.box_grid.nodes) + 1e-3 * rng.standard_normal(81)
+    u = present(T16.exact)(grid.box_grid.nodes) + 1e-3 * rng.standard_normal(81)
     step = rng.standard_normal(81)
     eps = 1e-7
     difference = (
@@ -315,7 +316,7 @@ def test_the_solution_is_reported_on_the_nodes_of_the_domain():
     inside = T12.domain.contains(box_grid.nodes)
     assert np.array_equal(result.nodes, box_grid.nodes[inside])
     assert np.array_equal(result.interior, box_grid.interior[inside])
-    assert np.all(np.isnan(result.node_hessian[~result.interior]))
+    assert np.all(np.isnan(present(result.node_hessian)[~present(result.interior)]))
     assert result.info["unknowns"] == 81
     assert {
         "h",
@@ -474,7 +475,7 @@ def test_the_preset_reaches_t12_and_t16():
             result = FDTransport(n=32).solve(problem)
             assert result.info["converged"], problem.name
     t16 = _gradient_error(
-        FDTransport(n=32).solve(T16), lambda x: gradient_fd(T16.exact, x)
+        FDTransport(n=32).solve(T16), lambda x: gradient_fd(present(T16.exact), x)
     )
     # Within 3 % of BFO 2014, Table 1 (0.0220, 0.0127) at N = 32.
     assert t16["gradient_max"] == pytest.approx(0.02137, abs=5e-5)

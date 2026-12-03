@@ -6,6 +6,7 @@ import itertools
 import numpy as np
 import pytest
 import scipy.sparse as sp
+from narrow import present
 
 from maesolvers import (
     SOLVERS,
@@ -319,9 +320,9 @@ def test_newton_reaches_the_convex_envelope_where_f_vanishes(n, stencil):
     result = Newton(scheme=scheme, max_iter=200).solve(RIDGE)
     assert result.info["converged"]
     grid = scheme.discretize(RIDGE)
-    assert _available_differences(scheme, grid, result.values[grid.interior]).min() > (
-        -1e-8
-    )
+    assert _available_differences(
+        scheme, grid, present(result.values)[grid.interior]
+    ).min() > (-1e-8)
     assert evaluate(result)["max"] < 1e-9
 
 
@@ -346,7 +347,7 @@ def test_the_root_depends_neither_on_kappa_nor_on_the_start(problem, atol):
     scheme = Monotone17(n=16, stencil=17)
     solver = Newton(scheme=scheme, max_iter=200)
     grid = scheme.discretize(problem)
-    reference = solver.solve(problem).values[grid.interior]
+    reference = present(solver.solve(problem).values)[grid.interior]
     nonconvex = -scheme.solve_laplace(grid, np.ones(grid.f.size))  # superharmonic
     assert _available_differences(scheme, grid, nonconvex).min() < -0.1
     for context in (grid, dataclasses.replace(grid, kappa=10.0 * grid.kappa)):
@@ -368,7 +369,7 @@ def test_a_bump_in_the_flat_disk_solves_the_bare_scheme_but_not_monotone17():
     """Where ``f = 0`` the bare ``min a^+ b^+`` cannot see a negative difference."""
     scheme = Monotone17(n=16, stencil=17)
     grid = scheme.discretize(T20)
-    v = FDMonotone(n=16, stencil=17).solve(T20).values[grid.interior]
+    v = present(FDMonotone(n=16, stencil=17).solve(T20).values)[grid.interior]
     centre = int(np.argmin(np.linalg.norm(grid.nodes[grid.interior] - 0.5, axis=1)))
     assert grid.f[centre] == 0.0
     v[centre] += 1e-3
@@ -391,11 +392,11 @@ def test_the_centred_hessian_is_indefinite_in_the_flat_disk_of_t20():
     scheme = Monotone17(n=16, stencil=17)
     result = Newton(scheme=scheme, max_iter=200).solve(T20)
     grid = scheme.discretize(T20)
-    assert _available_differences(scheme, grid, result.values[grid.interior]).min() > (
-        -1e-8
-    )
+    assert _available_differences(
+        scheme, grid, present(result.values)[grid.interior]
+    ).min() > (-1e-8)
     assert evaluate(result)["nonconvex_fraction"] > 0.05
-    eigmin = np.linalg.eigvalsh(result.node_hessian[grid.interior])[:, 0]
+    eigmin = np.linalg.eigvalsh(present(result.node_hessian)[grid.interior])[:, 0]
     in_disk = np.linalg.norm(grid.nodes[grid.interior] - 0.5, axis=1) <= 0.2
     assert np.all(eigmin[~in_disk] > -1e-8) and eigmin[in_disk].min() < -1e-3
 
@@ -425,11 +426,11 @@ def test_solution_carries_the_centred_hessian_and_the_residual():
     grid = scheme.discretize(QUADRATIC)
     solution = scheme.solution(grid, _quadratic(grid.nodes[grid.interior]))
     np.testing.assert_allclose(
-        solution.node_hessian[grid.interior],
+        present(solution.node_hessian)[grid.interior],
         np.broadcast_to(HESSIAN, (49, 2, 2)),
         atol=1e-10,
     )
-    assert np.all(np.isnan(solution.node_hessian[~grid.interior]))
+    assert np.all(np.isnan(present(solution.node_hessian)[~grid.interior]))
     assert solution.unknowns == 49 and solution.info["h"] == pytest.approx(
         (0.175, 0.175)
     )
@@ -482,12 +483,12 @@ def test_monotone17_validates_its_parameters(kwargs, error, message):
 
 
 def test_monotone17_is_a_frozen_keyword_only_part():
-    assert Monotone17(n=np.int64(8), stencil=np.int64(9)) == Monotone17(n=8, stencil=9)
-    assert type(Monotone17(stencil=np.int64(9)).stencil) is int
+    assert Monotone17(n=np.int64(8), stencil=np.int64(9)) == Monotone17(n=8, stencil=9)  # ty: ignore[invalid-argument-type]
+    assert type(Monotone17(stencil=np.int64(9)).stencil) is int  # ty: ignore[invalid-argument-type]
     with pytest.raises(TypeError):
-        Monotone17(8)
+        Monotone17(8)  # ty: ignore[too-many-positional-arguments]
     with pytest.raises(dataclasses.FrozenInstanceError):
-        Monotone17().n = 4
+        Monotone17().n = 4  # ty: ignore[invalid-assignment]
 
 
 def test_the_poisson_iteration_needs_what_the_scheme_lacks():
@@ -569,7 +570,7 @@ def test_the_jacobian_floor_changes_the_steps_not_the_solution():
     papers = FDMonotone(n=24, jacobian_floor=1e-8).solve(T20)
     ours = FDMonotone(n=24).solve(T20)
     assert papers.info["converged"] and ours.info["converged"]
-    np.testing.assert_allclose(papers.values, ours.values, atol=1e-9)
+    np.testing.assert_allclose(present(papers.values), present(ours.values), atol=1e-9)
 
 
 # The 19-point stencil in 3D (Froese-Oberman 2011, SIAM J. Numer. Anal., Section 7)
@@ -752,7 +753,7 @@ def test_a_3d_solution_carries_the_centred_hessian_and_the_spacing():
     grid = scheme.discretize(QUADRATIC3)
     solution = scheme.solution(grid, _quadratic3(grid.nodes[grid.interior]))
     np.testing.assert_allclose(
-        solution.node_hessian[grid.interior],
+        present(solution.node_hessian)[grid.interior],
         np.broadcast_to(HESSIAN3, (64, 3, 3)),
         atol=1e-10,
     )
@@ -790,7 +791,7 @@ def test_fdmonotone_with_19_points_solves_the_3d_catalogue_problems(problem):
     composed = Newton(scheme=Monotone17(n=8, stencil=19), max_iter=200).solve(problem)
     np.testing.assert_array_equal(result.values, composed.values)
     assert result.info["converged"] and evaluate(result)["unknowns"] == 7**3
-    assert result.nodes.shape == (9**3, 3)
+    assert present(result.nodes).shape == (9**3, 3)
     assert 1e-3 < evaluate(result)["max"] < 2e-2  # the angular error of 19 points
 
 
@@ -815,11 +816,11 @@ def test_the_stencil_decides_the_dimension_a_scheme_supports():
 def test_hybrid_and_filtered_refuse_the_3d_stencil():
     """Their standard scheme, Standard9, is 2D."""
     with pytest.raises(ValueError, match="Hybrid's stencil must be 9, 17 or 33"):
-        Hybrid(stencil=19)
+        Hybrid(stencil=19)  # ty: ignore[invalid-argument-type]
     with pytest.raises(ValueError, match="FDHybrid's stencil must be 9, 17 or 33"):
-        FDHybrid(stencil=19)
+        FDHybrid(stencil=19)  # ty: ignore[invalid-argument-type]
     with pytest.raises(ValueError, match="FDFiltered's stencil must be 9, 17 or 33"):
-        FDFiltered(stencil=19)
+        FDFiltered(stencil=19)  # ty: ignore[invalid-argument-type]
     with pytest.raises(ValueError, match="got Standard9 in 2D and Monotone17 in 3D"):
         Filtered(accurate=Standard9(n=8), monotone=Monotone17(n=8, stencil=19))
     assert Hybrid.dims == FDHybrid.dims == FDFiltered.dims == (2,)

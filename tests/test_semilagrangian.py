@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import scipy.sparse as sp
+from narrow import present
 from scipy.spatial import Delaunay
 
 from maesolvers import (
@@ -138,9 +139,8 @@ def test_frame_weights_are_minus_the_derivatives_of_frame_values():
 def test_frame_weights_split_evenly_where_every_split_attains_the_supremum():
     assert frame_weights(np.array([1.5]), np.array([1.5]), np.array([0.0])) == 0.5
     # f = 0: the weight goes to the smaller difference.
-    np.testing.assert_allclose(
-        frame_weights(np.array([1.0, 3.0]), np.array([3.0, 1.0]), 0.0), [1.0, 0.0]
-    )
+    weights = frame_weights(np.array([1.0, 3.0]), np.array([3.0, 1.0]), 0.0)  # ty: ignore[invalid-argument-type]
+    np.testing.assert_allclose(weights, [1.0, 0.0])
 
 
 def test_fit_hessian_recovers_a_quadratic():
@@ -274,7 +274,7 @@ def test_a_subclass_places_other_nodes_and_keeps_the_scheme():
 
     scheme = Lattice(n=12, stencil_factor=2.0)
     result = Howard(scheme=scheme).solve(QUADRATIC)
-    assert len(result.nodes) == 13**2 and result.info["unknowns"] == 11**2
+    assert len(present(result.nodes)) == 13**2 and result.info["unknowns"] == 11**2
     assert result.info["converged"]
     assert np.max(np.abs(result.values - _quadratic(result.nodes))) < 0.02
 
@@ -351,7 +351,9 @@ def test_jacobian_matches_finite_differences_of_the_residual():
     scheme = SemiLagrangian(n=8, stencil_factor=2.0, directions=8)
     grid = scheme.discretize(T39)
     rng = np.random.default_rng(5)
-    v = T39.exact(grid.nodes[grid.interior]) + 0.01 * rng.normal(size=grid.f.size)
+    v = present(T39.exact)(grid.nodes[grid.interior]) + 0.01 * rng.normal(
+        size=grid.f.size
+    )
     jac = scheme.jacobian(grid, v).toarray()
     eps = 1e-7
     for j in rng.choice(v.size, size=10, replace=False):
@@ -423,9 +425,9 @@ def test_semi_lagrangian_validates_its_parameters(kwargs, error, message):
 def test_semi_lagrangian_is_a_frozen_keyword_only_part():
     scheme = SemiLagrangian(n=8)
     with pytest.raises(dataclasses.FrozenInstanceError):
-        scheme.n = 4  # type: ignore[misc]
+        scheme.n = 4  # ty: ignore[invalid-assignment]
     with pytest.raises(TypeError):
-        SemiLagrangian(8)  # type: ignore[misc]
+        SemiLagrangian(8)  # ty: ignore[too-many-positional-arguments]
 
 
 # Howard's algorithm
@@ -454,7 +456,7 @@ def test_the_root_is_convex_along_every_direction(problem):
     result = Howard(scheme=scheme, tol=1e-12).solve(problem)
     assert result.info["converged"]
     grid = scheme.discretize(problem)
-    v = result.values[result.interior]
+    v = present(result.values)[present(result.interior)]
     d = scheme.second_differences(grid, v)
     assert d.min() >= -1e-9 * np.abs(d).max()
     assert np.max(np.abs(scheme.residual(grid, v))) <= 1e-9 * np.abs(d).max()
@@ -465,13 +467,17 @@ def test_newton_and_howard_reach_the_same_root():
     scheme = SemiLagrangian(n=16)
     howard = Howard(scheme=scheme, tol=1e-12).solve(T39)
     newton = Newton(scheme=scheme, tol=1e-12).solve(T39)
-    np.testing.assert_allclose(howard.values, newton.values, atol=1e-9)
+    np.testing.assert_allclose(
+        present(howard.values), present(newton.values), atol=1e-9
+    )
 
 
 def test_howard_on_the_standard_scheme_is_undamped_newton():
     howard = Howard(scheme=Standard9(n=16), tol=1e-12).solve(T1)
     newton = FDNewton(n=16).solve(T1)
-    np.testing.assert_allclose(howard.values, newton.values, atol=1e-10)
+    np.testing.assert_allclose(
+        present(howard.values), present(newton.values), atol=1e-10
+    )
 
 
 def test_howard_converges_in_a_few_steps_and_the_error_falls_with_h():
@@ -620,7 +626,9 @@ def test_fe_errors_use_the_triangulation_the_scheme_interpolates_on():
 
 def test_solution_interpolates_linearly_and_extends_outside_the_triangulation():
     result = FDSemiLagrangian(n=8).solve(T8)
-    np.testing.assert_allclose(result.u(result.nodes), result.values, atol=1e-14)
+    np.testing.assert_allclose(
+        result.u(present(result.nodes)), present(result.values), atol=1e-14
+    )
     # A point of the disk outside the polygon of the boundary points takes
     # the value at the nearest point of the polygon, which is the boundary
     # value 0 there up to the interpolation along an edge.
@@ -633,9 +641,9 @@ def test_solution_interpolates_linearly_and_extends_outside_the_triangulation():
 def test_solution_hessian_is_the_fit_at_the_unknowns_and_nan_at_the_boundary():
     scheme = SemiLagrangian(n=8)
     result = Howard(scheme=scheme).solve(QUADRATIC)
-    hess = result.node_hessian
-    assert np.all(np.isnan(hess[~result.interior]))
-    assert np.all(np.isfinite(hess[result.interior]))
+    hess = present(result.node_hessian)
+    assert np.all(np.isnan(hess[~present(result.interior)]))
+    assert np.all(np.isfinite(hess[present(result.interior)]))
 
 
 # The preset

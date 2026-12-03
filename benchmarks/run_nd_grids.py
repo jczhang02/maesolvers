@@ -31,7 +31,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
-from maesolvers import T9, T10, BoxGrid, Problem, Result, tracking
+from maesolvers import T9, T10, Box, BoxGrid, Problem, Result, tracking
 from maesolvers.classical.grid import centred_hessian
 from maesolvers.metrics import evaluate, shared_grid
 
@@ -57,6 +57,7 @@ def timed(call: Callable[..., Any], *args: Any, repeat: int = 1) -> tuple[Any, f
 
 def _build(problem: Problem, n: int) -> BoxGrid:
     """The grid of ``n`` cells per side, its nodes and interior mask computed."""
+    assert isinstance(problem.domain, Box)
     grid = BoxGrid(problem.domain, n)
     _ = grid.nodes, grid.interior  # computed once, on first access
     return grid

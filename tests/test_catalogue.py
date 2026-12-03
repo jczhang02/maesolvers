@@ -19,6 +19,7 @@ The last section runs every included solver on every catalogue problem.
 
 import numpy as np
 import pytest
+from narrow import dirichlet_of, present, transport_of
 from scipy.special import erfi
 
 import maesolvers
@@ -30,6 +31,7 @@ from maesolvers.core import (
     Dirichlet,
     Disk,
     DiskUnionSquare,
+    Ellipse,
     Result,
     Transport,
     UnsupportedProblemError,
@@ -66,7 +68,7 @@ def test_catalogue_is_keyed_by_t_id():
 
 def test_catalogue_is_read_only():
     with pytest.raises(TypeError):
-        CATALOGUE["T99"] = CATALOGUE["T1"]
+        CATALOGUE["T99"] = CATALOGUE["T1"]  # ty: ignore[invalid-assignment]
 
 
 def test_every_problem_is_exported_at_the_top_level():
@@ -150,6 +152,7 @@ def _close(value, reference):
 def test_spec_point_values(name, point, u, f):
     problem = CATALOGUE[name]
     x = np.array(point)
+    assert problem.exact is not None
     assert _close(problem.exact(x), u)
     assert _close(problem.f(x), f)
 
@@ -235,6 +238,7 @@ HAND_VALUES = [
 def test_hand_computed_values(name, point, u, f):
     problem = CATALOGUE[name]
     x = np.array(point)
+    assert problem.exact is not None
     assert problem.exact(x) == pytest.approx(u, rel=1e-12, abs=1e-15)
     assert problem.f(x) == pytest.approx(f, rel=1e-12, abs=1e-15)
 
@@ -245,6 +249,7 @@ def test_hand_computed_values(name, point, u, f):
 )
 def test_f_is_infinite_at_its_singular_point(name, point):
     problem = CATALOGUE[name]
+    assert problem.exact is not None
     with np.errstate(all="raise"):
         assert problem.f(np.array(point)) == np.inf
         assert np.isfinite(problem.exact(np.array(point)))
@@ -390,11 +395,12 @@ def test_boundary_sample_lies_on_the_boundary():
 def test_dirichlet_data_is_the_trace_of_the_exact_solution(name):
     problem = CATALOGUE[name]
     b = _boundary_points(problem.domain, np.random.default_rng(2))
+    boundary = dirichlet_of(problem)
     if problem.exact is None:
         assert name == "T7"
-        assert np.all(problem.boundary.g(b) == 1.0)
+        assert np.all(boundary.g(b) == 1.0)
         return
-    assert np.allclose(problem.boundary.g(b), problem.exact(b), rtol=1e-13, atol=1e-15)
+    assert np.allclose(boundary.g(b), problem.exact(b), rtol=1e-13, atol=1e-15)
 
 
 # The area of grad u(Omega) is the integral of f
@@ -454,8 +460,9 @@ def test_gradient_image_has_the_mass_of_f(name):
 def test_t12_gradient_maps_the_circle_onto_the_ellipse():
     problem = CATALOGUE["T12"]
     b = _boundary_points(problem.domain, np.random.default_rng(3))
-    grad = _gradient(problem.exact, b)
-    target = problem.boundary.target
+    grad = _gradient(present(problem.exact), b)
+    target = transport_of(problem).target
+    assert isinstance(target, Ellipse)
     level = np.sum(((grad - target.center) / target.semi_axes) ** 2, axis=-1)
     assert np.allclose(level, 1.0)
 
@@ -476,10 +483,11 @@ def test_t16_gradient_maps_each_side_of_the_square_into_itself():
 def test_transport_mass_balance(name):
     """The integral of f over the domain equals the target's area."""
     problem = CATALOGUE[name]
-    target = problem.boundary.target
+    target = transport_of(problem).target
     if isinstance(target, Box):
         area = np.prod(np.subtract(target.hi, target.lo))
     else:
+        assert isinstance(target, Ellipse)
         area = np.pi * np.prod(target.semi_axes)
     domain = problem.domain
     nodes, weights = np.polynomial.legendre.leggauss(200)

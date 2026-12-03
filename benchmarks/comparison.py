@@ -107,7 +107,7 @@ def preset_options(
     """
     parameters = inspect.signature(SOLVERS[name]).parameters
     chosen = {k: v for k, v in options.items() if k in parameters and v is not None}
-    if chosen.get("n") == N and (name, problem) in GRIDS:
+    if problem is not None and chosen.get("n") == N and (name, problem) in GRIDS:
         chosen["n"] = GRIDS[name, problem]
     return chosen
 

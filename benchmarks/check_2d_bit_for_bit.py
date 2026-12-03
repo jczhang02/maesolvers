@@ -81,7 +81,8 @@ def _directional_difference(
 ) -> Any:
     """``directional_difference`` on the axes ``x`` and ``y``, in either signature."""
     if "grid" not in inspect.signature(directional_difference).parameters:
-        return directional_difference(x, y, direction, g)  # 0.1
+        # 0.1 signature, on purpose
+        return directional_difference(x, y, direction, g)  # ty: ignore[invalid-argument-type, too-many-positional-arguments]
     from maesolvers import Box, BoxGrid
 
     box = Box((float(x[0]), float(y[0])), (float(x[-1]), float(y[-1])))
@@ -151,7 +152,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "snapshot":
         arrays = snapshot()
-        np.savez(args.out, **arrays)
+        np.savez(args.out, **arrays)  # ty: ignore[invalid-argument-type]
         print(len(cases()), "cases,", len(arrays), "arrays")
         return
     a, b = np.load(args.a), np.load(args.b)

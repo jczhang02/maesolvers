@@ -5,9 +5,11 @@ training runs a handful of steps on a few points, as in test_icnn.py.
 """
 
 import dataclasses
+from typing import TypedDict
 
 import numpy as np
 import pytest
+from narrow import present, transport_of
 
 torch = pytest.importorskip("torch")
 pytest.importorskip("lightning")
@@ -36,11 +38,23 @@ from maesolvers.core import Ellipse, integrate, volume  # noqa: E402
 from maesolvers.metrics import gradient_fd, gradient_map_error  # noqa: E402
 from maesolvers.neural import Batch, NeuralSolver  # noqa: E402
 from maesolvers.neural import functional as F  # noqa: E402
-from maesolvers.neural._torch import building  # noqa: E402
+from maesolvers.neural._torch import Switching, building  # noqa: E402
+from maesolvers.neural.solver import Accelerator  # noqa: E402
 
 pytestmark = pytest.mark.neural
 
-SMALL = {
+
+class Small(TypedDict):
+    """The keyword arguments that keep a preset's test solve small."""
+
+    interior_points: int
+    boundary_points: int
+    target_points: int
+    fit_steps: int
+    accelerator: Accelerator
+
+
+SMALL: Small = {
     "interior_points": 40,
     "boundary_points": 30,
     "target_points": 30,
@@ -77,7 +91,7 @@ def _batch(boundary_angles, target_angles, interior=None, target=True):
         boundary=_tensor(circle),
         g=None,
         f_boundary=_tensor(T12.f(circle)),
-        target=T12.boundary.target,
+        target=transport_of(T12).target,
         target_boundary=_tensor(ellipse) if target else None,
     )
 
@@ -183,6 +197,13 @@ def test_the_loss_supports_transport_problems_and_checks_its_weight():
 # The start
 
 
+def _report(module):
+    """The report dictionary the part attached to the module it built."""
+    report = module.report
+    assert isinstance(report, dict)
+    return report
+
+
 def test_the_identity_start_fits_the_gradient_to_the_identity_map():
     collocation = TransportSampler(
         interior_points=50, boundary_points=20, target_points=1
@@ -190,7 +211,7 @@ def test_the_identity_start_fits_the_gradient_to_the_identity_map():
     part = IdentityStart(network=ICNN(width=6, depth=2), fit_steps=500, fit_tol=1e-8)
     with building(0):
         module = part.build(T12, collocation)
-    report = module.report["identity_fit"]
+    report = _report(module)["identity_fit"]
     assert set(report) == {
         "iterations",
         "max_gradient",
@@ -208,7 +229,7 @@ def test_the_identity_start_fits_the_gradient_to_the_identity_map():
 def test_the_identity_start_delegates_support_and_checks_its_fields():
     assert IdentityStart(network=ICNN()).supports(T12)
     with pytest.raises(TypeError, match=r"IdentityStart\.network"):
-        IdentityStart(network=ICNN)  # type: ignore[arg-type]
+        IdentityStart(network=ICNN)  # ty: ignore[invalid-argument-type]
     with pytest.raises(ValueError, match="fit_steps must be at least 1"):
         IdentityStart(network=ICNN(), fit_steps=0)
     with pytest.raises(ValueError, match="fit_tol must be positive"):
@@ -221,6 +242,7 @@ def test_the_identity_start_delegates_support_and_checks_its_fields():
 def test_switch_gives_the_first_steps_to_the_first_optimizer():
     x = torch.nn.Parameter(torch.tensor([3.0, -2.0], dtype=torch.float64))
     optimizer = Switch(first=Adam(lr=0.1), then=LBFGS(), after=2).build([x])
+    assert isinstance(optimizer, Switching)
 
     def closure():
         optimizer.zero_grad()
@@ -277,7 +299,7 @@ def test_switch_after_the_budget_trains_with_adam_only(monkeypatch):
 
 def test_switch_checks_its_parts_and_its_count():
     with pytest.raises(TypeError, match=r"Switch\.then"):
-        Switch(first=Adam(), then=LBFGS, after=1)  # type: ignore[arg-type]
+        Switch(first=Adam(), then=LBFGS, after=1)  # ty: ignore[invalid-argument-type]
     with pytest.raises(ValueError, match="after must be at least 0"):
         Switch(first=Adam(), then=LBFGS(), after=-1)
     assert Switch(first=Adam(), then=LBFGS(), after=0).after == 0
@@ -377,7 +399,7 @@ def test_a_short_training_moves_the_map_towards_the_exact_one():
     assert "identity_fit" in info["network"]
     points = preset.collocation(T12).interior
     error = gradient_map_error(
-        gradient_fd(result.u, points), gradient_fd(T12.exact, points)
+        gradient_fd(result.u, points), gradient_fd(present(T12.exact), points)
     )
     # The identity map is about 3.5 from the exact one; six steps get well below.
     assert error["gradient_rms"] < 1.5

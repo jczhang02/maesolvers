@@ -5,6 +5,7 @@ import dataclasses
 import numpy as np
 import pytest
 import scipy.sparse as sp
+from narrow import present
 
 from maesolvers import T1, T6, T8, T12, Box, Dirichlet, Problem, UnsupportedProblemError
 from maesolvers.classical import Standard9
@@ -116,10 +117,12 @@ def test_solution_fills_the_boundary_and_leaves_its_hessian_undefined():
     grid = scheme.discretize(QUADRATIC)
     v = _quadratic(grid.nodes[grid.interior])
     solution = scheme.solution(grid, v)
-    np.testing.assert_allclose(solution.values, _quadratic(grid.nodes), atol=1e-14)
-    assert np.all(np.isnan(solution.node_hessian[~grid.interior]))
     np.testing.assert_allclose(
-        solution.node_hessian[grid.interior][0], [[2, 0.5], [0.5, 3]]
+        present(solution.values), _quadratic(grid.nodes), atol=1e-14
+    )
+    assert np.all(np.isnan(present(solution.node_hessian)[~grid.interior]))
+    np.testing.assert_allclose(
+        present(solution.node_hessian)[grid.interior][0], [[2, 0.5], [0.5, 3]]
     )
     assert solution.unknowns == 25
     assert solution.info["h"] == pytest.approx((0.5, 1 / 12))
@@ -169,9 +172,9 @@ def test_standard9_validates_its_parameters(kwargs, error, message):
 
 
 def test_standard9_is_a_frozen_keyword_only_part():
-    assert Standard9(n=np.int64(8)) == Standard9(n=8)
-    assert type(Standard9(n=np.int64(8)).n) is int
+    assert Standard9(n=np.int64(8)) == Standard9(n=8)  # ty: ignore[invalid-argument-type]
+    assert type(Standard9(n=np.int64(8)).n) is int  # ty: ignore[invalid-argument-type]
     with pytest.raises(TypeError):
-        Standard9(8)
+        Standard9(8)  # ty: ignore[too-many-positional-arguments]
     with pytest.raises(dataclasses.FrozenInstanceError):
-        Standard9().n = 4
+        Standard9().n = 4  # ty: ignore[invalid-assignment]

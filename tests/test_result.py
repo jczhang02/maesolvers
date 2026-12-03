@@ -20,7 +20,13 @@ def test_a_callable_alone_is_a_result():
 
 
 def test_node_arrays_are_converted_to_float():
-    result = Result(SQUARE, _u, nodes=[[0, 0], [1, 1]], values=[0, 1])
+    result = Result(
+        SQUARE,
+        _u,
+        nodes=[[0, 0], [1, 1]],  # ty: ignore[invalid-argument-type]
+        values=[0, 1],  # ty: ignore[invalid-argument-type]
+    )
+    assert result.nodes is not None and result.values is not None
     assert result.nodes.dtype == float and result.values.shape == (2,)
 
 
@@ -55,7 +61,13 @@ def test_inconsistent_node_arrays_are_rejected(kwargs, message):
 def test_interior_must_be_a_boolean_mask():
     # An index array such as numpy.flatnonzero(mask) is the likely mistake.
     with pytest.raises(TypeError, match="boolean mask"):
-        Result(SQUARE, _u, nodes=np.zeros((3, 2)), values=np.zeros(3), interior=[1, 2])
+        Result(
+            SQUARE,
+            _u,
+            nodes=np.zeros((3, 2)),
+            values=np.zeros(3),
+            interior=[1, 2],  # ty: ignore[invalid-argument-type]
+        )
 
 
 @pytest.mark.parametrize("kwargs", [dict(u=1.0), dict(u=_u, hessian=1.0)])
@@ -83,6 +95,7 @@ def test_node_arrays_are_read_only_copies():
     )
     values[0] = 1.0
     interior[1] = True
+    assert result.values is not None and result.interior is not None
     assert result.values[0] == 0.0 and not result.interior[1]
     with pytest.raises(ValueError, match="read-only"):
         result.values[0] = 1.0
@@ -92,4 +105,4 @@ def test_node_arrays_are_read_only_copies():
 
 def test_optional_fields_are_keyword_only():
     with pytest.raises(TypeError):
-        Result(SQUARE, _u, None)
+        Result(SQUARE, _u, None)  # ty: ignore[too-many-positional-arguments]

@@ -10,6 +10,7 @@ import sys
 import textwrap
 import typing
 
+import numpy as np
 import pytest
 
 import maesolvers
@@ -109,7 +110,7 @@ def test_a_result_reruns_from_its_hparams(solver):
     result = solver.solve(T1)
     rebuilt = from_config(result.hparams)
     assert rebuilt == solver
-    assert (rebuilt.solve(result.problem).values == result.values).all()
+    assert np.all(rebuilt.solve(result.problem).values == result.values)
     assert from_config(json.loads(json.dumps(result.hparams))) == solver
 
 
@@ -143,7 +144,7 @@ def user_module(tmp_path, monkeypatch):
         )
     )
     monkeypatch.syspath_prepend(str(tmp_path))
-    import my_methods
+    import my_methods  # ty: ignore[import-not-found]
 
     yield my_methods
     sys.modules.pop("my_methods", None)

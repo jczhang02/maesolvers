@@ -1,9 +1,11 @@
 """The multigrid iteration of Liu-Froese-Oberman-Xiao 2017, its transfers and its preset."""
 
 import dataclasses
+from typing import TypedDict
 
 import numpy as np
 import pytest
+from narrow import present
 
 from maesolvers import (
     SOLVERS,
@@ -76,7 +78,7 @@ def test_lexicographic_groups_reproduce_the_sequential_sweep_exactly(problem):
 
 def test_sweep_groups_checks_its_arguments():
     with pytest.raises(ValueError, match="ordering"):
-        sweep_groups(4, 2, "diagonal")  # type: ignore[arg-type]
+        sweep_groups(4, 2, "diagonal")  # ty: ignore[invalid-argument-type]
     with pytest.raises(ValueError, match="n"):
         sweep_groups(1, 2, "red-black")
 
@@ -194,7 +196,9 @@ def test_the_cycles_converge_to_the_root_newton_reaches_from_there():
     assert tight.info["converged"] and tight.info["residual_max"] < 1e-7
     newton = Newton(scheme=StandardBox(n=8), start=Multigrid(scheme=StandardBox(n=8)))
     polished = newton.solve(T9)
-    np.testing.assert_allclose(polished.values, tight.values, atol=1e-10)
+    np.testing.assert_allclose(
+        present(polished.values), present(tight.values), atol=1e-10
+    )
 
 
 def test_each_v_cycle_reduces_the_residual_mesh_independently():
@@ -246,7 +250,7 @@ def test_callbacks_see_the_relative_residual_of_every_cycle():
 
 def test_the_result_is_the_schemes_solution_on_the_finest_grid():
     result = Multigrid(scheme=StandardBox(n=8)).solve(T9)
-    assert result.nodes.shape == (729, 3) and result.info["unknowns"] == 343
+    assert present(result.nodes).shape == (729, 3) and result.info["unknowns"] == 343
     assert result.info["interpolant"] == "spline(3)"
 
 
@@ -348,19 +352,25 @@ def test_a_subclass_chooses_the_fmg_interpolation():
     assert linear.info["history"][0] > cubic.info["history"][0]
 
 
+class Sweeps(TypedDict, total=False):
+    pre_sweeps: int
+    post_sweeps: int
+    coarsest_sweeps: int
+
+
 def test_parameters_are_checked():
     scheme = StandardBox(n=4)
     with pytest.raises(ValueError, match="ordering"):
-        Multigrid(scheme=scheme, ordering="diagonal")  # type: ignore[arg-type]
-    for name, value in (
-        ("pre_sweeps", -1),
-        ("post_sweeps", -1),
-        ("coarsest_sweeps", 0),
+        Multigrid(scheme=scheme, ordering="diagonal")  # ty: ignore[invalid-argument-type]
+    for name, counts in (
+        ("pre_sweeps", Sweeps(pre_sweeps=-1)),
+        ("post_sweeps", Sweeps(post_sweeps=-1)),
+        ("coarsest_sweeps", Sweeps(coarsest_sweeps=0)),
     ):
         with pytest.raises(ValueError, match=name):
-            Multigrid(scheme=scheme, **{name: value})
+            Multigrid(scheme=scheme, **counts)
     with pytest.raises(TypeError, match="pre_sweeps"):
-        Multigrid(scheme=scheme, pre_sweeps=1.5)
+        Multigrid(scheme=scheme, pre_sweeps=1.5)  # ty: ignore[invalid-argument-type]
 
 
 # The preset

@@ -1,11 +1,13 @@
 """The monotone mixed scheme of Chen-Wan-Lin 2018, its kernels, policy iteration and the preset."""
 
+import importlib
 import sys
 import textwrap
 
 import numpy as np
 import pytest
 import scipy.sparse as sp
+from narrow import dirichlet_of, present
 
 import maesolvers.classical.iterations as iterations
 from maesolvers import (
@@ -190,7 +192,7 @@ def test_the_wide_stencil_is_exact_on_a_bilinear_function_up_to_the_boundary():
     )
     scheme = MixedHJB(n=12, angles=5)
     grid = scheme.discretize(problem)
-    v = problem.boundary.g(grid.nodes[grid.interior])
+    v = dirichlet_of(problem).g(grid.nodes[grid.interior])
     u = np.empty(len(grid.nodes))
     u[grid.interior], u[~grid.interior] = v, grid.boundary_values
     for theta in grid.angles:
@@ -293,7 +295,7 @@ def test_newton_on_the_scheme_reaches_the_policy_iteration_root():
     howard = PolicyIteration(scheme=scheme).solve(T2)
     newton = Newton(scheme=scheme, tol=1e-12).solve(T2)
     assert newton.info["converged"]
-    assert np.max(np.abs(newton.values - howard.values)) < 1e-9
+    assert np.max(np.abs(present(newton.values) - present(howard.values))) < 1e-9
 
 
 @pytest.mark.parametrize("wide_search", ["outside", "only"])
@@ -303,7 +305,7 @@ def test_krylov_solves_reach_the_root_of_the_lu_solves(wide_search):
     krylov = PolicyIteration(scheme=scheme, krylov_tol=1e-12).solve(T2)
     assert krylov.info["converged"]
     assert krylov.info["iterations"] == lu.info["iterations"]
-    assert np.max(np.abs(krylov.values - lu.values)) < 1e-9
+    assert np.max(np.abs(present(krylov.values) - present(lu.values))) < 1e-9
     with pytest.raises(ValueError, match="krylov_tol"):
         PolicyIteration(scheme=scheme, krylov_tol=0.0)
 
@@ -484,9 +486,7 @@ def linear_hjb(tmp_path, monkeypatch):
         )
     )
     monkeypatch.syspath_prepend(str(tmp_path))
-    import my_hjb
-
-    yield my_hjb
+    yield importlib.import_module("my_hjb")
     sys.modules.pop("my_hjb", None)
 
 
@@ -496,7 +496,7 @@ def test_a_scheme_of_one_policy_converges_in_one_solve(linear_hjb):
     assert result.info["converged"] and result.info["iterations"] == 2
     grid = scheme.discretize(T1)
     poisson = scheme.solve_laplace(grid, grid.f)
-    assert np.max(np.abs(result.values[grid.interior] - poisson)) < 1e-10
+    assert np.max(np.abs(present(result.values)[grid.interior] - poisson)) < 1e-10
     pytest.importorskip("jsonargparse")
     solver = PolicyIteration(scheme=scheme, max_iter=5)
     assert from_config(solver.hparams) == solver

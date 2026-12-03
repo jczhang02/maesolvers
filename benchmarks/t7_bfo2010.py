@@ -61,6 +61,7 @@ def main() -> None:
             with tracking.run(f"maesolvers-{name}-T7", params={"n": n, "N": N}):
                 result = make(n).solve(T7)
                 m = evaluate(result)
+                assert result.values is not None
                 row = {
                     "solver": name,
                     "N": N,

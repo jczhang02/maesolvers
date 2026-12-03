@@ -4,6 +4,7 @@ import itertools
 
 import numpy as np
 import pytest
+from narrow import present
 
 from maesolvers import (
     T1,
@@ -123,7 +124,7 @@ def test_smallest_root_for_nonpositive_c_is_the_smallest_real_root():
         poly = np.poly(matrix)  # det(t I - A) = -det(A - t I) in 3D
         roots = np.roots(poly + np.array([0.0, 0.0, 0.0, value]))
         real = roots[np.abs(roots.imag) < 1e-7].real
-        assert root == pytest.approx(real.min(), abs=1e-6)
+        assert root == pytest.approx(np.min(real), abs=1e-6)
 
 
 def test_smallest_root_in_2d_is_the_vertex_without_a_real_root():
@@ -144,7 +145,9 @@ def test_on_a_2d_box_the_equations_are_standard9s():
     rng = np.random.default_rng(6)
     ours, theirs = StandardBox(n=7), Standard9(n=7)
     grid, reference = ours.discretize(T1), theirs.discretize(T1)
-    v = T1.exact(grid.grid.nodes[grid.grid.interior]) + 1e-3 * rng.normal(size=36)
+    v = present(T1.exact)(grid.grid.nodes[grid.grid.interior]) + 1e-3 * rng.normal(
+        size=36
+    )
     np.testing.assert_allclose(
         ours.residual(grid, v), theirs.residual(reference, v), rtol=1e-12, atol=1e-12
     )
@@ -199,11 +202,11 @@ def test_the_exact_solution_has_a_residual_of_order_h_squared():
     for problem in (T1, T9):
         scheme = StandardBox(n=16)
         grid = scheme.discretize(problem)
-        v = problem.exact(grid.grid.nodes[grid.grid.interior])
+        v = present(problem.exact)(grid.grid.nodes[grid.grid.interior])
         residual = np.max(np.abs(scheme.residual(grid, v)))
         coarse = StandardBox(n=8)
         coarse_grid = coarse.discretize(problem)
-        w = problem.exact(coarse_grid.grid.nodes[coarse_grid.grid.interior])
+        w = present(problem.exact)(coarse_grid.grid.nodes[coarse_grid.grid.interior])
         ratio = np.max(np.abs(coarse.residual(coarse_grid, w))) / residual
         assert 3.5 < ratio < 4.5
 
@@ -214,7 +217,7 @@ def test_relax_solves_each_nodes_equation_with_a_convex_hessian(d):
     scheme = StandardBox(n=6)
     grid = scheme.discretize(problem)
     box = grid.grid
-    u = problem.exact(box.nodes) + 0.01 * np.random.default_rng(7).normal(
+    u = present(problem.exact)(box.nodes) + 0.01 * np.random.default_rng(7).normal(
         size=len(box.nodes)
     )
     u[~box.interior] = grid.boundary_values
@@ -229,7 +232,7 @@ def test_relax_solves_each_nodes_equation_with_a_convex_hessian(d):
 def test_relax_updates_a_group_from_the_values_it_is_given():
     scheme = StandardBox(n=6)
     grid = scheme.discretize(T9)
-    u = T9.exact(grid.grid.nodes)
+    u = present(T9.exact)(grid.grid.nodes)
     nodes = np.flatnonzero(grid.grid.interior)[:5]
     together = scheme.relax(grid, u, grid.f[:5], nodes)
     one_by_one = [scheme.relax(grid, u, grid.f[[i]], nodes[[i]])[0] for i in range(5)]
@@ -239,18 +242,22 @@ def test_relax_updates_a_group_from_the_values_it_is_given():
 def test_solution_fields_and_info():
     scheme = StandardBox(n=8, spline_degree=5)
     grid = scheme.discretize(T22)
-    v = T22.exact(grid.grid.nodes[grid.grid.interior])
+    v = present(T22.exact)(grid.grid.nodes[grid.grid.interior])
     solution = scheme.solution(grid, v)
-    assert solution.nodes.shape == (729, 3) and solution.node_hessian.shape == (
+    assert present(solution.nodes).shape == (729, 3) and present(
+        solution.node_hessian
+    ).shape == (
         729,
         3,
         3,
     )
-    assert np.all(np.isnan(solution.node_hessian[~solution.interior]))
+    assert np.all(np.isnan(present(solution.node_hessian)[~present(solution.interior)]))
     assert solution.unknowns == 343
     assert solution.info["interpolant"] == "spline(5)"
     assert solution.info["h"] == (0.125,) * 3
-    np.testing.assert_allclose(solution.u(grid.grid.nodes), solution.values, atol=1e-12)
+    np.testing.assert_allclose(
+        solution.u(grid.grid.nodes), present(solution.values), atol=1e-12
+    )
     assert solution.info["residual_max"] == pytest.approx(
         np.max(np.abs(scheme.residual(grid, v)))
     )
@@ -275,7 +282,7 @@ def test_parameters_are_checked():
     with pytest.raises(ValueError, match="n"):
         StandardBox(n=1)
     with pytest.raises(TypeError, match="n"):
-        StandardBox(n=2.5)
+        StandardBox(n=2.5)  # ty: ignore[invalid-argument-type]
     with pytest.raises(ValueError, match="spline_degree"):
         StandardBox(spline_degree=6)
 

@@ -44,9 +44,10 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import math
+from collections.abc import Callable
 from multiprocessing import Pool
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, TypedDict, TypeVar
 
 import numpy as np
 from run_monotone17 import printed, published_value, write
@@ -319,6 +320,12 @@ WIDE_PROBLEMS = ("T21", "T7-half")
 """Problems on which the mixed scheme takes the wide stencil at many nodes."""
 
 
+class _Iteration(TypedDict, total=False):
+    """The iteration's keyword arguments that ``solver_for`` may add."""
+
+    krylov_tol: float
+
+
 def solver_for(scheme: str, n: int, problem: str, **options: Any) -> Solver:
     """The solver of a column: "mixed", "wide only", "everywhere", "exact start",
     "everywhere start" (the default rule from the root of "everywhere") or
@@ -336,16 +343,23 @@ def solver_for(scheme: str, n: int, problem: str, **options: Any) -> Solver:
         return FDPoisson(n=n, max_iter=POISSON_MAX_ITER)
     wide = scheme in ("wide only", "everywhere", "everywhere start")
     wide = wide or problem in WIDE_PROBLEMS
-    iteration = {"krylov_tol": KRYLOV_TOL} if wide and n >= 256 else {}
+    iteration: _Iteration = {"krylov_tol": KRYLOV_TOL} if wide and n >= 256 else {}
     if scheme == "mixed":
-        return FDMixed(n=n, **options, **iteration)
+        merged: dict[str, Any] = {**options, **iteration}
+        return FDMixed(n=n, **merged)
     if scheme == "exact start":
         return ExactStart(scheme=MixedHJB(n=n, **options), **iteration)
     if scheme == "everywhere start":
         start = solver_for("everywhere", n, problem, **options)
         assert isinstance(start, PolicyIteration)
         return RootStart(scheme=MixedHJB(n=n, **options), start=start, **iteration)
-    wide_search = "only" if scheme == "wide only" else scheme
+    wide_search: Literal["outside", "everywhere", "only"]
+    if scheme == "wide only":
+        wide_search = "only"
+    elif scheme == "everywhere" or scheme == "outside":
+        wide_search = scheme
+    else:
+        raise ValueError(f"unknown scheme {scheme!r}")
     return PolicyIteration(
         scheme=MixedHJB(n=n, wide_search=wide_search, **options), **iteration
     )
@@ -609,6 +623,22 @@ def _longest_first(costs: list[int]) -> list[int]:
     return sorted(range(len(costs)), key=lambda i: costs[i], reverse=True)
 
 
+_Job = TypeVar("_Job")
+
+
+def _run_longest_first(
+    worker: Callable[[_Job], dict[str, Any]],
+    jobs: list[_Job],
+    costs: list[int],
+    processes: int,
+) -> list[dict[str, Any]]:
+    """The rows of ``worker`` over ``jobs``, in the order of ``jobs``, run longest first."""
+    order = _longest_first(costs)
+    with Pool(processes) as pool:
+        done = pool.map(worker, [jobs[i] for i in order], 1)
+    return [row for _, row in sorted(zip(order, done, strict=True), key=lambda p: p[0])]
+
+
 def main() -> None:
     """Parse the command line, run the solves, write the CSV."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -627,24 +657,24 @@ def main() -> None:
     args = parser.parse_args()
     log = not args.no_mlflow
     if args.checks:
-        tasks: list[tuple[Any, ...]] = list(CHECK_TASKS)
-        costs = [_cost(t[1], t[3].get("scheme", "mixed"), t[2]) for t in tasks]
-        worker, path = check_row, HERE / "chen_wan_lin2018_checks.csv"
+        jobs = [(*t, log) for t in CHECK_TASKS]
+        costs = [_cost(t[1], t[3].get("scheme", "mixed"), t[2]) for t in CHECK_TASKS]
+        rows = _run_longest_first(check_row, jobs, costs, args.processes)
+        path = HERE / "chen_wan_lin2018_checks.csv"
     elif args.cycling:
-        tasks = list(CYCLING_TASKS)
-        costs = [_cost(*t) for t in tasks]
-        worker, path = cycling_row, HERE / "chen_wan_lin2018_cycling.csv"
+        jobs = [(*t, log) for t in CYCLING_TASKS]
+        costs = [_cost(*t) for t in CYCLING_TASKS]
+        rows = _run_longest_first(cycling_row, jobs, costs, args.processes)
+        path = HERE / "chen_wan_lin2018_cycling.csv"
     else:
-        tasks = list(TABLE5_TASKS if args.table5 else TABLE_TASKS)
-        costs = [_cost(*t) for t in tasks]
+        table_tasks = TABLE5_TASKS if args.table5 else TABLE_TASKS
+        jobs = [(*t, log) for t in table_tasks]
+        costs = [_cost(*t) for t in table_tasks]
         name = "chen_wan_lin2018_table5.csv" if args.table5 else "chen_wan_lin2018.csv"
-        worker, path = table_row, HERE / name
-    order = _longest_first(costs)
-    with Pool(args.processes) as pool:
-        done = pool.map(worker, [(*tasks[i], log) for i in order], 1)
-    rows = [row for _, row in sorted(zip(order, done, strict=True), key=lambda p: p[0])]
+        rows = with_rates(_run_longest_first(table_row, jobs, costs, args.processes))
+        path = HERE / name
     # Written only after every solve, so no run sees a dirty checkout.
-    write(path, with_rates(rows) if worker is table_row else rows)
+    write(path, rows)
 
 
 if __name__ == "__main__":

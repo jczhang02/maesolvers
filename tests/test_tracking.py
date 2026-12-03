@@ -70,7 +70,11 @@ class FakeMLflow(types.ModuleType):
         super().__init__("mlflow")
         self.active, self.calls = active, []
         self.entities = types.ModuleType("mlflow.entities")
-        self.entities.Metric = lambda key, value, timestamp, step: (key, value, step)
+        self.entities.Metric = lambda key, value, timestamp, step: (  # ty: ignore[missing-attribute]
+            key,
+            value,
+            step,
+        )
         fake = self
 
         class MlflowClient:
@@ -147,6 +151,7 @@ def test_logger_logs_hparams_steps_and_the_evaluation(monkeypatch):
     assert metrics["converged"] == 1.0 and metrics["iterations"] == len(history)
     assert {"max", "rms", "max_grid", "eigmin", "time", "unknowns"} <= set(metrics)
     assert all(type(v) is float for v in metrics.values())
+    assert logger.evaluation is not None
     assert logger.evaluation["max"] == metrics["max"]
 
 

@@ -315,6 +315,7 @@ def run(task: tuple[str, int, float, bool]) -> dict[str, Any]:
         result = solver.solve(problem)
         metrics = evaluate(result)
         rel_l2, rel_h1 = _fe_errors(name, result)
+    assert result.nodes is not None
     h = max(result.info["h"])
     print(f"{name} n={n} m={m:g}: {metrics['max'] / U_MAX[name]:.3e}", flush=True)
     return {
@@ -587,6 +588,7 @@ def check(task: tuple[str, str, int, float], log: bool) -> dict[str, Any]:
         logger = tracking.MLflowLogger() if log else None
         result = solver.solve(problem, callbacks=[logger] if logger else [])
         metrics = evaluate(result)
+        assert result.values is not None and result.interior is not None
         measured = (
             fit_measures(scheme, problem, result.values[result.interior])
             if kind == "fit"
