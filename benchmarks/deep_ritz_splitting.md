@@ -142,7 +142,7 @@ The paper's adaptive curves, about three times below its uniform curve after the
 ## Finding 2: projecting from the network being trained gives the paper's adaptive curve
 
 A diagnostic, `--target live` (`LiveTarget` in the script): at each resampling, the target at the new points is the projection of the Hessian of the network being trained, not of the frozen $u^n$, so each resampling is also a step of the splitting.
-On T1 with $S = 30$ and the paper's schedule, seeds $0$ to $2$ all reach $5$%, and the error falls as in the paper's adaptive curve: after iteration $1$ it is $6.4$%, $16.0$% and $6.8$% (from starts at $24.6$%, $32.9$% and $36.6$%; frozen, $16.3$%, $21.6$% and $18.8$%), and after iteration $25$ it is $1.7$%, $4.0$% and $0.8$%, against $1.3$% in Figure 4(c) and $6.4$%, $4.6$% and $2.4$% frozen.
+On T1 with $S = 30$ and the paper's schedule, seeds $0$ to $2$ all reach $5$%, and the error falls as in the paper's adaptive curve: after iteration $1$ it is $6.4$%, $16.0$% and $6.8$% (from starts at $24.6$%, $32.9$% and $36.6$%; frozen, $16.3$%, $21.6$% and $18.8$%), and after iteration $25$ it is $1.6$%, $4.0$% and $0.8$%, against $1.3$% in Figure 4(c) and $6.4$%, $4.6$% and $2.4$% frozen.
 On the earlier uniform schedule the same three seeds also all reached it, ending at $1.1$%, $2.4$% and $0.7$% after $16$ iterations; in the short schedule of six iterations of $40$ epochs (three resamplings per training) the live target ends seed $0$ at $2.5$% against $4.1$% for the frozen one, and the frozen one at $S = 30$ again equals `cells=0` ($4.0$%).
 At $\alpha = 4$ the live target helps too, but reaches $5$% in one seed of three ($4.0$%, seed $1$; seeds $0$ and $2$ end at $8.6$% and $6.1$%, against $22.0$% and $17.8$% frozen), against $10/10$ in the paper: it does not make up for the start (Finding 3).
 This reading departs from eq. (2.4), and the paper does not say which network its resampling projects, so the preset keeps the frozen $u^n$; the evidence says the paper's adaptive rows may rest on the other one.
@@ -160,8 +160,8 @@ A diagnostic tests it (`--boundary-weight`, schedule `start` in `deep_ritz_split
 | $C$ | start (epoch $226$): median | range | iteration $1$ (epoch $418$): median |
 |---|---|---|---|
 | $100$ (receipt) | $41.6$% | $25.2$% to $1909$% | $34.6$% |
-| $1000$ | $21.0$% | $15.9$% to $24.8$% | $14.4$% |
-| $10000$ | $16.5$% | $3.5$% to $29.6$% | $12.2$% |
+| $1000$ | $20.9$% | $15.9$% to $24.8$% | $14.4$% |
+| $10000$ | $16.5$% | $3.5$% to $29.6$% | $12.1$% |
 
 A larger $C$ halves the median start and removes the starts far off, and at $C = 10000$ two seeds start below $5$%.
 Only the starts measure the start alone; the first iteration also trains with the larger $C$.
@@ -179,6 +179,7 @@ So issue #47's reading, the penalty MLP, is likely wrong; neither is compared he
 
 - **Schedule.** The paper gives the L-BFGS configuration (Table 1), the falling number of L-BFGS epochs, "up to $70$" down to "as few as $4$" (Section 5), and through the markers of its figures the epochs of each training, $226$ for the start, then $192$, $135$, $117$ and $110$, $3500$ in all over $25$ iterations; where the L-BFGS epochs fall within that, $70$ to iteration $6$ and $4$ from iteration $9$, is our reading, and the preset spends the rest of each training on Adam, one step per epoch, learning rate $10^{-3}$, which the paper does not give (`docs/methods/deep_ritz_splitting.md`).
 - **Resampling.** Every $10$ epochs (arXiv v1, Section 6.1; v2 does not say), from the sampler's points at the start of each iteration; the cell volumes from $30000$ uniform points.
+  The start trains on the sampler's points without resampling; the paper does not say, and its adaptive starts sit above its uniform ones in Figures 4(c) and 8(c), so it may resample during the start.
   L-BFGS keeps its curvature pairs across a resampling.
 - **The target after a resampling.** $P^n$ projected at the new points from the frozen $u^n$, as eq. (2.4) defines it (Finding 2 tests the other reading).
 - **Projection.** Our solution of the local problem (2.4), not the algorithms of the paper's references [26, 30]; a test checks it against a brute-force search.

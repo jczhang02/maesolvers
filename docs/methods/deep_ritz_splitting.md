@@ -91,6 +91,7 @@ The preset takes the parameters of its parts flat: `DeepRitzSplitting(cells=0, s
 
 - The paper does not give the epochs per training, the iteration count, the split of each training between Adam and L-BFGS, the learning rate, the initial parameters or the volume pool; the defaults above read the first two from the markers of its figures, the split from Section 5 as described, and choose the rest.
 - Each iteration's training starts from the sampler's fixed points, the same in every iteration; v1 (Section 6.1) says the points of each iteration are "initialized randomly uniformly", which may mean a fresh draw.
+- The start trains on the sampler's points without resampling, our reading: the paper does not say whether the adaptive sampling runs during the start, and its adaptive starts sit above its uniform ones in Figures 4(c) and 8(c), so it may.
 - The resampling does not reset L-BFGS: its curvature pairs from before a resampling stay in its memory, as nothing in the paper says otherwise.
 - The splitting has no convergence test, as in the paper: it always makes `iterations` iterations, and `Result.info["converged"]` is False.
 
