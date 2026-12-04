@@ -184,6 +184,8 @@ Sections 4.3 to 4.5 (an ellipse onto a rotated ellipse, Gaussian densities on th
 - With a target density, every evaluation of the loss computes $\nabla u$ at the interior points once more, copies it to the CPU, evaluates $g$ and $\nabla g$ in numpy (twice $d$ more evaluations of $g$ for central differences) and copies the values back, so on a GPU it waits for the device once per evaluation.
   The central differences carry an error of order $\varepsilon^{2/3}$ relative to the scale of $g$, far below the residual the training reaches.
   $g$ is evaluated wherever $\nabla u$ lies, outside the target too, so it must be defined and positive on all of $\mathbb{R}^d$.
+  Caboussat and Peruso truncate their target densities to the target instead: $g = \chi_Y$ in Sections 4.2, 4.4, 4.6 and 4.7, and in Section 4.5, their one non-uniform target, a Gaussian times $\chi_{[0, 1]^2}$, zero outside the square; they print no rule for $f / g(\nabla u)$ where $\nabla u$ leaves $Y$.
+  Ours must stay positive outside $Y$, as the uniform density is $g = 1$ everywhere rather than $\chi_Y$, so a reproduction of Section 4.5 extends the Gaussian past the square, which changes the problem only where $\nabla u$ leaves the target.
 
 ## Reproduction
 
