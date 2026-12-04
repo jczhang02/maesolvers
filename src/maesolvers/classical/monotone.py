@@ -28,6 +28,7 @@ The numerical kernels are module-level pure functions: :func:`stencil_frames`,
 from __future__ import annotations
 
 import itertools
+import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import ClassVar, Literal, cast
@@ -131,7 +132,7 @@ def stencil_frames(points: int) -> np.ndarray:
         (
             v
             for v in itertools.product(steps, repeat=dim)
-            if any(v) and next(c for c in v if c) > 0 and np.gcd.reduce(v) == 1
+            if any(v) and next(c for c in v if c) > 0 and math.gcd(*v) == 1
         ),
         key=lambda v: (sum(map(abs, v)), [-abs(c) for c in v], [-c for c in v]),
     )

@@ -230,13 +230,13 @@ ELLIPSE = Problem(
     Ellipse((0.0, 0.0), (0.8, 0.4)),
     # Uniform densities on X and Y: f = |Y| / |X| = det M_Y / det M_X.
     _constant(float(np.linalg.det(M_Y) / np.linalg.det(M_X))),
-    Transport(MatrixEllipse(tuple(map(tuple, M_Y)))),  # type: ignore[arg-type]
+    Transport(MatrixEllipse(tuple(map(tuple, M_Y)))),
     exact=lambda x: 0.5 * np.einsum("...i,ij,...j->...", x, ellipse_map(), x),
     note="BFO 2014, Section 6.2: the ellipse M_X B_1 onto M_Y B_1.",
 )
 HALF_DISKS = Problem(
     "halfdisks",
-    HalfDisks(),  # type: ignore[arg-type]
+    HalfDisks(),
     _constant(1.0),  # the two half-disks have the area of the target disk
     Transport(Disk((0.0, 0.0), 0.85)),
     note="BFO 2014, Section 6.3: two half-disks onto the disk of radius 0.85.",

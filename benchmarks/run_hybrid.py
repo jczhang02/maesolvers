@@ -33,7 +33,15 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from run_monotone17 import JCP_N, cone, printed, published_value, write
+from run_monotone17 import (
+    BOUNDARIES,
+    JCP_N,
+    Boundary,
+    cone,
+    printed,
+    published_value,
+    write,
+)
 from scipy.sparse.linalg import spsolve
 
 from maesolvers import (
@@ -52,7 +60,6 @@ from maesolvers import (
 from maesolvers.metrics import evaluate
 
 HERE = Path(__file__).parent
-BOUNDARIES = ("narrow", "interpolate")
 PROBLEMS = {"T1": T1, "T2": T2, "T20": T20}
 
 # Froese-Oberman, J. Comput. Phys. 230 (2011), Table 3, column "Hybrid", as
@@ -113,7 +120,7 @@ def solve(
     return {**logger.evaluation, **result.info}, result
 
 
-def sequence(task: tuple[str, str, str, bool]) -> list[dict[str, Any]]:
+def sequence(task: tuple[str, Boundary, str, bool]) -> list[dict[str, Any]]:
     """The rows of hybrid.csv for one problem, boundary and grid convention."""
     name, boundary, convention, log = task
     rows = []
@@ -148,7 +155,7 @@ def sequence(task: tuple[str, str, str, bool]) -> list[dict[str, Any]]:
     return rows
 
 
-MAIN_TASKS: list[tuple[str, str, str]] = [
+MAIN_TASKS: list[tuple[str, Boundary, str]] = [
     *((name, b, "1/N") for name in ("T1", "T2", "T20") for b in BOUNDARIES),
     ("T2", "narrow", "1/(N-1)"),
     # x0 is a node only for even n, so the cone is run with n = N - 1, as in
@@ -189,7 +196,7 @@ def checks(task: tuple[str, str, int, Any, bool]) -> dict[str, Any]:
     else:  # "steps"
         solver = FDHybrid(n=N, max_iter=variant)
         start = "monotone"
-    scheme_label = type(solver.scheme).__name__  # type: ignore[attr-defined]
+    scheme_label = type(solver.scheme).__name__
     run_name = f"check={check} N={N} scheme={scheme_label} variant={variant}"
     m, _ = solve(solver, problem, run_name, log)
     print(f"{name} {run_name}: max {m['max']:.4g} its {m['iterations']}", flush=True)

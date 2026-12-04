@@ -12,19 +12,19 @@ def _f(x):
     return np.ones(np.shape(x)[:-1])
 
 
-def _problem(**kwargs):
+def _problem(**kwargs: object):
     defaults = dict(name="X", domain=Box((0, 0), (1, 1)), f=_f, boundary=Dirichlet(_f))
-    return Problem(**{**defaults, **kwargs})
+    return Problem(**{**defaults, **kwargs})  # ty: ignore[invalid-argument-type]
 
 
 def test_dirichlet_needs_a_callable():
     with pytest.raises(TypeError, match=re.escape("Dirichlet.g")):
-        Dirichlet(1.0)
+        Dirichlet(1.0)  # ty: ignore[invalid-argument-type]
 
 
 def test_transport_needs_a_domain_target():
     with pytest.raises(TypeError, match=re.escape("Transport.target")):
-        Transport((0.0, 0.0))
+        Transport((0.0, 0.0))  # ty: ignore[invalid-argument-type]
 
 
 def test_problem_carries_its_dimension():

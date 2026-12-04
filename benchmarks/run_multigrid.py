@@ -86,6 +86,7 @@ from maesolvers import (
 )
 from maesolvers.classical.multigrid import (
     MultigridContext,
+    Ordering,
     _operator,
     _sweep,
     _with_ring,
@@ -223,11 +224,15 @@ FIELDS = (
 )
 
 
-def cases() -> list[tuple[int, str, str, int]]:
+Case = tuple[int, str, Ordering, int]
+"""(table, problem, ordering, N) of one row of multigrid.csv."""
+
+
+def cases() -> list[Case]:
     """Every (table, problem, ordering, N), the largest grids first."""
-    out = []
+    out: list[Case] = []
     for (table, problem), rows in PUBLISHED.items():
-        orderings = (
+        orderings: tuple[Ordering, ...] = (
             ("red-black",)
             if table == 1
             else ("lexicographic",)
@@ -293,7 +298,7 @@ def gauss_seidel(
     }
 
 
-def run_case(case: tuple[int, str, str, int], log: bool) -> dict[str, Any]:
+def run_case(case: Case, log: bool) -> dict[str, Any]:
     """Run one row of multigrid.csv."""
     table, name, ordering, n = case
     problem = CATALOGUE[name]
@@ -394,11 +399,11 @@ def _error(problem: Problem, values: np.ndarray, nodes: np.ndarray) -> float:
     return float(np.max(np.abs(values - problem.exact(nodes))))
 
 
-def _paper_ordering(table: int) -> str:
+def _paper_ordering(table: int) -> Ordering:
     return "red-black" if table == 1 else "lexicographic"
 
 
-def _work(args: tuple[tuple[int, str, str, int], bool]) -> dict[str, Any]:
+def _work(args: tuple[Case, bool]) -> dict[str, Any]:
     return run_case(*args)
 
 
@@ -511,7 +516,7 @@ CHECK_FIELDS = (
     "commit",
 )
 
-CheckCase = tuple[str, str, int, str, int | None]
+CheckCase = tuple[str, Ordering, int, str, int | None]
 """(problem, ordering, N, variant, cycles or None for the paper's stopping rule)."""
 
 
@@ -536,7 +541,7 @@ def checks() -> list[CheckCase]:
         for n in (64, 128)
         for k in (5, 10, 15, 20, 30)
     ]
-    sizes = {"T9": THREE_D, "T46": THREE_D, "T28": THREE_D}
+    sizes: dict[str, tuple[int, ...]] = {"T9": THREE_D, "T46": THREE_D, "T28": THREE_D}
     sizes |= {"T1": TWO_D[:4], "T3": TWO_D[:4]}
     interpolation: list[CheckCase] = [
         (name, "lexicographic", n, v, 1)
@@ -559,7 +564,9 @@ def run_check(case: CheckCase, log: bool) -> dict[str, Any]:
     name, ordering, n, variant, cycles = case
     problem = CATALOGUE[name]
     scheme = ClampedBox(n=n) if variant == "clamped" else StandardBox(n=n)
-    budget = {"max_iter": 50} if cycles is None else {"max_iter": cycles}
+    budget: dict[str, float] = (
+        {"max_iter": 50} if cycles is None else {"max_iter": cycles}
+    )
     if cycles is not None:
         budget["tol"] = CONVERGED_TOL
     solver = VARIANTS[variant](scheme=scheme, ordering=ordering, **budget)

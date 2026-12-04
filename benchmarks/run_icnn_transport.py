@@ -59,6 +59,7 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from multiprocessing import get_context
 from pathlib import Path
+from typing import TypedDict
 
 import numpy as np
 from comparison import with_parts
@@ -73,6 +74,7 @@ from maesolvers.metrics import (
     summarize_errors,
 )
 from maesolvers.neural import Collocation, NeuralSolver, sample_interior
+from maesolvers.neural.solver import Accelerator
 
 HERE = Path(__file__).parent
 CSV = HERE / "icnn_t12.csv"
@@ -88,6 +90,18 @@ BOOTSTRAP = 10_000
 
 OPTIONS = ("init_std", "fit_steps", "adam_lr", "adam_steps", "max_steps", "accelerator")
 """Preset settings the command line can change; a change needs --out."""
+
+
+class Options(TypedDict):
+    """The values of :data:`OPTIONS`, as keyword arguments of the preset."""
+
+    init_std: float
+    fit_steps: int
+    adam_lr: float
+    adam_steps: int
+    max_steps: int
+    accelerator: Accelerator
+
 
 FIELDS = (
     "schedule",
@@ -153,21 +167,23 @@ class SharedAngleSampler(TransportSampler):
 
 def gradient_errors(result, points: np.ndarray) -> dict[str, float]:
     """``gradient_map_error`` of a result on T12 at the points, by central differences."""
-    return gradient_map_error(
-        gradient_fd(result.u, points), gradient_fd(T12.exact, points)
-    )
+    exact = T12.exact
+    assert exact is not None
+    return gradient_map_error(gradient_fd(result.u, points), gradient_fd(exact, points))
 
 
-def solver(schedule: str, seed: int, options: dict) -> TransportICNN:
+def solver(schedule: str, seed: int, options: Options) -> TransportICNN:
     """The preset with the options, Adam for every step under the ``adam`` schedule."""
     preset = TransportICNN(seed=seed, **options)
     if schedule == "adam":
-        return TransportICNN(seed=seed, **{**options, "adam_steps": preset.max_steps})
+        adam_only = options.copy()
+        adam_only["adam_steps"] = preset.max_steps
+        return TransportICNN(seed=seed, **adam_only)
     return preset
 
 
 def run_seed(
-    schedule: str, seed: int, options: dict, name: str, shared_angles: bool = False
+    schedule: str, seed: int, options: Options, name: str, shared_angles: bool = False
 ) -> dict:
     """Train one seed under one schedule, log it to MLflow, return its row.
 
@@ -361,7 +377,14 @@ def main() -> None:
     if args.exact_map:
         exact_map(args.seeds, args.out or CSV)
         return
-    options = {name: getattr(args, name) for name in OPTIONS}
+    options = Options(
+        init_std=args.init_std,
+        fit_steps=args.fit_steps,
+        adam_lr=args.adam_lr,
+        adam_steps=args.adam_steps,
+        max_steps=args.max_steps,
+        accelerator=args.accelerator,
+    )
     changed = {
         k: v
         for k, v in options.items()

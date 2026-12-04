@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import warnings
 from dataclasses import dataclass, field
-from typing import ClassVar, Generic, Literal, TypeVar
+from typing import TYPE_CHECKING, ClassVar, Generic, Literal, TypedDict, TypeVar
 
 from maesolvers.classical.filtered import Filtered
 from maesolvers.classical.hybrid import Hybrid
@@ -20,6 +20,7 @@ from maesolvers.classical.iterations import (
     Newton,
     PoissonIteration,
     PolicyIteration,
+    SchemeIteration,
 )
 from maesolvers.classical.mixed import MixedHJB
 from maesolvers.classical.monotone import Monotone17, stencil_dimension
@@ -34,9 +35,22 @@ from maesolvers.core.problem import Problem
 from maesolvers.core.solver import UnsupportedProblemError
 from maesolvers.core.transport import can_check_mass_balance, check_mass_balance
 
+# A preset lists its mixin before the iteration, so at run time the mixin's
+# ``super()`` reaches the iteration and ``self`` has the iteration's fields. A type
+# checker learns that from this base. At run time the base is an empty class:
+# inheriting the iteration there would copy its fields, with SchemeIteration's
+# defaults, into the mixin, and they would override the defaults of the preset's
+# own iteration.
+if TYPE_CHECKING:
+    _IterationBase = SchemeIteration
+else:
+
+    class _IterationBase:
+        """Empty at run time; a type checker sees SchemeIteration."""
+
 
 @dataclass(frozen=True, kw_only=True)
-class _Standard9Preset:
+class _Standard9Preset(_IterationBase):
     """The fields and support of a preset on :class:`Standard9`.
 
     Listed first among a preset's bases, so its ``__post_init__`` builds the
@@ -56,7 +70,7 @@ class _Standard9Preset:
         object.__setattr__(self, "scheme", scheme)
         object.__setattr__(self, "n", scheme.n)
         object.__setattr__(self, "spline_degree", scheme.spline_degree)
-        super().__post_init__()  # type: ignore[misc]
+        super().__post_init__()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -121,7 +135,7 @@ class FDPoisson(_Standard9Preset, PoissonIteration):
 _SquareSchemeT = TypeVar("_SquareSchemeT", Monotone17, Hybrid, Filtered, MixedHJB)
 
 
-class _SquareBoxCheck(Generic[_SquareSchemeT]):
+class _SquareBoxCheck(_IterationBase, Generic[_SquareSchemeT]):
     """The ``check`` of a preset whose scheme needs a box with equal sides.
 
     Listed among a preset's bases before the iteration, whose ``check`` it
@@ -153,7 +167,7 @@ class _SquareBoxCheck(Generic[_SquareSchemeT]):
                 f"{type(self).__name__} does not support {problem.name}: "
                 f"{type(self.scheme).__name__} needs a Box with equal sides"
             )
-        super().check(problem)  # type: ignore[misc]
+        super().check(problem)
 
     def _declares(self, problem: Problem) -> bool:
         """Whether the preset's class declares the problem's domain, boundary and dimension."""
@@ -196,7 +210,7 @@ class _Monotone17Preset(_SquareBoxCheck[Monotone17]):
         object.__setattr__(self, "stencil", scheme.stencil)
         object.__setattr__(self, "jacobian_floor", scheme.jacobian_floor)
         object.__setattr__(self, "spline_degree", scheme.spline_degree)
-        super().__post_init__()  # type: ignore[misc]
+        super().__post_init__()
 
     def check(self, problem: Problem) -> None:
         """Raise if the scheme does not support the problem.
@@ -306,7 +320,7 @@ class _HybridPreset(_SquareBoxCheck[Hybrid]):
             boundary=scheme.boundary,
             jacobian_floor=scheme.jacobian_floor,
             spline_degree=scheme.spline_degree,
-            tol=self.tol,  # type: ignore[attr-defined]
+            tol=self.tol,
         )
         object.__setattr__(self, "scheme", scheme)
         object.__setattr__(self, "start", start)
@@ -319,7 +333,7 @@ class _HybridPreset(_SquareBoxCheck[Hybrid]):
             "band",
         ):
             object.__setattr__(self, name, getattr(scheme, name))
-        super().__post_init__()  # type: ignore[misc]
+        super().__post_init__()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -412,7 +426,7 @@ class _FilteredPreset(_SquareBoxCheck[Filtered]):
         object.__setattr__(self, "jacobian_floor", monotone.jacobian_floor)
         object.__setattr__(self, "epsilon", scheme.epsilon)
         object.__setattr__(self, "spline_degree", monotone.spline_degree)
-        super().__post_init__()  # type: ignore[misc]
+        super().__post_init__()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -484,7 +498,7 @@ class _MixedPreset(_SquareBoxCheck[MixedHJB]):
         object.__setattr__(self, "angles", scheme.angles)
         object.__setattr__(self, "wide_search", scheme.wide_search)
         object.__setattr__(self, "spline_degree", scheme.spline_degree)
-        super().__post_init__()  # type: ignore[misc]
+        super().__post_init__()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -535,7 +549,7 @@ class FDMixed(_MixedPreset, PolicyIteration):
 
 
 @dataclass(frozen=True, kw_only=True)
-class _StandardBoxPreset:
+class _StandardBoxPreset(_IterationBase):
     """The fields and support of a preset on :class:`StandardBox`.
 
     Listed first among a preset's bases, so its ``__post_init__`` builds the
@@ -555,7 +569,7 @@ class _StandardBoxPreset:
         object.__setattr__(self, "scheme", scheme)
         object.__setattr__(self, "n", scheme.n)
         object.__setattr__(self, "spline_degree", scheme.spline_degree)
-        super().__post_init__()  # type: ignore[misc]
+        super().__post_init__()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -595,8 +609,19 @@ class FDMultigrid(_StandardBoxPreset, Multigrid):
     """
 
 
+class _SecondBoundaryShared(TypedDict):
+    """The fields the filtered scheme and its monotone start share."""
+
+    n: int
+    stencil: Literal[9, 17, 33]
+    directions: int | None
+    box: Box | None
+    jacobian_floor: float
+    spline_degree: int
+
+
 @dataclass(frozen=True, kw_only=True)
-class _SecondBoundaryPreset:
+class _SecondBoundaryPreset(_IterationBase):
     """The fields and support of a preset on :class:`SecondBoundary`.
 
     Listed first among a preset's bases, so its ``__post_init__`` builds the
@@ -619,7 +644,7 @@ class _SecondBoundaryPreset:
     spline_degree: int = SecondBoundary.spline_degree
 
     def __post_init__(self) -> None:
-        shared = {
+        shared: _SecondBoundaryShared = {
             "n": self.n,
             "stencil": self.stencil,
             "directions": self.directions,
@@ -629,12 +654,12 @@ class _SecondBoundaryPreset:
         }
         scheme = SecondBoundary(interior="filtered", epsilon=self.epsilon, **shared)
         monotone = SecondBoundary(interior="monotone", **shared)
-        start = Newton(scheme=monotone, max_iter=200, tol=self.tol)  # type: ignore[attr-defined]
+        start = Newton(scheme=monotone, max_iter=200, tol=self.tol)
         object.__setattr__(self, "scheme", scheme)
         object.__setattr__(self, "start", start)
         for name in (*shared, "epsilon"):
             object.__setattr__(self, name, getattr(scheme, name))
-        super().__post_init__()  # type: ignore[misc]
+        super().__post_init__()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -727,7 +752,7 @@ class FDTransport(_SecondBoundaryPreset, Newton):
 
 
 @dataclass(frozen=True, kw_only=True)
-class _SemiLagrangianPreset:
+class _SemiLagrangianPreset(_IterationBase):
     """The fields and support of a preset on :class:`SemiLagrangian`.
 
     Listed first among a preset's bases, so its ``__post_init__`` builds the
@@ -750,7 +775,7 @@ class _SemiLagrangianPreset:
         object.__setattr__(self, "scheme", scheme)
         for name in ("n", "stencil_factor", "directions"):
             object.__setattr__(self, name, getattr(scheme, name))
-        super().__post_init__()  # type: ignore[misc]
+        super().__post_init__()
 
 
 @dataclass(frozen=True, kw_only=True)

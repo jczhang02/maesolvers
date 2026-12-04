@@ -145,7 +145,7 @@ def test_max_iter_must_be_positive():
 def test_an_iterative_solver_must_name_its_measure():
     @dataclass(frozen=True, kw_only=True)
     class Unnamed(Halving):
-        measure = None
+        measure = None  # ty: ignore[invalid-assignment]
 
     with pytest.raises(TypeError, match="measure"):
         Unnamed()
@@ -153,12 +153,12 @@ def test_an_iterative_solver_must_name_its_measure():
 
 def test_solvers_take_keyword_arguments_only():
     with pytest.raises(TypeError):
-        FDNewton(64)
+        FDNewton(64)  # ty: ignore[too-many-positional-arguments]
 
 
 def test_solvers_are_frozen():
     with pytest.raises(dataclasses.FrozenInstanceError):
-        FDNewton().n = 32
+        FDNewton().n = 32  # ty: ignore[invalid-assignment]
 
 
 def test_hparams_record_the_class_and_every_field():
@@ -457,7 +457,9 @@ def test_grid_solvers_report_nodes_and_their_hessian(solver):
 
 def test_result_arrays_are_read_only():
     result = FDNewton(n=8).solve(T1)
+    assert result.interior is not None
     for array in (result.nodes, result.values, result.node_hessian):
+        assert array is not None
         with pytest.raises(ValueError, match="read-only"):
             array[0] = 99.0
     with pytest.raises(ValueError, match="read-only"):

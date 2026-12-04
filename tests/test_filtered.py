@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 import scipy.sparse as sp
 from centred import C2_CENTRED
+from narrow import present
 
 from maesolvers import (
     SOLVERS,
@@ -79,7 +80,7 @@ class NoLaplace(Cells):
 
     n: int = 12
     angular_resolution: float = 0.1
-    solve_laplace = None  # type: ignore[assignment]
+    solve_laplace = None
 
 
 def _filtered(n=12, stencil=17, epsilon=None):
@@ -142,7 +143,7 @@ def test_the_residual_is_the_accurate_one_near_and_the_monotone_one_far(epsilon)
     scheme = _filtered(n=10, epsilon=epsilon)
     grid = scheme.discretize(T2)
     rng = np.random.default_rng(0)
-    exact = T2.exact(grid.accurate.nodes[grid.accurate.interior])
+    exact = present(T2.exact)(grid.accurate.nodes[grid.accurate.interior])
     v = exact + 1e-3 * rng.standard_normal(exact.size)
     fa = Standard9(n=10).residual(grid.accurate, v)
     fm = Monotone17(n=10).residual(grid.monotone, v)
@@ -160,7 +161,7 @@ def test_the_jacobian_is_the_papers_approximation():
     scheme = _filtered(n=10, epsilon=0.05)
     grid = scheme.discretize(T2)
     rng = np.random.default_rng(1)
-    v = T2.exact(grid.accurate.nodes[grid.accurate.interior])
+    v = present(T2.exact)(grid.accurate.nodes[grid.accurate.interior])
     v = v + 1e-3 * rng.standard_normal(v.size)
     ja = Standard9(n=10).jacobian(grid.accurate, v)
     jm = Monotone17(n=10).jacobian(grid.monotone, v)
@@ -177,7 +178,7 @@ def test_the_jacobian_is_the_accurate_one_on_a_smooth_problem():
     # and so is its derivative.
     scheme = _filtered(n=8)
     grid = scheme.discretize(C2_CENTRED)
-    v = C2_CENTRED.exact(grid.accurate.nodes[grid.accurate.interior])
+    v = present(C2_CENTRED.exact)(grid.accurate.nodes[grid.accurate.interior])
     np.testing.assert_allclose(
         scheme.jacobian(grid, v).toarray(),
         Standard9(n=8).jacobian(grid.accurate, v).toarray(),
@@ -197,14 +198,18 @@ def test_on_the_smooth_centred_example_it_is_the_standard_scheme():
         result = FDFiltered(n=30, stencil=stencil).solve(C2_CENTRED)
         assert result.info["converged"] and result.info["monotone_fraction"] == 0.0
         standard = Newton(scheme=Standard9(n=30)).solve(C2_CENTRED)
-        np.testing.assert_allclose(result.values, standard.values, atol=1e-12)
+        np.testing.assert_allclose(
+            present(result.values), present(standard.values), atol=1e-12
+        )
 
 
 def test_far_from_the_accurate_scheme_it_is_the_monotone_scheme():
     result = FDFiltered(n=16, epsilon=1e-9).solve(T20)
     monotone = FDMonotone(n=16).solve(T20)
     assert result.info["converged"] and result.info["monotone_fraction"] > 0.5
-    np.testing.assert_allclose(result.values, monotone.values, atol=1e-9)
+    np.testing.assert_allclose(
+        present(result.values), present(monotone.values), atol=1e-9
+    )
 
 
 def test_the_solution_is_the_accurate_parts_with_the_filter_diagnostics():
@@ -295,9 +300,9 @@ def test_filtered_is_a_frozen_keyword_only_part():
     assert _filtered(epsilon=np.float64(0.5)) == _filtered(epsilon=0.5)
     assert type(_filtered(epsilon=np.float64(0.5)).epsilon) is float
     with pytest.raises(TypeError):
-        Filtered(Standard9(), Monotone17())  # type: ignore[misc]
+        Filtered(Standard9(), Monotone17())  # ty: ignore[missing-argument, too-many-positional-arguments]
     with pytest.raises(dataclasses.FrozenInstanceError):
-        _filtered().epsilon = 1.0  # type: ignore[misc]
+        _filtered().epsilon = 1.0
 
 
 @pytest.mark.parametrize("problem", [C2_CENTRED, T20])

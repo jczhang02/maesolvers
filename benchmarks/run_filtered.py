@@ -48,10 +48,10 @@ import dataclasses
 import math
 from multiprocessing import Pool
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
-from run_monotone17 import SmoothMonotone17, cone
+from run_monotone17 import BOUNDARIES, SmoothMonotone17, cone
 from scipy.sparse.linalg import spsolve
 
 from maesolvers import (
@@ -82,7 +82,9 @@ from maesolvers.metrics import evaluate
 
 HERE = Path(__file__).parent
 SIZES = (31, 63, 127, 255, 361)
-STENCILS = (9, 17, 33)
+Stencil = Literal[9, 17, 33]
+Boundary = Literal["narrow", "interpolate"]
+STENCILS: tuple[Stencil, ...] = (9, 17, 33)
 X0 = np.array([0.5, 0.5])
 
 
@@ -233,17 +235,25 @@ BACK = 8
 
 
 def make(
-    scheme: str, n: int, stencil: int, boundary: str, max_iter: int = 200
+    scheme: str,
+    n: int,
+    stencil: Stencil,
+    boundary: Boundary | Literal[""],
+    max_iter: int = 200,
 ) -> Solver:
-    """The solver of one row."""
+    """The solver of one row; ``boundary`` is empty only for the "standard" column."""
     if scheme == "filtered":
+        assert boundary != ""
         return FDFiltered(n=n, stencil=stencil, boundary=boundary, max_iter=max_iter)
     if scheme == "monotone":
+        assert boundary != ""
         return FDMonotone(n=n, stencil=stencil, boundary=boundary)
     return FDPoisson(n=n)
 
 
-def sequence(task: tuple[str, str, int, str, str, bool]) -> list[dict[str, Any]]:
+def sequence(
+    task: tuple[str, str, Stencil, Boundary | Literal[""], str, bool],
+) -> list[dict[str, Any]]:
     """The rows of filtered.csv for one problem, scheme, stencil, boundary, grid."""
     name, scheme, stencil, boundary, convention, log = task
     sizes = SIZES if convention == "1/(N-1)" else SIZES[:2]
@@ -347,7 +357,7 @@ JCP_FLOOR = 1e-8
 """The Jacobian floor of FO 2011 (JCP, Section 7.2), times 1 / (2 h^2)."""
 
 
-def checks(task: tuple[str, str, int, int, Any, bool]) -> dict[str, Any]:
+def checks(task: tuple[str, str, int, Stencil, Any, bool]) -> dict[str, Any]:
     """One row of filtered_checks.csv.
 
     ``task`` is (check, problem, N, stencil, variant, log), all at n = N - 1;
@@ -417,7 +427,7 @@ def checks(task: tuple[str, str, int, int, Any, bool]) -> dict[str, Any]:
     }
 
 
-CHECK_TASKS: list[tuple[str, str, int, int, Any]] = [
+CHECK_TASKS: list[tuple[str, str, int, Stencil, Any]] = [
     # The slowest first, so that the pool does not end on one long solve.
     *(
         ("undamped", "T2", N, stencil, "")
@@ -488,12 +498,12 @@ def main() -> None:
             rows = pool.map(checks, [(*task, log) for task in CHECK_TASKS], 1)
         write(args.out / "filtered_checks.csv", rows)
         return
-    tasks = [
+    tasks: list[tuple[str, str, Stencil, Boundary | Literal[""], str, bool]] = [
         (name, scheme, stencil, boundary, convention, log)
         for name in ("C2-centred", "T20", "T2", "T21")
         for scheme in ("filtered", "monotone")
         for stencil in STENCILS
-        for boundary in ("narrow", "interpolate")
+        for boundary in BOUNDARIES
         for convention in ("1/(N-1)", "1/N")
         if not (stencil == 9 and boundary == "interpolate")  # the same stencil
         if convention == "1/(N-1)" or (boundary == "narrow" and stencil == 17)

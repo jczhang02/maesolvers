@@ -7,6 +7,7 @@ import importlib.util
 import json
 import math
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from unittest import mock
 
@@ -23,6 +24,8 @@ from maesolvers import (
     T12,
     T20,
     Box,
+    FDMonotone,
+    FDNewton,
     NeuralSolver,
     PenaltyMLP,
     Problem,
@@ -74,7 +77,7 @@ def _classical(**fields: object) -> dict[str, str]:
     return _row(**{**defaults, **fields})
 
 
-def _seeds(errors: list[float | None], problem: str = "T1") -> list[dict[str, str]]:
+def _seeds(errors: Sequence[float | None], problem: str = "T1") -> list[dict[str, str]]:
     """Neural rows, one per seed; None for a failed seed."""
     return [
         _row(
@@ -134,10 +137,10 @@ def test_unsupported_reason_says_why(solver, problem, reason):
 
 
 def test_unsupported_reason_names_the_stencil_of_the_dimension():
-    solver = SOLVERS["FDMonotone"](stencil=17)
+    solver = FDMonotone(stencil=17)
     assert not solver.supports(T9)
     assert comparison.unsupported_reason(solver, T9) == "3D: stencil=19"
-    assert SOLVERS["FDMonotone"]().supports(T9)
+    assert FDMonotone().supports(T9)
 
 
 def test_preset_options_go_to_the_presets_that_take_them():
@@ -180,8 +183,10 @@ def test_threshold_is_a_share_of_the_exact_oscillation():
 
 
 def test_threshold_ignores_a_constant_added_to_the_solution():
+    exact = T1.exact
+    assert exact is not None
     shifted = Problem(
-        "T1+1", T1.domain, T1.f, T1.boundary, exact=lambda x: T1.exact(x) + 1
+        "T1+1", T1.domain, T1.f, T1.boundary, exact=lambda x: exact(x) + 1
     )
     assert comparison.threshold(shifted) == pytest.approx(comparison.threshold(T1))
 
@@ -393,26 +398,26 @@ def test_run_one_gives_a_full_row_for_a_classical_run():
         "",
         8,
     )
-    assert json.loads(row["hparams"]) == SOLVERS["FDNewton"](n=8).hparams
+    assert json.loads(row["hparams"]) == FDNewton(n=8).hparams
     assert row["converged"] is True and row["stop"] == "" and row["device"] == "cpu"
     assert 0.0 < row["max"] < 1e-2 and row["threads"] == 1
 
 
 @dataclasses.dataclass(frozen=True)
-class _Raises(SOLVERS["FDNewton"]):
+class _Raises(FDNewton):
     def setup(self, problem):
         raise RuntimeError("no  grid\nhere")
 
 
 @dataclasses.dataclass(frozen=True)
-class _Diverges(SOLVERS["FDNewton"]):
+class _Diverges(FDNewton):
     def finalize(self, problem, context, state):
         solution = super().finalize(problem, context, state)
         return dataclasses.replace(solution, info={**solution.info, "stop": "diverged"})
 
 
 @dataclasses.dataclass(frozen=True)
-class _NotFinite(SOLVERS["FDNewton"]):
+class _NotFinite(FDNewton):
     def finalize(self, problem, context, state):
         solution = super().finalize(problem, context, state)
         nan = np.full_like(solution.values, np.nan)

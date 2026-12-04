@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from narrow import dirichlet_of, present
 
 from maesolvers import T1, T2, T8, T12, Box, Dirichlet, Disk, Problem, Result
 from maesolvers.metrics import (
@@ -92,7 +93,7 @@ def test_grid_result_is_measured_at_its_nodes_and_on_the_grid():
         T1,
         _shifted(T1, 2e-3),
         nodes=nodes,
-        values=T1.exact(nodes) + np.array([1e-3, -3e-3]),
+        values=present(T1.exact)(nodes) + np.array([1e-3, -3e-3]),
     )
     m = evaluate(result)
     assert m["max"] == pytest.approx(3e-3)
@@ -102,7 +103,9 @@ def test_grid_result_is_measured_at_its_nodes_and_on_the_grid():
 
 def test_transport_errors_ignore_the_constant():
     nodes = shared_grid(T12.domain)[::50]
-    result = Result(T12, _shifted(T12, 7.0), nodes=nodes, values=T12.exact(nodes) - 4.0)
+    result = Result(
+        T12, _shifted(T12, 7.0), nodes=nodes, values=present(T12.exact)(nodes) - 4.0
+    )
     m = evaluate(result)
     for key in ("max", "rms", "max_grid", "rms_grid"):
         assert m[key] == pytest.approx(0.0, abs=1e-12)
@@ -119,7 +122,13 @@ def test_nan_solution_gives_nan_errors():
 
 def _node_result(nodes, hess):
     nodes = np.asarray(nodes, dtype=float)
-    return Result(T1, T1.exact, nodes=nodes, values=T1.exact(nodes), node_hessian=hess)
+    return Result(
+        T1,
+        present(T1.exact),
+        nodes=nodes,
+        values=present(T1.exact)(nodes),
+        node_hessian=hess,
+    )
 
 
 def test_node_hessian_convexity_ignores_boundary_nodes():
@@ -156,9 +165,9 @@ def test_node_hessian_convexity_uses_the_method_interior_mask():
     interior = np.arange(len(nodes)) >= len(rim)
     result = Result(
         T8,
-        T8.exact,
+        present(T8.exact),
         nodes=nodes,
-        values=T8.exact(nodes),
+        values=present(T8.exact)(nodes),
         node_hessian=hess,
         interior=interior,
     )
@@ -179,20 +188,20 @@ def test_nan_callable_hessian_on_the_shared_grid_is_not_convex():
         out[1:] = np.nan
         return out
 
-    m = evaluate(Result(T8, T8.exact, hessian=hessian))
+    m = evaluate(Result(T8, present(T8.exact), hessian=hessian))
     assert np.isnan(m["nonconvex_fraction"]) and np.isnan(m["eigmin"])
     assert m["eigmin_exact"] == pytest.approx(1.0, abs=1e-6)
 
 
 def test_callable_hessian_convexity_on_the_shared_grid():
-    m = evaluate(Result(T8, T8.exact, hessian=_exact_hessian_t8))
+    m = evaluate(Result(T8, present(T8.exact), hessian=_exact_hessian_t8))
     assert m["nonconvex_fraction"] == 0.0
     assert m["eigmin"] == 1.0 and m["eigmin_exact"] == pytest.approx(1.0, abs=1e-6)
 
 
 def test_concave_branch_is_fully_nonconvex():
     concave = Result(
-        T8, lambda x: -T8.exact(x), hessian=lambda x: -_exact_hessian_t8(x)
+        T8, lambda x: -present(T8.exact)(x), hessian=lambda x: -_exact_hessian_t8(x)
     )
     m = evaluate(concave)
     assert m["nonconvex_fraction"] == 1.0 and m["eigmin"] == -1.0
@@ -200,14 +209,14 @@ def test_concave_branch_is_fully_nonconvex():
 
 def test_exact_eigmin_ignores_points_where_the_stencil_leaves_the_domain():
     # T2's exact solution is NaN beyond the corner (1, 1) of the shared grid.
-    hess = lambda x: _hessian_fd(T2.exact, np.asarray(x) - 1e-3)  # noqa: E731
-    m = evaluate(Result(T2, T2.exact, hessian=hess))
+    hess = lambda x: _hessian_fd(present(T2.exact), np.asarray(x) - 1e-3)  # noqa: E731
+    m = evaluate(Result(T2, present(T2.exact), hessian=hess))
     assert np.isfinite(m["eigmin_exact"]) and m["eigmin_exact"] > 0
 
 
 def test_cost_fields_come_from_info():
     info = {"time": 0.5, "iterations": 4, "unknowns": 900, "converged": True}
-    m = evaluate(Result(T1, T1.exact, info=info))
+    m = evaluate(Result(T1, present(T1.exact), info=info))
     assert (m["time"], m["iterations"], m["unknowns"]) == (0.5, 4, 900)
     assert "converged" not in m
 
@@ -217,10 +226,10 @@ def test_observables_are_reported_by_name():
         "U0",
         Disk((0, 0), 1),
         f=T8.f,
-        boundary=Dirichlet(T8.boundary.g),
-        observables={"u_origin": lambda u: u(np.zeros(2))},
+        boundary=Dirichlet(dirichlet_of(T8).g),
+        observables={"u_origin": lambda u: float(u(np.zeros(2)))},
     )
-    m = evaluate(Result(problem, lambda x: 0.75 + T8.exact(x)))
+    m = evaluate(Result(problem, lambda x: 0.75 + present(T8.exact)(x)))
     assert m == {"u_origin": 0.25}
 
 
@@ -229,12 +238,12 @@ def test_observable_may_not_shadow_a_metric():
         "BAD", T1.domain, T1.f, T1.boundary, observables={"max": lambda u: 0.0}
     )
     with pytest.raises(ValueError, match="shadows"):
-        evaluate(Result(problem, T1.exact))
+        evaluate(Result(problem, present(T1.exact)))
 
 
 def test_hessian_fd_is_second_order_accurate():
     points = np.array([[0.3, 0.7], [0.5, 0.1]])
-    hess = _hessian_fd(T1.exact, points)
+    hess = _hessian_fd(present(T1.exact), points)
     r2 = np.sum(points**2, axis=-1)
     expected = np.exp(r2 / 2)[:, None, None] * (
         np.eye(2) + points[:, :, None] * points[:, None, :]
@@ -259,14 +268,9 @@ def _seed(error):
 def test_summarize_all_seeds_succeed():
     results = [_seed(e) for e in np.linspace(1e-3, 1e-2, 10)]
     s = summarize(results, threshold=5.5e-3)
-    assert s == Summary(
-        median=pytest.approx(5.5e-3),
-        q05=pytest.approx(1.45e-3),
-        q95=pytest.approx(9.55e-3),
-        success_rate=0.5,
-        seeds=10,
-        failed=0,
-    )
+    assert isinstance(s, Summary)
+    assert (s.median, s.q05, s.q95) == pytest.approx((5.5e-3, 1.45e-3, 9.55e-3))
+    assert (s.success_rate, s.seeds, s.failed) == (0.5, 10, 0)
 
 
 def test_summarize_counts_failed_seeds_as_infinite():
@@ -311,14 +315,14 @@ def test_summarize_median_fails_when_exactly_half_fail():
 
 def test_summarize_reads_the_requested_key():
     info = {"time": 0.1}
-    s = summarize([Result(T1, T1.exact, info=info)], threshold=0.5, key="time")
+    s = summarize([Result(T1, present(T1.exact), info=info)], threshold=0.5, key="time")
     assert s.median == 0.1 and s.success_rate == 1.0
 
 
 def test_summarize_needs_the_key_in_every_result():
     no_exact = Problem("NOEXACT", T1.domain, T1.f, T1.boundary)
     with pytest.raises(KeyError):
-        summarize([Result(no_exact, T1.exact)], threshold=1.0)
+        summarize([Result(no_exact, present(T1.exact))], threshold=1.0)
 
 
 @pytest.mark.parametrize(("seeds", "threshold"), [(0, 1.0), (1, 0.0)])

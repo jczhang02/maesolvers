@@ -34,17 +34,32 @@ from maesolvers import (
     UnsupportedProblemError,
 )
 from maesolvers.core import Ellipse
-from maesolvers.neural import Loss, Network, Sampler
+from maesolvers.neural import Loss, Network, Optimizer, Sampler
+from maesolvers.neural.solver import Accelerator
 
 
-def _solver(**kwargs):
-    parts = {
-        "network": HardDirichlet(network=MLP()),
-        "loss": PenaltyLoss(),
-        "sampler": UniformSampler(),
-        "optimizer": LBFGS(),
-    }
-    return NeuralSolver(**{**parts, **kwargs})
+def _solver(
+    *,
+    network: Network | None = None,
+    loss: Loss | None = None,
+    sampler: Sampler | None = None,
+    optimizer: Optimizer | None = None,
+    max_steps: int = 1000,
+    tol: float = 1e-5,
+    seed: int = 0,
+    accelerator: Accelerator = "cpu",
+) -> NeuralSolver:
+    """A solver of the default parts; each part you leave out takes a default."""
+    return NeuralSolver(
+        network=HardDirichlet(network=MLP()) if network is None else network,
+        loss=PenaltyLoss() if loss is None else loss,
+        sampler=UniformSampler() if sampler is None else sampler,
+        optimizer=LBFGS() if optimizer is None else optimizer,
+        max_steps=max_steps,
+        tol=tol,
+        seed=seed,
+        accelerator=accelerator,
+    )
 
 
 def test_the_preset_is_the_paper_composition():
@@ -201,34 +216,34 @@ def test_a_solver_with_a_loss_on_dirichlet_data_refuses_a_transport_problem():
     ("make", "error", "message"),
     [
         (lambda: MLP(width=0), ValueError, "width must be at least 1"),
-        (lambda: MLP(depth=2.0), TypeError, "depth must be an integer"),
-        (lambda: MLP(activation="relu"), ValueError, "activation must be"),
-        (lambda: HardDirichlet(network=MLP, fit_steps=1), TypeError, "write MLP"),
-        (lambda: HardDirichlet(network=PenaltyLoss()), TypeError, "subclass Network"),
+        (lambda: MLP(depth=2.0), TypeError, "depth must be an integer"),  # ty: ignore[invalid-argument-type]
+        (lambda: MLP(activation="relu"), ValueError, "activation must be"),  # ty: ignore[invalid-argument-type]
+        (lambda: HardDirichlet(network=MLP, fit_steps=1), TypeError, "write MLP"),  # ty: ignore[invalid-argument-type]
+        (lambda: HardDirichlet(network=PenaltyLoss()), TypeError, "subclass Network"),  # ty: ignore[invalid-argument-type]
         (lambda: HardDirichlet(network=MLP(), fit_steps=0), ValueError, "fit_steps"),
         (lambda: HardDirichlet(network=MLP(), fit_tol=0), ValueError, "fit_tol"),
         (lambda: PenaltyLoss(convexity_weight=-1), ValueError, "nonnegative"),
-        (lambda: PenaltyLoss(boundary_weight="1"), TypeError, "real number"),
+        (lambda: PenaltyLoss(boundary_weight="1"), TypeError, "real number"),  # ty: ignore[invalid-argument-type]
         (lambda: LBFGS(lr=0), ValueError, "lr must be positive"),
         (lambda: LBFGS(history_size=0), ValueError, "history_size"),
         (lambda: Adam(lr=float("nan")), ValueError, "lr must be positive"),
         (lambda: _solver(max_steps=0), ValueError, "max_steps must be at least 1"),
         (lambda: _solver(tol=0.0), ValueError, "tol must be positive"),
         (lambda: _solver(seed=-1), ValueError, "seed must be at least 0"),
-        (lambda: _solver(accelerator="tpu"), ValueError, "accelerator must be"),
-        (lambda: _solver(sampler=MLP()), TypeError, "sampler must subclass Sampler"),
+        (lambda: _solver(accelerator="tpu"), ValueError, "accelerator must be"),  # ty: ignore[invalid-argument-type]
+        (lambda: _solver(sampler=MLP()), TypeError, "sampler must subclass Sampler"),  # ty: ignore[invalid-argument-type]
         (
             lambda: PenaltyMLP(boundary_points=0),
             ValueError,
             "boundary_points must be at least 1",
         ),
         (lambda: PenaltyMLP(fit_tol=-1.0), ValueError, "fit_tol must be positive"),
-        (lambda: PenaltyMLP(width=1.5), TypeError, "width must be an integer"),
+        (lambda: PenaltyMLP(width=1.5), TypeError, "width must be an integer"),  # ty: ignore[invalid-argument-type]
         (lambda: ICNN(width=0), ValueError, "width must be at least 1"),
-        (lambda: ICNN(depth=1.0), TypeError, "depth must be an integer"),
+        (lambda: ICNN(depth=1.0), TypeError, "depth must be an integer"),  # ty: ignore[invalid-argument-type]
         (lambda: ICNN(init_std=0.0), ValueError, "init_std must be positive"),
         (
-            lambda: PenaltyLoss(equation_at_boundary="yes"),
+            lambda: PenaltyLoss(equation_at_boundary="yes"),  # ty: ignore[invalid-argument-type]
             TypeError,
             "equation_at_boundary must be a bool",
         ),
@@ -266,12 +281,12 @@ def test_a_part_needs_its_own_frozen_dataclass_decorator():
 
 
 def test_parts_store_plain_numbers():
-    mlp = MLP(width=np.int64(4))
+    mlp = MLP(width=np.int64(4))  # ty: ignore[invalid-argument-type]
     assert type(mlp.width) is int
-    assert type(PenaltyLoss(convexity_weight=np.float32(2)).convexity_weight) is float
-    assert type(PenaltyMLP(interior_points=np.int32(10)).interior_points) is int
-    assert type(ICNN(depth=np.int64(2)).depth) is int
-    flag = PenaltyLoss(equation_at_boundary=np.bool_(True)).equation_at_boundary
+    assert type(PenaltyLoss(convexity_weight=np.float32(2)).convexity_weight) is float  # ty: ignore[invalid-argument-type]
+    assert type(PenaltyMLP(interior_points=np.int32(10)).interior_points) is int  # ty: ignore[invalid-argument-type]
+    assert type(ICNN(depth=np.int64(2)).depth) is int  # ty: ignore[invalid-argument-type]
+    flag = PenaltyLoss(equation_at_boundary=np.bool_(True)).equation_at_boundary  # ty: ignore[invalid-argument-type]
     assert flag is True
 
 
