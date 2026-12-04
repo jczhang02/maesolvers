@@ -35,7 +35,7 @@ The tables below are columns of the CSV, with the ratios ours over the curve.
 
 The paper's curve lies between $2 \times 10^{-16}$ and $1 \times 10^{-15}$; ours between $4.7 \times 10^{-16}$ and $1.6 \times 10^{-15}$, the rounding level of $\lvert U \rvert \le 4$.
 At every $n$ a superbase with an entry $3$ attains the minimum (`superbase_width`), outside the 8-point stencil, so the refinement of Algorithm 2 is what makes the scheme exact here, as the paper says.
-The final max residual grows like $h^{-2}$, from $5.9 \times 10^{-14}$ at $n = 6$ to $7.9 \times 10^{-11}$ at $n = 150$: rounding in second differences of a function of size $4$, divided by $h^2$; at $n = 150$ it is within a factor $1.3$ of `Newton`'s tolerance $10^{-10}$, and at $n = 200$, $1.26 \times 10^{-10}$, it is above it, so Newton stops unconverged after $9$ steps with the error at the rounding level; the start, `FDMonotone`, stops unconverged there too, after $53$ steps.
+The final max residual grows roughly like $h^{-2}$, from $5.9 \times 10^{-14}$ at $n = 6$ to $7.9 \times 10^{-11}$ at $n = 150$: rounding in second differences of a function of size $4$, divided by $h^2$; at $n = 150$ it is within a factor $1.3$ of `Newton`'s tolerance $10^{-10}$, and at $n = 200$, $1.26 \times 10^{-10}$, it is above it, so Newton stops unconverged after $9$ steps with the error at the rounding level; the start, `FDMonotone`, stops unconverged there too, after $53$ steps.
 
 ## T24, the smoothed cone: figure only
 
@@ -133,11 +133,12 @@ Inside the disk $f = \varepsilon^2 = 10^{-12}$ in both forms, below `Newton`'s t
 
 ## Finding 4: on the flat test Newton sometimes stalls
 
-Where $f$ nearly vanishes the derivatives of $h$ nearly vanish, and our semi-smooth Newton with a halving line search on the max residual stops when no step length decreases it.
+Our semi-smooth Newton with a halving line search on the max residual stops when no step length decreases it.
 On the flat test it stopped unconverged on $7$ of the $44$ solves.
 On $101$ cells, in both forms, it stopped with max residuals $5.3 \times 10^{-2}$ (printed) and $2.0 \times 10^{-2}$ (with the $\tfrac12$), and the error is about $5$ times the trend of the neighbouring grids.
 On $151$ cells (with the $\tfrac12$) it stopped at $3.3 \times 10^{-3}$, and on $21$ cells (both forms; with the $\tfrac12$ the monotone start did not converge either), $50$ and $200$ cells (with the $\tfrac12$) between $6 \times 10^{-9}$ and $3 \times 10^{-7}$, just above the tolerance; there the error is on the trend.
 On T2, T23 and T24 every solve converged from the monotone root, but for T23 at $n = 200$, where the rounding floor of the residual lies above the tolerance (the T23 section).
+Two features of the flat test may cause the stalls, and we did not separate them: $f = 10^{-12}$ on the disk, where the derivatives of $h$ nearly vanish, and the tangential eigenvalue of $D^2 U$, which vanishes at the circle $\lvert x - x_0 \rvert = 0.2$, so that the minimising superbases grow long there (`superbase_width` $7$ to $14$ from $n = 150$ on, against at most $3$ on T23, T24 and T2).
 The paper's step counts on this test grow too, from $12$ to $35$.
 
 ## Finding 5: Newton steps and cost
