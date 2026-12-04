@@ -116,6 +116,27 @@ def test_the_ritz_loss_takes_the_transport_terms_on_a_transport_problem():
     assert float(terms["into"]) == float(terms["onto"]) == 0.0
 
 
+def test_the_ritz_loss_weights_both_transport_terms_by_c():
+    # grad u = 2 x maps the boundary points (1, 0) and (0, 1) to (2, 0) and
+    # (0, 2), off the target's boundary points (1, 0), (0, 1) and (0, 0).
+    # into: from each image to its nearest target point, 1 and 1, mean 1;
+    # onto: from each target point to its nearest image, 1, 1 and 4, mean 2.
+    batch = _batch(
+        boundary=torch.tensor([[1.0, 0.0], [0.0, 1.0]], dtype=torch.float64),
+        g=None,
+        target=transport_of(T12).target,
+        target_boundary=torch.tensor(
+            [[1.0, 0.0], [0.0, 1.0], [0.0, 0.0]], dtype=torch.float64
+        ),
+        hessian_target=torch.eye(2).expand(50, 2, 2),
+    )
+    terms = RitzLoss(boundary_weight=10.0)(_Quadratic(2.0), batch)
+    assert float(terms["hessian"]) == pytest.approx(2.0)  # |2 I - I|^2
+    assert float(terms["into"]) == pytest.approx(1.0)
+    assert float(terms["onto"]) == pytest.approx(2.0)
+    assert float(terms["loss"]) == pytest.approx(2.0 + 10.0 * (1.0 + 2.0))
+
+
 def test_the_poisson_ritz_energy_of_the_start():
     batch = _batch()
     terms = PoissonRitzLoss()(_Quadratic(), batch)
