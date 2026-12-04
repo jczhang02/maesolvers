@@ -267,6 +267,27 @@ def test_the_interpolant_gives_the_same_values_in_blocks(monkeypatch):
     np.testing.assert_array_equal(interpolant(basis, dofs)(points), whole)
 
 
+@pytest.mark.parametrize("domain", [OFF_DISK, UNIT_CUBE])
+def test_a_point_its_nearest_cells_miss_is_found_among_every_cell(domain, monkeypatch):
+    # On the meshes of domain_mesh the cells of the 16 or 48 nearest centroids
+    # hold every point inside the mesh. With two, many points lie in neither,
+    # and only the search over every cell finds their cell.
+    from maesolvers.fem import functions
+
+    monkeypatch.setattr(functions, "_CANDIDATES", {2: 2, 3: 2})
+    rng = np.random.default_rng(3)
+    basis = lagrange_basis(domain_mesh(domain, 4), 2)
+    dofs = rng.normal(size=basis.N)
+    points = _inside(basis.mesh, rng, per_cell=2)
+    locator = functions._Locator(basis.mesh)
+    _, nearest = locator.tree.query(points, k=locator.candidates)
+    best = locator._score(points, nearest).max(axis=1)
+    assert np.any(best < -functions._INSIDE)  # the nearest cells miss some points
+    ours = interpolant(basis, dofs)(points)
+    theirs = basis.interpolator(dofs)(points.T)
+    np.testing.assert_allclose(ours, theirs, rtol=0, atol=1e-12)
+
+
 # The finite-element Solution -------------------------------------------------
 
 
