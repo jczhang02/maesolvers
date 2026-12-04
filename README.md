@@ -302,6 +302,9 @@ The equation term, which the paper prints as a sum, explains part of the gap: re
 The convex PINN of Caboussat-Peruso 2025 (`TransportICNN`) reaches the statistical level on T12 for the errors of Table 2's L-BFGS row: the root mean square error of $\nabla u$ is $2.1 \times 10^{-3}$ ($5$% to $95$%: $1.4 \times 10^{-3}$ to $3.8 \times 10^{-3}$) over seeds $0$ to $9$, against a mean of $2.67 \times 10^{-3}$ over the paper's ten runs, which also lies, just, inside the bootstrap band of our mean ($1.8 \times 10^{-3}$ to $2.8 \times 10^{-3}$).
 The agreement is in the errors only: the same row's final loss is a mismatch, and Finding 3 suggests that the error agreement may be in part a coincidence.
 Its Adam row and the final losses are a mismatch: the paper's L-BFGS loss lies ten times below both our trained seeds and the level the exact map leaves at independent random points on the two boundaries, and our Adam trains further than the paper's (`benchmarks/icnn.md`, Findings 3 and 4).
+The Legendre-KAN of Hu-Jin-Li 2025 (`DirichletKAN`) reaches the statistical level on Table 4.5 (T5 on $(0, 1)^2$) and on the max errors of Tables 4.6 (the paper's max form of T4) and 4.7 (T9), over seeds $0$ to $9$ at the paper's training points; its MLP baseline does on Table 4.2.
+On T1, the paper's first example, it is a mismatch: its max error is $9.3 \times 10^{-3}$ ($5$% to $95$%: $6.0 \times 10^{-3}$ to $4.7 \times 10^{-2}$) against $1.64 \times 10^{-3}$ in Table 4.2.
+On T3b, T3c and T10 it is a mismatch by $13$ to $943$ times: most seeds end on a concave or partly concave function, which the loss at points does not tell from the convex solution ([`benchmarks/kan.md`](benchmarks/kan.md), Finding 3).
 
 <details>
 <summary><strong>Redraw the figure</strong></summary>

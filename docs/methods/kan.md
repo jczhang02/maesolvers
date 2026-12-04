@@ -82,7 +82,10 @@ The parts compose with the others: `LegendreKAN` and `PINNLoss` work in any dime
   The parts are not limited: compose `NeuralSolver` with `LegendreKAN`, `PINNLoss` and a sampler of the domain for 3D, 4D, a disk or a polygon.
 - The adaptive sampling of Section 3.3 is not implemented: it needs the exact solution during the training, which a solver of a problem without one does not have; a sampler that refines by the residual would be a separate variant (ADR 0008).
 - The boundary condition is a penalty, so $u_\theta$ meets it only approximately.
-- Nothing keeps the network convex; `evaluate` reports the non-convex fraction of the shared grid (`benchmarks/kan.md`).
-- With a fixed number of Adam steps at learning rate $0.01$, the final error depends on where the last steps land: the loss oscillates, and the paper's own Table 4.5 has a larger error at epoch $20000$ than at $16000$.
+- Nothing keeps the network convex, and in 2D and 4D a concave or partly concave function also solves the equation at points, so the loss does not tell it from the convex solution: on T3b, T3c and T10 most seeds end on such a function, with median errors $13$ to $943$ times the paper's (`benchmarks/kan.md`, Finding 3).
+  `evaluate` reports the non-convex fraction of the shared grid; on T1 and the 3D T9 nearly every seed stays convex.
+- A right-hand side that is not square integrable, such as T3c's $(9/8) \lvert x \rvert^{-1}$, makes the mean squared residual depend on the few collocation points nearest its singularity (`benchmarks/kan.md`, Finding 4).
+- On the smooth T1, the paper's own example, the trained network's median errors are about $6$ times those of Table 4.2 (`benchmarks/kan.md`).
+- With a fixed number of Adam steps at learning rate $0.01$, the final error depends on where the last steps land: errors jump by up to $56$ times between epochs $4000$ apart (by $90$ times for the paper's MLP), and the paper's own Table 4.5 has a larger error at epoch $20000$ than at $16000$ (`benchmarks/kan.md`, Finding 5).
 - On a grid that does not depend on the seed, the seeds differ only in the initial network, so the spread over seeds understates the spread over point sets.
 - The training is deterministic only on one machine with one torch thread count; `result.info` records `device` and `threads`.
