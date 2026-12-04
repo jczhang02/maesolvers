@@ -41,6 +41,7 @@ from maesolvers.neural import (
     Projection,
     Resampler,
     monge_ampere_projection,
+    samplers,
 )
 from maesolvers.neural.samplers import sample_interior
 from maesolvers.neural.splitting import PAPER_EPOCHS, PAPER_REFINE_EPOCHS
@@ -218,6 +219,48 @@ def test_each_cell_gets_points_in_proportion_to_the_indicator_at_its_seed(
     np.testing.assert_allclose(
         weights, volume[cell] / np.asarray(expected)[cell], rtol=1e-12
     )
+
+
+def test_a_cell_that_outgrows_the_pool_takes_its_points_from_new_pools(monkeypatch):
+    # 1000 d_s / 23 = 43.48, 86.96, 173.91, 304.35, 391.30 for d = 1, 2, 4, 7,
+    # 9: the floors leave three points, which go to the three largest
+    # remainders, 0.96, 0.91 and 0.48, so the cells get 44, 87, 174, 304 and
+    # 391 points, and the last two more than a whole pool of 200 holds.
+    from scipy.spatial import KDTree
+
+    draws = []
+
+    def recording(domain, n, rng):
+        out = sample_interior(domain, n, rng)
+        draws.append(out)
+        return out
+
+    monkeypatch.setattr(samplers, "sample_interior", recording)
+    expected = np.array([44, 87, 174, 304, 391])
+    resampler = VoronoiResampler(cells=5, pool=200)
+    box = Box((0.0, 0.0), (1.0, 1.0))
+    indicator = _AtTheSeeds([1.0, 2.0, 4.0, 7.0, 9.0])
+    points, weights = resampler.resample(box, 1000, indicator, np.random.default_rng(0))
+    assert len(indicator.calls) == 1
+    seeds = indicator.calls[0]
+    # The seeds, the first pool, then one new pool per round of redraws.
+    assert [len(d) for d in draws[:2]] == [5, 200]
+    np.testing.assert_array_equal(draws[0], seeds)
+    assert len(draws) > 2 and all(len(d) == 200 for d in draws[2:])
+    tree = KDTree(seeds)
+    first = np.bincount(tree.query(draws[1])[1], minlength=5)
+    assert np.all(first > 0)  # every cell is usable, so the counts above hold
+    assert np.any(expected > first)  # a cell needs more than the first pool holds
+    assert len(points) == len(weights) == 1000
+    assert len(np.unique(points, axis=0)) == 1000  # no pool point taken twice
+    pooled = {tuple(p) for d in draws[1:] for p in d}
+    assert all(tuple(p) in pooled for p in points)  # each a point of a pool
+    cell = tree.query(points)[1]  # the cell of a point is its nearest seed
+    np.testing.assert_array_equal(np.bincount(cell, minlength=5), expected)
+    # |C_s| is the share of the first pool in cell s; the later pools only
+    # supply points.
+    volume = first / 200
+    np.testing.assert_allclose(weights, volume[cell] / expected[cell], rtol=1e-12)
 
 
 def test_a_vanishing_indicator_draws_by_the_cell_volumes():
