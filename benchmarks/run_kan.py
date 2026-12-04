@@ -35,14 +35,14 @@ seeds are those of ``DirichletKAN`` there; the others on a GPU
 otherwise. The receipts were made on a100server from the repository root by
 (kan.md, Rerun)::
 
-    python benchmarks/run_kan.py 4.2 --out benchmarks/kan_table4_2.csv
-    python benchmarks/run_kan.py 4.2-mlp --accelerator cpu --out ...
-    python benchmarks/run_kan.py 4.4 --accelerator cpu --out ...   # 4.5, 4.6 too
+    python benchmarks/run_kan.py 4.2 --out ...
     env CUDA_VISIBLE_DEVICES=3 python benchmarks/run_kan.py 4.3 --workers 3 --out ...
-    env CUDA_VISIBLE_DEVICES=3 python benchmarks/run_kan.py 4.7 --workers 3 --out ...
-    env CUDA_VISIBLE_DEVICES=2 python benchmarks/run_kan.py 4.8 --seeds 0 1 2 3 4 \
-        --workers 5 --out ...   # and seeds 5 to 9 on another GPU, then concatenated
+    env CUDA_VISIBLE_DEVICES=3 python benchmarks/run_kan.py 4.4 --workers 4 --out ...
+    env CUDA_VISIBLE_DEVICES=2 python benchmarks/run_kan.py 4.8 --seeds 0 1 2 3 4 \\
+        --workers 5 --out ...   # seeds 5 to 9 on another GPU, then concatenated
     python benchmarks/run_kan.py --summary   # the bands of every CSV, for kan.md
+
+and alike for the other tables.
 """
 
 from __future__ import annotations
@@ -156,7 +156,8 @@ class SiLUMLP(Network):
 
 
 _EXACT: dict[tuple[str, int, str], torch.Tensor] = {}
-"""The exact solution at the training points, by problem, count and device."""
+"""The exact solution at the training points of the current seed, by problem,
+count and device; ``Setting.solver`` empties it."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -204,7 +205,14 @@ class Setting:
     accelerator: Literal["cpu", "gpu"] = "gpu"
 
     def solver(self, seed: int, max_steps: int | None = None) -> NeuralSolver:
-        """The table's solver for one seed, with the paper's errors among its terms."""
+        """The table's solver for one seed, with the paper's errors among its terms.
+
+        Empties the cache of exact values: a random sampler draws other
+        points for another seed, and a worker process trains seed after
+        seed (until d4a8a71 the cache outlived the seed, so the receipts of
+        Tables 4.3 and 4.4 ran one seed per worker; kan.md).
+        """
+        _EXACT.clear()
         preset = DirichletKAN()  # Table 4.1: loss weight, optimizer, tol
         return NeuralSolver(
             network=self.network,
