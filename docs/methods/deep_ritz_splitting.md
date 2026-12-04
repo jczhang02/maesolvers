@@ -103,6 +103,7 @@ The preset takes the parameters of its parts flat: `DeepRitzSplitting(cells=0, s
   Projecting from the network being trained instead gives the paper's adaptive curve on T1 (Finding 2 there); the preset keeps eq. (2.4).
 - On T1b the Deep Ritz start is far from the solution (median relative Hessian error $42$%, two seeds above $100$%) and changes much from one schedule to another, and the splitting stagnates from there (Finding 3 there); a boundary weight of $1000$ or $10000$ halves the start's median error, which suggests $C = 100$ holds the boundary too loosely at $\alpha = 4$, but the whole schedule is not measured with it (issue #111).
 - 2D Dirichlet problems only for the preset: the projection is the $2 \times 2$ one, and the Poisson start needs Dirichlet data.
+  The preset takes a `ConvexPolygon`, as its sampler and resampler draw points in one, but its accuracy on a polygon is not measured.
   `SplittingSolver` takes a transport problem with `start=None` and an `IdentityStart` network, but its accuracy there is not measured (`benchmarks/deep_ritz_splitting.md`, Not compared).
 - No target density (ADR 0009): a `SplittingSolver` handles an equation form only if its loss, its start and its projection all declare it, and none of the shipped ones does.
 - The paper's Table 2 times its runs on its own hardware; ours run on a shared server, so the wall times and their speed-ups are recorded, not judged.
