@@ -88,7 +88,8 @@ T9, $(0, 1)^3$, $51^3$ shared points:
 
 The CSV also has `rms`, `rms_grid`, the number of cells and unknowns, `nonconvex_fraction` (zero in every P2 row) and the times to build the mesh and the `Solution`.
 The machine was shared with other runs (load average up to $125$ on $128$ cores), so the times are indicative only: the first run, stopped in Finding 4, took $9$ to $15$ s for the P2 solves at $n = 256$ in 2D, $16$ s for P2 at $n = 16$ in 3D, and about $0.2$ s and $1.7$ to $2.1$ s for `evaluate` in 2D and 3D, on a quieter machine.
-Its rows agree with this receipt's to the digits it printed; the later commits changed only how the points are searched in blocks, the tests and the documentation.
+Its rows agree with this receipt's to the digits it printed; the commits between the two changed only how the points are searched in blocks, the tests and the documentation.
+The commits after 754012e change no number here: besides types, tests and documentation, they make `lagrange_basis`, `interpolant` and `solution` refuse a mesh that is not affine, which `domain_mesh` never makes.
 
 ## What the numbers say
 
@@ -101,8 +102,8 @@ Its rows agree with this receipt's to the digits it printed; the later commits c
    The polygon's Poisson problem with $g = 0$ has another solution, within order $h^2$ of T8's, and both elements converge to it: the error against T8's solution falls at order $2.0$ (P2) and $1.8$ (P1), and P2's at $n = 256$, $5.8 \times 10^{-6}$, is about $260$ times that on expdisk, whose data are the solution continued inside.
    P2 reads $g$ at the edge's two ends and its midpoint, so the function vanishes along the whole edge and its second derivative along the edge is $0$ on every boundary cell, where the solution's is $1$.
    The vertices one ring in average these cells with the inner ones, and `eigmin` tends to $2/3$, not to the solution's $1$, from $0.707$ at $n = 8$ to $0.6667$ at $n = 256$; `nonconvex_fraction` stays $0$.
-   So a finite-element method of 0.3 that reads the P2 Hessian near a curved boundary, such as a Newton linearisation of $\det D^2 u_h$ on the cells, meets a consistency error of order $1$ there on T8, and on any problem whose data are not the solution continued inside; curved boundary cells (isoparametric P2, scikit-fem's `MeshTri2`) or such data remove it.
-   `maesolvers.fem` leaves that choice to the methods; `poisson` states the limit.
+   So a finite-element method of 0.3 that reads the P2 Hessian near a curved boundary, such as a Newton linearisation of $\det D^2 u_h$ on the cells, meets a consistency error of order $1$ there on T8, and on any problem whose data are not the solution continued inside; curved boundary cells (isoparametric P2, scikit-fem's `MeshTri2`) or such data would remove it.
+   `maesolvers.fem` takes straight-edged cells only: `lagrange_basis`, `interpolant` and `solution` raise `TypeError` for `MeshTri2`, whose points include the edge nodes and whose cells are not affine, so a method that takes curved cells brings its own basis and its own way to a `Solution`; `poisson` states the limit.
 3. Continuing the nearest boundary cell's polynomial past the polygon keeps the order.
    On expdisk the shared grid reaches into the slivers between the polygon and the circle, where `u` continues the boundary cell's polynomial, and `max_grid` converges at the same order as `max`, $2.92$ for P2 and $2.00$ for P1 at $n = 256$, at about twice the vertex error for P2.
    `tests/test_fem.py` checks that a quadratic is exact there under P2.

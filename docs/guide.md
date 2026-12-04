@@ -368,6 +368,7 @@ It imports without scikit-fem; its functions need the `fem` extra (`pip install 
 - `domain_mesh(domain, n)` meshes a 2D or 3D `Box` (`box_mesh`) or a `Disk` (`disk_mesh`) with $n$ cells per side of the bounding box, as the grids count them (ADR 0001).
   On a box the vertices are the nodes of `BoxGrid(box, n)`, each cell split into $2$ triangles or $6$ tetrahedra; on a disk, rings of vertices $2 R / n$ apart (for even $n$), the outer ring on the circle, so the mesh covers the inscribed polygon.
 - `lagrange_basis(mesh, degree)` puts P1 or P2 elements on it, a scikit-fem `Basis`.
+  It takes straight-edged (affine) cells only, and so do `interpolant` and `solution`: a curved mesh such as scikit-fem's `MeshTri2` raises `TypeError`.
 - `poisson(basis, source, boundary)` solves $\Delta u = $ `source` with $u = $ `boundary` at the boundary degrees of freedom, and returns the degrees of freedom.
 - `solution(basis, dofs)` returns the `Solution` of a solver's `finalize`: the mesh vertices as `nodes`, the function's values there, `interior` from the mesh (not from the domain's floating-point test), `u` through `interpolant(basis, dofs)`, and for P2 the Hessian, constant on each cell and averaged at each vertex over the cells around it, as `node_hessian`.
 

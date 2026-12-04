@@ -8,9 +8,13 @@ the mesh vertices are the result's nodes (unstructured, shape ``(M, d)``),
 so :func:`~maesolvers.metrics.evaluate` measures the primary error there and
 reads the interpolant only on the shared grid (ADR 0007).
 
-Both take Lagrange elements on triangles or tetrahedra, whose first degree of
-freedom at each vertex is the value there, such as those of
-:func:`~maesolvers.fem.lagrange_basis`.
+Both take Lagrange elements on straight-edged triangles or tetrahedra (an
+affine mesh, scikit-fem's ``mesh.affine``), whose first degree of freedom at
+each vertex is the value there, such as those of
+:func:`~maesolvers.fem.lagrange_basis`. They refuse a mesh that is not
+affine, such as scikit-fem's curved ``MeshTri2`` and ``MeshTet2``: the cell
+search, the result's nodes and the cell Hessians all assume straight-edged
+cells whose vertices are the mesh's points.
 """
 
 from __future__ import annotations
@@ -108,11 +112,21 @@ class _Locator:
 
 
 def _check(basis: skfem.CellBasis, dofs: np.ndarray) -> np.ndarray:
-    """Return ``dofs`` as a read-only float copy; raise if the pair is not supported."""
+    """Return ``dofs`` as a read-only float copy; raise if the pair is not supported.
+
+    The mesh must be affine: scikit-fem's curved ``MeshTri2`` and ``MeshTet2``
+    are subclasses of ``MeshTri1`` and ``MeshTet1`` whose points include the
+    edge nodes and whose cells are not mapped affinely.
+    """
     if not isinstance(basis.mesh, (skfem.MeshTri1, skfem.MeshTet1)):
         raise TypeError(
             "a finite-element result needs a mesh of triangles or tetrahedra, "
             f"got {type(basis.mesh).__name__}"
+        )
+    if not basis.mesh.affine:
+        raise TypeError(
+            "a finite-element result needs a mesh of affine (straight-edged) "
+            f"cells, got {type(basis.mesh).__name__}"
         )
     elem = basis.elem
     if not (
@@ -186,7 +200,7 @@ def interpolant(basis: skfem.CellBasis, dofs: np.ndarray) -> Field:
     Parameters
     ----------
     basis
-        Lagrange elements on a mesh of triangles or tetrahedra.
+        Lagrange elements on an affine mesh of triangles or tetrahedra.
     dofs
         Shape ``(basis.N,)``: the degrees of freedom; copied.
 
@@ -198,7 +212,8 @@ def interpolant(basis: skfem.CellBasis, dofs: np.ndarray) -> Field:
     Raises
     ------
     TypeError
-        For another mesh or element.
+        For a mesh of other cells or one that is not affine (such as the
+        curved ``MeshTri2``), or for another element.
     ValueError
         If ``dofs`` does not match the basis.
     """
@@ -267,7 +282,7 @@ def solution(
     Parameters
     ----------
     basis
-        Lagrange elements on a mesh of triangles or tetrahedra.
+        Lagrange elements on an affine mesh of triangles or tetrahedra.
     dofs
         Shape ``(basis.N,)``: the degrees of freedom; copied.
     unknowns
@@ -283,7 +298,8 @@ def solution(
     Raises
     ------
     TypeError
-        For another mesh or element.
+        For a mesh of other cells or one that is not affine (such as the
+        curved ``MeshTri2``), or for another element.
     ValueError
         If ``dofs`` does not match the basis.
     """

@@ -185,6 +185,11 @@ def test_lagrange_basis_takes_degree_1_or_2_on_triangles_and_tetrahedra():
         lagrange_basis(box_mesh(UNIT_SQUARE, 2), 3)
     with pytest.raises(TypeError, match="triangles or tetrahedra, got MeshQuad1"):
         lagrange_basis(skfem.MeshQuad(), 1)
+    # The curved meshes subclass MeshTri1 and MeshTet1 but are not affine.
+    for curved in (skfem.MeshTri2.init_circle(1), skfem.MeshTet2.init_ball(1)):
+        name = type(curved).__name__
+        with pytest.raises(TypeError, match=f"affine .* cells, got {name}"):
+            lagrange_basis(curved, 2)
 
 
 # The interpolant -------------------------------------------------------------
@@ -319,6 +324,24 @@ def test_solution_refuses_other_elements_and_a_wrong_size():
     quad = skfem.Basis(skfem.MeshQuad(), skfem.ElementQuad1())
     with pytest.raises(TypeError, match="triangles or tetrahedra, got MeshQuad1"):
         interpolant(quad, np.zeros(quad.N))
+
+
+@pytest.mark.parametrize("dim", [2, 3])
+def test_solution_refuses_a_curved_mesh(dim):
+    # MeshTri2 and MeshTet2 subclass MeshTri1 and MeshTet1, but their points
+    # include the edge nodes and their cells are not affine: solution would
+    # return more nodes than values, and NaN vertex Hessians.
+    if dim == 2:
+        mesh, element = skfem.MeshTri2.init_circle(3), skfem.ElementTriP2()
+    else:
+        mesh, element = skfem.MeshTet2.init_ball(1), skfem.ElementTetP2()
+    basis = skfem.Basis(mesh, element)
+    dofs = np.zeros(basis.N)
+    match = f"affine .* cells, got {type(mesh).__name__}"
+    with pytest.raises(TypeError, match=match):
+        solution(basis, dofs)
+    with pytest.raises(TypeError, match=match):
+        interpolant(basis, dofs)
 
 
 def test_the_dofs_are_copied():

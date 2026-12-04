@@ -152,8 +152,10 @@ def lagrange_basis(mesh: skfem.Mesh, degree: int = 2) -> skfem.CellBasis:
     Parameters
     ----------
     mesh
-        A mesh of triangles (``MeshTri``) or tetrahedra (``MeshTet``), such
-        as :func:`domain_mesh` returns.
+        A mesh of straight-edged triangles (``MeshTri``) or tetrahedra
+        (``MeshTet``), such as :func:`domain_mesh` returns. A mesh that is not
+        affine, such as scikit-fem's curved ``MeshTri2`` and ``MeshTet2``, is
+        refused: :func:`~maesolvers.fem.solution` assumes affine cells.
     degree
         1 (P1) or 2 (P2).
 
@@ -166,7 +168,8 @@ def lagrange_basis(mesh: skfem.Mesh, degree: int = 2) -> skfem.CellBasis:
     Raises
     ------
     TypeError
-        For a mesh of other cells.
+        For a mesh of other cells, or one that is not affine, such as the
+        curved ``MeshTri2``.
     ValueError
         For another degree.
     """
@@ -177,6 +180,11 @@ def lagrange_basis(mesh: skfem.Mesh, degree: int = 2) -> skfem.CellBasis:
     if kind is None:
         raise TypeError(
             "lagrange_basis needs a mesh of triangles or tetrahedra, got "
+            f"{type(mesh).__name__}"
+        )
+    if not mesh.affine:
+        raise TypeError(
+            "lagrange_basis needs a mesh of affine (straight-edged) cells, got "
             f"{type(mesh).__name__}"
         )
     element = _ELEMENTS.get((kind, degree))
