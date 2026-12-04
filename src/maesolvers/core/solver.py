@@ -27,7 +27,7 @@ import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass, field, fields, is_dataclass
-from typing import Any, ClassVar, Generic, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar
 
 import numpy as np
 
@@ -324,7 +324,13 @@ class DeclaresForms:
         When a subclass is created, if its ``forms`` names an unknown form.
     """
 
-    forms: ClassVar[frozenset[str]] = frozenset()
+    # The annotation is for the type checkers only. This module postpones
+    # annotations, and jsonargparse evaluates those of a part's bases in the
+    # globals of the part's own module, which need not import ClassVar: a
+    # runtime annotation here left Filtered's parameters unvalidated.
+    if TYPE_CHECKING:
+        forms: ClassVar[frozenset[str]]
+    forms = frozenset()
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
