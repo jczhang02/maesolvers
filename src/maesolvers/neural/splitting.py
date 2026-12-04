@@ -36,11 +36,30 @@ from maesolvers.neural.solver import NeuralSolver, _Context, _Trained
 _RESAMPLING_STREAM = 1
 """Second word of the seed of the resampling generator, apart from the collocation's."""
 
+PAPER_EPOCHS: tuple[int, ...] = (226,) + (192,) * 6 + (135, 117) + (110,) * 17
+"""Epochs of the start and of each of the 25 iterations, read from the paper's figures.
+
+The markers of Figures 3(b), 4 and 8 of arXiv 2604.27731v2, one at the end
+of every training, sit at epochs 226, 418, ..., 1378 (192 apart), 1513,
+1630, then 110 apart to 3500, each to within about 2 epochs
+(``benchmarks/deep_ritz_splitting.md``).
+"""
+
+PAPER_REFINE_EPOCHS: tuple[int, ...] = (70,) * 7 + (24, 9) + (4,) * 17
+"""L-BFGS epochs of each training of :data:`PAPER_EPOCHS`: our reading of Section 5.
+
+The paper's "up to 70 L-BFGS epochs" in the first iterations, "as few as
+4" in the later ones; the fall is put where the epochs of
+:data:`PAPER_EPOCHS` fall, iterations 7 and 8 in proportion, so that Adam
+takes 106 to 122 epochs of every iteration and 156 of the start.
+"""
+
 
 @dataclass(frozen=True, eq=False)
 class _Split(_Trained):
-    """The state :meth:`SplittingSolver.run` returns: also the data of the last training."""
+    """The state :meth:`SplittingSolver.run` returns, with the last training's loss and data."""
 
+    loss: Loss
     batch: Batch
 
 
@@ -84,11 +103,13 @@ class SplittingSolver(NeuralSolver):
 
     Every training (the start's and each iteration's) is one call of the
     shared training loop, on the solver's ``tol``, ``accelerator`` and
-    stopping tests, and has ``epochs`` epochs: ``pretrain`` takes one step
-    per epoch first, then ``optimizer`` takes ``epoch_steps`` steps per
-    epoch for the last ``refine_epochs`` epochs of the first training,
-    falling linearly (rounded down, integers) to ``last_refine_epochs`` in
-    the last; ``pretrain`` and ``optimizer`` start afresh in each training.
+    stopping tests. Training ``k`` (0 the start, ``n`` iteration ``n``)
+    has ``epochs[k]`` epochs, of which ``refine_epochs[k]`` are refinement
+    epochs (an integer gives every training the same): ``pretrain`` takes
+    one step per epoch first, then ``optimizer`` takes ``epoch_steps``
+    steps per refinement epoch; ``pretrain`` and ``optimizer`` start
+    afresh in each training. The defaults are the schedule of the paper's
+    figures (:data:`PAPER_EPOCHS`, :data:`PAPER_REFINE_EPOCHS`).
     With a ``resampler``, the interior points of each iteration's training
     start as the sampler drew them and are redrawn before every epoch the
     resampler's :meth:`~maesolvers.neural.samplers.Resampler.due` names
@@ -102,7 +123,8 @@ class SplittingSolver(NeuralSolver):
     The iteration count is fixed, as in the paper: there is no convergence
     test of the splitting, so ``Result.info["stop"]`` is ``"max_steps"``
     after the last iteration, or ``"diverged"`` when a training's loss
-    stopped being finite, which ends the solve; ``converged`` is False.
+    stopped being finite, which ends the solve (the start's included);
+    ``converged`` is False.
 
     Parameters
     ----------
@@ -125,12 +147,13 @@ class SplittingSolver(NeuralSolver):
     iterations
         Splitting iterations after the start, at least 1.
     epochs
-        Epochs of each training, at least ``refine_epochs`` (with a
-        ``pretrain``; without one each training has only its refinement
-        epochs).
-    refine_epochs, last_refine_epochs
-        Epochs of ``optimizer`` in the first training and in the last, each
-        at least 0, the first at least the last.
+        Epochs of each training, the start's first: an integer for every
+        training, or one integer per training (``iterations + 1``), each at
+        least the training's ``refine_epochs`` (with a ``pretrain``;
+        without one each training has only its refinement epochs).
+    refine_epochs
+        Epochs of ``optimizer`` in each training, in the same form, each at
+        least 0.
     epoch_steps
         Steps of ``optimizer`` per epoch, at least 1.
 
@@ -148,10 +171,12 @@ class SplittingSolver(NeuralSolver):
     ``max_steps`` is not a parameter here: it is the total step budget of
     the schedule, which :meth:`budgets` gives per training.
     ``Result.info`` holds, besides the fields of
-    :class:`~maesolvers.neural.solver.NeuralSolver` (``loss_terms`` on the
-    data of the last training), ``splitting``: one record per training,
-    the start first (iteration 0, with no training when ``start`` is None),
-    with ``iteration``, ``steps`` (the steps that updated the network),
+    :class:`~maesolvers.neural.solver.NeuralSolver` (``loss_terms``: the
+    loss of the last training on its data), ``splitting``: one record per
+    training, the start first (iteration 0, with no training when ``start``
+    is None), with ``iteration``, ``epochs`` (the epochs of the schedule up
+    to the end of this training, the start's included: the epoch axis of
+    the paper's figures), ``steps`` (the steps that updated the network),
     ``stop`` (how that training ended), ``loss`` (the loss at the start of
     its last step, None without a step), ``time`` (seconds since the run
     started, after the training) and ``parameters`` (every parameter of
@@ -166,10 +191,9 @@ class SplittingSolver(NeuralSolver):
     start: Loss | None = None
     resampler: Resampler | None = None
     pretrain: Optimizer | None = None
-    iterations: int = 16
-    epochs: int = 200
-    refine_epochs: int = 70
-    last_refine_epochs: int = 4
+    iterations: int = 25
+    epochs: int | tuple[int, ...] = PAPER_EPOCHS
+    refine_epochs: int | tuple[int, ...] = PAPER_REFINE_EPOCHS
     epoch_steps: int = 20
 
     def __post_init__(self) -> None:
@@ -181,26 +205,58 @@ class SplittingSolver(NeuralSolver):
             check_part(f"{name}.resampler", self.resampler, Resampler)
         if self.pretrain is not None:
             check_part(f"{name}.pretrain", self.pretrain, Optimizer)
-        for key, minimum in (
-            ("iterations", 1),
-            ("epochs", 1),
-            ("refine_epochs", 0),
-            ("last_refine_epochs", 0),
-            ("epoch_steps", 1),
-        ):
-            object.__setattr__(self, key, integer(key, getattr(self, key), minimum))
-        if self.last_refine_epochs > self.refine_epochs:
-            raise ValueError(
-                f"last_refine_epochs ({self.last_refine_epochs}) must not exceed "
-                f"refine_epochs ({self.refine_epochs})"
-            )
-        if self.pretrain is not None and self.epochs < self.refine_epochs:
-            raise ValueError(
-                f"epochs ({self.epochs}) must be at least refine_epochs "
-                f"({self.refine_epochs})"
-            )
+        object.__setattr__(
+            self, "iterations", integer("iterations", self.iterations, 1)
+        )
+        object.__setattr__(
+            self, "epoch_steps", integer("epoch_steps", self.epoch_steps, 1)
+        )
+        for key, minimum in (("epochs", 1), ("refine_epochs", 0)):
+            object.__setattr__(self, key, self._per_training(key, minimum))
+        if self.pretrain is not None:
+            for stage in range(self.iterations + 1):
+                epochs, refine = self.stage_epochs(stage), self.refinement(stage)
+                if epochs < refine:
+                    raise ValueError(
+                        f"epochs ({epochs}) must be at least refine_epochs "
+                        f"({refine}) in training {stage}"
+                    )
         object.__setattr__(self, "max_steps", max(1, sum(self.budgets())))
         super().__post_init__()
+
+    def _per_training(self, key: str, minimum: int) -> int | tuple[int, ...]:
+        """Check ``epochs`` or ``refine_epochs``: an integer, or one per training."""
+        value = getattr(self, key)
+        if isinstance(value, (tuple, list)):
+            out = tuple(
+                integer(f"{key}[{k}]", item, minimum) for k, item in enumerate(value)
+            )
+            if len(out) != self.iterations + 1:
+                raise ValueError(
+                    f"{key} has {len(out)} entries, one per training; with "
+                    f"iterations={self.iterations} give {self.iterations + 1}, "
+                    "or an integer"
+                )
+            return out
+        return integer(key, value, minimum)
+
+    def stage_epochs(self, stage: int) -> int:
+        """Return the epochs of a training: 0 is the start, ``n`` iteration ``n``.
+
+        Parameters
+        ----------
+        stage
+            From 0 to ``iterations``.
+
+        Returns
+        -------
+        int
+            ``epochs[stage]``, or ``epochs`` if it is an integer; without a
+            ``pretrain``, the training's :meth:`refinement` epochs.
+        """
+        if self.pretrain is None:
+            return self.refinement(stage)
+        return self.epochs if isinstance(self.epochs, int) else self.epochs[stage]
 
     def refinement(self, stage: int) -> int:
         """Return the epochs of ``optimizer`` in a training: 0 is the start, ``n`` iteration ``n``.
@@ -213,11 +269,11 @@ class SplittingSolver(NeuralSolver):
         Returns
         -------
         int
-            ``refine_epochs - (refine_epochs - last_refine_epochs) * stage //
-            iterations``.
+            ``refine_epochs[stage]``, or ``refine_epochs`` if it is an
+            integer.
         """
-        drop = self.refine_epochs - self.last_refine_epochs
-        return self.refine_epochs - drop * stage // self.iterations
+        refine = self.refine_epochs
+        return refine if isinstance(refine, int) else refine[stage]
 
     def pretraining(self, stage: int) -> int:
         """Return the steps (epochs) of ``pretrain`` in a training; 0 without a ``pretrain``.
@@ -231,7 +287,7 @@ class SplittingSolver(NeuralSolver):
         -------
         int
         """
-        return 0 if self.pretrain is None else self.epochs - self.refinement(stage)
+        return self.stage_epochs(stage) - self.refinement(stage)
 
     def budgets(self) -> tuple[int, ...]:
         """Return the step budget of every training, the start's first (0 without a start).
@@ -338,12 +394,16 @@ class SplittingSolver(NeuralSolver):
         history: list[float] = []
         records: list[dict[str, Any]] = []
         stop = "max_steps"
-        batch = base
+        batch, last = base, self.loss if self.start is None else self.start
 
         def record(stage: int, module: Any) -> None:
+            first = 1 if self.start is None else 0
             records.append(
                 {
                     "iteration": stage,
+                    "epochs": sum(
+                        self.stage_epochs(k) for k in range(first, stage + 1)
+                    ),
                     "steps": 0 if module is None else len(module.history),
                     "stop": "none" if module is None else module.stop,
                     "loss": (
@@ -397,8 +457,8 @@ class SplittingSolver(NeuralSolver):
                 else self._refresher(problem, stage, base, target, rng)
             )
             module = train(stage, self.loss, batch, refresh)
-            batch = module.data.to("cpu")
-        state = _Split(model.cpu(), stop, device, threads, batch)
+            batch, last = module.data.to("cpu"), self.loss
+        state = _Split(model.cpu(), stop, device, threads, last, batch)
         return Trace(
             state, len(history), False, tuple(history), info={"splitting": records}
         )
@@ -448,6 +508,6 @@ class SplittingSolver(NeuralSolver):
     def _final_terms(
         self, model: Any, context: _Context, state: _Trained
     ) -> "dict[str, Any]":
-        """Return the loss terms on the data of the last training."""
+        """Return the terms of the last training's loss on its data (the start's if it diverged)."""
         assert isinstance(state, _Split)
-        return self.loss(model, state.batch)
+        return state.loss(model, state.batch)

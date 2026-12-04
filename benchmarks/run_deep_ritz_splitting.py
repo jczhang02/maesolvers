@@ -8,9 +8,13 @@ exponential case, ``u = exp(alpha |x|^2 / 2)`` on the unit square, with
 60, 150`` Voronoi cells, each over ten seeds. The same seed gives every
 setting the same collocation points and the same initial network.
 
-Each row is one iterate of one run: the start (iteration 0) and the 16
+Each row is one iterate of one run: the start (iteration 0) and the 25
 splitting iterations, from the parameters the solve records after each
 training (``Result.info["splitting"]``). The columns:
+
+- ``epochs``: the epochs of the schedule to the end of the iterate's
+  training, the start's included, the epoch axis of the paper's figures
+  (226, 418, ..., 3500 on the preset's schedule);
 
 - ``hessian_error``: ``||D^2 u_NN - D^2 u||_{L^2}``, the absolute error of
   the paper's figures ("H2 error"), and ``relative_hessian_error``, that
@@ -72,7 +76,13 @@ from scipy.stats import beta, fisher_exact
 from maesolvers import T1, T8, DeepRitzSplitting, Problem, T1b, T2b, tracking
 from maesolvers.metrics import shared_grid
 from maesolvers.neural.solver import Accelerator
-from maesolvers.neural.splitting import SplittingSolver, _hessians, _tensor
+from maesolvers.neural.splitting import (
+    PAPER_EPOCHS,
+    PAPER_REFINE_EPOCHS,
+    SplittingSolver,
+    _hessians,
+    _tensor,
+)
 
 HERE = Path(__file__).parent
 CSV = HERE / "deep_ritz_splitting.csv"
@@ -99,9 +109,6 @@ def quadrature(problem: str, grid: np.ndarray) -> np.ndarray:
     return AREA[problem] * weights / weights.sum()
 
 
-EPOCHS = DeepRitzSplitting.epochs
-"""Epochs per training, the start's and each iteration's."""
-
 THRESHOLD = 0.05
 """Table 2's threshold of the relative Hessian error."""
 
@@ -125,6 +132,7 @@ FIELDS = (
     "cells",
     "seed",
     "iteration",
+    "epochs",
     "steps",
     "stop",
     "loss",
@@ -136,7 +144,7 @@ FIELDS = (
 )
 
 
-SCHEDULE = ("iterations", "epochs", "refine_epochs", "last_refine_epochs")
+SCHEDULE = ("iterations", "epochs", "refine_epochs")
 """Preset settings of the schedule the command line can change; a change needs --out."""
 
 
@@ -144,9 +152,35 @@ class Options(TypedDict):
     """The values of :data:`SCHEDULE`, as keyword arguments of the preset."""
 
     iterations: int
-    epochs: int
-    refine_epochs: int
-    last_refine_epochs: int
+    epochs: int | tuple[int, ...]
+    refine_epochs: int | tuple[int, ...]
+
+
+def schedule_options(
+    iterations: int,
+    epochs: list[int],
+    refine_epochs: list[int],
+    last_refine_epochs: int | None,
+) -> Options:
+    """The schedule of the command line: one value for every training, or one each.
+
+    With ``last_refine_epochs``, the L-BFGS epochs fall linearly, rounded
+    down, from the one ``refine_epochs`` in the start to it in the last
+    iteration, the schedule of the diagnostics before the paper's (its
+    ``short`` rows: ``--iterations 6 --epochs 40 --refine-epochs 20
+    --last-refine-epochs 4``).
+    """
+
+    def value(values: list[int]) -> int | tuple[int, ...]:
+        return values[0] if len(values) == 1 else tuple(values)
+
+    refine = value(refine_epochs)
+    if last_refine_epochs is not None:
+        if not isinstance(refine, int):
+            raise ValueError("--last-refine-epochs needs a single --refine-epochs")
+        drop = refine - last_refine_epochs
+        refine = tuple(refine - drop * k // iterations for k in range(iterations + 1))
+    return Options(iterations=iterations, epochs=value(epochs), refine_epochs=refine)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -278,9 +312,10 @@ def run_seed(
                 client.log_metric(
                     run_id, f"iterate_{key}", value, step=record["iteration"]
                 )
-            client.log_metric(
-                run_id, "iterate_time", record["time"], step=record["iteration"]
-            )
+            for key in ("time", "epochs"):
+                client.log_metric(
+                    run_id, f"iterate_{key}", record[key], step=record["iteration"]
+                )
         reached = [
             r["time"]
             for r, e in zip(records, errors, strict=True)
@@ -302,6 +337,7 @@ def run_seed(
             "cells": cells,
             "seed": seed,
             "iteration": record["iteration"],
+            "epochs": record["epochs"],
             "steps": record["steps"],
             "stop": record["stop"],
             "loss": "" if record["loss"] is None else record["loss"],
@@ -342,8 +378,8 @@ def outcomes(
 ) -> dict[tuple[str, int], list[tuple[bool, float, int]]]:
     """Per (problem, cells): each run's success, wall time in minutes and epochs, by seed.
 
-    The epochs are those to the end of the first iterate below the
-    threshold, or of the last iterate, ``EPOCHS`` per training.
+    The epochs are those of the schedule to the end of the first iterate
+    below the threshold, or of the last iterate (the column ``epochs``).
     """
     runs: dict[tuple[str, int, int], list[dict[str, str]]] = {}
     for row in rows:
@@ -356,27 +392,29 @@ def outcomes(
             r for r in iterates if float(r["relative_hessian_error"]) < THRESHOLD
         ]
         end = reached[0] if reached else iterates[-1]
-        epochs = EPOCHS * (int(end["iteration"]) + 1)
+        epochs = int(end["epochs"])
         table.setdefault((problem, cells), []).append(
             (bool(reached), float(end["time"]) / 60.0, epochs)
         )
     return table
 
 
-CURVE = (0, 1, 2, 4, 8, 16)
+CURVE = (0, 1, 2, 4, 8, 16, 25)
 """The iterates whose median error ``--summary`` prints, to read against Figures 4 and 8."""
 
 
-def curves(rows: list[dict[str, str]]) -> dict[tuple[str, int], dict[int, float]]:
-    """Per (problem, cells): the median relative Hessian error over the seeds, by iterate."""
-    errors: dict[tuple[str, int], dict[int, list[float]]] = {}
+def curves(
+    rows: list[dict[str, str]],
+) -> dict[tuple[str, int], dict[int, tuple[int, float]]]:
+    """Per (problem, cells), by iterate: its epochs and the median relative Hessian error."""
+    errors: dict[tuple[str, int], dict[int, tuple[int, list[float]]]] = {}
     for row in rows:
         key = (row["problem"], int(row["cells"]))
-        errors.setdefault(key, {}).setdefault(int(row["iteration"]), []).append(
-            float(row["relative_hessian_error"])
-        )
+        by = errors.setdefault(key, {})
+        _, values = by.setdefault(int(row["iteration"]), (int(row["epochs"]), []))
+        values.append(float(row["relative_hessian_error"]))
     return {
-        key: {k: float(np.median(v)) for k, v in sorted(by.items())}
+        key: {k: (e, float(np.median(v))) for k, (e, v) in sorted(by.items())}
         for key, by in sorted(errors.items())
     }
 
@@ -414,7 +452,9 @@ def summary(path: Path) -> None:
             )
         print(line)
     for (problem, cells), curve in curves(rows).items():
-        points = ", ".join(f"{k}: {curve[k]:.3f}" for k in CURVE if k in curve)
+        points = ", ".join(
+            f"{k} (epoch {curve[k][0]}): {curve[k][1]:.4f}" for k in CURVE if k in curve
+        )
         print(
             f"{problem} cells={cells} median relative Hessian error by iterate: {points}"
         )
@@ -486,12 +526,25 @@ def main() -> None:
         "--name", default="", help="prefix of the MLflow run names, e.g. 'smoke'"
     )
     parser.add_argument("--iterations", type=int, default=DeepRitzSplitting.iterations)
-    parser.add_argument("--epochs", type=int, default=DeepRitzSplitting.epochs)
     parser.add_argument(
-        "--refine-epochs", type=int, default=DeepRitzSplitting.refine_epochs
+        "--epochs",
+        type=int,
+        nargs="+",
+        default=list(PAPER_EPOCHS),
+        help="epochs of every training, or of each (the start's first)",
     )
     parser.add_argument(
-        "--last-refine-epochs", type=int, default=DeepRitzSplitting.last_refine_epochs
+        "--refine-epochs",
+        type=int,
+        nargs="+",
+        default=list(PAPER_REFINE_EPOCHS),
+        help="L-BFGS epochs of every training, or of each",
+    )
+    parser.add_argument(
+        "--last-refine-epochs",
+        type=int,
+        default=None,
+        help="the L-BFGS epochs fall linearly from --refine-epochs to this",
     )
     parser.add_argument(
         "--target",
@@ -515,13 +568,13 @@ def main() -> None:
     if args.poisson_start:
         poisson_start()
         return
-    options = Options(
-        iterations=args.iterations,
-        epochs=args.epochs,
-        refine_epochs=args.refine_epochs,
-        last_refine_epochs=args.last_refine_epochs,
-    )
-    changed = {k: v for k, v in options.items() if v != getattr(DeepRitzSplitting, k)}
+    try:
+        options = schedule_options(
+            args.iterations, args.epochs, args.refine_epochs, args.last_refine_epochs
+        )
+    except ValueError as error:
+        parser.error(str(error))
+    changed = {k: v for k, v in options.items() if v != getattr(DeepRitzSplitting(), k)}
     live = args.target == "live"
     default = (
         args.problems == ["T1", "T1b"]
@@ -533,7 +586,11 @@ def main() -> None:
     if not default and args.out is None:
         parser.error("the settings differ from the receipt's: give --out")
     label = " ".join(
-        [f"{k}={v}" for k, v in changed.items()] + (["target=live"] if live else [])
+        [
+            f"{k}={'/'.join(map(str, v)) if isinstance(v, tuple) else v}"
+            for k, v in changed.items()
+        ]
+        + (["target=live"] if live else [])
     )
     name = " ".join(filter(None, (args.name, "cells={} seed={}", label)))
     out = args.out or CSV

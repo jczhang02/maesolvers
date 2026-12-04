@@ -6,6 +6,9 @@ the accuracy; the accuracy is the reproduction's business
 (benchmarks/deep_ritz_splitting.md).
 """
 
+from dataclasses import dataclass
+from typing import ClassVar
+
 import numpy as np
 import pytest
 from narrow import transport_of
@@ -18,6 +21,7 @@ from maesolvers import (  # noqa: E402
     LBFGS,
     T1,
     T12,
+    Adam,
     Callback,
     DeepRitzSplitting,
     IdentityStart,
@@ -25,11 +29,19 @@ from maesolvers import (  # noqa: E402
     RitzLoss,
     SplittingSolver,
     TransportSampler,
+    UniformSampler,
     VoronoiResampler,
 )
 from maesolvers.core import check_mass_balance  # noqa: E402
 from maesolvers.metrics import evaluate  # noqa: E402
-from maesolvers.neural import Batch, PoissonRitzLoss  # noqa: E402
+from maesolvers.neural import (  # noqa: E402
+    Batch,
+    Loss,
+    PoissonRitzLoss,
+    Resampler,
+    functional,
+    monge_ampere_projection,
+)
 
 pytestmark = pytest.mark.neural
 
@@ -123,8 +135,7 @@ def _small(*, seed: int = 0, cells: int = 5) -> DeepRitzSplitting:
         boundary_points=24,
         iterations=2,
         epochs=6,
-        refine_epochs=2,
-        last_refine_epochs=1,
+        refine_epochs=(2, 2, 1),
         epoch_steps=2,
         pool=2000,
         cells=cells,
@@ -152,6 +163,7 @@ def test_a_solve_records_every_training_and_counts_the_steps_on(t1_run):
     result, recorder = t1_run
     records = result.info["splitting"]
     assert [r["iteration"] for r in records] == [0, 1, 2]
+    assert [r["epochs"] for r in records] == [6, 12, 18]
     assert sum(r["steps"] for r in records) == result.info["iterations"]
     assert [step for step, _ in recorder.steps] == list(
         range(1, result.info["iterations"] + 1)
@@ -224,7 +236,6 @@ def test_a_transport_problem_runs_from_the_identity_start():
         iterations=1,
         epochs=2,
         refine_epochs=2,
-        last_refine_epochs=2,
         epoch_steps=2,
     )
     result = solver.solve(T12)
@@ -232,3 +243,210 @@ def test_a_transport_problem_runs_from_the_identity_start():
     assert records[0]["steps"] == 0 and records[0]["stop"] == "none"
     assert records[1]["steps"] > 0
     assert set(result.info["loss_terms"]) == {"loss", "hessian", "into", "onto"}
+
+
+# What the splitting computes: the target, the refreshed data, divergence
+
+
+@dataclass(frozen=True, kw_only=True)
+class _Recording(RitzLoss):
+    """The Ritz loss, keeping every batch it is evaluated on, in order."""
+
+    seen: ClassVar[list[Batch]] = []
+
+    def __call__(self, u, batch):
+        self.seen.append(batch)
+        return super().__call__(u, batch)
+
+
+@dataclass(frozen=True, kw_only=True)
+class _Known(Resampler):
+    """A resampler that draws known points and weights, every other epoch."""
+
+    drawn: ClassVar[list[tuple[np.ndarray, np.ndarray]]] = []
+
+    def due(self, epoch):
+        return epoch in (3, 5)
+
+    def resample(self, domain, count, indicator, rng):
+        k = len(self.drawn)
+        points = np.random.default_rng(100 + k).uniform(0.05, 0.95, size=(count, 2))
+        weights = np.linspace(1.0, 2.0 + k, count)
+        weights = weights / weights.sum()
+        assert np.all(np.isfinite(indicator(points)))
+        self.drawn.append((points, weights))
+        return points, weights
+
+
+@dataclass(frozen=True, kw_only=True)
+class _NaN(Loss):
+    """A loss that is never finite."""
+
+    def __call__(self, u, batch):
+        return {"loss": u(batch.interior).sum() * float("nan")}
+
+
+_RITZ = RitzLoss(boundary_weight=100.0)
+_POISSON = PoissonRitzLoss(boundary_weight=100.0)
+
+
+def _tiny(
+    *,
+    loss: Loss = _RITZ,
+    start: Loss | None = _POISSON,
+    resampler: Resampler | None = None,
+    iterations: int = 2,
+) -> SplittingSolver:
+    """A splitting of a few epochs on a few points; Adam moves the network visibly."""
+    return SplittingSolver(
+        network=ICNN(width=6, depth=2),
+        loss=loss,
+        sampler=UniformSampler(interior_points=40, boundary_points=16),
+        optimizer=LBFGS(),
+        projection=MongeAmpereProjection(),
+        start=start,
+        resampler=resampler,
+        pretrain=Adam(lr=1e-2),
+        iterations=iterations,
+        epochs=6,
+        refine_epochs=2,
+        epoch_steps=2,
+    )
+
+
+def _iterate(solver, record):
+    """The network with the parameters a record holds: the iterate ``u^n``."""
+    from torch.nn.utils import vector_to_parameters
+
+    module = solver.network.build(T1, solver.collocation(T1))
+    vector = torch.tensor(record["parameters"], dtype=torch.float64)
+    vector_to_parameters(vector, module.parameters())
+    return module
+
+
+def _projected(module, points):
+    """``P^n`` at the points: the projected Hessian of ``module``, numpy."""
+    x = torch.as_tensor(np.asarray(points), dtype=torch.float64)
+    hessians = functional.hessian(module, x, create_graph=False).detach().numpy()
+    return monge_ampere_projection(hessians, T1.f(np.asarray(points)))
+
+
+def test_each_iteration_fits_the_projection_of_the_frozen_last_iterate():
+    _Recording.seen.clear()
+    solver = _tiny(loss=_Recording(boundary_weight=100.0))
+    result = solver.solve(T1)
+    records = result.info["splitting"]
+    targets = []  # the distinct targets, in the order the loss saw them
+    for batch in _Recording.seen:
+        target = batch.hessian_target
+        assert target is not None
+        if not targets or not torch.equal(target, targets[-1]):
+            targets.append(target)
+    # One target per iteration, the same in every evaluation of its training.
+    assert len(targets) == 2
+    interior = _Recording.seen[0].interior.numpy()
+    f = T1.f(interior)
+    for n, target in enumerate(targets):
+        p = target.numpy()
+        np.testing.assert_allclose(np.linalg.det(p), f, rtol=1e-9)
+        frozen = _iterate(solver, records[n])  # u^n: after training n
+        np.testing.assert_allclose(p, _projected(frozen, interior), rtol=1e-10)
+        # The iterate's own Hessian does not meet the constraint: P^n is not it.
+        x = _Recording.seen[0].interior
+        hessians = functional.hessian(frozen, x, create_graph=False).numpy()
+        assert not np.allclose(np.linalg.det(hessians), f, rtol=1e-3)
+
+
+def test_a_refresh_brings_the_resampler_points_and_the_frozen_target_there():
+    _Recording.seen.clear()
+    _Known.drawn.clear()
+    solver = _tiny(
+        loss=_Recording(boundary_weight=100.0), resampler=_Known(), iterations=1
+    )
+    result = solver.solve(T1)
+    # Iteration 1: Adam steps 1 to 4 (epochs 1 to 4), L-BFGS epochs 5 and 6;
+    # the points change before epochs 3 and 5.
+    assert len(_Known.drawn) == 2
+    base = _Recording.seen[0]
+    frozen = _iterate(solver, result.info["splitting"][0])  # u^0, after the start
+    for points, weights in _Known.drawn:
+        fresh = [
+            b for b in _Recording.seen if np.array_equal(b.interior.numpy(), points)
+        ]
+        assert fresh, "the loss never saw the resampled points"
+        batch = fresh[0]
+        np.testing.assert_array_equal(batch.f.numpy(), T1.f(points))
+        assert batch.weights is not None and batch.hessian_target is not None
+        np.testing.assert_array_equal(batch.weights.numpy(), weights)
+        np.testing.assert_allclose(
+            batch.hessian_target.numpy(), _projected(frozen, points), rtol=1e-10
+        )
+        assert torch.equal(batch.boundary, base.boundary)
+        assert torch.equal(batch.g, base.g)
+    # The network has moved since u^0, so a target projected from it differs.
+    moved = _iterate(solver, result.info["splitting"][1])
+    points = _Known.drawn[0][0]
+    assert not np.allclose(_projected(moved, points), _projected(frozen, points))
+    # The evaluations before the first refresh use the sampler's points, and
+    # the loss terms of the result are on the last refreshed data.
+    assert base.weights is None
+    assert np.array_equal(_Recording.seen[-1].interior.numpy(), _Known.drawn[-1][0])
+
+
+def test_the_next_evaluation_uses_the_batch_a_refresh_returns():
+    from maesolvers.neural import _training
+
+    seen = []
+
+    @dataclass(frozen=True, kw_only=True)
+    class Seeing(Loss):
+        def __call__(self, u, batch):
+            seen.append(batch.interior)
+            return {"loss": (u(batch.interior) - 1.0).pow(2).mean()}
+
+    base, fresh = (
+        _batch(),
+        _batch(interior=torch.full((50, 2), 0.25, dtype=torch.float64)),
+    )
+    calls = []
+
+    def refresh(model, step):
+        calls.append(step)
+        return fresh if step == 3 else None
+
+    module, steps, _ = _training.train(
+        DeepRitzSplitting(),
+        _Quadratic(),
+        base,
+        (),
+        loss=Seeing(),
+        optimizer=Adam(lr=1e-2),
+        max_steps=5,
+        refresh=refresh,
+    )
+    assert steps == 5 and calls == [1, 2, 3, 4, 5]
+    assert [torch.equal(x, fresh.interior) for x in seen] == [
+        False,
+        False,
+        True,
+        True,
+        True,
+    ]
+    assert torch.equal(module.data.interior, fresh.interior)
+
+
+def test_a_diverging_iteration_ends_the_solve():
+    result = _tiny(loss=_NaN(), iterations=3).solve(T1)
+    records = result.info["splitting"]
+    assert [r["iteration"] for r in records] == [0, 1]
+    assert records[0]["stop"] == "max_steps" and records[1]["stop"] == "diverged"
+    assert records[1]["steps"] == 0
+    assert result.info["stop"] == "diverged" and result.info["converged"] is False
+
+
+def test_a_diverging_start_ends_the_solve_before_the_first_iteration():
+    result = _tiny(start=_NaN()).solve(T1)
+    records = result.info["splitting"]
+    assert [(r["iteration"], r["stop"]) for r in records] == [(0, "diverged")]
+    assert result.info["stop"] == "diverged" and result.info["iterations"] == 0
+    assert set(result.info["loss_terms"]) == {"loss"}  # the start's loss

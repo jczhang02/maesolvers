@@ -39,6 +39,7 @@ from maesolvers.neural import (
     Resampler,
     monge_ampere_projection,
 )
+from maesolvers.neural.splitting import PAPER_EPOCHS, PAPER_REFINE_EPOCHS
 
 # The projection of eq. (2.4)
 
@@ -238,10 +239,9 @@ def test_the_preset_records_flat_hyperparameters():
         "tol": 1e-7,
         "seed": 2,
         "accelerator": "cpu",
-        "iterations": 16,
-        "epochs": 200,
-        "refine_epochs": 70,
-        "last_refine_epochs": 4,
+        "iterations": 25,
+        "epochs": PAPER_EPOCHS,
+        "refine_epochs": PAPER_REFINE_EPOCHS,
         "epoch_steps": 20,
         "width": 10,
         "depth": 4,
@@ -334,26 +334,46 @@ def test_the_solver_handles_a_form_only_if_its_loss_start_and_projection_do():
         assert solver.handled_forms() == frozenset()
 
 
-def test_the_schedule_falls_from_70_to_4_lbfgs_epochs_in_200_epochs():
+def test_the_schedule_is_the_one_of_the_paper_figures():
     solver = DeepRitzSplitting()
-    refinement = [solver.refinement(stage) for stage in range(17)]
-    assert refinement[0] == 70 and refinement[-1] == 4
-    assert refinement == sorted(refinement, reverse=True)
-    assert all(solver.pretraining(s) + refinement[s] == 200 for s in range(17))
+    epochs = [solver.stage_epochs(stage) for stage in range(26)]
+    # The markers of Figures 3(b), 4 and 8: the start ends at epoch 226, then
+    # six iterations of 192 epochs, one of 135, one of 117, 17 of 110.
+    assert epochs == [226] + [192] * 6 + [135, 117] + [110] * 17
+    assert sum(epochs) == 3500
+    refinement = [solver.refinement(stage) for stage in range(26)]
+    assert refinement == [70] * 7 + [24, 9] + [4] * 17
+    adam = [solver.pretraining(stage) for stage in range(26)]
+    assert adam == [156] + [122] * 6 + [111, 108] + [106] * 17
     budgets = solver.budgets()
-    assert budgets[0] == 130 + 20 * 70 and budgets[-1] == 196 + 20 * 4
-    assert solver.max_steps == sum(budgets)
+    assert budgets[0] == 156 + 20 * 70 and budgets[-1] == 106 + 20 * 4
+    assert solver.max_steps == sum(budgets) == 14729
     assert _composed(start=None).budgets()[0] == 0
     assert _composed(pretrain=None).budgets()[0] == 20 * 70
+
+
+def test_an_integer_schedule_gives_every_training_the_same():
+    solver = DeepRitzSplitting(iterations=3, epochs=12, refine_epochs=2)
+    assert [solver.stage_epochs(s) for s in range(4)] == [12] * 4
+    assert [solver.pretraining(s) for s in range(4)] == [10] * 4
+    assert solver.budgets() == (50, 50, 50, 50)
+    # A list, as a configuration file gives it, becomes a tuple.
+    listed = DeepRitzSplitting(
+        iterations=2,
+        epochs=[8, 6, 5],  # ty: ignore[invalid-argument-type]
+        refine_epochs=[2, 2, 1],  # ty: ignore[invalid-argument-type]
+    )
+    assert listed.epochs == (8, 6, 5) and listed.refine_epochs == (2, 2, 1)
+    assert listed.budgets() == (6 + 40, 4 + 40, 4 + 20)
+    # Without a pretrain a training has only its refinement epochs.
+    assert _composed(pretrain=None).stage_epochs(1) == PAPER_REFINE_EPOCHS[1]
 
 
 @pytest.mark.parametrize(
     ("every", "steps"), [(3, [4, 7, 10]), (5, [6, 11]), (11, [31])]
 )
 def test_the_resampling_counts_an_lbfgs_epoch_once(every, steps):
-    solver = DeepRitzSplitting(
-        refine_epochs=2, last_refine_epochs=2, epochs=12, every=every
-    )
+    solver = DeepRitzSplitting(refine_epochs=2, epochs=12, every=every)
     # Epochs 1 to 10 are the 10 Adam steps, epochs 11 and 12 the L-BFGS steps
     # 11 to 30 and 31 to 50; the points change before epochs 1 + k every.
     assert [step for step in range(1, 51) if solver._resamples(1, step)] == steps
@@ -368,12 +388,32 @@ def test_the_resampling_counts_an_lbfgs_epoch_once(every, steps):
         (lambda: PoissonRitzLoss(boundary_weight=-1.0), ValueError, "boundary_weight"),
         (lambda: DeepRitzSplitting(cells=-1), ValueError, "cells must be at least 0"),
         (lambda: DeepRitzSplitting(iterations=0), ValueError, "iterations"),
-        (
-            lambda: DeepRitzSplitting(last_refine_epochs=80),
-            ValueError,
-            "must not exceed refine_epochs",
-        ),
         (lambda: DeepRitzSplitting(epochs=50), ValueError, "epochs .50. must be"),
+        (
+            lambda: DeepRitzSplitting(refine_epochs=120),
+            ValueError,
+            r"epochs \(117\) must be at least refine_epochs \(120\) in training 8",
+        ),
+        (
+            lambda: DeepRitzSplitting(iterations=16),
+            ValueError,
+            "epochs has 26 entries, one per training; with iterations=16 give 17",
+        ),
+        (
+            lambda: DeepRitzSplitting(iterations=2, epochs=6, refine_epochs=(2, 1)),
+            ValueError,
+            "refine_epochs has 2 entries",
+        ),
+        (
+            lambda: DeepRitzSplitting(iterations=1, epochs=(6, 0)),
+            ValueError,
+            r"epochs\[1\] must be at least 1",
+        ),
+        (
+            lambda: DeepRitzSplitting(iterations=1, epochs=6, refine_epochs=(2, 1.5)),  # ty: ignore[invalid-argument-type]
+            TypeError,
+            r"refine_epochs\[1\] must be an integer",
+        ),
         (lambda: _composed(projection=ICNN()), TypeError, "subclass Projection"),  # ty: ignore[invalid-argument-type]
         (lambda: _composed(resampler=VoronoiResampler), TypeError, "write Voronoi"),  # ty: ignore[invalid-argument-type]
     ],

@@ -437,17 +437,20 @@ class DeepRitzSplitting(SplittingSolver):
     The defaults are the paper's where it gives them: a 4 x 10 softplus
     input convex network, ``C = 100`` and 3000 interior and 300 boundary
     points (Section 6.1), L-BFGS with 25 curvature pairs, 20 iterations per
-    epoch and the gradient tolerance ``1e-7`` (Table 1), from 70 L-BFGS
-    epochs in the first training down to 4 in the last (Section 5), and
-    ``S = 30`` seeds, the smallest of Table 2. What it does not give is
-    read from its figures or chosen, and ``docs/methods/deep_ritz_splitting.md``
-    lists where each comes from: 16 splitting iterations after the start
-    and 200 epochs per training (the marker spacing of Figures 3, 4 and
-    8), Adam for the epochs before L-BFGS, its learning rate, the
-    resampling every 10 epochs (arXiv v1, Section 6.1), the pool of the
-    cell volumes and the initial parameters. The paper solves 2D problems
-    only, and the projection is 2D, so the preset takes a 2D Dirichlet
-    problem on a domain that samples its boundary
+    epoch and the gradient tolerance ``1e-7`` (Table 1), 70 L-BFGS epochs
+    in the first trainings and 4 in the later ones (Section 5), and ``S =
+    30`` seeds, the smallest of Table 2. What it does not give is read from
+    its figures or chosen, and ``docs/methods/deep_ritz_splitting.md``
+    lists where each comes from: 25 splitting iterations after the start
+    and the epochs of each training, 226 for the start, 192 for each of
+    the first six iterations, 135 and 117 for the next two and 110 for
+    the rest, 3500 in all (the markers of Figures 3(b), 4 and 8), the fall
+    of the L-BFGS epochs placed where the epochs fall, Adam for the epochs
+    before L-BFGS, its learning rate, the resampling every 10 epochs
+    (arXiv v1, Section 6.1), the pool of the cell volumes and the initial
+    parameters. The paper solves 2D problems only, and the projection is
+    2D, so the preset takes a 2D Dirichlet problem on a domain that
+    samples its boundary
     (:class:`~maesolvers.core.domains.BoundarySampling`). The training
     runs on the CPU unless ``accelerator`` says otherwise.
 
@@ -477,7 +480,7 @@ class DeepRitzSplitting(SplittingSolver):
         Learning rate of Adam, positive.
     history_size
         Curvature pairs of L-BFGS, at least 1.
-    iterations, epochs, refine_epochs, last_refine_epochs, epoch_steps
+    iterations, epochs, refine_epochs, epoch_steps
         The schedule of :class:`~maesolvers.neural.splitting.SplittingSolver`.
     tol
         A training stops when the largest component of its loss gradient is
