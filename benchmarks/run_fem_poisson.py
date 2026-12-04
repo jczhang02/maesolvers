@@ -61,16 +61,18 @@ def _two(x: np.ndarray) -> np.ndarray:
     return np.full(x.shape[:-1], 2.0)
 
 
+PLANE = (8, 16, 32, 64, 128, 256)
 CASES: tuple[
-    tuple[Problem, Callable[[np.ndarray], np.ndarray], tuple[int, ...]], ...
+    tuple[Problem, Callable[[np.ndarray], np.ndarray], dict[int, tuple[int, ...]]], ...
 ] = (
-    (T1, _exp_laplacian, (8, 16, 32, 64, 128, 256)),
-    (EXPDISK, _exp_laplacian, (8, 16, 32, 64, 128, 256)),
-    (T8, _two, (8, 16, 32, 64, 128, 256)),
-    (T9, _exp_laplacian, (4, 8, 16, 32)),
+    (T1, _exp_laplacian, {1: PLANE, 2: PLANE}),
+    (EXPDISK, _exp_laplacian, {1: PLANE, 2: PLANE}),
+    (T8, _two, {1: PLANE, 2: PLANE}),
+    # P2 at n = 32 (275k unknowns) did not finish in 15 minutes: SciPy's direct
+    # solver fills in too much in 3D (fem_poisson.md, Finding 4).
+    (T9, _exp_laplacian, {1: (4, 8, 16, 32), 2: (4, 8, 16)}),
 )
-"""Each problem with the Laplacian of its exact solution and its meshes, in ``n``."""
-DEGREES = (1, 2)
+"""Each problem with the Laplacian of its exact solution and its meshes, in ``n``, by degree."""
 
 
 def timed(call: Callable[..., Any], *args: Any) -> tuple[Any, float]:
@@ -86,8 +88,8 @@ def rows(log: bool) -> Iterator[dict[str, int | float | str]]:
         assert problem.exact is not None
         assert isinstance(problem.boundary, Dirichlet)
         boundary = problem.boundary.g
-        for degree in DEGREES:
-            for n in sizes:
+        for degree, meshes in sizes.items():
+            for n in meshes:
                 mesh, build = timed(domain_mesh, problem.domain, n)
                 basis = lagrange_basis(mesh, degree)
                 dofs, solve = timed(poisson, basis, laplacian, boundary)
