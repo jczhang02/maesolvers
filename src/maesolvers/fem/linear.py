@@ -64,5 +64,7 @@ def poisson(basis: skfem.CellBasis, source: Field, boundary: Field) -> np.ndarra
     x = np.zeros(len(rhs))
     x[fixed] = boundary(np.asarray(basis.doflocs)[:, fixed].T)
     inner = stiffness[free][:, free]
-    x[free] = spsolve(inner, rhs[free] - stiffness[free][:, fixed] @ x[fixed])
+    x[free] = np.asarray(
+        spsolve(inner, rhs[free] - stiffness[free][:, fixed] @ x[fixed])
+    )
     return x
