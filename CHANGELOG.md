@@ -4,6 +4,15 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ## Unreleased
 
+### Added
+
+- `DeepRitzSplitting`, the adaptive Deep Ritz framework of Caboussat-Leclercq-Peruso 2026 (arXiv 2604.27731) for 2D Dirichlet problems, in `maesolvers`, `maesolvers.neural` and `SOLVERS` (#47): a least-squares splitting whose linear step trains an input convex network by the Deep Ritz method, with adaptive resampling on Voronoi cells.
+  It is a preset of the new `SplittingSolver(NeuralSolver)`, which adds three part slots to the four of `NeuralSolver`: `projection` (base `Projection`, the new `MongeAmpereProjection`, with the kernel `monge_ampere_projection`), `start` (a `Loss` or None) and `resampler` (base `Resampler`, the new `VoronoiResampler`), with `pretrain` (an `Optimizer` or None) and the schedule `iterations`, `epochs`, `refine_epochs`, `last_refine_epochs` and `epoch_steps`; its `max_steps` is the schedule's total, not a parameter.
+  The new losses `RitzLoss` (the Hessian fitted to the splitting's matrix field plus a Dirichlet or transport boundary term) and `PoissonRitzLoss` (the Deep Ritz energy of the Poisson start) read two new optional fields of `Batch`, `hessian_target` and `weights`; every existing loss ignores them.
+  `Result.info["splitting"]` records every training of a solve with the network's parameters after it.
+- T1b ($u = \exp(2 \lvert x \rvert^2)$, the case $\alpha = 4$ of T1) and T2b (T2 with $R = \sqrt 2 + 0.01$, smooth up to the corner) in the catalogue, from the same paper; neither is in the shared specification yet.
+- `benchmarks/deep_ritz_splitting.md` reproduces Table 2 of the paper, with its receipt `deep_ritz_splitting.csv` and `run_deep_ritz_splitting.py`.
+
 ### Removed
 
 - The QS-PINN presets and everything that exists only for them: QS-PINN is JC Zhang's own unpublished note, not a published method, so it is not part of the library.
@@ -14,6 +23,7 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ### Changed
 
+- `NeuralSolver` and the training loop gain hooks for solvers that train in stages, with no change to an existing solve: `maesolvers.neural._training.train` takes an optional loss, optimizer, step budget, data refresh and step offset, and `NeuralSolver._final_terms` computes the loss terms that `Result.info` records.
 - `Monotone17(stencil=None)` is the default: the problem's dimension decides, $17$ points in 2D and the $19$-point scheme in 3D, so `FDMonotone(n=31).solve(T9)` runs without `stencil=19` (issue #27).
   Every 2D result is unchanged bit for bit (`Monotone17().resolve(2)` is the 17-point scheme); `Monotone17.stencil` and `FDMonotone.stencil` (and so `hparams`) read `None` until a stencil is given, `Monotone17.dim` is `None` then, `Monotone17.angular_resolution` raises `ValueError` then, and the new `Monotone17.resolve(dim)` returns the scheme with the stencil of a dimension.
   `Hybrid`, `Filtered`, `FDHybrid` and `FDFiltered` keep their $17$-point default, as their standard scheme is 2D.
