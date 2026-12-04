@@ -14,7 +14,7 @@ The flat test has no T id; it runs as a problem of the runner.
 - `ma_lbr_checks.csv`, written by `run_ma_lbr.py --checks` at commit 1db932f, clean checkout (tmux `maesolvers-ma-lbr-checks`): the work of the stencil refinement along `Newton` from its Poisson start on the four problems at $n = 30$, $60$, $100$ (Finding 2); MLflow runs `check n=<n>`.
   At 1db932f `FDMALBR` had no start, so the runs are those of `Newton(scheme=MALBR(n), max_iter=200)`, which the checks mode now builds explicitly.
 - A first run at commit cefc3be, with `FDMALBR` from the Poisson start on $n$ cells only, was stopped when T23 at $n = 200$ had run for an hour; its $43$ finished solves are MLflow runs `n=<n>` in the same experiments, the unfinished one is marked `KILLED`.
-  Its rows agree with `ma_lbr.csv` wherever both converged, and on T24 at $n = 200$ it stopped unconverged (Finding 2); it wrote no CSV.
+  Its max errors (metric `max`) equal those of `ma_lbr.csv` on $n$ cells to four digits on T2, T24 and the flat test as printed, but for T24 at $n = 200$, where it stopped unconverged (Finding 2); on T23 both are at the rounding level, up to $1.3 \times 10^{-14}$ at cefc3be; it wrote no CSV.
 
 The tables below are columns of the CSV, with the ratios ours over the curve.
 
@@ -34,7 +34,7 @@ The tables below are columns of the CSV, with the ratios ours over the curve.
 | max error | $8.9 \times 10^{-16}$ | $4.7 \times 10^{-16}$ | $8.9 \times 10^{-16}$ | $6.7 \times 10^{-16}$ | $1.3 \times 10^{-15}$ | $8.9 \times 10^{-16}$ | $8.9 \times 10^{-16}$ | $1.3 \times 10^{-15}$ | $1.3 \times 10^{-15}$ | $1.6 \times 10^{-15}$ | $1.3 \times 10^{-15}$ |
 
 The paper's curve lies between $2 \times 10^{-16}$ and $1 \times 10^{-15}$; ours between $4.7 \times 10^{-16}$ and $1.6 \times 10^{-15}$, the rounding level of $\lvert U \rvert \le 4$.
-At every $n$ the minimum is attained on the superbase $(2, 3), (-1, -1), (-1, -2)$ (`superbase_width` $3$), which the refinement reaches from the 8-point stencil, as the paper says.
+At every $n$ a superbase with an entry $3$ attains the minimum (`superbase_width`), outside the 8-point stencil, so the refinement of Algorithm 2 is what makes the scheme exact here, as the paper says.
 The final max residual grows like $h^{-2}$, from $5.9 \times 10^{-14}$ at $n = 6$ to $7.9 \times 10^{-11}$ at $n = 150$: rounding in second differences of a function of size $4$, divided by $h^2$; at $n = 150$ it is within a factor $1.3$ of `Newton`'s tolerance $10^{-10}$, and at $n = 200$, $1.26 \times 10^{-10}$, it is above it, so Newton stops unconverged after $9$ steps with the error at the rounding level; the start, `FDMonotone`, stops unconverged there too, after $53$ steps.
 
 ## T24, the smoothed cone: figure only
@@ -103,14 +103,14 @@ At every grid where both converged, on either grid, the printed form's error is 
 Slopes between $n = 20$ and $200$ on $n$ cells: ours $1.67$ for both forms, the curve's $1.63$.
 
 Verdict: a mismatch for $U$ as printed: ours is $2.0$ to $3.3$ times the curve at every $n$ on $n$ cells, outside the factor $2$ of ADR 0002's order-of-magnitude band, and $1.5$ to $2.8$ times on $n + 1$ cells where Newton converged.
-With the $\tfrac12$ of T20 it is figure only: from $n = 20$ on, $1.02$ to $1.27$ times the curve on $n$ cells and $0.74$ to $1.07$ on $n + 1$ cells where Newton converged; below $n = 20$ the ratios scatter between $0.73$ and $1.62$, and the paper's curve is not smooth there either.
+With the $\tfrac12$ of T20 it is figure only: from $n = 20$ on, $1.02$ to $1.27$ times the curve on $n$ cells ($1.06$ to $1.13$ where Newton converged) and $0.74$ to $1.07$ on $n + 1$ cells where Newton converged; below $n = 20$ the ratios scatter between $0.73$ and $1.62$, and the paper's curve is not smooth there either.
 
 ## Finding 1: the paper's $n$ counts the interior nodes per side
 
 ADR 0001 reads the papers' $N$ as cells per side, and none of them states it; this paper's "$n \times n$" grid fits $n + 1$ cells, $n \times n$ interior nodes, the size of the set $X$ that carries its unknowns.
-On T2 that grid is within $1$% of the $L^\infty$ curve at every $n$ from $6$ to $200$ (ratios $0.98$ to $1.01$), where $n$ cells are $27$% above it at $n = 6$ and still $5$% above at $n = 30$; and the root mean square over the interior nodes is within $3$% of the $L^2$ curve at every $n$, where the $h$-weighted norm on $n$ cells is $14$% above it at $n = 6$.
+On T2 that grid is within $2$% of the $L^\infty$ curve at every $n$ from $6$ to $200$ (ratios $0.98$ to $1.01$), where $n$ cells are $27$% above it at $n = 6$ and still $5$% above at $n = 30$; and the root mean square over the interior nodes is within $3$% of the $L^2$ curve at every $n$, where the $h$-weighted norm on $n$ cells is $14$% above it at $n = 6$.
 On T24, $n + 1$ cells are within $3$% from $n = 15$ on, $n$ cells only from $n = 20$ within $10$%.
-At $n \le 10$ the cone's curve lies between the two grids, $0.46$ to $0.75$ times ours on $n + 1$ cells and $1.56$ to $1.74$ times ours on $n$ cells: there $\delta = 0.1$ is about one cell, so the error is that of an unresolved peak, and $x_0$ is a node on an even number of cells only.
+At $n \le 10$ the cone's curve lies between the two grids, ours being $0.46$ to $0.75$ times it on $n + 1$ cells and $1.56$ to $1.74$ times it on $n$ cells: there $\delta = 0.1$ is about one cell, so the error is that of an unresolved peak, and $x_0$ is a node on an even number of cells only.
 `sources.md`, section 10, now says so; ADR 0001 is not changed, since it rules on the papers of its tables, and the verdicts above hold on either grid from $n = 20$ on.
 
 ## Finding 2: from `Newton`'s Poisson start the refinement runs deep and Newton stalls
@@ -118,9 +118,9 @@ At $n \le 10$ the cone's curve lies between the two grids, $0.46$ to $0.75$ time
 `Newton`'s default start solves $\Delta u_0 = 2 \sqrt{f}$, a lower bound for the Laplacian of the convex solution, but not a convex grid function: on T24 at $n = 20$ the minimising superbase has a negative second difference at more than a third of the nodes (`tests/test_malbr.py`).
 There the refinement test $\Delta_e u < \Delta_f u + \Delta_g u$ keeps passing, since a sum of negative differences is small, and the refinement descends far into the Stern-Brocot tree; the scheme continued below zero is still monotone, but its value has kinks where a difference changes sign or the minimising superbase changes.
 `ma_lbr_checks.csv` measures it along `Newton` from that start: on T23 at $n = 100$ the costliest evaluation of the operator descends $49$ levels and generates $4.6 \times 10^6$ child superbases in $5.6$ s, against $3$ levels, $3.3 \times 10^4$ children and $0.28$ s at the solution; on T24 at $n = 100$, $21$ levels and $5.6 \times 10^5$ children against $3$ levels and $1.1 \times 10^4$.
-The step counts grow with it: on T24, $36$ and $55$ steps at $n = 100$ and $150$ from the Poisson start (`start` `poisson`), against $11$ and $17$ from the monotone root; at $n = 200$ the line search stalls after $53$ steps at a max residual of $0.94$, with a max error of $6.79 \times 10^{-4}$, $36$ times the curve, as in the run at cefc3be.
+The step counts grow with it: on T24, $36$ and $55$ steps at $n = 100$ and $150$ from the Poisson start (`start` `poisson`), against $11$ and $17$ from the monotone root (after $25$ and $28$ steps of `FDMonotone`); at $n = 200$ the line search stalls after $53$ steps at a max residual of $0.94$, with a max error of $6.79 \times 10^{-4}$, $36$ times the curve, as in the run at cefc3be.
 The paper avoids both: it starts from a convex function and keeps the operator positive along its damped steps, where Theorem 1.21 makes the refinement equal to the extensive minimum.
-`FDMALBR` therefore starts from the root of `FDMonotone`, which is convex along the 17-point stencil; with it T24 converges at every $n$, and T23 at $n = 200$ ends in $848$ s, where from the Poisson start it ran for more than an hour (cefc3be).
+`FDMALBR` therefore starts from the root of `FDMonotone`, a monotone discretisation of the same convex solution; with it T24 converges at every $n$, and T23 at $n = 200$ ends in $848$ s, where from the Poisson start it ran for more than an hour (cefc3be).
 The Jacobian is not the cause: wherever the minimising superbase and the signs of its differences do not change within a step, it matches the difference quotient at the Poisson start (`tests/test_malbr.py`).
 
 ## Finding 3: the printed flat test is twice T20
@@ -129,7 +129,7 @@ The paper prints $U = (\lVert x - x_0 \rVert_+ - r_0)^2 + \tfrac{\varepsilon}{2}
 The operator $h$ is homogeneous of degree $2$, so for the scheme the solution with data $2 g$ and right-hand side $4 f$ is twice the solution with $g$ and $f$, and its error twice the error; the perturbation $\tfrac{\varepsilon}{2} \lVert x - x_0 \rVert^2$ is too small to matter.
 Our ratios to the curve, $2.0$ to $3.3$ for the printed $U$ and $1.0$ to $1.6$ with the $\tfrac12$, are what this predicts if the paper ran T20 plus the perturbation and printed it without the $\tfrac12$.
 The survey files the test as a variant of T20 with the perturbation $2 \varepsilon \lVert x - x_0 \rVert^2$, which is not what the paper prints either.
-Inside the disk $f = \varepsilon^2 = 10^{-12}$ (printed) or about $10^{-12}$ (with the $\tfrac12$), below `Newton`'s tolerance $10^{-10} \max(1, \max f)$, so the solve cannot tell the perturbation from $f = 0$; on the error it is invisible.
+Inside the disk $f = \varepsilon^2 = 10^{-12}$ in both forms, below `Newton`'s tolerance $10^{-10} \max(1, \max f)$, so the solve cannot tell the perturbation from $f = 0$ there.
 
 ## Finding 4: on the flat test Newton sometimes stalls
 
@@ -138,9 +138,9 @@ On the flat test it stopped unconverged on $7$ of the $44$ solves.
 On $101$ cells, in both forms, it stopped with max residuals $5.3 \times 10^{-2}$ (printed) and $2.0 \times 10^{-2}$ (with the $\tfrac12$), and the error is about $5$ times the trend of the neighbouring grids.
 On $151$ cells (with the $\tfrac12$) it stopped at $3.3 \times 10^{-3}$, and on $21$ cells (both forms; with the $\tfrac12$ the monotone start did not converge either), $50$ and $200$ cells (with the $\tfrac12$) between $6 \times 10^{-9}$ and $3 \times 10^{-7}$, just above the tolerance; there the error is on the trend.
 On T2, T23 and T24 every solve converged from the monotone root, but for T23 at $n = 200$, where the rounding floor of the residual lies above the tolerance (the T23 section).
-The paper's step counts on this test grow too, from $12$ to $35$, and its text calls $f = 0$ the case where "Newton's method [is] non-applicable".
+The paper's step counts on this test grow too, from $12$ to $35$.
 
 ## Finding 5: Newton steps and cost
 
 Our steps on `MALBR` are $5$ to $17$ on T24 against the paper's $7$ to $13$, $3$ or $4$ on T2 against at most $5$, and $3$ to $56$ on the flat test against $12$ to $35$; they are not the paper's iteration (Conventions), and the start's steps come on top.
-One evaluation of the operator at the solution on $100$ cells takes $0.13$ s on T24 (one thread of a Xeon Platinum 8358 under load), against the paper's "about $0.2$ second" on an unstated machine; we did not run the extensive operator, which the paper times at $55$ s.
+One evaluation of the operator at the T24 solution takes $0.13$ s on $100$ cells and $0.18$ s on $101$ cells, the paper's $100 \times 100$ unknowns (one thread of a Xeon Platinum 8358 under load), against the paper's "about $0.2$ second" on an unstated machine; we did not run the extensive operator, which the paper times at $55$ s.

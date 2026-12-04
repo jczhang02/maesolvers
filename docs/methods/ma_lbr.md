@@ -11,8 +11,8 @@ from maesolvers.metrics import evaluate
 result = FDMALBR(n=100).solve(T24)  # the preset
 parts = Newton(scheme=MALBR(n=100), start=FDMonotone(n=100), max_iter=200)
 same = parts.solve(T24)  # its parts
-print(evaluate(result)["max"])
-print(evaluate(FDMALBR(n=30).solve(T23))["max"])  # exact up to rounding
+print(evaluate(result)["max"])  # 7.34e-05
+print(evaluate(FDMALBR(n=30).solve(T23))["max"])  # 8.9e-16: exact up to rounding
 ```
 
 ## The scheme

@@ -263,9 +263,10 @@ def test_the_operator_is_monotone():
 
 
 def test_the_jacobian_matches_differences_off_the_convex_set():
-    """At Newton's Poisson start on T24 most nodes see a negative second difference
-    and a refined superbase; where neither the minimising superbase nor the sign
-    of a difference changes within the step, the Jacobian is the derivative."""
+    """At Newton's Poisson start on T24 a third of the nodes see a negative second
+    difference and a tenth a refined superbase; where neither the minimising
+    superbase nor the sign of a difference changes within the step, the Jacobian
+    is the derivative."""
     scheme = MALBR(n=20)
     grid = scheme.discretize(T24)
     v = scheme.solve_laplace(grid, 2.0 * np.sqrt(grid.f))
