@@ -10,7 +10,7 @@ P5 is T2, P1 is T8 with ``g = 0``, P3 is T12, P2 left the catalogue).
 
 Every Dirichlet problem with an exact solution takes its boundary data from
 that solution. A right-hand side that blows up at a point of the closed
-domain (T2, T3, T22, T28) returns ``inf`` there. Every field checks that its points
+domain (T2, T3, T3c, T22, T28) returns ``inf`` there. Every field checks that its points
 have shape ``(..., d)`` and raises ``ValueError`` otherwise.
 
 T21 of the specification (the cone ``|x - x0|``, whose ``f`` is a Dirac mass at
@@ -30,6 +30,7 @@ from maesolvers.core._params import points
 from maesolvers.core.boundary import Dirichlet, Transport
 from maesolvers.core.domains import (
     Box,
+    ConvexPolygon,
     CutQuarterDisk,
     Disk,
     DiskUnionSquare,
@@ -62,6 +63,8 @@ __all__ = [
     "T39",
     "T40",
     "T46",
+    "T3b",
+    "T3c",
     "T20c",
 ]
 
@@ -140,6 +143,28 @@ def _t3_exact(x: np.ndarray) -> np.ndarray:
 def _t3_f(x: np.ndarray) -> np.ndarray:
     with np.errstate(divide="ignore"):
         return _r2(x) ** -0.5
+
+
+# T3b, T3c: u = |x|^(2 alpha) in 2D.
+
+
+def _power_solution(name: str, domain: Domain, alpha: float, note: str) -> Problem:
+    """``u = |x|^(2 alpha)`` in 2D: ``f = 4 alpha^2 (2 alpha - 1) |x|^(4 alpha - 4)``.
+
+    For the radial ``u(r) = r^(2 alpha)``, ``det D^2 u = u'' u' / r``, the
+    product of ``2 alpha (2 alpha - 1) r^(2 alpha - 2)`` and
+    ``2 alpha r^(2 alpha - 2)``; ``f`` is infinite at the origin for
+    ``alpha < 1``.
+    """
+
+    def u(x: np.ndarray) -> np.ndarray:
+        return _r2(x) ** alpha
+
+    def f(x: np.ndarray) -> np.ndarray:
+        with np.errstate(divide="ignore"):
+            return 4.0 * alpha**2 * (2.0 * alpha - 1.0) * _r2(x) ** (2.0 * alpha - 2.0)
+
+    return _dirichlet(name, domain, f, u, note)
 
 
 # T4, T5: f constant outside a disk, 0 inside.
@@ -380,6 +405,35 @@ T3 = _dirichlet(
     "but is integrable (Benamou-Froese-Oberman 2010, Table 3).",
 )
 
+T3b = _power_solution(
+    "T3b",
+    Disk((0.0, 0.0), 1.0),
+    5.0 / 3.0,
+    "u = |x|^(10/3) on the unit disk, f = (700/27) |x|^(8/3), which vanishes "
+    "at the origin, where D^2 u does too (Hu-Jin-Li 2025, Example 4.2 with "
+    "alpha = 5/3, Table 4.3). The paper prints f = 4 alpha^2 (2 alpha - 1) "
+    "(x^2 + y^2)^(2 alpha - 1), and the survey copies it; that is not "
+    "det D^2 u, whose exponent is 2 alpha - 2, so f here is derived from u "
+    "(see benchmarks/kan.md). The paper prints the domain as "
+    "{x^2 + y^2 = 1}, the circle. From the survey; the shared test-set "
+    "specification does not define it yet.",
+)
+
+T3c = _power_solution(
+    "T3c",
+    ConvexPolygon(
+        ((1.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 1.0), (-1.0, 0.0), (0.0, -1.0))
+    ),
+    0.75,
+    "u = |x|^(3/2), f = (9/8)/|x|, which blows up at the origin, an interior "
+    "point, on the hexagon -1 < x, y < 1, -1 < x + y < 1 (Hu-Jin-Li 2025, "
+    "Example 4.2 with alpha = 3/4, Table 4.4): T3's u up to the factor "
+    "2 sqrt 2 / 3, on another domain. The paper and the survey print "
+    "f = (9/8) (x^2 + y^2)^(1/2), with the exponent 2 alpha - 1; f here is "
+    "det D^2 u, as for T3b. From the survey; the shared test-set "
+    "specification does not define it yet.",
+)
+
 T4 = _flat_disk(
     "T4",
     _unit_box(2),
@@ -581,6 +635,8 @@ CATALOGUE: Mapping[str, Problem] = MappingProxyType(
             T1,
             T2,
             T3,
+            T3b,
+            T3c,
             T4,
             T5,
             T6,
