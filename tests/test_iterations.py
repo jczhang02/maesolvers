@@ -11,6 +11,7 @@ import pytest
 from narrow import present
 
 from maesolvers import (
+    CPINN,
     SOLVERS,
     T1,
     T2,
@@ -264,6 +265,7 @@ def test_the_registry_lists_the_presets_read_only():
         "PenaltyMLP": PenaltyMLP,
         "DirichletICNN": DirichletICNN,
         "TransportICNN": TransportICNN,
+        "CPINN": CPINN,
     }
     with pytest.raises(TypeError):
         SOLVERS["Mine"] = FDNewton  # ty: ignore[invalid-assignment]
