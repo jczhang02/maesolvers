@@ -3,7 +3,7 @@
 The Legendre-KAN of Hu, Jin and Li (2025), arXiv 2504.05022v1, read from the PDF, against its Tables 4.2 to 4.8, seeds $0$ to $9$.
 Table 4.2 is `DirichletKAN` with its defaults, Table 4.1's settings; the other tables are `NeuralSolver` with the same network, loss and optimizer, the points and epochs of each table, and the problem of each table (below).
 **Levels (ADR 0002):** statistical on Table 4.5 (T5 on $(0, 1)^2$) and on the MLP column of Table 4.2; statistical for the max error and mismatch for the average on Tables 4.6 (the max form of T4) and 4.7 (T9); mismatch on the Legendre-KAN column of Table 4.2 (T1), on Table 4.8 (T10), and by two orders of magnitude on Tables 4.3 (T3b) and 4.4 (T3c).
-On the smooth T1 the trained network's median errors are about $6$ times Table 4.2's; where a concave or partly concave function also solves the equation at points (2D and 4D), many seeds end on one, and they carry the largest errors (Finding 3).
+On the smooth T1 the trained network's median errors are about $6$ times Table 4.2's; where a concave or partly concave function also solves the equation at points (2D and 4D), many seeds end on one, and they carry the largest errors, while the seeds that stay nearly convex still miss the published errors (Finding 3).
 
 Receipts: `kan_table4_2.csv` to `kan_table4_8.csv` and `kan_table4_2_mlp.csv`, written by `run_kan.py` on a100server at commit d4a8a71, one torch thread per seed (the `threads` column), on the CPU or an A100 GPU (the `device` column); every seed is an MLflow run named `table <k> seed=<s>` in `maesolvers-kan-<problem>`, with its training curve, the paper's two errors at every step, and the device and thread count as parameters.
 Each CSV row is one seed at one printed epoch; the last epoch's row adds `evaluate` on the shared grid, how the training stopped and its final loss terms.
@@ -180,7 +180,7 @@ The problem is the paper's, measured against a function that does not solve it (
 | $20000$ | $9.64 \times 10^{-3}$ | $1.43 \times 10^{-2}$ $[5.23 \times 10^{-3}, 6.05 \times 10^{-2}]$ | yes, ratio $1.5$ | $4.84 \times 10^{-4}$ | $1.16 \times 10^{-3}$ $[5.06 \times 10^{-4}, 3.30 \times 10^{-2}]$ | no, ratio $2.4$ |
 
 Verdict: statistical for the max error, mismatch for the average: the published max lies inside our band at every printed epoch, at epoch $20000$ with our median $1.5$ times above it; the published average lies below our $5$% quantile at every epoch, by $0.5$% to $25$%, with our medians $1.9$ to $4.9$ times above it.
-Every seed stays convex at nearly every node of the shared $51^3$ grid (non-convex fraction at most $5.4 \times 10^{-4}$): in 3D no concave function solves the equation with $f > 0$ (Finding 3).
+Every seed stays convex at nearly every node of the shared $51^3$ grid (non-convex fraction at most $5.4 \times 10^{-4}$); in 3D no concave function solves the equation with $f > 0$, though some non-convex ones do (Finding 3).
 The shared grid gives the same max errors to the printed digits and an RMS error of $1.54 \times 10^{-3}$ $[7.22 \times 10^{-4}, 3.39 \times 10^{-2}]$.
 
 ## Table 4.8 (Example 4.4, T10): mismatch
@@ -195,7 +195,7 @@ The shared grid gives the same max errors to the printed digits and an RMS error
 
 Verdict: mismatch: at epoch $20000$ our medians are $13$ and $19$ times the published errors, which lie below our bands; three of the eight earlier numbers lie inside theirs (the max errors of epochs $4000$ and $8000$, the average of $8000$).
 The training is erratic: from one printed epoch to the next a seed's max error changes by up to $56$ times (seed $5$, from $4.66 \times 10^{-2}$ at epoch $8000$ to $2.61$ at $12000$; Finding 5).
-Four seeds end non-convex at $79$% to nearly $100$% of the shared grid, with max errors from $0.63$ to $5.1$ (Finding 3); in 4D, as in 2D, $\det(-A) = \det A$, so a concave function solves the equation too.
+Four seeds end non-convex at $79$% to nearly $100$% of the shared grid and a fifth, seed $8$, at $22$%; they have the five largest max errors, $0.63$ to $5.1$, and the other five, non-convex at under $4$%, end at $0.125$ to $0.364$ (Finding 3); in 4D, as in 2D, $\det(-A) = \det A$, so a concave function solves the equation too.
 The loss weights the residual by Table 4.1's 2D $\lambda = 10^{-5}$, which the paper keeps for 4D, where $f$ reaches $5 e^8 \approx 1.5 \times 10^4$ at the corner $(1, 1, 1, 1)$: at the end the two terms of the loss are of one size (medians $6.9 \times 10^{-3}$ and $7.3 \times 10^{-3}$).
 
 ## Finding 1: Table 4.6's exact solution does not solve its problem
@@ -221,7 +221,8 @@ In 2D and 4D, $\det(-A) = \det A$, so with the same boundary data a concave $u$ 
 The loss, a residual at points plus a boundary misfit, does not tell them apart, and the Legendre-KAN has no convexity built in or penalised (`docs/methods/kan.md`); which branch a seed reaches depends on its start.
 On the smooth T1 nearly every seed stays convex (Table 4.2).
 On T3b one seed of ten reaches the convex solution, one the concave one, with a smaller final loss, and eight a mix; on T3c and T10 the seeds with the smallest errors are those with the smallest non-convex fractions (Tables 4.3, 4.4 and 4.8 above).
-In 3D, $\det(-A) = -\det A$, so no concave function solves the equation with $f > 0$: on T9 every seed ends convex at all but at most $0.05$% of the grid, and Table 4.7's max error is statistical.
+In 3D, $\det(-A) = -\det A$, so no concave function solves the equation with $f > 0$, though a Hessian with two negative eigenvalues still has a positive determinant; on T9 every seed ends convex at all but at most $0.05$% of the grid, and Table 4.7's max error is statistical.
+Branch selection accounts for the worst seeds, not for the whole mismatch: the seeds that end nearly convex still miss the published max error, by $14$ times on T3b (seed $2$), $15$ to $24$ times on T3c (seeds $0$, $6$ and $9$, non-convex at $3$% to $7$%) and $3.3$ to $9.5$ times on T10 (seeds $0$, $4$, $6$, $7$ and $9$, under $4$%).
 The paper prints one run per table and does not discuss convexity or branch selection.
 The penalty MLP and the input convex network of Nystrom-Vestberg 2023 penalise non-convexity or exclude it by construction (`penalty_mlp.md`, `icnn.md`).
 
