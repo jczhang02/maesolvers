@@ -356,7 +356,7 @@ def test_a_negative_f_is_refused():
         "NEG",
         Box((0.0, 0.0), (1.0, 1.0)),
         lambda x: -np.ones(x.shape[:-1]),
-        Dirichlet(T1.exact),
+        T1.boundary,
     )
     with pytest.raises(ValueError, match="f >= 0"):
         MALBR(n=8).discretize(problem)

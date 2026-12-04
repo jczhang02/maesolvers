@@ -34,6 +34,7 @@ from typing import ClassVar, NamedTuple
 
 import numpy as np
 import scipy.sparse as sp
+from numpy.typing import ArrayLike
 from scipy.sparse.linalg import factorized
 
 from maesolvers.classical.grid import BoxGrid, centred_hessian
@@ -58,7 +59,7 @@ _ROOTS: tuple[tuple[tuple[int, int], tuple[int, int], tuple[int, int]], ...] = (
 half-plane, where Algorithm 2 of the paper starts."""
 
 
-def superbase_value(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> np.ndarray:
+def superbase_value(a: ArrayLike, b: ArrayLike, c: ArrayLike) -> np.ndarray:
     """Return ``h(a, b, c)`` of eq. (1.8) for nonnegative ``a``, ``b``, ``c``.
 
     ``h = b c`` where ``a >= b + c``, and likewise with ``a``, ``b``, ``c``
@@ -90,7 +91,7 @@ def superbase_value(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> np.ndarray:
 
 
 def superbase_derivatives(
-    a: np.ndarray, b: np.ndarray, c: np.ndarray
+    a: ArrayLike, b: ArrayLike, c: ArrayLike
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Return the partial derivatives of :func:`superbase_value` in ``a``, ``b``, ``c``.
 
@@ -122,7 +123,7 @@ def superbase_derivatives(
 
 
 def superbase_operator(
-    a: np.ndarray, b: np.ndarray, c: np.ndarray, kappa: np.ndarray
+    a: ArrayLike, b: ArrayLike, c: ArrayLike, kappa: ArrayLike
 ) -> np.ndarray:
     """Return the scheme's value on one superbase: ``h(a^+, b^+, c^+)`` continued below zero.
 
@@ -147,13 +148,16 @@ def superbase_operator(
     numpy.ndarray
         The shape of ``a``.
     """
-    plus = [np.maximum(t, 0.0) for t in (a, b, c)]
-    below = sum(np.minimum(t, 0.0) for t in (a, b, c))
-    return superbase_value(*plus) + kappa * below
+    args = [np.asarray(t, dtype=float) for t in (a, b, c)]
+    plus = [np.maximum(t, 0.0) for t in args]
+    below = (
+        np.minimum(args[0], 0.0) + np.minimum(args[1], 0.0) + np.minimum(args[2], 0.0)
+    )
+    return superbase_value(*plus) + np.asarray(kappa, dtype=float) * below
 
 
 def superbase_weights(
-    a: np.ndarray, b: np.ndarray, c: np.ndarray, kappa: np.ndarray, floor: float
+    a: ArrayLike, b: ArrayLike, c: ArrayLike, kappa: ArrayLike, floor: float
 ) -> np.ndarray:
     """Return the derivatives of :func:`superbase_operator` in ``a``, ``b``, ``c``.
 
@@ -178,12 +182,12 @@ def superbase_weights(
     numpy.ndarray
         Shape ``(3,) + a.shape``: the derivatives in ``a``, ``b`` and ``c``.
     """
-    plus = [np.maximum(t, 0.0) for t in (a, b, c)]
-    slopes = superbase_derivatives(*plus)
+    args = [np.asarray(t, dtype=float) for t in (a, b, c)]
+    slopes = superbase_derivatives(*(np.maximum(t, 0.0) for t in args))
     return np.stack(
         [
             np.where(t < 0.0, kappa, np.maximum(s, floor))
-            for t, s in zip((a, b, c), slopes, strict=True)
+            for t, s in zip(args, slopes, strict=True)
         ]
     )
 
