@@ -26,7 +26,7 @@ Every change to the public interface is listed here; 0.x may break the interface
   The new losses `RitzLoss` (the Hessian fitted to the splitting's matrix field plus a Dirichlet or transport boundary term) and `PoissonRitzLoss` (the Deep Ritz energy of the Poisson start) read two new optional fields of `Batch`, `hessian_target` and `weights`; every existing loss ignores them.
   `Result.info["splitting"]` records every training of a solve with the network's parameters after it.
 - T1b ($u = \exp(2 \lvert x \rvert^2)$, the case $\alpha = 4$ of T1) and T2b (T2 with $R = \sqrt 2 + 0.01$, smooth up to the corner) in the catalogue, from the same paper; neither is in the shared specification yet.
-- `benchmarks/deep_ritz_splitting.md` reproduces Table 2 of the paper, with its receipt `deep_ritz_splitting.csv` and `run_deep_ritz_splitting.py`.
+- `benchmarks/deep_ritz_splitting.md` reproduces Table 2 of the paper (a mismatch), with its receipt `deep_ritz_splitting.csv`, the diagnostics `deep_ritz_splitting_checks.csv` and `run_deep_ritz_splitting.py`.
 
 ### Changed
 

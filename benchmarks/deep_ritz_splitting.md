@@ -3,10 +3,10 @@
 `DeepRitzSplitting` with the preset's defaults, seeds $0$ to $9$, against Caboussat, Leclercq and Peruso (2026), "An adaptive Deep Ritz framework for fully nonlinear PDEs", arXiv 2604.27731v2, read from the arXiv PDF (the paper is not in the Zotero library, `papers.md`).
 **Level (ADR 0002): mismatch** on Table 2, T1 and T1b: the published success rates lie outside our $90$% Clopper-Pearson intervals in all eight rows, and the adaptive sampling gives no speed-up.
 At $\alpha = 1$ the gap is one or two runs in ten ($9/10$ and $8/10$ against $10/10$; Fisher's exact test cannot tell them apart), and the splitting without resampling follows the paper's own no-resampling curve (Figure 4(c)) at the figure-only level; at $\alpha = 4$ no run reaches the threshold, against $6$ to $10$ of $10$.
-Three findings explain most of it: as printed, the resampling barely changes the iterates (Finding 1); projecting the target from the network being trained, which the paper does not state, gives its adaptive curve at $\alpha = 1$ (Finding 2); and at $\alpha = 4$ the paper's start is better than the exact solution of the start problem it describes (Finding 3).
+Three findings explain most of it: as printed, the resampling barely changes the iterates (Finding 1); projecting the target from the network being trained, which the paper does not state, gives its adaptive curve at $\alpha = 1$ (Finding 2); and at $\alpha = 4$ our starts are far worse than the paper's, and the splitting does not recover from them (Finding 3).
 
 Receipt: `deep_ritz_splitting.csv`, written by `run_deep_ritz_splitting.py` on a100server at commit 4c7c5a6, CPU, one torch thread per run; every run is an MLflow run named `cells=<S> seed=<s>` in `maesolvers-deep-ritz-splitting-T1` and `maesolvers-deep-ritz-splitting-T1b`, with its training curve, the errors of every iterate (`iterate_*`, stepped by the iteration), `success` and `wall_time`.
-The diagnostics below are MLflow runs of the same experiments whose names start with `diagnostic`.
+The diagnostics below are MLflow runs of the same experiments whose names start with `diagnostic`, at the same commit; their iterates are in `deep_ritz_splitting_checks.csv`, whose columns `schedule` (`short` or `full`) and `target` (`frozen` or `live`) name the run.
 
 ## Table 2, as printed
 
@@ -73,7 +73,7 @@ At $\alpha = 1$ the success rates differ by one or two runs in ten, which Fisher
 The splitting without resampling follows the paper's no-resampling curve of Figure 4(c) to within about $1.3$ times at every iterate, agreement at the figure-only level.
 What does not reproduce is the adaptive sampling: our three settings of $S$ give the curves, the rates and the times of `cells=0`, speed-ups $0.95$ to $1.02$ against the paper's $2.59$ to $2.84$ (Finding 1), and at $\alpha = 4$ no setting reaches $5$% in any seed, against $6$ to $10$ of $10$ in the paper (Finding 3).
 The wall times are $11$ to $38$ times the paper's: a run takes $89$ to $128$ minutes on a100server, where other jobs kept between $60$ and $150$ of its $128$ cores busy, against a cap the paper does not state; they are recorded, not judged.
-The load also moves the ratios: the ten runs at $\alpha = 4$, $S = 150$ ran last, mostly alone, and took $44$ minutes to the same cap that took $97$ to $111$ minutes in the other settings, a speed-up of $2.55\times$ that is the machine's, not the method's; the epochs, $3400$ in every run at $\alpha = 4$, show none.
+The load also moves the ratios: the ten runs at $\alpha = 4$, $S = 150$ were the last of the receipt to start and took $44$ minutes to the same cap that took $97$ to $111$ minutes in the other settings, a speed-up of $2.55\times$ that we put down to the load, which no run records (the server's load average was $60$ to $125$ while they ran); the epochs, $3400$ in every run at $\alpha = 4$, show no speed-up.
 
 ## Finding 1: as eq. (2.4) reads, the resampling barely changes the iterates
 
@@ -90,12 +90,13 @@ In the shorter schedule of six iterations of $40$ epochs (three resamplings per 
 At $\alpha = 4$ the live target helps too, but reaches $5$% in one seed of three ($4.0$%; the other two end at $14.2$% and $12.1$%), against $10/10$ in the paper: it does not make up for the start (Finding 3).
 This reading departs from eq. (2.4), and the paper does not say which network its resampling projects, so the preset keeps the frozen $u^n$; the evidence says the paper's adaptive rows may rest on the other one.
 
-## Finding 3: at $\alpha = 4$ the start is far worse than the paper's
+## Finding 3: at $\alpha = 4$ our starts are far worse than the paper's, and the splitting does not recover
 
-The start of eq. (2.6), $\Delta u_0 = 2 \sqrt f$, solved exactly (finite differences, $400 \times 400$, `--poisson-start`), has a relative Hessian error of $8.9$% on T1 and $38.3$% on T1b.
-Trained by Deep Ritz in the start's $200$ epochs, our starts are at $24.7$% (median; $14.7$% to $39.7$%) on T1, as in Figure 4(c), but at $44.8$% on T1b, with seed $3$ at $265$%, where Figure 8(c) starts at about $40$, $18$%, below even the exact Poisson start.
+Trained by Deep Ritz in the start's $200$ epochs, our starts are at $24.7$% (median; $14.7$% to $39.7$%) on T1, as in Figure 4(c), but at $44.8$% on T1b (median; $24.4$% to $59.0$%, and seed $3$ at $265$%), where Figure 8(c) starts at about $40$, $18$%.
 From there the splitting stagnates: the median falls only to $26.7$% after $16$ iterations, in every setting, and seed $3$ ends at $176$% to $247$%.
-The paper's start at $\alpha = 4$ cannot be the solution of eq. (2.6) that its text describes; what it is, the paper does not say.
+The start decides the end: without resampling the four best starts (seeds $7$, $8$, $9$ and $4$, $24.4$% to $34.5$%) give the four best final iterates ($10.2$% to $16.6$%), and no seed comes within twice the threshold.
+For reference, the exact solution of the start problem (2.6), $\Delta u_0 = 2 \sqrt f$ with $u_0 = g$ (finite differences, $400 \times 400$, `--poisson-start`), has a relative Hessian error of $8.9$% on T1 and $38.3$% on T1b; a trained start is not that solution (the boundary is a penalty, the network convex, the energy a Monte Carlo sum), and four of our ten starts on T1b are below it.
+Why the paper's start at $\alpha = 4$ is so much better, the paper does not say, and we have not found out.
 
 ## Finding 4: the paper's PINN baseline is the input convex network, not the penalty MLP
 
@@ -116,7 +117,7 @@ So issue #47's reading, the penalty MLP, is likely wrong; neither is compared he
 
 - The PINN rows of Table 2: the paper's PINN is the method of Nystrom-Vestberg 2023 with $\lambda = 100$, which is the boundary weight of their input convex network (`DirichletICNN`, `icnn.md`), not of the penalty MLP; the paper does not say which network, loss or optimizer it ran, and `DirichletICNN` records no iterates from which a time to the threshold could be read.
 - The other test cases (Sections 6.2 to 6.5: T2b, T8, Pucci's equation, the Minkowski problem, the transport problems T12, T14, T15a and T15b): figures only.
-  T2b is in the catalogue and `SplittingSolver` takes a transport problem with `start=None` and `IdentityStart`, but neither is measured here; T14, T15a and T15b are not in the catalogue (T15a needs a target density, #98).
+  T2b is in the catalogue and `SplittingSolver` takes a transport problem with `start=None` and `IdentityStart`, but neither is measured here; T14, T15a and T15b are not in the catalogue, and T15a has a target density, which `Transport` takes since ADR 0009 but no shipped projection handles.
 
 ## Rerun
 

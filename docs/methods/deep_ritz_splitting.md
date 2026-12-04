@@ -94,7 +94,7 @@ The preset takes the parameters of its parts flat: `DeepRitzSplitting(cells=0, s
 
 - The reproduction of Table 2 is a mismatch (`benchmarks/deep_ritz_splitting.md`).
   On T1 the splitting reaches a relative Hessian error below $5$% in $8$ or $9$ of $10$ seeds, against $10$ of $10$, and without resampling it follows the paper's own no-resampling curve; on T1b ($\alpha = 4$) no seed reaches it in $16$ iterations, against $6$ to $10$ of $10$.
-- The adaptive sampling, with $P^n$ projected from the frozen $u^n$ as eq. (2.4) reads, barely changes the iterates: every resampled loss estimates the same integral, so `cells=30`, $60$ and $150$ end within a percentage point of `cells=0`, seed for seed, and give no speed-up (Finding 1 there).
+- The adaptive sampling, with $P^n$ projected from the frozen $u^n$ as eq. (2.4) reads, barely changes the iterates: every resampled loss estimates the same integral, so on T1 `cells=30`, $60$ and $150$ end within a percentage point of `cells=0`, seed for seed, and none gives a speed-up (Finding 1 there).
   Projecting from the network being trained instead gives the paper's adaptive curve on T1 (Finding 2 there); the preset keeps eq. (2.4).
 - On T1b the Deep Ritz start is far from the solution (median relative Hessian error $45$%, one seed $265$%), and the splitting stagnates from there (Finding 3 there).
 - 2D Dirichlet problems only for the preset: the projection is the $2 \times 2$ one, and the Poisson start needs Dirichlet data.
