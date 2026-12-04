@@ -399,7 +399,11 @@ def chebyshev_coefficients(values: np.ndarray) -> np.ndarray:
 
 
 def chebyshev(t: torch.Tensor, degree: int) -> torch.Tensor:
-    """Chebyshev polynomials ``T_0`` to ``T_degree`` of ``2 t - 1``, by the recurrence.
+    """Chebyshev polynomials ``T_0`` to ``T_degree`` of ``2 t - 1``.
+
+    As ``T_k(y) = cos(k arccos y)``: three element-wise operations for all
+    degrees, where the three-term recurrence takes ``degree``, each a kernel
+    launch on a GPU. ``t`` outside ``[0, 1]`` (by rounding) is clamped.
 
     Parameters
     ----------
@@ -413,23 +417,13 @@ def chebyshev(t: torch.Tensor, degree: int) -> torch.Tensor:
     torch.Tensor
         Shape ``(..., degree + 1)``.
     """
-    y = 2.0 * t - 1.0
-    polynomials = [torch.ones_like(y), y]
-    for _ in range(degree - 1):
-        polynomials.append(2.0 * y * polynomials[-1] - polynomials[-2])
-    return torch.stack(polynomials, dim=-1)
-
-
-_SERIES_DERIVATIVES = 4
-"""Derivatives of a Chebyshev series kept beside its coefficients; higher ones are 0.
-
-A loss on the Hessian of a module that holds the series needs the third
-(its backward to the points); the fourth is a margin.
-"""
+    angle = torch.acos((2.0 * t - 1.0).clamp(-1.0, 1.0))
+    k = torch.arange(degree + 1, dtype=t.dtype, device=t.device)
+    return torch.cos(angle[..., None] * k)
 
 
 def derivative_chain(coefficients: np.ndarray) -> np.ndarray:
-    """Coefficients of a Chebyshev series in ``t`` and of its first derivatives in ``t``.
+    """Coefficients of a Chebyshev series in ``t`` and of all its derivatives in ``t``.
 
     Parameters
     ----------
@@ -439,60 +433,63 @@ def derivative_chain(coefficients: np.ndarray) -> np.ndarray:
     Returns
     -------
     numpy.ndarray
-        Shape ``(_SERIES_DERIVATIVES + 1, K + 1)``: row ``m`` holds the
-        coefficients of ``d^m p / dt^m``, zero-padded, so row 0 is
-        ``coefficients``.
+        Shape ``(K + 1, K + 1)``: row ``m`` holds the coefficients of
+        ``d^m p / dt^m``, zero-padded, so row 0 is ``coefficients``; the
+        derivatives of order above ``K`` are zero.
     """
-    chain = np.zeros((_SERIES_DERIVATIVES + 1, len(coefficients)))
-    for m in range(_SERIES_DERIVATIVES + 1):
+    degree = len(coefficients) - 1
+    chain = np.zeros((degree + 1, degree + 1))
+    for m in range(degree + 1):
         derivative = np.polynomial.chebyshev.chebder(coefficients, m, scl=2.0)
         chain[m, : len(derivative)] = derivative
     return chain
 
 
 class ChebyshevSeries(torch.autograd.Function):
-    """A Chebyshev series and its derivatives at points, by one autograd function.
+    """Chebyshev series and their derivatives at points, by one autograd function.
 
-    ``apply(t, chain, m)`` is the ``m``-th derivative of the series whose
-    :func:`derivative_chain` is ``chain``, at the points ``t``; its backward
-    is the same function one order up, so derivatives of any order exist and
-    each costs one recurrence and one product, where autograd through the
-    recurrence would build a graph of every step (its Hessian took about
-    ten times the network's).
+    ``apply(t, chains, m)`` is the ``m``-th derivative of each series whose
+    :func:`derivative_chain` is a row of ``chains``, at the points ``t``;
+    its backward is the same function one order up, so derivatives of any
+    order exist, and each is one evaluation of the basis and one product.
+    Autograd through the basis instead would differentiate its operations
+    once per order.
     """
 
     @staticmethod
-    def forward(ctx, t: torch.Tensor, chain: torch.Tensor, order: int) -> torch.Tensor:  # pyright: ignore[reportIncompatibleMethodOverride]
+    def forward(ctx, t: torch.Tensor, chains: torch.Tensor, order: int) -> torch.Tensor:  # pyright: ignore[reportIncompatibleMethodOverride]
         ctx.save_for_backward(t)
-        ctx.chain, ctx.order = chain, order
-        if order >= chain.shape[0]:
-            return torch.zeros_like(t)
-        return chebyshev(t, chain.shape[1] - 1) @ chain[order]
+        ctx.chains, ctx.order = chains, order
+        if order >= chains.shape[1]:
+            return t.new_zeros(*t.shape, chains.shape[0])
+        return chebyshev(t, chains.shape[-1] - 1) @ chains[:, order].T
 
     @staticmethod
     def backward(ctx, grad: torch.Tensor) -> tuple[torch.Tensor, None, None]:  # pyright: ignore[reportIncompatibleMethodOverride]  # ty: ignore[incompatible-method-override]
         (t,) = ctx.saved_tensors
-        return grad * series(t, ctx.chain, ctx.order + 1), None, None
+        derivative = series(t, ctx.chains, ctx.order + 1)
+        return (grad * derivative).sum(dim=-1), None, None
 
 
-def series(t: torch.Tensor, chain: torch.Tensor, order: int = 0) -> torch.Tensor:
-    """Return :class:`ChebyshevSeries` at ``t``: derivative ``order`` of ``chain``'s series.
+def series(t: torch.Tensor, chains: torch.Tensor, order: int = 0) -> torch.Tensor:
+    """Return :class:`ChebyshevSeries` at ``t``: derivative ``order`` of each series.
 
     Parameters
     ----------
     t
         Points of shape ``(...)`` in ``[0, 1]``.
-    chain
-        A :func:`derivative_chain`, on the device of ``t``.
+    chains
+        Shape ``(E, K + 1, K + 1)``: ``E`` :func:`derivative_chain` results,
+        on the device of ``t``.
     order
         The derivative, at least 0.
 
     Returns
     -------
     torch.Tensor
-        Shape ``(...)``.
+        Shape ``(..., E)``.
     """
-    out = ChebyshevSeries.apply(t, chain, order)
+    out = ChebyshevSeries.apply(t, chains, order)
     assert isinstance(out, torch.Tensor)
     return out
 
@@ -562,10 +559,8 @@ class TransfiniteLift(torch.nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         s = (x - self.lo) / (self.hi - self.lo)
         s1, s2 = s[..., 0], s[..., 1]
-        west, east, south, north = (
-            series(along, chain)
-            for along, chain in zip((s2, s2, s1, s1), self.chains, strict=True)
-        )
+        west, east = series(s2, self.chains[:2]).unbind(dim=-1)
+        south, north = series(s1, self.chains[2:]).unbind(dim=-1)
         c = self.corners
         bilinear = (
             (1 - s1) * (1 - s2) * c[0, 0]

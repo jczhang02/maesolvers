@@ -275,6 +275,23 @@ def test_the_lift_reproduces_a_sum_of_univariate_polynomials_everywhere():
     np.testing.assert_allclose(lift, g(points), rtol=0, atol=1e-11)
 
 
+def test_the_series_and_its_derivatives_of_every_order():
+    coefficients = np.random.default_rng(3).normal(size=(2, 6))
+    chains = torch.tensor(np.stack([_torch.derivative_chain(c) for c in coefficients]))
+    t = np.linspace(0.0, 1.0, 11)
+    for order in range(8):
+        expected = [
+            np.polynomial.chebyshev.chebval(
+                2 * t - 1, np.polynomial.chebyshev.chebder(c, order, scl=2.0)
+            )
+            for c in coefficients
+        ]
+        values = _torch.series(torch.tensor(t), chains, order).numpy()
+        np.testing.assert_allclose(values, np.stack(expected, axis=-1), atol=1e-9)
+    inside = torch.tensor(t[1:-1], requires_grad=True)
+    assert torch.autograd.gradgradcheck(lambda x: _torch.series(x, chains), (inside,))
+
+
 def test_the_lift_has_the_hessian_of_the_data_it_reproduces():
     def g(x):
         return x[..., 0] ** 2 - 3.0 * x[..., 0] + x[..., 1] ** 3
