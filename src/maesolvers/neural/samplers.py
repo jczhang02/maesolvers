@@ -26,7 +26,7 @@ import numpy as np
 
 from maesolvers.core._params import integer
 from maesolvers.core.boundary import Transport
-from maesolvers.core.domains import BoundarySampling, Domain
+from maesolvers.core.domains import BoundarySampling, Box, Domain
 from maesolvers.core.problem import Problem
 
 _REJECTION_ROUNDS = 1000
@@ -258,6 +258,88 @@ class UniformSampler(Sampler):
             assert isinstance(domain, BoundarySampling)  # supports checked it
             boundary = domain.sample_boundary(self.boundary_points, rng)
         return Collocation(interior=interior, boundary=boundary)
+
+
+@dataclass(frozen=True, kw_only=True)
+class GridSampler(Sampler):
+    """The nodes of a uniform grid on a closed box: interior and boundary points.
+
+    ``points_per_side`` equally spaced nodes on each side of a
+    :class:`~maesolvers.core.domains.Box`, the ends included, so
+    ``points_per_side^d`` nodes in all; those on a face of the box are the
+    boundary points, the others the interior points, each in C order (the
+    last coordinate fastest). The points do not depend on the random
+    generator, so every seed trains on the same points.
+
+    ``DirichletKAN`` reads the "100 x 100 sampling points" of Hu-Jin-Li
+    2025 (Table 4.1) as ``points_per_side=100``: 9604 interior and 396
+    boundary points in 2D. Their Section 3.2 calls both point sets randomly
+    sampled, but their Figure 3.1 draws a lattice on the unit square, with
+    the boundary points along its sides, for Examples 4.1 and 4.3; the
+    closed grid, its side nodes the boundary points, follows the figure
+    (``docs/methods/kan.md``, Differences from the paper).
+
+    Parameters
+    ----------
+    points_per_side
+        Nodes on each side, at least 3, so that there is an interior node.
+
+    Raises
+    ------
+    TypeError, ValueError
+        On construction, for a count that is not an integer or is less than 3.
+    """
+
+    points_per_side: int = 100
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "points_per_side", integer("points_per_side", self.points_per_side, 3)
+        )
+
+    def supports(self, problem: Problem) -> bool:
+        """Whether the domain is a :class:`~maesolvers.core.domains.Box`.
+
+        Parameters
+        ----------
+        problem
+            Any problem.
+
+        Returns
+        -------
+        bool
+        """
+        return isinstance(problem.domain, Box)
+
+    def sample(self, problem: Problem, rng: np.random.Generator) -> Collocation:
+        """Return the grid's interior nodes and boundary nodes; ``rng`` is not used.
+
+        Parameters
+        ----------
+        problem
+            A problem on a box.
+        rng
+            Not used: the grid is the same for every seed.
+
+        Returns
+        -------
+        Collocation
+        """
+        box = problem.domain
+        assert isinstance(box, Box)  # supports checked it
+        axes = [
+            np.linspace(lo, hi, self.points_per_side)
+            for lo, hi in zip(box.lo, box.hi, strict=True)
+        ]
+        nodes = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1)
+        nodes = nodes.reshape(-1, box.dim)
+        last = self.points_per_side - 1
+        index = np.stack(
+            np.meshgrid(*[np.arange(self.points_per_side)] * box.dim, indexing="ij"),
+            axis=-1,
+        ).reshape(-1, box.dim)
+        on_face = np.any((index == 0) | (index == last), axis=-1)
+        return Collocation(interior=nodes[~on_face], boundary=nodes[on_face])
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -15,6 +15,7 @@ from maesolvers import (
     MLP,
     SOLVERS,
     T1,
+    T2,
     T6,
     T8,
     T9,
@@ -24,11 +25,16 @@ from maesolvers import (
     Adam,
     Dirichlet,
     DirichletICNN,
+    DirichletKAN,
+    GridSampler,
     HardDirichlet,
+    LegendreKAN,
     NeuralSolver,
     PenaltyLoss,
     PenaltyMLP,
+    PINNLoss,
     Problem,
+    T3c,
     TransportICNN,
     UniformSampler,
     UnsupportedProblemError,
@@ -117,9 +123,14 @@ def test_the_composed_solver_records_its_parts():
 def test_the_registry_lists_the_neural_presets():
     assert SOLVERS["PenaltyMLP"] is PenaltyMLP
     assert SOLVERS["DirichletICNN"] is DirichletICNN
+    assert SOLVERS["DirichletKAN"] is DirichletKAN
+    # In the order they were added: DeepRitzSplitting (#47) came after DirichletKAN.
+    assert list(SOLVERS)[-2:] == ["DirichletKAN", "DeepRitzSplitting"]
 
 
-@pytest.mark.parametrize("preset", [PenaltyMLP, DirichletICNN, TransportICNN])
+@pytest.mark.parametrize(
+    "preset", [PenaltyMLP, DirichletICNN, TransportICNN, DirichletKAN]
+)
 @pytest.mark.parametrize("name", sorted(CATALOGUE))
 def test_the_preset_class_declaration_agrees_with_its_parts(preset, name):
     problem = CATALOGUE[name]
@@ -175,6 +186,73 @@ def test_the_penalty_mlp_supports_2d_dirichlet_problems_on_sampled_domains():
     assert not PenaltyMLP().supports(T12)  # transport
     ellipse = Problem("E", Ellipse((0, 0), (2, 1)), T1.f, Dirichlet(T1.f))
     assert not PenaltyMLP().supports(ellipse)  # no boundary distance
+
+
+def test_the_kan_preset_is_the_paper_composition():
+    preset = DirichletKAN()
+    assert preset.network == LegendreKAN(width=8, depth=2, degree=6)
+    assert preset.loss == PINNLoss(equation_weight=1e-5, boundary_weight=1.0)
+    assert preset.sampler == GridSampler(points_per_side=100)
+    assert preset.optimizer == Adam(lr=0.01)
+    assert (preset.max_steps, preset.tol) == (10_000, 1e-12)
+    composed = NeuralSolver(
+        network=LegendreKAN(),
+        loss=PINNLoss(equation_weight=1e-5),
+        sampler=GridSampler(),
+        optimizer=Adam(lr=0.01),
+        max_steps=10_000,
+        tol=1e-12,
+    )
+    assert all(
+        getattr(preset, f.name) == getattr(composed, f.name)
+        for f in dataclasses.fields(NeuralSolver)
+    )
+
+
+def test_the_kan_preset_records_flat_hyperparameters():
+    assert DirichletKAN(degree=4, seed=1).hparams == {
+        "class_path": "maesolvers.DirichletKAN",
+        "init_args": {
+            "max_steps": 10_000,
+            "tol": 1e-12,
+            "seed": 1,
+            "accelerator": "cpu",
+            "width": 8,
+            "depth": 2,
+            "degree": 4,
+            "equation_weight": 1e-5,
+            "points_per_side": 100,
+            "lr": 0.01,
+        },
+    }
+
+
+def test_the_kan_preset_supports_2d_dirichlet_problems_on_a_box():
+    preset = DirichletKAN()
+    assert preset.supports(T1) and preset.supports(T2)
+    assert not preset.supports(T8)  # a disk: the grid is on a box
+    assert not preset.supports(T3c)  # a polygon
+    assert not preset.supports(T9) and not preset.supports(T10)  # Table 4.1 is 2D
+    assert not preset.supports(T12)  # transport
+    with pytest.raises(UnsupportedProblemError, match="DirichletKAN does not support"):
+        preset.solve(T9)
+    # The parts alone take a box in any dimension.
+    composed = NeuralSolver(
+        network=LegendreKAN(),
+        loss=PINNLoss(),
+        sampler=GridSampler(points_per_side=5),
+        optimizer=Adam(),
+    )
+    assert composed.supports(T9) and composed.supports(T10)
+    assert not composed.supports(T8)
+
+
+def test_the_kan_parts_have_defaults_and_store_plain_numbers():
+    assert (LegendreKAN().width, LegendreKAN().depth, LegendreKAN().degree) == (8, 2, 6)
+    assert type(LegendreKAN(degree=np.int64(3)).degree) is int  # ty: ignore[invalid-argument-type]
+    assert type(PINNLoss(equation_weight=np.float32(2)).equation_weight) is float  # ty: ignore[invalid-argument-type]
+    assert type(GridSampler(points_per_side=np.int32(7)).points_per_side) is int  # ty: ignore[invalid-argument-type]
+    assert LegendreKAN(degree=0).degree == 0
 
 
 def test_the_composed_solver_supports_what_all_its_parts_support():
@@ -261,6 +339,25 @@ def test_a_solver_with_a_loss_on_dirichlet_data_refuses_a_transport_problem():
             lambda: DirichletICNN(boundary_weight=0),
             ValueError,
             "boundary_weight must be positive",
+        ),
+        (lambda: LegendreKAN(width=0), ValueError, "width must be at least 1"),
+        (lambda: LegendreKAN(depth=0), ValueError, "depth must be at least 1"),
+        (lambda: LegendreKAN(degree=-1), ValueError, "degree must be at least 0"),
+        (lambda: LegendreKAN(degree=2.0), TypeError, "degree must be an integer"),  # ty: ignore[invalid-argument-type]
+        (lambda: PINNLoss(equation_weight=0), ValueError, "equation_weight must be"),
+        (lambda: PINNLoss(boundary_weight=0), ValueError, "boundary_weight must be"),
+        (lambda: PINNLoss(boundary_weight="1"), TypeError, "real number"),  # ty: ignore[invalid-argument-type]
+        (
+            lambda: GridSampler(points_per_side=2),
+            ValueError,
+            "points_per_side must be at least 3",
+        ),
+        (lambda: DirichletKAN(lr=0), ValueError, "lr must be positive"),
+        (lambda: DirichletKAN(degree=-1), ValueError, "degree must be at least 0"),
+        (
+            lambda: DirichletKAN(points_per_side=1),
+            ValueError,
+            "points_per_side must be at least 3",
         ),
     ],
 )

@@ -244,6 +244,90 @@ class InputConvex(torch.nn.Module):
         return u
 
 
+def legendre(z: torch.Tensor, degree: int) -> torch.Tensor:
+    """Legendre polynomials ``P_0(z), ..., P_degree(z)``, stacked on a new last axis.
+
+    By the three-term recurrence ``(n + 1) P_{n+1} = (2 n + 1) z P_n - n P_{n-1}``
+    from ``P_0 = 1`` and ``P_1 = z`` (Hu-Jin-Li 2025, eq. (2.8)).
+
+    Parameters
+    ----------
+    z
+        Any shape; the polynomials are orthogonal on ``[-1, 1]``.
+    degree
+        The highest degree, at least 0.
+
+    Returns
+    -------
+    torch.Tensor
+        Shape ``(*z.shape, degree + 1)``.
+    """
+    p = [torch.ones_like(z)]
+    if degree >= 1:
+        p.append(z)
+    for n in range(1, degree):
+        p.append(((2 * n + 1) * z * p[n] - n * p[n - 1]) / (n + 1))
+    return torch.stack(p, dim=-1)
+
+
+class LegendreLayer(torch.nn.Module):
+    """One Kolmogorov-Arnold layer with Legendre series on its edges.
+
+    ``y_j = sum_i sum_n c_ijn P_n(tanh(x_i))``: each input is mapped into
+    ``(-1, 1)`` by ``tanh`` (Hu-Jin-Li 2025, eq. (2.10)) and each edge
+    ``i -> j`` is the series ``sum_n c_ijn P_n`` (eq. (2.11)). The
+    coefficients start from the normal distribution with mean 0 and standard
+    deviation ``1 / (inputs (degree + 1))``.
+
+    Parameters
+    ----------
+    inputs, outputs
+        Width of the input and of the output.
+    degree
+        The highest degree of the series.
+    """
+
+    def __init__(self, inputs: int, outputs: int, degree: int) -> None:
+        super().__init__()
+        self.degree = degree
+        self.coefficients = torch.nn.Parameter(torch.empty(inputs, outputs, degree + 1))
+        with torch.no_grad():
+            self.coefficients.normal_(std=1.0 / (inputs * (degree + 1)))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        basis = legendre(torch.tanh(x), self.degree)  # (M, inputs, degree + 1)
+        return torch.einsum("min,ion->mo", basis, self.coefficients)
+
+
+def legendre_kan(dim: int, width: int, depth: int, degree: int) -> torch.nn.Sequential:
+    """Make a Legendre-KAN of widths ``[dim, width, ..., width, 1]``.
+
+    ``depth`` hidden layers of ``width`` units, so ``depth + 1``
+    :class:`LegendreLayer` and ``(dim width + (depth - 1) width^2 + width)
+    (degree + 1)`` parameters.
+
+    Parameters
+    ----------
+    dim
+        Input dimension.
+    width, depth
+        Units per hidden layer and number of hidden layers.
+    degree
+        The highest degree of the series on every edge.
+
+    Returns
+    -------
+    torch.nn.Sequential
+        Maps ``(M, dim)`` to ``(M,)``.
+    """
+    sizes = [dim] + [width] * depth + [1]
+    layers: list[torch.nn.Module] = [
+        LegendreLayer(fan_in, fan_out, degree)
+        for fan_in, fan_out in itertools.pairwise(sizes)
+    ]
+    return torch.nn.Sequential(*layers, _Squeeze())
+
+
 class Switching(torch.optim.Optimizer):
     """Delegate each ``step`` to one torch optimizer for a number of calls, then to another.
 

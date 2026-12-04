@@ -5,7 +5,8 @@ the shared loop of ADR 0008, a Lightning ``Trainer`` in float64;
 :class:`PenaltyMLP` is the preset for the penalty MLP of Nystrom-Vestberg
 2023, :class:`DirichletICNN` for its input convex network (:class:`ICNN`),
 :class:`TransportICNN` for the input convex network of Caboussat-Peruso
-2025 on a transport problem. A new part subclasses :class:`Network`, :class:`Loss`,
+2025 on a transport problem, :class:`DirichletKAN` for the Legendre-KAN
+(:class:`LegendreKAN`) of Hu-Jin-Li 2025. A new part subclasses :class:`Network`, :class:`Loss`,
 :class:`Sampler` or :class:`Optimizer` as a frozen dataclass;
 :mod:`maesolvers.neural.functional` holds the torch kernels a loss is built
 from.
@@ -21,6 +22,7 @@ from maesolvers.neural.losses import (
     HausdorffLoss,
     Loss,
     PenaltyLoss,
+    PINNLoss,
     PoissonRitzLoss,
     RitzLoss,
 )
@@ -29,12 +31,14 @@ from maesolvers.neural.networks import (
     MLP,
     HardDirichlet,
     IdentityStart,
+    LegendreKAN,
     Network,
 )
 from maesolvers.neural.optimizers import BFGS, LBFGS, Adam, Optimizer, Switch
 from maesolvers.neural.presets import (
     DeepRitzSplitting,
     DirichletICNN,
+    DirichletKAN,
     PenaltyMLP,
     TransportICNN,
 )
@@ -45,6 +49,7 @@ from maesolvers.neural.projections import (
 )
 from maesolvers.neural.samplers import (
     Collocation,
+    GridSampler,
     Resampler,
     Sampler,
     TransportSampler,
@@ -65,14 +70,18 @@ __all__ = [
     "Collocation",
     "DeepRitzSplitting",
     "DirichletICNN",
+    "DirichletKAN",
+    "GridSampler",
     "HardDirichlet",
     "HausdorffLoss",
     "IdentityStart",
+    "LegendreKAN",
     "Loss",
     "MongeAmpereProjection",
     "Network",
     "NeuralSolver",
     "Optimizer",
+    "PINNLoss",
     "PenaltyLoss",
     "PenaltyMLP",
     "PoissonRitzLoss",

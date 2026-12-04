@@ -27,12 +27,19 @@ Every change to the public interface is listed here; 0.x may break the interface
   `Result.info["splitting"]` records every training of a solve with the epochs of the schedule up to its end and the network's parameters after it.
 - T1b ($u = \exp(2 \lvert x \rvert^2)$, the case $\alpha = 4$ of T1) and T2b (T2 with $R = \sqrt 2 + 0.01$, smooth up to the corner) in the catalogue, from the same paper; neither is in the shared specification yet.
 - `benchmarks/deep_ritz_splitting.md` reproduces Table 2 of the paper (a mismatch), with its receipt `deep_ritz_splitting.csv`, the diagnostics `deep_ritz_splitting_checks.csv` and `run_deep_ritz_splitting.py`.
+- `DirichletKAN`, the Legendre-KAN of Hu-Jin-Li 2025 (arXiv 2504.05022) for 2D Dirichlet problems on a box, a preset in `SOLVERS`, which lists it last, so the comparison table gains a column (#46).
+  Its parts are new and exported from `maesolvers` and `maesolvers.neural`: the network `LegendreKAN`, a Kolmogorov-Arnold network whose edge functions are Legendre series of $\tanh$ of their inputs; the loss `PINNLoss`, a weighted mean squared residual plus the mean squared boundary misfit; and the sampler `GridSampler`, the nodes of a closed grid on a box, its side nodes the boundary points, the same for every seed.
+  `docs/methods/kan.md` describes the method and `benchmarks/kan.md` compares it with the paper's Tables 4.2 to 4.8.
+- `ConvexPolygon(vertices)`, a convex polygon given by its vertices counterclockwise, in `maesolvers` and `maesolvers.core`; it samples its boundary and gives the distance to it, so `UniformSampler` and `HardDirichlet` take it.
+- T3b and T3c in the catalogue (Hu-Jin-Li 2025, Example 4.2): $u = \lvert x \rvert^{10/3}$ on the unit disk and $u = \lvert x \rvert^{3/2}$ on the hexagon $-1 < x_1, x_2 < 1$, $-1 < x_1 + x_2 < 1$, with $f = \det D^2 u$; the paper prints $f$ with the exponent $2 \alpha - 1$ for $2 \alpha - 2$.
+  Neither is in `SHARED_TEST_SET`.
 
 ### Changed
 
 - With no target density nothing changes: every catalogue problem has no equation form, every preset supports the problems it supported, `HausdorffLoss` computes the residual it computed, and no comparison row or pinned reproduction value was rerun.
   A solver or part of your own that does not declare `forms` refuses problems with a target density, whatever its `supports` checks, instead of solving them as if $g = 1$.
   `repr(Transport(...))` shows `density` and `density_gradient`; `Transport` takes them by keyword only.
+- `PenaltyMLP` and `DirichletICNN` declare `ConvexPolygon` among their domains, as their parts already support it; no result on another domain changes.
 
 ### Removed
 

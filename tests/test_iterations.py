@@ -21,6 +21,7 @@ from maesolvers import (
     T16,
     DeepRitzSplitting,
     DirichletICNN,
+    DirichletKAN,
     FDFiltered,
     FDHybrid,
     FDMixed,
@@ -268,6 +269,7 @@ def test_the_registry_lists_the_presets_read_only():
         "DirichletICNN": DirichletICNN,
         "DeepRitzSplitting": DeepRitzSplitting,
         "TransportICNN": TransportICNN,
+        "DirichletKAN": DirichletKAN,
     }
     with pytest.raises(TypeError):
         SOLVERS["Mine"] = FDNewton  # ty: ignore[invalid-assignment]
