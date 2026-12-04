@@ -813,7 +813,8 @@ class _MALBRPreset(_SquareBoxCheck[MALBR]):
     """The fields and support of a preset on :class:`MALBR`.
 
     Listed first among a preset's bases, so its ``__post_init__`` builds the
-    scheme from the flat fields before the iteration checks it.
+    scheme and the start from the flat fields before the iteration checks
+    them.
     """
 
     domains: ClassVar[tuple[type, ...]] = MALBR.domains
@@ -821,6 +822,7 @@ class _MALBRPreset(_SquareBoxCheck[MALBR]):
     dims: ClassVar[tuple[int, ...] | None] = MALBR.dims
 
     scheme: MALBR = field(init=False, repr=False)
+    start: FDMonotone = field(init=False, repr=False)
     n: int = MALBR.n
     boundary_layer: int = MALBR.boundary_layer
     boundary_width: int = MALBR.boundary_width
@@ -835,7 +837,14 @@ class _MALBRPreset(_SquareBoxCheck[MALBR]):
             jacobian_floor=self.jacobian_floor,
             spline_degree=self.spline_degree,
         )
+        start = FDMonotone(
+            n=scheme.n,
+            jacobian_floor=scheme.jacobian_floor,
+            spline_degree=scheme.spline_degree,
+            tol=self.tol,
+        )
         object.__setattr__(self, "scheme", scheme)
+        object.__setattr__(self, "start", start)
         for name in (
             "n",
             "boundary_layer",
@@ -851,15 +860,23 @@ class _MALBRPreset(_SquareBoxCheck[MALBR]):
 class FDMALBR(_MALBRPreset, Newton):
     """The MA-LBR scheme of Benamou, Collino and Mirebeau (2016) solved by damped Newton.
 
-    ``FDMALBR(n=n, ...)`` is ``Newton(scheme=MALBR(n=n, ...), ...)``: the
-    monotone and consistent scheme of lattice basis reduction, with the
-    stencil refined at every evaluation by the paper's Algorithm 2, from the
-    8-point stencil inside and the 48-point stencil on the layer of 4 nodes
-    along the boundary, the paper's choice (Section 4). Newton uses the
-    scheme's generalised Jacobian, so it is a semi-smooth Newton method,
-    from ``Newton``'s Poisson start; the paper starts from a convex
-    extension of the boundary data and damps the step by powers of 0.7
-    (``docs/methods/ma_lbr.md``).
+    ``FDMALBR(n=n, tol=t, ...)`` is ``Newton(scheme=MALBR(n=n, ...),
+    start=FDMonotone(n=n, tol=t, ...), tol=t, max_iter=200)``: the monotone
+    and consistent scheme of lattice basis reduction, with the stencil
+    refined at every evaluation by the paper's Algorithm 2, from the 8-point
+    stencil inside and the 48-point stencil on the layer of 4 nodes along
+    the boundary, the paper's choice (Section 4). Newton uses the scheme's
+    generalised Jacobian, so it is a semi-smooth Newton method. It starts
+    from the root of the monotone 17-point scheme, which is convex along its
+    stencil: from ``Newton``'s Poisson start the iterates leave the convex
+    set, where the refinement descends deep into the tree and the operator
+    has kinks, and on the smoothed cone T24 at ``n = 200`` the line search
+    stalls (``benchmarks/ma_lbr.md``, Finding 2). The paper starts from a
+    convex extension of the boundary data and damps the step by powers of
+    0.7, keeping the operator positive (``docs/methods/ma_lbr.md``). The
+    start keeps ``FDMonotone``'s budget of 200 steps whatever ``max_iter``;
+    ``Result.info["start_iterations"]`` and ``info["start_converged"]``
+    report it.
 
     Parameters
     ----------
@@ -874,16 +891,16 @@ class FDMALBR(_MALBRPreset, Newton):
         :class:`MALBR`.
     jacobian_floor
         The floor of the derivatives in the Jacobian, times ``1 / (2 h^2)``,
-        as in :class:`MALBR`.
+        as in :class:`MALBR`, and of the start's, as in :class:`Monotone17`.
     max_iter
-        Most Newton steps.
+        Most Newton steps on the MA-LBR scheme.
     tol
-        Stop when ``max |residual| <= tol * max(1, max |f|)``.
+        Stop when ``max |residual| <= tol * max(1, max |f|)``, on the MA-LBR
+        scheme and on the start.
     spline_degree
         Degree of the tensor spline that evaluates the solution off the
         nodes, 1 to 5; a grid with fewer than ``spline_degree`` cells per
         side takes degree ``n``.
     """
 
-    start: None = field(default=None, init=False, repr=False)
     max_iter: int = 200

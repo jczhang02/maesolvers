@@ -1,20 +1,26 @@
 """Regenerate ma_lbr.csv: FDMALBR on the four tests of Benamou-Collino-Mirebeau 2016.
 
 Runs FDMALBR with its defaults (the paper's stencils: 8 points inside, 48 on
-the layer of 4 nodes along the boundary) on the quadratic T23, the smoothed
-cone T24, the flat test, which the catalogue lacks and this script builds,
-and the singular T2, over grids of n cells per side (h = 1/n, ADR 0001) from
-6 to 200, the range of the paper's Figures 7 and 8. Each row holds the max
-error at the nodes, the L2 error h sqrt(sum of squared node errors), the
-Newton steps, and the time of one evaluation of the operator at the
-solution, next to the values read off the paper's figures at that n
-(sources.md, Section 10).
+the layer of 4 nodes along the boundary; Newton from the root of FDMonotone)
+on the quadratic T23, the smoothed cone T24, the flat test as printed and
+with the 1/2 of Froese-Oberman's T20, which the catalogue lacks and this
+script builds, and the singular T2, at the paper's n from 6 to 200 (the range
+of its Figures 7 and 8), each on two grids: n cells per side (h = 1/n, ADR
+0001) and n + 1 cells, the n x n interior nodes of the paper's words
+(ma_lbr.md, Finding 1; T23, exact on both, on the first only). Besides, the
+start "poisson" rows run Newton from its Poisson start on MALBR, the preset
+of the first commit, on T24 at n = 100, 150, 200 (Finding 2). Each row holds
+the max error at the nodes, the L2 error h sqrt(sum of squared node errors),
+the Newton steps of the start and on MALBR, and the time of one evaluation
+of the operator at the solution, next to the values read off the paper's
+figures at that n (sources.md, Section 10). The rows are appended to
+ma_lbr.partial.csv as the solves end, then sorted into ma_lbr.csv.
 
-With --checks it writes ma_lbr_checks.csv instead, the work of the stencil
-refinement along each Newton solve at n = 30, 60 and 100: the number of
-operator evaluations, and for the costliest one and for one at the solution
-the seconds, the depth of the tree the refinement descends and the number of
-child superbases it generates (ma_lbr.md, Finding 3).
+With --checks it writes ma_lbr_checks.csv instead: the work of the stencil
+refinement along Newton from the Poisson start at n = 30, 60 and 100, the
+number of operator evaluations, and for the costliest one and for one at the
+solution the seconds, the depth of the tree the refinement descends and the
+number of child superbases it generates (ma_lbr.md, Finding 2).
 
 Every solve is one MLflow run in maesolvers-ma_lbr-<problem> unless
 --no-mlflow is given. The solves run in --processes worker processes
@@ -40,11 +46,13 @@ import numpy as np
 
 from maesolvers import (
     FDMALBR,
+    MALBR,
     T2,
     T23,
     T24,
     Box,
     Dirichlet,
+    Newton,
     Problem,
     tracking,
 )
@@ -57,32 +65,46 @@ NS = (6, 8, 10, 15, 20, 30, 50, 70, 100, 150, 200)
 R0, EPSILON, X0 = 0.2, 1e-6, np.array([0.5, 0.5])
 
 
-def _flat_exact(x: np.ndarray) -> np.ndarray:
-    r = np.linalg.norm(np.asarray(x, dtype=float) - X0, axis=-1)
-    return np.maximum(r - R0, 0.0) ** 2 + 0.5 * EPSILON * r**2
+def flat(name: str, a: float) -> Problem:
+    """The flat test with U = a ((|x - x0| - r0)^+)^2 + (eps/2) |x - x0|^2.
+
+    The paper prints a = 1; Froese-Oberman's T20, which it cites, has
+    a = 1/2. U = phi(r) is radial, so det D^2 U = phi'' phi' / r with
+    phi' = 2 a (r - r0)^+ + eps r and phi'' = 2 a [r > r0] + eps.
+    """
+
+    def exact(x: np.ndarray) -> np.ndarray:
+        r = np.linalg.norm(np.asarray(x, dtype=float) - X0, axis=-1)
+        return a * np.maximum(r - R0, 0.0) ** 2 + 0.5 * EPSILON * r**2
+
+    def f(x: np.ndarray) -> np.ndarray:
+        r = np.linalg.norm(np.asarray(x, dtype=float) - X0, axis=-1)
+        slope = 2.0 * a * np.maximum(r - R0, 0.0) / np.maximum(r, R0) + EPSILON
+        return (2.0 * a * (r > R0) + EPSILON) * slope
+
+    return Problem(
+        name,
+        Box((0.0, 0.0), (1.0, 1.0)),
+        f,
+        Dirichlet(exact),
+        exact=exact,
+        note="The flat test of Benamou-Collino-Mirebeau 2016, Section 4: "
+        f"U = {a} ((|x - x0| - r0)^+)^2 + (eps/2) |x - x0|^2, r0 = 0.2, "
+        "eps = 1e-6, x0 = (1/2, 1/2). No T id.",
+    )
 
 
-def _flat_f(x: np.ndarray) -> np.ndarray:
-    # U = phi(r), phi = ((r - r0)^+)^2 + eps r^2 / 2: det D^2 U = phi'' phi' / r
-    # with phi' = 2 (r - r0)^+ + eps r and phi'' = 2 [r > r0] + eps.
-    r = np.linalg.norm(np.asarray(x, dtype=float) - X0, axis=-1)
-    outside = r > R0
-    slope = 2.0 * np.maximum(r - R0, 0.0) / np.maximum(r, R0) + EPSILON
-    return (2.0 * outside + EPSILON) * slope
-
-
-FLAT = Problem(
-    "BCM16-flat",
-    Box((0.0, 0.0), (1.0, 1.0)),
-    _flat_f,
-    Dirichlet(_flat_exact),
-    exact=_flat_exact,
-    note="The flat test of Benamou-Collino-Mirebeau 2016, Section 4: "
-    "U = ((|x - x0| - r0)^+)^2 + (eps/2) |x - x0|^2, r0 = 0.2, eps = 1e-6, "
-    "x0 = (1/2, 1/2); twice T20's solution plus the perturbation. No T id.",
-)
-
-PROBLEMS = {"T23": T23, "T24": T24, "BCM16-flat": FLAT, "T2": T2}
+PROBLEMS = {
+    "T23": T23,
+    "T24": T24,
+    "BCM16-flat": flat("BCM16-flat", 1.0),
+    "BCM16-flat-half": flat("BCM16-flat-half", 0.5),
+    "T2": T2,
+}
+PAPER_NAME = {"BCM16-flat-half": "BCM16-flat"}
+"""The paper's curve for a problem that is a reading of it."""
+CONVENTIONS = {"1/n": 0, "1/(n+1)": 1}
+"""Cells per side minus the paper's n."""
 
 # Values read off the black solid curve (MA-LBR) of the paper's Figures 7 and
 # 8 at n = NS, by pixel from the figures embedded in the PDF (sources.md,
@@ -141,29 +163,29 @@ FIGURE: dict[tuple[str, str], tuple[float | None, ...]] = {
         None,
     ),
 }
-# Newton steps read off Figure 8 (bottom right); the singular curve sits on
-# the plot's floor of 4 below n = 50, and the text says it never exceeds 5.
+# Newton steps read off Figure 8; the singular curve is below the plot's floor
+# of 4 up to about n = 50, and the text says it never exceeds 5.
 STEPS: dict[str, tuple[float | None, ...]] = {
     "T24": (7, 7, 7, None, 8, 8, 9, 10, 11, 12, 13),
     "BCM16-flat": (13, None, 12, 12, 12, 14.5, 15.6, 21, 24, 32, 35),
-    "T2": (4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5),
+    "T2": (None, None, None, None, None, None, None, 5, 5, 5, 5),
 }
 
 
 def figure(problem: str, metric: str, n: int) -> float | str:
     """The value read off the figure at ``n``, or "" without one."""
-    values = FIGURE.get((problem, metric))
+    values = FIGURE.get((PAPER_NAME.get(problem, problem), metric))
     value = None if values is None else values[NS.index(n)]
     return "" if value is None else value
 
 
-def operator_time(solver: FDMALBR, problem: Problem, v: np.ndarray) -> float:
+def operator_time(scheme: MALBR, problem: Problem, v: np.ndarray) -> float:
     """Seconds for one evaluation of the scheme's operator at ``v``, best of 3."""
-    grid = solver.scheme.discretize(problem)
+    grid = scheme.discretize(problem)
     best = np.inf
     for _ in range(3):
         start = time.perf_counter()
-        solver.scheme.operator(grid, v)
+        scheme.operator(grid, v)
         best = min(best, time.perf_counter() - start)
     return best
 
@@ -196,13 +218,13 @@ def _counting_children(self: malbr._Front, de: np.ndarray) -> malbr._Front:
 
 
 def checks(task: tuple[str, int, bool]) -> dict[str, Any]:
-    """One row of ma_lbr_checks.csv: the refinement work of FDMALBR(n=n)."""
+    """One row of ma_lbr_checks.csv: the refinement work of Newton on MALBR(n=n)."""
     name, n, log = task
     # this worker process only; ty takes a module function for a constant
     malbr._minimise = _counting_minimise  # ty: ignore[invalid-assignment]
     malbr._Front.children = _counting_children
     problem = PROBLEMS[name]
-    solver = FDMALBR(n=n)
+    solver = Newton(scheme=MALBR(n=n), max_iter=200)  # from the Poisson start
     WORK.clear()
     if log:
         logger = tracking.MLflowLogger()
@@ -213,8 +235,8 @@ def checks(task: tuple[str, int, bool]) -> dict[str, Any]:
     solve = list(WORK)
     assert result.values is not None and result.interior is not None
     WORK.clear()
-    grid = solver.scheme.discretize(problem)
-    solver.scheme.operator(grid, result.values[result.interior])
+    scheme = MALBR(n=n)
+    scheme.operator(scheme.discretize(problem), result.values[result.interior])
     final = WORK[-1]
     costliest = max(solve, key=lambda record: record[0])
     print(f"check {name} n={n}: {len(solve)} evaluations", flush=True)
@@ -236,14 +258,58 @@ def checks(task: tuple[str, int, bool]) -> dict[str, Any]:
     }
 
 
-def run(task: tuple[str, int, bool]) -> dict[str, Any]:
-    """One row of ma_lbr.csv: FDMALBR(n=n) on the problem."""
-    name, n, log = task
+Task = tuple[str, str, str, int, bool]
+"""(problem, start, grid convention, the paper's n, log to MLflow)."""
+
+FIELDS = (
+    "problem",
+    "start",
+    "convention",
+    "n",
+    "cells",
+    "h",
+    "max_err_nodes",
+    "l2_err_nodes",
+    "figure_max",
+    "figure_l2",
+    "iterations",
+    "figure_iterations",
+    "start_iterations",
+    "start_converged",
+    "converged",
+    "residual_max",
+    "superbase_width",
+    "operator_time_s",
+    "time_s",
+)
+
+
+def tasks(log: bool) -> list[Task]:
+    """Every solve of ma_lbr.csv, the largest grids first."""
+    out: list[Task] = [
+        (name, "monotone", convention, n, log)
+        for name in PROBLEMS
+        for convention in CONVENTIONS
+        for n in NS
+        if not (name == "T23" and convention != "1/n")
+    ]
+    out += [("T24", "poisson", "1/n", n, log) for n in (100, 150, 200)]
+    out.sort(key=lambda task: -task[3])
+    return out
+
+
+def run(task: Task) -> dict[str, Any]:
+    """One row of ma_lbr.csv: FDMALBR, or Newton from its Poisson start, on a grid."""
+    name, start, convention, n, log = task
     problem = PROBLEMS[name]
-    solver = FDMALBR(n=n)
+    cells = n + CONVENTIONS[convention]
+    solver: Newton = FDMALBR(n=cells)
+    if start == "poisson":
+        solver = Newton(scheme=MALBR(n=cells), max_iter=200)
     if log:
         logger = tracking.MLflowLogger()
-        with tracking.run(f"maesolvers-ma_lbr-{name}", run_name=f"n={n}"):
+        run_name = f"n={n} h={convention} start={start}"
+        with tracking.run(f"maesolvers-ma_lbr-{name}", run_name=run_name):
             result = solver.solve(problem, callbacks=[logger])
         assert logger.evaluation is not None  # set when the solve ends
         m = {**logger.evaluation, **result.info}
@@ -254,23 +320,31 @@ def run(task: tuple[str, int, bool]) -> dict[str, Any]:
     assert result.interior is not None
     assert problem.exact is not None
     error = result.values - problem.exact(result.nodes)
-    l2 = float(np.sqrt(np.sum(error**2)) / n)
-    seconds = operator_time(solver, problem, result.values[result.interior])
-    steps = STEPS.get(name, (None,) * len(NS))[NS.index(n)]
+    l2 = float(np.sqrt(np.sum(error**2)) / cells)
+    scheme = MALBR(n=cells)
+    seconds = operator_time(scheme, problem, result.values[result.interior])
+    paper = PAPER_NAME.get(name, name)
+    steps = STEPS.get(paper, (None,) * len(NS))[NS.index(n)]
     print(
-        f"{name} n={n}: max {m['max']:.4g} l2 {l2:.4g} its {m['iterations']}",
+        f"{name} n={n} h={convention} start={start}: max {m['max']:.4g} "
+        f"l2 {l2:.4g} its {m['iterations']} converged {m['converged']}",
         flush=True,
     )
     return {
         "problem": name,
+        "start": start,
+        "convention": convention,
         "n": n,
-        "h": 1.0 / n,
+        "cells": cells,
+        "h": 1.0 / cells,
         "max_err_nodes": m["max"],
         "l2_err_nodes": l2,
         "figure_max": figure(name, "max", n),
         "figure_l2": figure(name, "l2", n),
         "iterations": m["iterations"],
         "figure_iterations": "" if steps is None else steps,
+        "start_iterations": m.get("start_iterations", ""),
+        "start_converged": m.get("start_converged", ""),
         "converged": m["converged"],
         "residual_max": m["residual_max"],
         "superbase_width": m["superbase_width"],
@@ -298,13 +372,20 @@ def main() -> None:
         rows.sort(key=lambda r: (order[r["problem"]], r["n"]))
         write(HERE / "ma_lbr_checks.csv", rows)
         return
-    tasks = [(name, n, log) for name in PROBLEMS for n in NS]
-    tasks.sort(key=lambda task: -task[1])  # the largest grids first
-    with Pool(args.processes) as pool:
-        rows = pool.map(run, tasks, 1)
-    # Write only after every solve, so no run sees a dirty checkout.
-    rows.sort(key=lambda r: (order[r["problem"]], r["n"]))
+    partial = HERE / "ma_lbr.partial.csv"
+    with partial.open("w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=FIELDS)
+        writer.writeheader()
+        rows = []
+        with Pool(args.processes) as pool:
+            for row in pool.imap_unordered(run, tasks(log)):
+                writer.writerow(row)
+                fh.flush()
+                rows.append(row)
+    # Written only after every solve, so no run sees a dirty checkout.
+    rows.sort(key=lambda r: (order[r["problem"]], r["start"], r["convention"], r["n"]))
     write(HERE / "ma_lbr.csv", rows)
+    partial.unlink()
 
 
 def write(path: Path, rows: list[dict[str, Any]]) -> None:

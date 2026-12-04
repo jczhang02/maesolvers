@@ -17,12 +17,14 @@ from maesolvers import (
     T24,
     Box,
     Dirichlet,
+    FDMonotone,
     Monotone17,
     Newton,
     Problem,
     UnsupportedProblemError,
     from_config,
 )
+from maesolvers.classical import malbr
 from maesolvers.classical.malbr import (
     stern_brocot_stencil,
     superbase_derivatives,
@@ -260,6 +262,31 @@ def test_the_operator_is_monotone():
         assert np.all(np.delete(change, k) >= -1e-9)
 
 
+def test_the_jacobian_matches_differences_off_the_convex_set():
+    """At Newton's Poisson start on T24 most nodes see a negative second difference
+    and a refined superbase; where neither the minimising superbase nor the sign
+    of a difference changes within the step, the Jacobian is the derivative."""
+    scheme = MALBR(n=20)
+    grid = scheme.discretize(T24)
+    v = scheme.solve_laplace(grid, 2.0 * np.sqrt(grid.f))
+    best = malbr._minimise(grid, v)
+    assert np.mean(best.differences.min(axis=0) < 0) > 0.3
+    assert np.mean(best.fixed < 0) > 0.1
+    direction = np.random.default_rng(3).normal(size=v.size)
+    t = 1e-8
+    plus, minus = (
+        malbr._minimise(grid, v + t * direction),
+        malbr._minimise(grid, v - t * direction),
+    )
+    smooth = np.all(plus.vectors == minus.vectors, axis=(1, 2))
+    smooth &= np.all(np.sign(plus.differences) == np.sign(minus.differences), axis=0)
+    assert smooth.mean() > 0.8
+    fd = (plus.value - minus.value) / (2 * t)
+    jv = scheme.jacobian(grid, v) @ direction
+    scale = np.abs(fd) + np.abs(jv) + 1.0
+    assert np.all(np.abs(fd - jv)[smooth] <= 1e-4 * scale[smooth])
+
+
 def test_the_jacobian_matches_finite_differences():
     scheme = MALBR(n=16)
     grid, v = _interior_values(scheme, T24)
@@ -325,14 +352,19 @@ def test_fdmalbr_solves_the_singular_problem():
     assert result.info["converged"] and metrics["max"] < 5e-3
 
 
-def test_fdmalbr_is_newton_on_malbr():
-    preset = FDMALBR(n=12, boundary_layer=2, boundary_width=3)
+def test_fdmalbr_is_newton_on_malbr_from_the_monotone_root():
+    preset = FDMALBR(n=12, boundary_layer=2, boundary_width=3, tol=1e-11)
     composed = Newton(
-        scheme=MALBR(n=12, boundary_layer=2, boundary_width=3), max_iter=200
+        scheme=MALBR(n=12, boundary_layer=2, boundary_width=3),
+        start=FDMonotone(n=12, tol=1e-11),
+        tol=1e-11,
+        max_iter=200,
     )
-    assert preset.scheme == composed.scheme
+    assert preset.scheme == composed.scheme and preset.start == composed.start
     a, b = preset.solve(T1), composed.solve(T1)
     assert np.array_equal(a.values, b.values)
+    assert a.info["start_converged"] and a.info["converged"]
+    assert "start" not in preset.hparams["init_args"]
     assert SOLVERS["FDMALBR"] is FDMALBR
     assert from_config({"class_path": "FDMALBR", "init_args": {"n": 12}}) == FDMALBR(
         n=12
