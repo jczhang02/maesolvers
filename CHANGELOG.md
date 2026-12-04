@@ -40,7 +40,7 @@ Every change to the public interface is listed here; 0.x may break the interface
 ### Documentation
 
 - ADR 0009 extends the `Problem` of ADR 0007: `Transport` will take a target density $g$ and `Problem.f` a right-hand side $F(x, u, \nabla u)$, and every solver refuses the equation forms it does not declare.
-  No code changes yet; #97 tracks the implementation in four parts (#98 to #101), and #102 the metrics for problems without an exact solution.
+  #97 tracks the implementation in four parts (#98 to #101), of which #98, the target density and the forms gate, is in (Added, above), and #102 the metrics for problems without an exact solution.
   The glossary gains equation form and target density, and its mass balance integrates the target density.
 - ADRs 0001, 0003, 0004, 0005, 0007 and 0008 say what the code does: a solver declares its support on the class or, composed, on the instance through its parts (#23); the collocation set is per sampler and seed, regenerated and fingerprinted, not stored (#52); `DirichletICNN` keeps the printed sum of eq. (3.3) as its default (#13).
   The docstrings of `Solver.solve`, `NeuralSolver` and `maesolvers.neural.samplers` follow; no signature changes.
