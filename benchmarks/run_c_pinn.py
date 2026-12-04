@@ -39,6 +39,7 @@ training::
 
     CUDA_VISIBLE_DEVICES=1 python benchmarks/run_c_pinn.py
     CUDA_VISIBLE_DEVICES=1 python benchmarks/run_c_pinn.py --max-steps 2000 --out /tmp/c.csv
+    CUDA_VISIBLE_DEVICES=1 python benchmarks/run_c_pinn.py --warmup-steps 0 --out /tmp/w.csv
     python benchmarks/run_c_pinn.py --summary
 """
 
@@ -107,7 +108,7 @@ PAPER: dict[float, dict[str, float]] = {
 }
 """Table 4.8, the C-PINN rows: epochs, Newton iterations, seconds, l2, l-infinity."""
 
-OPTIONS = ("max_steps", "interior_points")
+OPTIONS = ("max_steps", "interior_points", "warmup_steps")
 """Preset settings the command line can change; a change needs --out."""
 
 SEED_FIELDS = (
@@ -400,6 +401,7 @@ def main() -> None:
     parser.add_argument("--seeds", type=int, nargs="+", default=list(range(10)))
     parser.add_argument("--max-steps", type=int, default=CPINN.max_steps)
     parser.add_argument("--interior-points", type=int, default=CPINN.interior_points)
+    parser.add_argument("--warmup-steps", type=int, default=CPINN.warmup_steps)
     parser.add_argument("--workers", type=int, default=10)
     parser.add_argument("--out", type=Path, default=None, help="the seed CSV")
     parser.add_argument("--summary", action="store_true", help="print, do not train")
