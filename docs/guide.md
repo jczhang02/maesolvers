@@ -370,7 +370,7 @@ It imports without scikit-fem; its functions need the `fem` extra (`pip install 
 - `lagrange_basis(mesh, degree)` puts P1 or P2 elements on it, a scikit-fem `Basis`.
   It takes straight-edged (affine) cells only, and so do `interpolant` and `solution`: a curved mesh such as scikit-fem's `MeshTri2` raises `TypeError`.
 - `poisson(basis, source, boundary)` solves $\Delta u = $ `source` with $u = $ `boundary` at the boundary degrees of freedom, and returns the degrees of freedom.
-- `solution(basis, dofs)` returns the `Solution` of a solver's `finalize`: the mesh vertices as `nodes`, the function's values there, `interior` from the mesh (not from the domain's floating-point test), `u` through `interpolant(basis, dofs)`, and for P2 the Hessian, constant on each cell and averaged at each vertex over the cells around it, as `node_hessian`.
+- `solution(basis, dofs)` returns the `Solution` of a solver's `finalize`: the mesh vertices as `nodes`, the function's values there, `interior` from the mesh (not from the domain's floating-point test), `u` through `interpolant(basis, dofs)`, and for P2 the Hessian, constant on each cell and averaged at each vertex over the cells around it, weighted by their volumes, as `node_hessian`.
 
 So `evaluate` takes the primary error at the vertices and reads `u` only on the shared grid for `max_grid` and `rms_grid` (ADR 0007).
 On a disk the shared grid reaches past the polygon into thin slivers along the circle; there `u` continues the polynomial of the nearest boundary cell, so a quadratic is still exact under P2.
@@ -415,7 +415,7 @@ assert result.interior.sum() == 217 - 48  # the 6 m vertices on the circle are n
 m = evaluate(result)
 print(m["max"], m["max_grid"], m["nonconvex_fraction"], m["eigmin"])
 # 0.00153 0.00214 0.0 0.6875; the exact solution's eigmin is 1
-assert 1e-3 < m["max"] < 2e-3 and m["eigmin"] < 0.7
+assert 1e-3 < m["max"] < 2e-3 and abs(m["eigmin"] - 0.6875) < 2e-4
 ```
 
 The error comes from the curved boundary, and it is a limit of straight-edged elements, not of the solve.

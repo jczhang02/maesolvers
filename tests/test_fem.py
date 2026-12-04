@@ -303,6 +303,45 @@ def test_solution_of_a_quadratic_has_its_hessian_at_every_vertex(domain):
     np.testing.assert_allclose(s.u(points), exact(points), rtol=0, atol=1e-13)
 
 
+def _p2_cell_hessians(basis, dofs):
+    """The Hessian of a 2D P2 function on each cell, fitted through its six dofs."""
+    hessians = []
+    for dof in np.asarray(basis.element_dofs).T:
+        x, y = np.asarray(basis.doflocs)[:, dof]
+        x, y = x - x.mean(), y - y.mean()
+        monomials = np.stack([np.ones(6), x, y, x * x, x * y, y * y], axis=1)
+        a, b, c = np.linalg.solve(monomials, dofs[dof])[3:]
+        hessians.append([[2 * a, b], [b, 2 * c]])
+    return np.array(hessians)
+
+
+def test_the_vertex_hessian_is_the_volume_weighted_mean_of_its_cells():
+    # Random P2 dofs, so the cell Hessians differ; and the cells around a
+    # vertex of the first ring differ in area, so an unweighted mean fails.
+    mesh = disk_mesh(OFF_DISK, 4)
+    basis = lagrange_basis(mesh, 2)
+    dofs = np.random.default_rng(3).normal(size=basis.N)
+    s = solution(basis, dofs)
+    assert s.node_hessian is not None
+    assert s.hessian is not None
+    cell = _p2_cell_hessians(basis, dofs)
+    scale = np.max(np.abs(cell))
+    centroids = np.asarray(mesh.p).T[np.asarray(mesh.t).T].mean(axis=1)
+    np.testing.assert_allclose(s.hessian(centroids), cell, rtol=0, atol=1e-9 * scale)
+    volume = _volumes(mesh)
+    t = np.asarray(mesh.t)
+    gap = 0.0
+    for vertex in range(t.max() + 1):
+        around = np.flatnonzero(np.any(t == vertex, axis=0))
+        weights = volume[around] / volume[around].sum()
+        weighted = np.einsum("c,cij->ij", weights, cell[around])
+        np.testing.assert_allclose(
+            s.node_hessian[vertex], weighted, rtol=0, atol=1e-9 * scale
+        )
+        gap = max(gap, np.max(np.abs(cell[around].mean(axis=0) - weighted)))
+    assert gap > 1e-3 * scale  # so an unweighted mean would fail
+
+
 def test_solution_of_degree_1_has_no_hessian_and_takes_unknowns_and_info():
     basis = lagrange_basis(box_mesh(UNIT_SQUARE, 4), 1)
     s = solution(basis, np.zeros(basis.N), unknowns=7, info={"degree": 1})
