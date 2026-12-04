@@ -144,8 +144,8 @@ FIELDS = (
 )
 
 
-SCHEDULE = ("iterations", "epochs", "refine_epochs")
-"""Preset settings of the schedule the command line can change; a change needs --out."""
+SCHEDULE = ("iterations", "epochs", "refine_epochs", "boundary_weight")
+"""Preset settings the command line can change; a change needs --out."""
 
 
 class Options(TypedDict):
@@ -154,6 +154,7 @@ class Options(TypedDict):
     iterations: int
     epochs: int | tuple[int, ...]
     refine_epochs: int | tuple[int, ...]
+    boundary_weight: float
 
 
 def schedule_options(
@@ -161,8 +162,9 @@ def schedule_options(
     epochs: list[int],
     refine_epochs: list[int],
     last_refine_epochs: int | None,
+    boundary_weight: float = DeepRitzSplitting.boundary_weight,
 ) -> Options:
-    """The schedule of the command line: one value for every training, or one each.
+    """The settings of the command line; the schedule one value for every training, or one each.
 
     With ``last_refine_epochs``, the L-BFGS epochs fall linearly, rounded
     down, from the one ``refine_epochs`` in the start to it in the last
@@ -180,7 +182,12 @@ def schedule_options(
             raise ValueError("--last-refine-epochs needs a single --refine-epochs")
         drop = refine - last_refine_epochs
         refine = tuple(refine - drop * k // iterations for k in range(iterations + 1))
-    return Options(iterations=iterations, epochs=value(epochs), refine_epochs=refine)
+    return Options(
+        iterations=iterations,
+        epochs=value(epochs),
+        refine_epochs=refine,
+        boundary_weight=boundary_weight,
+    )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -405,8 +412,12 @@ CURVE = (0, 1, 2, 4, 8, 16, 25)
 
 def curves(
     rows: list[dict[str, str]],
-) -> dict[tuple[str, int], dict[int, tuple[int, float]]]:
-    """Per (problem, cells), by iterate: its epochs and the median relative Hessian error."""
+) -> dict[tuple[str, int], dict[int, tuple[int, float, float]]]:
+    """Per (problem, cells), by iterate: its epochs, the mean and the median error.
+
+    The error is the relative Hessian error over the seeds; the paper's
+    Figures 4 and 8 plot the mean over its ten runs.
+    """
     errors: dict[tuple[str, int], dict[int, tuple[int, list[float]]]] = {}
     for row in rows:
         key = (row["problem"], int(row["cells"]))
@@ -414,7 +425,10 @@ def curves(
         _, values = by.setdefault(int(row["iteration"]), (int(row["epochs"]), []))
         values.append(float(row["relative_hessian_error"]))
     return {
-        key: {k: (e, float(np.median(v))) for k, (e, v) in sorted(by.items())}
+        key: {
+            k: (e, float(np.mean(v)), float(np.median(v)))
+            for k, (e, v) in sorted(by.items())
+        }
         for key, by in sorted(errors.items())
     }
 
@@ -453,10 +467,13 @@ def summary(path: Path) -> None:
         print(line)
     for (problem, cells), curve in curves(rows).items():
         points = ", ".join(
-            f"{k} (epoch {curve[k][0]}): {curve[k][1]:.4f}" for k in CURVE if k in curve
+            f"{k} (epoch {curve[k][0]}): {curve[k][1]:.4f} / {curve[k][2]:.4f}"
+            for k in CURVE
+            if k in curve
         )
         print(
-            f"{problem} cells={cells} median relative Hessian error by iterate: {points}"
+            f"{problem} cells={cells} relative Hessian error by iterate, "
+            f"mean / median: {points}"
         )
 
 
@@ -547,6 +564,12 @@ def main() -> None:
         help="the L-BFGS epochs fall linearly from --refine-epochs to this",
     )
     parser.add_argument(
+        "--boundary-weight",
+        type=float,
+        default=DeepRitzSplitting.boundary_weight,
+        help="C, the weight of the boundary penalty (Finding 3 tests larger ones)",
+    )
+    parser.add_argument(
         "--target",
         choices=("frozen", "live"),
         default="frozen",
@@ -570,7 +593,11 @@ def main() -> None:
         return
     try:
         options = schedule_options(
-            args.iterations, args.epochs, args.refine_epochs, args.last_refine_epochs
+            args.iterations,
+            args.epochs,
+            args.refine_epochs,
+            args.last_refine_epochs,
+            args.boundary_weight,
         )
     except ValueError as error:
         parser.error(str(error))
