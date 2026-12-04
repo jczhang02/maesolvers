@@ -10,6 +10,12 @@ Newton steps, and the time of one evaluation of the operator at the
 solution, next to the values read off the paper's figures at that n
 (sources.md, Section 10).
 
+With --checks it writes ma_lbr_checks.csv instead, the work of the stencil
+refinement along each Newton solve at n = 30, 60 and 100: the number of
+operator evaluations, and for the costliest one and for one at the solution
+the seconds, the depth of the tree the refinement descends and the number of
+child superbases it generates (ma_lbr.md, Finding 3).
+
 Every solve is one MLflow run in maesolvers-ma_lbr-<problem> unless
 --no-mlflow is given. The solves run in --processes worker processes
 (default 12), so set one thread each. Run it on a100server from the
@@ -17,6 +23,8 @@ repository root::
 
     just remote-bg ma-lbr env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
         python benchmarks/run_ma_lbr.py
+    just remote-bg ma-lbr-checks env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+        python benchmarks/run_ma_lbr.py --checks
 """
 
 from __future__ import annotations
@@ -40,6 +48,7 @@ from maesolvers import (
     Problem,
     tracking,
 )
+from maesolvers.classical import malbr
 from maesolvers.metrics import evaluate
 
 HERE = Path(__file__).parent
@@ -159,6 +168,74 @@ def operator_time(solver: FDMALBR, problem: Problem, v: np.ndarray) -> float:
     return best
 
 
+CHECK_NS = (30, 60, 100)
+
+# The refinement work of every operator evaluation in this process, one
+# [seconds, depth, largest level, children] per evaluation; filled by the
+# wrappers that checks() installs around malbr's _minimise and _Front.children.
+WORK: list[list[float]] = []
+_MINIMISE = malbr._minimise
+_CHILDREN = malbr._Front.children
+
+
+def _counting_minimise(grid: malbr.LBRGrid, v: np.ndarray) -> malbr._Superbases:
+    WORK.append([0.0, 0, 0, 0])
+    start = time.perf_counter()
+    out = _MINIMISE(grid, v)
+    WORK[-1][0] = time.perf_counter() - start
+    return out
+
+
+def _counting_children(self: malbr._Front, de: np.ndarray) -> malbr._Front:
+    out = _CHILDREN(self, de)
+    record = WORK[-1]
+    record[1] += 1
+    record[2] = max(record[2], len(out.node))
+    record[3] += len(out.node)
+    return out
+
+
+def checks(task: tuple[str, int, bool]) -> dict[str, Any]:
+    """One row of ma_lbr_checks.csv: the refinement work of FDMALBR(n=n)."""
+    name, n, log = task
+    # this worker process only; ty takes a module function for a constant
+    malbr._minimise = _counting_minimise  # ty: ignore[invalid-assignment]
+    malbr._Front.children = _counting_children
+    problem = PROBLEMS[name]
+    solver = FDMALBR(n=n)
+    WORK.clear()
+    if log:
+        logger = tracking.MLflowLogger()
+        with tracking.run(f"maesolvers-ma_lbr-{name}", run_name=f"check n={n}"):
+            result = solver.solve(problem, callbacks=[logger])
+    else:
+        result = solver.solve(problem)
+    solve = list(WORK)
+    assert result.values is not None and result.interior is not None
+    WORK.clear()
+    grid = solver.scheme.discretize(problem)
+    solver.scheme.operator(grid, result.values[result.interior])
+    final = WORK[-1]
+    costliest = max(solve, key=lambda record: record[0])
+    print(f"check {name} n={n}: {len(solve)} evaluations", flush=True)
+    return {
+        "problem": name,
+        "n": n,
+        "iterations": result.info["iterations"],
+        "converged": result.info["converged"],
+        "evaluations": len(solve),
+        "max_eval_s": f"{costliest[0]:.4f}",
+        "max_eval_depth": costliest[1],
+        "max_eval_children": costliest[3],
+        "deepest": max(record[1] for record in solve),
+        "largest_level": max(record[2] for record in solve),
+        "final_eval_s": f"{final[0]:.4f}",
+        "final_depth": final[1],
+        "final_children": final[3],
+        "time_s": f"{result.info['time']:.2f}",
+    }
+
+
 def run(task: tuple[str, int, bool]) -> dict[str, Any]:
     """One row of ma_lbr.csv: FDMALBR(n=n) on the problem."""
     name, n, log = task
@@ -180,7 +257,10 @@ def run(task: tuple[str, int, bool]) -> dict[str, Any]:
     l2 = float(np.sqrt(np.sum(error**2)) / n)
     seconds = operator_time(solver, problem, result.values[result.interior])
     steps = STEPS.get(name, (None,) * len(NS))[NS.index(n)]
-    print(f"{name} n={n}: max {m['max']:.4g} l2 {l2:.4g} its {m['iterations']}")
+    print(
+        f"{name} n={n}: max {m['max']:.4g} l2 {l2:.4g} its {m['iterations']}",
+        flush=True,
+    )
     return {
         "problem": name,
         "n": n,
@@ -200,20 +280,36 @@ def run(task: tuple[str, int, bool]) -> dict[str, Any]:
 
 
 def main() -> None:
-    """Parse the command line, run the solves, write ma_lbr.csv."""
+    """Parse the command line, run the solves, write ma_lbr.csv or the checks."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--no-mlflow", action="store_true", help="do not log runs")
     parser.add_argument("--processes", type=int, default=12, help="worker processes")
+    parser.add_argument(
+        "--checks", action="store_true", help="write ma_lbr_checks.csv only"
+    )
     args = parser.parse_args()
     log = not args.no_mlflow
+    order = {name: i for i, name in enumerate(PROBLEMS)}
+    if args.checks:
+        check_tasks = [(name, n, log) for name in PROBLEMS for n in CHECK_NS]
+        check_tasks.sort(key=lambda task: -task[1])
+        with Pool(args.processes) as pool:
+            rows = pool.map(checks, check_tasks, 1)
+        rows.sort(key=lambda r: (order[r["problem"]], r["n"]))
+        write(HERE / "ma_lbr_checks.csv", rows)
+        return
     tasks = [(name, n, log) for name in PROBLEMS for n in NS]
     tasks.sort(key=lambda task: -task[1])  # the largest grids first
     with Pool(args.processes) as pool:
         rows = pool.map(run, tasks, 1)
     # Write only after every solve, so no run sees a dirty checkout.
-    order = {name: i for i, name in enumerate(PROBLEMS)}
     rows.sort(key=lambda r: (order[r["problem"]], r["n"]))
-    with (HERE / "ma_lbr.csv").open("w", newline="") as fh:
+    write(HERE / "ma_lbr.csv", rows)
+
+
+def write(path: Path, rows: list[dict[str, Any]]) -> None:
+    """Write rows as CSV, the header from the first row."""
+    with path.open("w", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
