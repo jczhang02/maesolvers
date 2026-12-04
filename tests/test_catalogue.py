@@ -47,6 +47,8 @@ def test_catalogue_is_keyed_by_t_id():
         "T1",
         "T2",
         "T3",
+        "T3b",
+        "T3c",
         "T4",
         "T5",
         "T6",
