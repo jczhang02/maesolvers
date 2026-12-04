@@ -110,7 +110,9 @@ def disk_mesh(disk: Disk, n: int) -> skfem.MeshTri:
         [np.zeros((1, 2)), ring * circle]
     )
     cells = Delaunay(vertices).simplices
-    return skfem.MeshTri(vertices.T, np.ascontiguousarray(cells.T, dtype=np.int32))
+    return skfem.MeshTri(
+        np.ascontiguousarray(vertices.T), np.ascontiguousarray(cells.T, dtype=np.int32)
+    )
 
 
 def domain_mesh(domain: Domain, n: int) -> skfem.Mesh:
