@@ -4,6 +4,14 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ## Unreleased
 
+### Removed
+
+- The QS-PINN presets and everything that exists only for them: QS-PINN is JC Zhang's own unpublished note, not a published method, so it is not part of the library.
+  `DirichletQSPINN` and `TransportQSPINN` (from `maesolvers`, `maesolvers.neural` and `SOLVERS`, so the comparison table loses their two columns), the network part `QuadraticForm`, and the kernels `smooth_scaling` and `quadratic_form` in `maesolvers.neural.functional`.
+  `ICNN(alpha=...)` and `IdentityStart` stay.
+  The rows of the two presets leave `benchmarks/comparison.csv` (no run was repeated), `benchmarks/qs_pinn.md`, `benchmarks/qs_pinn.csv`, `benchmarks/run_qs_pinn.py` and `docs/methods/qs_pinn.md` are deleted, and the entries QS form and reference point leave the glossary.
+  A script that imports a removed name fails with `ImportError`; the 0.2.0 entries below are history and unchanged.
+
 ### Changed
 
 - `Monotone17(stencil=None)` is the default: the problem's dimension decides, $17$ points in 2D and the $19$-point scheme in 3D, so `FDMonotone(n=31).solve(T9)` runs without `stencil=19` (issue #27).
