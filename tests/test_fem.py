@@ -408,25 +408,22 @@ def _poisson_errors(problem, degree, sizes):
     return np.array(out)
 
 
+EXPDISK = Problem("expdisk", Disk((0.0, 0.0), 1.0), T1.f, T1.boundary, exact=T1.exact)
+"""T1's solution on the unit disk, as in benchmarks/run_fem_poisson.py."""
+
+
+# Bounds below the orders of benchmarks/fem_poisson.md at the same n: P1 at
+# 1.9 to 2.0 in 2D and 1.6 to 1.7 at n = 4 to 8 in 3D, P2 at 2.8 to 3.8 in 2D
+# and 2.7 to 3.2 in 3D (max at the vertices, then max_grid).
 @pytest.mark.parametrize(
     ("problem", "degree", "sizes", "order"),
     [
-        (T1, 1, (8, 16), 1.8),
-        (T1, 2, (8, 16), 2.8),
-        (
-            Problem("disk", Disk((0.0, 0.0), 1.0), T1.f, T1.boundary, exact=T1.exact),
-            1,
-            (8, 16),
-            1.8,
-        ),
-        (
-            Problem("disk", Disk((0.0, 0.0), 1.0), T1.f, T1.boundary, exact=T1.exact),
-            2,
-            (8, 16),
-            2.8,
-        ),
-        (T9, 1, (4, 8), 1.6),
-        (T9, 2, (4, 8), 2.6),
+        (T1, 1, (16, 32), 1.8),
+        (T1, 2, (16, 32), 2.7),
+        (EXPDISK, 1, (16, 32), 1.8),
+        (EXPDISK, 2, (16, 32), 2.7),
+        (T9, 1, (4, 8), 1.5),
+        (T9, 2, (4, 8), 2.5),
     ],
 )
 def test_the_poisson_solve_converges_at_the_elements_order(
