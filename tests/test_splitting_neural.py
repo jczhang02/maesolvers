@@ -230,6 +230,13 @@ def test_a_solve_records_every_training_and_counts_the_steps_on(t1_run):
     assert times == sorted(times) and times[-1] <= result.info["time"]
     assert result.info["stop"] == "max_steps" and result.info["converged"] is False
     assert set(result.info["loss_terms"]) == {"loss", "hessian", "boundary"}
+    # Each training runs its full budget, and its record keeps the loss of its
+    # last step, as the callbacks saw it.
+    assert [r["stop"] for r in records] == ["max_steps"] * 3
+    ends = np.cumsum([r["steps"] for r in records])
+    assert [r["loss"] for r in records] == [
+        recorder.steps[end - 1][1]["loss"] for end in ends
+    ]
 
 
 def test_a_solve_is_measured_like_any_neural_result(t1_run):
@@ -294,11 +301,15 @@ def test_a_transport_problem_runs_from_the_identity_start():
         refine_epochs=2,
         epoch_steps=2,
     )
-    result = solver.solve(T12)
+    recorder = Recorder()
+    result = solver.solve(T12, callbacks=[recorder])
     records = result.info["splitting"]
     assert records[0]["steps"] == 0 and records[0]["stop"] == "none"
     assert records[1]["steps"] > 0
     assert [r["epochs"] for r in records] == [0, 2]  # no start ran
+    # No start ran, so its record has no loss; iteration 1 keeps its last step's.
+    assert records[0]["loss"] is None
+    assert records[1]["loss"] == recorder.steps[-1][1]["loss"]
     assert set(result.info["loss_terms"]) == {"loss", "hessian", "into", "onto"}
 
 
