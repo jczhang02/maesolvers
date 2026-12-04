@@ -4,6 +4,24 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ## Unreleased
 
+### Added
+
+- A target density on transport problems, the first part of ADR 0009 (#98): `Transport(target, *, density=None, density_gradient=None)`, with `density` a `Field` $g$ positive on all of $\mathbb{R}^d$ (`None` is the uniform density $1$) and `density_gradient` an optional $\nabla g$.
+  The equation is then $\det D^2 u = f / g(\nabla u)$, with `f` the source density.
+  `check_mass_balance` compares $\int_X f$ with $\int_Y g$, integrating `density` over a `Box`, `Disk` or `Ellipse` target; `target_density_gradient(boundary, y)` in `maesolvers.core` returns $\nabla g$, from `density_gradient` or by central differences.
+- Equation forms (ADR 0009): `equation_forms(problem)` in `maesolvers.core` returns a problem's forms, `{"target_density"}` for a `Transport` with a `density` and empty for every catalogue problem, out of `EQUATION_FORMS`.
+  `Solver`, `Scheme` and `Loss` subclass the new `DeclaresForms` and declare the forms they handle in the class variable `forms`, the empty set by default and counted only on the class that writes it (a subclass of a declaring class declares again); `forms` is never a field, so no `hparams` change.
+  `handled_forms()` returns what an object handles: its class's declaration, intersected for a `SchemeIteration` with its scheme's and its `start`'s, and for a `NeuralSolver` its loss's.
+  Every `supports` a subclass writes, or takes from a mixin, is wrapped when the class is made, so it is False for a problem with a form outside `handled_forms()`; `Solver.check` and `Solver.solve` raise `UnsupportedProblemError` naming the form.
+- `HausdorffLoss` declares `target_density` and puts $g(\nabla u)$ into its residual, $\det D^2 u - f / g(\nabla u)$ as in Caboussat-Peruso 2025, through the linearisation of ADR 0009 at the detached current $\nabla u$, rebuilt at every evaluation of the loss, so `TransportICNN` solves problems with a target density; every other preset refuses them.
+  `Batch` gains `density` and `density_gradient` (numpy functions, `None` for the uniform density), and `maesolvers.neural.functional` the kernel `linearised(field, gradient, x)`.
+
+### Changed
+
+- With no target density nothing changes: every catalogue problem has no equation form, every preset supports the problems it supported, `HausdorffLoss` computes the residual it computed, and no comparison row or pinned reproduction value was rerun.
+  A solver or part of your own that does not declare `forms` refuses problems with a target density, whatever its `supports` checks, instead of solving them as if $g = 1$.
+  `repr(Transport(...))` shows `density` and `density_gradient`; `Transport` takes them by keyword only.
+
 ### Removed
 
 - The QS-PINN presets and everything that exists only for them: QS-PINN is JC Zhang's own unpublished note, not a published method, so it is not part of the library.

@@ -96,7 +96,7 @@ The preset takes the parameters of its parts flat: `DirichletICNN(width=20, seed
 
 ## The transport ICNN
 
-`TransportICNN` is the convex PINN of Caboussat and Peruso (2025) for the second boundary value problem: $\nabla u$ maps the domain $X$ onto the target set $Y$, and $\det D^2 u = f$ with the target density $1$ (`Transport(target)`).
+`TransportICNN` is the convex PINN of Caboussat and Peruso (2025) for the second boundary value problem: $\nabla u$ maps the domain $X$ onto the target set $Y$, and $\det D^2 u = f / g(\nabla u)$ with the target density $g$, $1$ for `Transport(target)` and the given function for `Transport(target, density=g)`.
 It shares the network, the input convex `ICNN`, and changes the loss, the sampler, the start and the optimizer.
 
 ### The method
@@ -105,20 +105,32 @@ The loss (Section 3.3, eq. (3.4)) over the interior points $x_j$, the boundary p
 
 $$
 \begin{aligned}
-E = {} & (1/M) \sum_j (\det D^2 u(x_j) - f(x_j))^2 \cr
+E = {} & (1/M) \sum_j \left( \det D^2 u(x_j) - \frac{f(x_j)}{g(\nabla u(x_j))} \right)^2 \cr
 & + C \left[ (1/K) \sum_k \min_l \lvert \nabla u(y_k) - t_l \rvert^2 + (1/L) \sum_l \min_k \lvert \nabla u(y_k) - t_l \rvert^2 \right]
 \end{aligned}
 $$
 
 with $C = 1$.
+The first term is the paper's $E_{PDE}$ for its equation (3.3), $\det D^2 u = f / g(\nabla u)$; with the uniform target density $g = 1$ it is the mean squared residual of $\det D^2 u = f$.
 The bracket is a discrete form of the condition $\nabla u(\partial X) = \partial Y$, through the Hausdorff distance between the image of the boundary and the target's boundary: the first sum keeps each image near $\partial Y$, the second leaves no point of $\partial Y$ far from the images, so the map covers the target's boundary.
-It needs no geometry of the target beyond points on its boundary, so any target that samples its boundary works; the paper's equation has $f / g(\nabla u)$ on the right, and with the uniform target density $1$ of a `Transport` problem that is $f$.
+It needs no geometry of the target beyond points on its boundary, so any target that samples its boundary works.
 This is `HausdorffLoss(boundary_weight=1.0)`, its two halves logged as `into` and `onto`, from the kernel `functional.nearest_squared_distances`; `TransportSampler` draws the three point sets, $800$ each.
+
+The target density $g$ is `Transport.density`, a numpy function, and the network is a torch module, so the loss evaluates $g(\nabla u)$ through its linearisation at the detached current values $p_0 = \nabla u(x_j)$ (ADR 0009, `functional.linearised`):
+
+$$
+\tilde g(p) = g(p_0) + \nabla g(p_0) \cdot (p - p_0),
+$$
+
+rebuilt at every evaluation of the loss, so also at each evaluation of the L-BFGS line search.
+At $p = p_0$ it has the value of $g$ and the exact first derivative of $g(\nabla u)$ in the network's parameters, which is all Adam and L-BFGS use; its second derivative is not that of $g$, which no optimizer here reads.
+$\nabla g$ is `Transport.density_gradient` when the problem gives it, central differences of $g$ otherwise (`target_density_gradient`).
+`HausdorffLoss` declares the equation form `target_density`, so `TransportICNN` supports a problem with a target density; a subclass of `HausdorffLoss`, or a loss of your own, supports it only if it declares the form itself (ADR 0009, `docs/guide.md`, "A target density").
 
 The network has $4$ hidden layers of $10$ softplus units, `ICNN(width=10, depth=4)`, $433$ parameters in 2D.
 Before the training it is fitted so that $\nabla u$ approximates the identity map (Section 4.1, after Singh, Bauer and Joshi 2022), since an input convex network trains badly from a random start: `IdentityStart(network=ICNN(...))` fits the gradient of the module to $x$ by L-BFGS at the collocation points, up to $1000$ iterations, and records the fit in `result.info["network"]["identity_fit"]`.
 The training takes $200$ Adam steps and then L-BFGS steps up to $2000$ steps in all (Figure 5; Table 1: strong Wolfe line search, step $1$, full batch), `Switch(first=Adam(lr=1e-3), then=LBFGS(), after=200)`; `TransportICNN(adam_steps=2000)` is the paper's Adam-only schedule.
-The preset checks the mass balance in its `check`: the integral of $f$ over the domain must equal the target's area.
+The preset checks the mass balance in its `check`: the integral of $f$ over the domain must equal the integral of $g$ over the target, the target's area for $g = 1$.
 
 ```text
 TransportICNN() = NeuralSolver(
@@ -169,6 +181,9 @@ Sections 4.3 to 4.5 (an ellipse onto a rotated ellipse, Gaussian densities on th
 - `check` integrates $f$ with `check_mass_balance`, which knows a `Box`, a `Disk` and an `Ellipse`, so the preset supports a problem only when its domain and its target are among these: on a `CutQuarterDisk` source or target, `supports` is False and `solve` raises `UnsupportedProblemError`. A composed `NeuralSolver` with the same parts runs there, and its caller checks the mass (for a `CutQuarterDisk` source onto a known target, with `check_mass_balance(problem, mass=...)`).
 - The L-BFGS phase dominates the time: $14$ minutes per seed on an A100 for the receipt, ten seeds side by side; the Adam-only schedule takes under $2$ minutes.
 - The network is convex by construction, so $\nabla u$ is a monotone map; it maps the boundary onto the target's boundary only as well as the loss enforces it.
+- With a target density, every evaluation of the loss computes $\nabla u$ at the interior points once more, copies it to the CPU, evaluates $g$ and $\nabla g$ in numpy (twice $d$ more evaluations of $g$ for central differences) and copies the values back, so on a GPU it waits for the device once per evaluation.
+  The central differences carry an error of order $\varepsilon^{2/3}$ relative to the scale of $g$, far below the residual the training reaches.
+  $g$ is evaluated wherever $\nabla u$ lies, outside the target too, so it must be defined and positive on all of $\mathbb{R}^d$.
 
 ## Reproduction
 
