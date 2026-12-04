@@ -301,6 +301,8 @@ The $g = 1$ arm composes the preset's four parts, step budget, tolerance and see
 Both arms draw the same collocation points (the receipt's `fingerprint` column) and start from the same network, so the density is the only change.
 
 Receipt: `icnn_density.csv`, written by `run_icnn_density.py` on a100server at commit 21bbedb (clean checkout, the MLflow tag `git.dirty` false), the two arms side by side on one A100, one CPU thread each; each arm is an MLflow run in `maesolvers-icnn-density1`, named `<arm> seed=0`, with its training curve.
+The CSV's loss columns, `loss`, `equation`, `into` and `onto` (the table's final loss and equation term), are the evaluation after training: the loss terms of the trained network, `Result.info["loss_terms"]`, which `NeuralSolver.finalize` computes after the last update.
+The MLflow run logs each step's terms before that step's update, so its last logged values are those of the parameters before the last update, not these columns.
 
 | Arm | RMS of $\lvert \nabla u - \nabla u_{\text{exact}} \rvert$, collocation points | the same, shared grid | max, shared grid | `evaluate` max of $u$ | final loss | equation term | time |
 |---|---|---|---|---|---|---|---|
