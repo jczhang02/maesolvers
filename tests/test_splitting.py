@@ -10,6 +10,7 @@ import dataclasses
 
 import numpy as np
 import pytest
+from density import DENSITY, DENSITY_WITH_GRADIENT, UNIFORM
 
 from maesolvers import (
     CATALOGUE,
@@ -29,7 +30,9 @@ from maesolvers import (
     PoissonRitzLoss,
     RitzLoss,
     SplittingSolver,
+    Switch,
     UniformSampler,
+    UnsupportedProblemError,
     VoronoiResampler,
 )
 from maesolvers.neural import (
@@ -334,6 +337,18 @@ def test_the_solver_handles_a_form_only_if_its_loss_start_and_projection_do():
         assert solver.handled_forms() == frozenset()
 
 
+def test_without_the_poisson_start_the_splitting_still_refuses_a_target_density():
+    # With start=None the parts take a transport problem (T12), so the forms
+    # gate of ADR 0009 is what refuses a target density: the projection solves
+    # det P = f and the Ritz loss fits that P, neither with g(grad u).
+    solver = _composed(start=None)
+    assert solver.supports(UNIFORM)  # the same problem with the uniform density
+    assert not solver.supports(DENSITY)
+    assert not solver.supports(DENSITY_WITH_GRADIENT)
+    with pytest.raises(UnsupportedProblemError, match="form target_density"):
+        solver.solve(DENSITY)
+
+
 def test_the_schedule_is_the_one_of_the_paper_figures():
     solver = DeepRitzSplitting()
     epochs = [solver.stage_epochs(stage) for stage in range(26)]
@@ -377,6 +392,54 @@ def test_the_resampling_counts_an_lbfgs_epoch_once(every, steps):
     # Epochs 1 to 10 are the 10 Adam steps, epochs 11 and 12 the L-BFGS steps
     # 11 to 30 and 31 to 50; the points change before epochs 1 + k every.
     assert [step for step in range(1, 51) if solver._resamples(1, step)] == steps
+
+
+def test_each_training_of_the_paper_schedule_switches_to_lbfgs_after_its_own_adam():
+    solver = DeepRitzSplitting()
+    switches = []
+    for stage in range(26):
+        switch = solver._stage_optimizer(stage)
+        assert isinstance(switch, Switch)
+        switches.append(switch)
+    assert all(switch.first == Adam(lr=1e-3) for switch in switches)
+    assert all(switch.then == LBFGS(history_size=25) for switch in switches)
+    after = [switch.after for switch in switches]
+    assert after == [solver.pretraining(stage) for stage in range(26)]
+    # The start's 156 Adam epochs, then 122 in iterations 1 to 6, 111, 108,
+    # and 106 from iteration 9 on.
+    assert after == [156] + [122] * 6 + [111, 108] + [106] * 17
+
+
+def _resampling_steps(solver, stage):
+    budget = solver.budgets()[stage]
+    return [step for step in range(1, budget + 1) if solver._resamples(stage, step)]
+
+
+@pytest.mark.parametrize(
+    ("stage", "steps"),
+    [
+        # 122 Adam epochs (steps 1 to 122), then 70 L-BFGS epochs of 20 steps,
+        # epoch 123 + j from step 123 + 20 j: epochs 131 to 191 at 283 to 1483.
+        (1, [*range(11, 122, 10), *range(283, 1484, 200)]),
+        # 111 Adam epochs, then 24 L-BFGS epochs: epochs 121 and 131.
+        (7, [*range(11, 112, 10), 292, 492]),
+        # 108 Adam epochs, then 9 L-BFGS epochs: epoch 111.
+        (8, [*range(11, 102, 10), 149]),
+        # 106 Adam epochs, then 4 L-BFGS epochs (107 to 110), none due.
+        (9, [*range(11, 102, 10)]),
+        (25, [*range(11, 102, 10)]),
+    ],
+)
+def test_the_paper_schedule_resamples_each_training_on_its_own_epochs(stage, steps):
+    assert _resampling_steps(DeepRitzSplitting(), stage) == steps
+
+
+def test_the_paper_schedule_resamples_308_times():
+    solver = DeepRitzSplitting()
+    counts = [len(_resampling_steps(solver, stage)) for stage in range(1, 26)]
+    # docs/methods/deep_ritz_splitting.md, Known limits.
+    assert counts == [19] * 6 + [13, 11] + [10] * 17
+    assert sum(counts) == 308
 
 
 @pytest.mark.parametrize(

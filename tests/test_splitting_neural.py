@@ -125,6 +125,28 @@ def test_the_poisson_ritz_energy_of_the_start():
     assert float(terms["boundary"]) == pytest.approx(0.0, abs=1e-24)
 
 
+@pytest.mark.parametrize("dim", [2, 3])
+def test_the_poisson_ritz_energy_takes_the_root_of_a_varying_f(dim):
+    # Eq. (2.6): the start solves Delta u0 = 2 sqrt f in 2D, d f^(1/d) in d
+    # dimensions. With f = (1 + |x|^2)^d its root is 1 + |x|^2, and f differs
+    # from 1 and from its root at every point but the origin.
+    rng = np.random.default_rng(3)
+    interior = torch.tensor(rng.uniform(size=(50, dim)))
+    boundary = torch.tensor(rng.uniform(size=(20, dim)))
+    r2 = interior.pow(2).sum(dim=-1)
+    batch = _batch(
+        interior=interior,
+        f=(1.0 + r2).pow(dim),
+        boundary=boundary,
+        g=0.5 * boundary.pow(2).sum(dim=-1),
+    )
+    terms = PoissonRitzLoss()(_Quadratic(), batch)
+    # u = |x|^2 / 2: |grad u|^2 / 2 = |x|^2 / 2 and d f^(1/d) u = d (1 + |x|^2) |x|^2 / 2.
+    expected = (0.5 * r2 + dim * (1.0 + r2) * 0.5 * r2).mean()
+    assert float(terms["energy"]) == pytest.approx(float(expected), rel=1e-12)
+    assert float(terms["boundary"]) == pytest.approx(0.0, abs=1e-24)
+
+
 # Short solves
 
 
@@ -260,10 +282,29 @@ class _Recording(RitzLoss):
 
 
 @dataclass(frozen=True, kw_only=True)
+class _Measuring(_Recording):
+    """The recording Ritz loss, also measuring ``|D^2 u - P^n|^2`` at each evaluation.
+
+    ``densities[i]`` is that of the network ``u`` the loss is evaluated on,
+    at the points of ``seen[i]``, with the parameters of that evaluation.
+    """
+
+    densities: ClassVar[list[np.ndarray]] = []
+
+    def __call__(self, u, batch):
+        assert batch.hessian_target is not None
+        hessians = functional.hessian(u, batch.interior, create_graph=False)
+        misfit = hessians.detach() - batch.hessian_target
+        self.densities.append(misfit.pow(2).sum(dim=(-2, -1)).numpy())
+        return super().__call__(u, batch)
+
+
+@dataclass(frozen=True, kw_only=True)
 class _Known(Resampler):
     """A resampler that draws known points and weights, every other epoch."""
 
     drawn: ClassVar[list[tuple[np.ndarray, np.ndarray]]] = []
+    indicated: ClassVar[list[np.ndarray]] = []  # the indicator at the drawn points
 
     def due(self, epoch):
         return epoch in (3, 5)
@@ -273,8 +314,10 @@ class _Known(Resampler):
         points = np.random.default_rng(100 + k).uniform(0.05, 0.95, size=(count, 2))
         weights = np.linspace(1.0, 2.0 + k, count)
         weights = weights / weights.sum()
-        assert np.all(np.isfinite(indicator(points)))
+        values = indicator(points)
+        assert values.shape == (count,) and np.all(np.isfinite(values))
         self.drawn.append((points, weights))
+        self.indicated.append(values)
         return points, weights
 
 
@@ -391,6 +434,36 @@ def test_a_refresh_brings_the_resampler_points_and_the_frozen_target_there():
     # the loss terms of the result are on the last refreshed data.
     assert base.weights is None
     assert np.array_equal(_Recording.seen[-1].interior.numpy(), _Known.drawn[-1][0])
+
+
+def test_the_resampler_reads_the_misfit_of_the_network_being_trained():
+    _Recording.seen.clear()
+    _Measuring.densities.clear()
+    _Known.drawn.clear()
+    _Known.indicated.clear()
+    solver = _tiny(
+        loss=_Measuring(boundary_weight=100.0), resampler=_Known(), iterations=1
+    )
+    result = solver.solve(T1)
+    assert len(_Known.indicated) == 2  # before epochs 3 (Adam) and 5 (L-BFGS)
+    frozen = _iterate(solver, result.info["splitting"][0])  # u^0, after the start
+    for (points, _), indicated in zip(_Known.drawn, _Known.indicated, strict=True):
+        # The refresh runs just before the evaluation of its step, so the first
+        # evaluation on the new points sees the parameters the resampler saw:
+        # the indicator is |D^2 v - P^n|^2 of the network v being trained.
+        first = next(
+            i
+            for i, batch in enumerate(_Recording.seen)
+            if np.array_equal(batch.interior.numpy(), points)
+        )
+        density = _Measuring.densities[first]
+        assert np.all(density > 0.0)
+        np.testing.assert_allclose(indicated, density, rtol=1e-10, atol=0.0)
+        # Not the misfit of the frozen u^0, whose projection P^n is.
+        x = torch.as_tensor(points, dtype=torch.float64)
+        hessians = functional.hessian(frozen, x, create_graph=False).numpy()
+        stale = np.sum((hessians - _projected(frozen, points)) ** 2, axis=(-2, -1))
+        assert not np.allclose(indicated, stale, rtol=1e-6, atol=0.0)
 
 
 def test_the_next_evaluation_uses_the_batch_a_refresh_returns():
