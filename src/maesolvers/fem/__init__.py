@@ -1,0 +1,76 @@
+"""The finite-element family: meshes, Lagrange spaces and the finite-element result.
+
+The infrastructure the finite-element methods share (ADR 0006), on
+scikit-fem: :func:`domain_mesh` meshes a catalogue domain (:func:`box_mesh`
+for a 2D or 3D :class:`~maesolvers.core.domains.Box`, :func:`disk_mesh` for
+a :class:`~maesolvers.core.domains.Disk`) with ``n`` cells per side of its
+bounding box (ADR 0001); :func:`lagrange_basis` puts the Lagrange elements of
+degree 1 or 2 on it; :func:`poisson` solves the Poisson equation, the start
+of a Monge-Ampere iteration; and :func:`solution` turns a finite-element
+function into the :class:`~maesolvers.core.solver.Solution` a solver's
+``finalize`` returns, with the mesh vertices as the result's nodes and
+:func:`interpolant` as its ``u``.
+
+Importing this package needs no scikit-fem: scikit-fem, in the ``fem`` extra,
+is imported when one of these names is first used, which raises an
+ImportError that names the extra without it.
+"""
+
+from __future__ import annotations
+
+import importlib
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from maesolvers.fem.functions import interpolant, solution
+    from maesolvers.fem.linear import poisson
+    from maesolvers.fem.meshes import box_mesh, disk_mesh, domain_mesh, lagrange_basis
+
+__all__ = [
+    "box_mesh",
+    "disk_mesh",
+    "domain_mesh",
+    "interpolant",
+    "lagrange_basis",
+    "poisson",
+    "solution",
+]
+
+_MODULES = {
+    "box_mesh": "meshes",
+    "disk_mesh": "meshes",
+    "domain_mesh": "meshes",
+    "lagrange_basis": "meshes",
+    "interpolant": "functions",
+    "solution": "functions",
+    "poisson": "linear",
+}
+"""The module of each public name, imported on first use."""
+
+HINT = (
+    "the finite-element family needs scikit-fem, in the fem extra: pip install "
+    '"maesolvers[fem] @ git+https://github.com/jczhang02/maesolvers"'
+)
+"""The message of the ImportError raised without the ``fem`` extra."""
+
+
+def __getattr__(name: str) -> Any:
+    """Import a public name's module on first use (PEP 562).
+
+    Raises
+    ------
+    ImportError
+        If scikit-fem is not installed; the message names the ``fem`` extra.
+    AttributeError
+        For a name the package does not define.
+    """
+    module = _MODULES.get(name)
+    if module is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    try:
+        import skfem  # noqa: F401
+    except ImportError as error:
+        raise ImportError(HINT) from error
+    value = getattr(importlib.import_module(f"{__name__}.{module}"), name)
+    globals()[name] = value
+    return value
