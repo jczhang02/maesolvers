@@ -420,6 +420,83 @@ def chebyshev(t: torch.Tensor, degree: int) -> torch.Tensor:
     return torch.stack(polynomials, dim=-1)
 
 
+_SERIES_DERIVATIVES = 4
+"""Derivatives of a Chebyshev series kept beside its coefficients; higher ones are 0.
+
+A loss on the Hessian of a module that holds the series needs the third
+(its backward to the points); the fourth is a margin.
+"""
+
+
+def derivative_chain(coefficients: np.ndarray) -> np.ndarray:
+    """Coefficients of a Chebyshev series in ``t`` and of its first derivatives in ``t``.
+
+    Parameters
+    ----------
+    coefficients
+        Shape ``(K + 1,)``: ``p(t) = sum_k c_k T_k(2 t - 1)``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Shape ``(_SERIES_DERIVATIVES + 1, K + 1)``: row ``m`` holds the
+        coefficients of ``d^m p / dt^m``, zero-padded, so row 0 is
+        ``coefficients``.
+    """
+    chain = np.zeros((_SERIES_DERIVATIVES + 1, len(coefficients)))
+    for m in range(_SERIES_DERIVATIVES + 1):
+        derivative = np.polynomial.chebyshev.chebder(coefficients, m, scl=2.0)
+        chain[m, : len(derivative)] = derivative
+    return chain
+
+
+class ChebyshevSeries(torch.autograd.Function):
+    """A Chebyshev series and its derivatives at points, by one autograd function.
+
+    ``apply(t, chain, m)`` is the ``m``-th derivative of the series whose
+    :func:`derivative_chain` is ``chain``, at the points ``t``; its backward
+    is the same function one order up, so derivatives of any order exist and
+    each costs one recurrence and one product, where autograd through the
+    recurrence would build a graph of every step (its Hessian took about
+    ten times the network's).
+    """
+
+    @staticmethod
+    def forward(ctx, t: torch.Tensor, chain: torch.Tensor, order: int) -> torch.Tensor:  # pyright: ignore[reportIncompatibleMethodOverride]
+        ctx.save_for_backward(t)
+        ctx.chain, ctx.order = chain, order
+        if order >= chain.shape[0]:
+            return torch.zeros_like(t)
+        return chebyshev(t, chain.shape[1] - 1) @ chain[order]
+
+    @staticmethod
+    def backward(ctx, grad: torch.Tensor) -> tuple[torch.Tensor, None, None]:  # pyright: ignore[reportIncompatibleMethodOverride]  # ty: ignore[incompatible-method-override]
+        (t,) = ctx.saved_tensors
+        return grad * series(t, ctx.chain, ctx.order + 1), None, None
+
+
+def series(t: torch.Tensor, chain: torch.Tensor, order: int = 0) -> torch.Tensor:
+    """Return :class:`ChebyshevSeries` at ``t``: derivative ``order`` of ``chain``'s series.
+
+    Parameters
+    ----------
+    t
+        Points of shape ``(...)`` in ``[0, 1]``.
+    chain
+        A :func:`derivative_chain`, on the device of ``t``.
+    order
+        The derivative, at least 0.
+
+    Returns
+    -------
+    torch.Tensor
+        Shape ``(...)``.
+    """
+    out = ChebyshevSeries.apply(t, chain, order)
+    assert isinstance(out, torch.Tensor)
+    return out
+
+
 class TransfiniteLift(torch.nn.Module):
     """The transfinite (Coons) interpolation of boundary data on a rectangle.
 
@@ -435,8 +512,8 @@ class TransfiniteLift(torch.nn.Module):
     its Chebyshev interpolant of degree ``degree`` at the Chebyshev-Lobatto
     points, which include the corners, so the four interpolants agree
     there, and ``G`` is a polynomial in ``x``, smooth, with a Hessian by
-    automatic differentiation. The data are read at the edge points only.
-    It has no parameters.
+    automatic differentiation (:class:`ChebyshevSeries`). The data are read
+    at the edge points only. It has no parameters.
 
     Parameters
     ----------
@@ -450,7 +527,7 @@ class TransfiniteLift(torch.nn.Module):
 
     lo: torch.Tensor
     hi: torch.Tensor
-    coefficients: torch.Tensor
+    chains: torch.Tensor
     corners: torch.Tensor
 
     def __init__(
@@ -472,12 +549,12 @@ class TransfiniteLift(torch.nn.Module):
             np.stack([x, np.full_like(x, e)], axis=-1),
         ]
         values = [np.asarray(g(points), dtype=float) for points in edges]
-        coefficients = [chebyshev_coefficients(v) for v in values]
+        chains = [derivative_chain(chebyshev_coefficients(v)) for v in values]
         corners = [[values[0][0], values[0][-1]], [values[1][0], values[1][-1]]]
         self.register_buffer("lo", torch.tensor(lo, dtype=torch.float64))
         self.register_buffer("hi", torch.tensor(hi, dtype=torch.float64))
         self.register_buffer(
-            "coefficients", torch.tensor(np.stack(coefficients), dtype=torch.float64)
+            "chains", torch.tensor(np.stack(chains), dtype=torch.float64)
         )
         # corners[i][j]: g at s_1 = i, s_2 = j
         self.register_buffer("corners", torch.tensor(corners, dtype=torch.float64))
@@ -485,12 +562,9 @@ class TransfiniteLift(torch.nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         s = (x - self.lo) / (self.hi - self.lo)
         s1, s2 = s[..., 0], s[..., 1]
-        along2, along1 = chebyshev(s2, self.degree), chebyshev(s1, self.degree)
         west, east, south, north = (
-            basis @ c
-            for basis, c in zip(
-                (along2, along2, along1, along1), self.coefficients, strict=True
-            )
+            series(along, chain)
+            for along, chain in zip((s2, s2, s1, s1), self.chains, strict=True)
         )
         c = self.corners
         bilinear = (

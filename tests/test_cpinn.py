@@ -275,6 +275,20 @@ def test_the_lift_reproduces_a_sum_of_univariate_polynomials_everywhere():
     np.testing.assert_allclose(lift, g(points), rtol=0, atol=1e-11)
 
 
+def test_the_lift_has_the_hessian_of_the_data_it_reproduces():
+    def g(x):
+        return x[..., 0] ** 2 - 3.0 * x[..., 0] + x[..., 1] ** 3
+
+    module = _ansatz(_box_problem(g))
+    points = np.random.default_rng(1).uniform((0.0, -1.0), (2.0, 0.5), size=(30, 2))
+    x = torch.tensor(points)
+    hess = F.hessian(module.lift, x)
+    expected = torch.zeros(30, 2, 2, dtype=torch.float64)
+    expected[:, 0, 0], expected[:, 1, 1] = 2.0, 6.0 * x[:, 1]
+    torch.testing.assert_close(hess, expected, rtol=0, atol=1e-9)
+    hess.pow(2).sum().backward()  # a loss on the Hessian back-propagates through it
+
+
 def test_the_ansatz_meets_smooth_data_on_the_boundary():
     module = _ansatz(T1)
     boundary, g = _t1_boundary(400, 1)
