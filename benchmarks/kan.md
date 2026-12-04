@@ -2,7 +2,7 @@
 
 The Legendre-KAN of Hu, Jin and Li (2025), arXiv 2504.05022v1, read from the PDF, against its Tables 4.2 to 4.8, seeds $0$ to $9$.
 Table 4.2 is `DirichletKAN` with its defaults, Table 4.1's settings; the other tables are `NeuralSolver` with the same network, loss and optimizer, the points and epochs of each table, and the problem of each table (below).
-**Levels (ADR 0002):** statistical on Table 4.5 (T5 on $(0, 1)^2$) and on the MLP column of Table 4.2; statistical for the max error and mismatch for the average on Tables 4.6 (the max form of T4) and 4.7 (T9); mismatch on the Legendre-KAN column of Table 4.2 (T1), on Table 4.8 (T10), and by two orders of magnitude on Tables 4.3 (T3b) and 4.4 (T3c).
+**Levels (ADR 0002):** statistical on Table 4.5 (T5-unit-square, T5 on $(0, 1)^2$) and on the MLP column of Table 4.2; statistical for the max error and mismatch for the average on Tables 4.6 (T4-paper, the max form of T4) and 4.7 (T9); mismatch on the Legendre-KAN column of Table 4.2 (T1), on Table 4.8 (T10), and by two orders of magnitude on Tables 4.3 (T3b) and 4.4 (T3c).
 On the smooth T1 the trained network's median errors are about $6$ times Table 4.2's; where a concave or partly concave function also solves the equation at points (2D and 4D), many seeds end on one, and they carry the largest errors, while the seeds that stay nearly convex still miss the published errors (Finding 3).
 
 Receipts: `kan_table4_2.csv` to `kan_table4_8.csv` and `kan_table4_2_mlp.csv`, written by `run_kan.py` on a100server at commit d4a8a71, one torch thread per seed (the `threads` column), on the CPU or an A100 GPU (the `device` column); every seed is an MLflow run named `table <k> seed=<s>` in `maesolvers-kan-<problem>`, with its training curve, the paper's two errors at every step, and the device and thread count as parameters.
@@ -77,6 +77,11 @@ A grid gives every seed the same points, but a random sampler draws new ones per
 The receipts of Tables 4.3 and 4.4 were therefore made with one worker per seed, and every number below comes from them; a first launch of Table 4.4 with four workers per GPU gave the same numbers, to every digit, for its first four seeds and for the last epoch of all ten, so the GPU runs repeat and the cache was the only cause.
 Commit 557321c empties the cache for each seed.
 
+At d4a8a71 the runner named the problems of Tables 4.5 and 4.6 T5 and T4, ids of catalogue problems that they are not (Finding 1 and Conventions that differ), and so did the `problem` column of `kan_table4_5.csv` and `kan_table4_6.csv` and the MLflow experiments `maesolvers-kan-T5` and `maesolvers-kan-T4`.
+Since an id once used is never reused, the variants now have names of their own, `T5-unit-square` and `T4-paper`: in `run_kan.py`, in the `problem` column of the two CSVs, and in MLflow, where `MlflowClient().rename_experiment` renamed the experiments (ids $182$ and $183$) to `maesolvers-kan-T5-unit-square` and `maesolvers-kan-T4-paper`.
+Nothing was rerun and no number changed: the name enters neither the training nor `evaluate`, and the CSVs differ from those of d4a8a71 in the `problem` column only.
+The `problem` parameter of each of the twenty runs, which MLflow does not let one change, still reads T5 or T4.
+
 ## Table 4.2 (Example 4.1, T1): mismatch for the Legendre-KAN, statistical for the MLP
 
 `DirichletKAN()`, on the CPU:
@@ -141,7 +146,7 @@ Verdict: mismatch: at epoch $10000$ the median errors are $151$ and $159$ times 
 Seven seeds end non-convex at $20$% to $36$% of the grid, with max errors from $0.16$ to $0.80$; the other three, non-convex at $3$% to $7$%, have the three smallest errors, $4.3 \times 10^{-2}$ to $6.8 \times 10^{-2}$ (Finding 3).
 The equation term stays large in every seed, $1.6$ to $44$ at the end against boundary misfits of $3 \times 10^{-7}$ to $4 \times 10^{-5}$: $f$ is not square integrable, and a few training points near the centre carry most of it (Finding 4).
 
-## Table 4.5 (Example 4.3, T5 on $(0, 1)^2$): statistical
+## Table 4.5 (Example 4.3, T5-unit-square, T5 on $(0, 1)^2$): statistical
 
 | Epochs | Max, published | Max, ours | Inside | Average, published | Average, ours | Inside |
 |---|---|---|---|---|---|---|
@@ -155,7 +160,7 @@ Verdict: statistical: at epoch $20000$ both published errors lie inside our band
 The shared grid gives the same max errors to the printed digits.
 The non-convex fraction, $0.56$ $[0.49, 0.63]$, is large because the exact solution is flat ($u = 0$) on the quarter disk $\lvert x \rvert \le 1$, $79$% of the square, where any negative curvature of the network counts.
 
-## Table 4.6 (Example 4.3, the max form of T4): statistical for the max error, mismatch for the average
+## Table 4.6 (Example 4.3, T4-paper, the max form of T4): statistical for the max error, mismatch for the average
 
 | Epochs | Max, published | Max, ours | Inside | Average, published | Average, ours | Inside |
 |---|---|---|---|---|---|---|
@@ -203,7 +208,7 @@ The loss weights the residual by Table 4.1's 2D $\lambda = 10^{-5}$, which the p
 Example 4.3 takes $u = \max(\lvert x - x_0 \rvert^2 / 2, 0.08)$, $x_0 = (0.5, 0.5)$ (eq. (4.9)), and prints $f = 1$ where $\lvert x - x_0 \rvert^2 > 0.15^2$, else $0$ (eq. (4.10)).
 The $f$ of this $u$ away from the circle $\lvert x - x_0 \rvert = 0.4$ is $1$ outside it and $0$ inside: the printed threshold $0.15$ disagrees with $u$, whose flat part has radius $0.4$.
 And $u$ does not solve $\det D^2 u = f$ for either threshold: its gradient jumps from $0$ to length $0.4$ across the circle, so its Monge-Ampere measure has a singular part on the circle, of mass $0.16 \pi$, which $f$ does not have (the catalogue's T4 note; T4 is the $C^1$ Alexandrov solution of the same $f$, with other boundary data).
-The paper measures the network against this $u$, at points, so we do too, with $f$ derived from $u$ off the circle (the threshold $0.4$) and $g$ its trace: the problem `T4_PAPER` of `run_kan.py`, a benchmark-local variant that carries the id T4 in the CSV and in MLflow.
+The paper measures the network against this $u$, at points, so we do too, with $f$ derived from $u$ off the circle (the threshold $0.4$) and $g$ its trace: the problem `T4_PAPER` of `run_kan.py`, a benchmark-local variant named `T4-paper` in the CSV and in MLflow, not T4 (Receipts and a fix).
 Its grid errors do not line up with other methods' T4 rows.
 Pointwise, the residual of this $u$ vanishes at every training point off the circle, as does that of the Alexandrov solution of the same $f$ with the same boundary data, a different function; a loss on points does not tell them apart, and Table 4.6 measures the network against the first.
 
@@ -254,7 +259,7 @@ A table that prints one run at five epochs samples one point of such a curve; ou
 - The domain of Table 4.3 is printed $\lbrace x^2 + y^2 = 1 \rbrace$, the circle; we take the disk it bounds.
 - The paper gives no initialisation; ours is the Chebyshev KAN's (`docs/methods/kan.md`), and the MLP column's network keeps torch's default for `Linear`.
 - The paper gives no data type; ours is float64 (ADR 0008).
-- Table 4.5's T5 is on $(0, 1)^2$, the paper's square; the catalogue's T5 is on $(0, 1.5)^2$ (Nystrom-Vestberg 2023), so the run uses a benchmark-local copy on the unit square with the same $f$ and $u$, which keeps the id T5; its grid errors do not line up with other methods' T5 rows.
+- Table 4.5's T5 is on $(0, 1)^2$, the paper's square; the catalogue's T5 is on $(0, 1.5)^2$ (Nystrom-Vestberg 2023), so the run uses a benchmark-local copy on the unit square with the same $f$ and $u$, named `T5-unit-square`, not T5 (Receipts and a fix); its grid errors do not line up with other methods' T5 rows.
 - Device: Table 4.2 trained on the CPU, as the comparison table does, the others on A100 GPUs; the paper names no device.
 
 ## Not compared

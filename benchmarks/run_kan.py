@@ -20,12 +20,14 @@ only, :func:`~maesolvers.metrics.evaluate` on the shared grid
 (``grid_max``, ``grid_rms``, ``nonconvex_fraction``), how the training
 stopped and its loss terms.
 
-Two problems are the paper's, not the catalogue's: Table 4.5 is T5 on
-``(0, 1)^2`` (the catalogue's T5 is on ``(0, 1.5)^2``), and Table 4.6 takes
-the paper's ``u = max(|x - x0|^2 / 2, 0.08)`` as the exact solution, with
-``f`` derived from it (1 outside the circle of radius 0.4, 0 inside) and
-``g`` its trace; the catalogue's T4 is the ``C^1`` Alexandrov solution of
-the same ``f`` with other boundary data (kan.md, Finding 1).
+Two problems are the paper's, not the catalogue's, and carry names of
+their own, since a catalogue id is never reused: Table 4.5 is
+``T5-unit-square``, T5 on ``(0, 1)^2`` (the catalogue's T5 is on
+``(0, 1.5)^2``), and Table 4.6 is ``T4-paper``, which takes the paper's
+``u = max(|x - x0|^2 / 2, 0.08)`` as the exact solution, with ``f`` derived
+from it (1 outside the circle of radius 0.4, 0 inside) and ``g`` its trace;
+the catalogue's T4 is the ``C^1`` Alexandrov solution of the same ``f``
+with other boundary data (kan.md, Finding 1).
 
 Each seed is one MLflow run in maesolvers-kan-<problem>, named by its table
 and seed; --workers seeds train at a time, each in its own process with one
@@ -102,7 +104,7 @@ def _t4_paper_f(x: np.ndarray) -> np.ndarray:
 _T5 = CATALOGUE["T5"]
 assert _T5.exact is not None
 T5_PAPER = Problem(
-    "T5",
+    "T5-unit-square",
     Box((0.0, 0.0), (1.0, 1.0)),
     _T5.f,
     Dirichlet(_T5.exact),  # the catalogue's g is the trace of the same u
@@ -110,7 +112,7 @@ T5_PAPER = Problem(
     note="T5 on (0, 1)^2, the domain of Hu-Jin-Li 2025, Example 4.3 (Table 4.5).",
 )
 T4_PAPER = Problem(
-    "T4",
+    "T4-paper",
     Box((0.0, 0.0), (1.0, 1.0)),
     _t4_paper_f,
     Dirichlet(_t4_paper_exact),
@@ -125,12 +127,13 @@ PROBLEMS: dict[str, Problem] = {
     "T1": CATALOGUE["T1"],
     "T3b": CATALOGUE["T3b"],
     "T3c": CATALOGUE["T3c"],
-    "T5": T5_PAPER,
-    "T4": T4_PAPER,
+    "T5-unit-square": T5_PAPER,
+    "T4-paper": T4_PAPER,
     "T9": CATALOGUE["T9"],
     "T10": CATALOGUE["T10"],
 }
-"""The problem of each table by T id, the paper's variants of T4 and T5."""
+"""The problem of each table by name: catalogue problems by their T id, the
+paper's variants of T5 and T4 by names of their own, as an id is never reused."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -239,8 +242,8 @@ TABLES: dict[str, Setting] = {
     "4.4": Setting(
         "T3c", SHORT, UniformSampler(interior_points=20_000, boundary_points=5000)
     ),
-    "4.5": Setting("T5", LONG, GridSampler(points_per_side=100)),
-    "4.6": Setting("T4", LONG, GridSampler(points_per_side=100)),
+    "4.5": Setting("T5-unit-square", LONG, GridSampler(points_per_side=100)),
+    "4.6": Setting("T4-paper", LONG, GridSampler(points_per_side=100)),
     "4.7": Setting("T9", LONG, GridSampler(points_per_side=50)),
     "4.8": Setting("T10", LONG, GridSampler(points_per_side=25)),
 }
