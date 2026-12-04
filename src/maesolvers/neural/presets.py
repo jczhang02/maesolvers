@@ -613,7 +613,13 @@ class DeepRitzSplitting(SplittingSolver):
         ``"cpu"``, ``"gpu"`` or ``"auto"`` (a GPU when there is one).
     """
 
-    domains: ClassVar[tuple[type, ...]] = (Box, Disk, Ellipse, CutQuarterDisk)
+    domains: ClassVar[tuple[type, ...]] = (
+        Box,
+        Disk,
+        Ellipse,
+        CutQuarterDisk,
+        ConvexPolygon,
+    )
     boundaries: ClassVar[tuple[type, ...]] = (Dirichlet,)
     dims: ClassVar[tuple[int, ...] | None] = (2,)
 
