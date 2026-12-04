@@ -166,7 +166,7 @@ A diagnostic tests it (`--boundary-weight`, schedule `start` in `deep_ritz_split
 A larger $C$ halves the median start and removes the starts far off, and at $C = 10000$ two seeds start below $5$%.
 Only the starts measure the start alone; the first iteration also trains with the larger $C$.
 For reference, the exact solution of the start problem (2.6), $\Delta u_0 = 2 \sqrt f$ with $u_0 = g$ (finite differences, $400 \times 400$, `--poisson-start`), has a relative Hessian error of $8.9$% on T1 and $38.3$% on T1b.
-Our starts at $C = 1000$ are all below that, so a start better than the exact solution of (2.6), as the paper's is at $\alpha = 4$ ($12.4$%), needs no other start problem: $226$ epochs do not reach the minimiser, and the network they stop at can be closer to the solution of the Monge-Ampere equation than the minimiser is.
+Our starts at $C = 1000$ are all below that, so a start better than the exact solution of (2.6), as the paper's is at $\alpha = 4$ ($12.4$%), needs no other start problem: trained on (2.6) for $226$ epochs, a convex network held to the boundary by a penalty can be closer to the solution of the Monge-Ampere equation than the exact solution of (2.6) is.
 Whether the paper's $6$ to $10$ of $10$ at $\alpha = 4$ follow from a larger $C$ over the whole schedule is not measured here (issue #111); the preset keeps $C = 100$, so the level above stays a mismatch.
 
 ## Finding 4: the paper's PINN baseline is the input convex network, not the penalty MLP
