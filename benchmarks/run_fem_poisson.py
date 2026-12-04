@@ -68,8 +68,8 @@ CASES: tuple[
     (T1, _exp_laplacian, {1: PLANE, 2: PLANE}),
     (EXPDISK, _exp_laplacian, {1: PLANE, 2: PLANE}),
     (T8, _two, {1: PLANE, 2: PLANE}),
-    # P2 at n = 32 (275k unknowns) did not finish in 15 minutes: SciPy's direct
-    # solver fills in too much in 3D (fem_poisson.md, Finding 4).
+    # P2 at n = 32 (250k unknowns) had not finished when the first run was
+    # stopped: SciPy's direct solve is the limit in 3D (fem_poisson.md, Finding 4).
     (T9, _exp_laplacian, {1: (4, 8, 16, 32), 2: (4, 8, 16)}),
 )
 """Each problem with the Laplacian of its exact solution and its meshes, in ``n``, by degree."""

@@ -108,7 +108,9 @@ The commits after 754012e change no number here: besides types, tests and docume
    On expdisk the shared grid reaches into the slivers between the polygon and the circle, where `u` continues the boundary cell's polynomial, and `max_grid` converges at the same order as `max`, $2.92$ for P2 and $2.00$ for P1 at $n = 256$, at about twice the vertex error for P2.
    `tests/test_fem.py` checks that a quadratic is exact there under P2.
 4. In 3D, SciPy's sparse direct solve is the limit of the Poisson solve.
-   P2 at $n = 16$ ($3.0 \times 10^4$ unknowns) took $16$ s on the quieter machine, and P2 at $n = 32$ ($2.5 \times 10^5$ unknowns) had not finished after more than $12$ minutes and $7.5$ GB in the first run (commit 72a6413, log `logs/fem-poisson-72a6413-stopped.log` in the data directory, its other rows logged to MLflow), which was stopped there; this receipt leaves that row out.
-   Of SuperLU's orderings, its default COLAMD is the fastest on this matrix, in a separate check at $n = 16$ on the loaded machine: $32$ s, against $66$ s for `MMD_ATA` and $119$ s for `MMD_AT_PLUS_A`.
+   P2 on T9 took $0.94$ s at $n = 8$ and $95$ s at $n = 16$ ($3.0 \times 10^4$ unknowns) in this receipt, and $16$ s at $n = 16$ on the quieter machine.
+   P2 at $n = 32$ ($2.5 \times 10^5$ unknowns) had not finished when the first run (commit 72a6413) was stopped: its log, `logs/fem-poisson-72a6413-stopped.log` in the data directory, ends with the row at $n = 16$, and MLflow holds its other rows but none at $n = 32$.
+   No record holds when it was stopped; MLflow brackets that time between 15:47:06, when the first run's T9 P2 row at $n = 16$ ended, and 16:06:08, when this receipt's run logged its first row (2026-12-04, server time, UTC+8).
+   This receipt leaves that row out.
    In 2D the direct solve takes seconds up to about $2.6 \times 10^5$ unknowns.
-   A 3D finite-element method will need an iterative solver; which part owns the linear solve is open for the classical family too (#72).
+   A 3D finite-element method will need an iterative solver (#113); which part owns the linear solve is open for the classical family too (#72).
