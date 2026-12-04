@@ -867,16 +867,20 @@ class FDMALBR(_MALBRPreset, Newton):
     stencil inside and the 48-point stencil on the layer of 4 nodes along
     the boundary, the paper's choice (Section 4). Newton uses the scheme's
     generalised Jacobian, so it is a semi-smooth Newton method. It starts
-    from the root of the monotone 17-point scheme, which is convex along its
-    stencil: from ``Newton``'s Poisson start the iterates leave the convex
-    set, where the refinement descends deep into the tree and the operator
-    has kinks, and on the smoothed cone T24 at ``n = 200`` the line search
-    stalls (``benchmarks/ma_lbr.md``, Finding 2). The paper starts from a
-    convex extension of the boundary data and damps the step by powers of
-    0.7, keeping the operator positive (``docs/methods/ma_lbr.md``). The
-    start keeps ``FDMonotone``'s budget of 200 steps whatever ``max_iter``;
-    ``Result.info["start_iterations"]`` and ``info["start_converged"]``
-    report it.
+    from the root of the monotone 17-point scheme, which is close to the
+    solution, so Newton takes fewer steps and the refinement descends less
+    deep: from ``Newton``'s Poisson start the iterates are far from convex,
+    the refinement descends deep into the tree, the operator has kinks, and
+    on the smoothed cone T24 at ``n = 200`` the line search stalls
+    (``benchmarks/ma_lbr.md``, Finding 2). The monotone root does not make
+    the operator positive: at some nodes a superbase that the refinement
+    visits has a nonpositive second difference, so the operator is not
+    positive there, nor at some node along the first Newton steps. The
+    paper starts from a convex extension of the boundary data and damps the
+    step by powers of 0.7, keeping the operator positive
+    (``docs/methods/ma_lbr.md``). The start keeps ``FDMonotone``'s budget of
+    200 steps whatever ``max_iter``; ``Result.info["start_iterations"]`` and
+    ``info["start_converged"]`` report it.
 
     Parameters
     ----------

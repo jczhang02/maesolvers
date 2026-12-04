@@ -76,7 +76,11 @@ The paper keeps its Newton iterates where the operator is positive instead (foot
 ## Newton's method
 
 `Newton` solves the scheme as it solves `Monotone17`: damped Newton steps on the residual, the step halved until the max residual decreases, stopping when it is at most `tol` $\cdot \max(1, \max \lvert f \rvert)$.
-`FDMALBR` starts it from the root of `FDMonotone`, the monotone 17-point scheme on the same grid, as `FDHybrid` does; that root is convex along the 17-point stencil and close to the solution, so the operator stays positive along the Newton iterates and the refinement shallow.
+`FDMALBR` starts it from the root of `FDMonotone`, the monotone 17-point scheme on the same grid, as `FDHybrid` does.
+That root is close to the solution, so Newton takes fewer steps on `MALBR` than from its own start, and on T23, T24 and T2 the refinement descends at most $4$ levels instead of up to $49$ (`benchmarks/ma_lbr.md`, Finding 2).
+It does not keep the operator positive.
+Where the operator is not positive at a node, a superbase that the refinement visits there has a nonpositive second difference (Proposition 1.22), and the monotone root has such nodes: at $n = 30$ to $100$, $4.1$% to $15$% of the nodes on T23 and $0.95$% to $2.45$% on T24, none on T2.
+So along the first Newton steps (on the flat test of Section 4, along nearly all of them) the operator is not positive at some nodes, and the iterates leave the set where Theorem 1.21 makes the refined operator equal to the extensive one; the final iterate is positive at every node in every row of `benchmarks/ma_lbr_checks.csv`, so there the two operators agree.
 The scheme's `jacobian` differentiates the superbase that attains the minimum (Danskin's theorem) with the derivatives of $h$,
 
 $$
@@ -87,11 +91,11 @@ $\kappa$ for a negative second difference, and every derivative kept at least `j
 So `Newton` on this scheme is a semi-smooth Newton method, and $-J$ is an M-matrix pattern (positive diagonal, nonpositive off-diagonal, diagonally dominant).
 
 The paper's solver differs in three ways (Section 4, footnote 2 and Remark 4.1): it starts from the convex envelope of the boundary data (a 3D convex hull) plus $\varepsilon \lVert x \rVert^2$; it damps the step by powers of $0.7$, taking the smallest power at which the operator stays positive and the residual is a local minimum in the power; and it does not state its stopping rule.
-`FDMALBR` keeps `Newton`'s line search and rule and starts from the monotone root, so its step counts are not the paper's; `benchmarks/ma_lbr.md` compares the two.
+`FDMALBR` keeps `Newton`'s line search and rule and starts from the monotone root, so its step counts are not the paper's, and its iterates are not kept positive; `benchmarks/ma_lbr.md` compares the two.
 
 `Newton`'s own start, the Poisson start $\Delta u_0 = 2 \sqrt{f}$, is not convex enough for this scheme.
 From it the iterates have negative second differences at most nodes, where the refinement test keeps passing: the refinement descends tens of levels into the tree and the operator has kinks where a difference changes sign or the minimising superbase changes.
-On T24 at $n = 200$ the line search then stalls with a max residual near $1$, and on T23 a single evaluation of the operator costs up to $20$ times one at the solution (`benchmarks/ma_lbr.md`, Finding 2).
+On T24 at $n = 200$ the line search then stalls with a max residual near $1$, and on T23 at $n = 100$ one evaluation of the operator generates up to $140$ times as many child superbases as one at the solution (`benchmarks/ma_lbr.md`, Finding 2).
 The Jacobian is right there: wherever the minimising superbase and the signs of its differences do not change within a step, it matches the difference quotient (`tests/test_malbr.py`).
 
 ## Source paper
@@ -123,5 +127,6 @@ The preset takes the scheme's parameters flat: `FDMALBR(n=100, boundary_width=2,
 - `Result.node_hessian` is the centred 9-point Hessian of the node values (`centred_hessian`), not a quantity of the scheme; `info["superbase_width"]` is the widest superbase that attains a minimum.
 - Where $f$ vanishes on a region, `Newton`'s halving line search on the max residual can stall: on the flat test of the paper ($f = 10^{-12}$ on a disk) it stopped unconverged on $7$ of $44$ grids, twice with a max residual of order $10^{-2}$ and an error about $5$ times the trend (`benchmarks/ma_lbr.md`, Finding 4); on T20 at $n = 361$ it stops after $23$ steps, with the smallest error of the comparison table, $4.19 \times 10^{-6}$ (`benchmarks/comparison.md`, Finding 10).
   Whether the vanishing derivatives of $h$ there or the long superbases at the edge of the region cause it is open; the paper's damped iteration, which keeps the operator positive, is not implemented.
-- Most of the cost of `FDMALBR` on a smooth problem is its start: on T1 at $n = 361$ the $14$ Newton steps of `FDMonotone` take about five times as long as the $3$ steps on `MALBR` (`benchmarks/comparison.md`, Finding 10).
+- Most of the cost of `FDMALBR` on a smooth problem is its start: in the logged run on T1 at $n = 361$ the first of the $3$ steps on `MALBR` ends $502.6$ s after the run opens, and the other two take $22.6$ s and $24.8$ s (`benchmarks/comparison.md`, Finding 10).
+  On T20, where $f$ vanishes on a disk, the $23$ steps on `MALBR` take most of its $3598$ s instead.
 - On fine grids the rounding floor of the residual, about $\epsilon \lvert u \rvert / h^2$ times the derivatives of $h$, can exceed `tol`: on T23 at $n = 200$ Newton stops unconverged at a max residual of $1.26 \times 10^{-10}$ with the error at $1.3 \times 10^{-15}$; so can its start, `FDMonotone`, on an anisotropic problem such as T23.

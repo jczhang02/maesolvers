@@ -136,9 +136,13 @@ Of the classical presets that converge on T2 it is the fifth most accurate, afte
 On T1 it reaches $7.01 \times 10^{-7}$, the error of `FDMixed` to six digits.
 On T20 its error, $4.19 \times 10^{-6}$, is below every other preset's ($1.59 \times 10^{-5}$ for `FDPoisson`), but Newton stops after $23$ steps with `converged` False, so its cell carries `\*`: $f = 0$ on the disk, and the line search stalls as on the flat test of the reproduction, which has the same shape and whose stalls `ma_lbr.md` (Finding 4) leaves unexplained; $9.0$% of its nodes are non-convex (Finding 3).
 Its times, $548$ s, $1141$ s and $3598$ s, were measured on a loaded server (load average above $100$ on $128$ cores during the run).
-In a profile of `FDMALBR(n=361).solve(T1)` outside this receipt, at the same commit and not recorded, the start `FDMonotone` took $397$ s of $477$ s, most of it in the sparse LU solves of its $14$ Newton steps, and the $3$ steps on `MALBR` about $80$ s; the same `FDMonotone` solve alone took $406$ s there, against $52$ s in this table.
-So most of the gap to the other presets' times is the load, and most of the rest is the start.
-From `Newton`'s Poisson start (commit cefc3be, in MLflow) T1 and T2 took $77$ s and $175$ s, with the same errors to nine digits, but on T20 that run did not finish in an hour (`ma_lbr.md`, Finding 2).
+Their MLflow runs (`comparison n=361` in `maesolvers-fdmalbr-<problem>`, at 9ec7827) time each Newton step on `MALBR`, whose `residual` is logged when the step ends, but not the start, whose steps no callback sees.
+On T1 the first of the $3$ steps ends $502.6$ s after the run opens, and the other two take $22.6$ s and $24.8$ s, in a run of $554.9$ s; on T2 the first ends at $1101.3$ s, and the other two take $21.9$ s and $19.9$ s, in a run of $1147.6$ s.
+So on T1 and T2 the start `FDMonotone`, with the setup and the first step, takes more than nine tenths of the time.
+It takes nine to ten times as long as `FDMonotone`'s own rows, $52.3$ s on T1 and $121.6$ s on T2, the same solver with the same parameters on one thread (at a717d42); we put the difference down to the load, which no run records.
+The steps on `MALBR` were faster at another time too: on T1 from `Newton`'s Poisson start (commit cefc3be, in MLflow), on other iterates, the steps after the first took $6.3$ s to $8.6$ s each, against $22.6$ s and $24.8$ s here.
+On T20 the steps on `MALBR` take most of the time instead: the first ends at $983.0$ s, and the other $22$ take $26$ s to $312$ s each, in a run of $3604.3$ s.
+From the Poisson start T1 and T2 took $75.5$ s and $174.0$ s (`Result.info["time"]`), with the same errors to nine digits, but on T20 that run did not finish in an hour (`ma_lbr.md`, Finding 2).
 
 ## Rerun
 
