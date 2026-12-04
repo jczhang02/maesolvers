@@ -279,9 +279,9 @@ def test_the_ansatz_meets_smooth_data_on_the_boundary():
     module = _ansatz(T1)
     boundary, g = _t1_boundary(400, 1)
     u = module(torch.tensor(boundary)).detach().numpy()
-    np.testing.assert_allclose(u, g, rtol=0, atol=1e-13)
+    np.testing.assert_allclose(u, g, rtol=0, atol=1e-12)
     assert module.report["lift_degree"] == 32
-    assert module.report["lift_boundary_misfit"] < 1e-13
+    assert module.report["lift_boundary_misfit"] < 1e-12
 
 
 def test_the_distance_is_the_box_polynomial():

@@ -369,6 +369,35 @@ def lobatto(degree: int) -> np.ndarray:
     return (1.0 - np.cos(np.pi * np.arange(degree + 1) / degree)) / 2.0
 
 
+def chebyshev_coefficients(values: np.ndarray) -> np.ndarray:
+    """Return the coefficients of the Chebyshev interpolant through values at :func:`lobatto`.
+
+    The discrete cosine transform of type I: with ``K`` the degree and
+    ``y_j = 2 t_j - 1 = -cos(pi j / K)``, ``c_k = (2 / K) sum_j'' v_j
+    T_k(y_j)``, the end terms of the sum and ``c_0``, ``c_K`` halved, so
+    that ``sum_k c_k T_k(y_j) = v_j``.
+
+    Parameters
+    ----------
+    values
+        Shape ``(K + 1,)``: the values at the ``K + 1`` points, ``K >= 1``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Shape ``(K + 1,)``.
+    """
+    degree = len(values) - 1
+    k = np.arange(degree + 1)
+    theta = np.pi * k / degree
+    ends = np.ones(degree + 1)
+    ends[[0, -1]] = 0.5
+    basis = (-1.0) ** k[:, None] * np.cos(np.outer(k, theta))  # T_k(y_j)
+    coefficients = (2.0 / degree) * basis @ (ends * values)
+    coefficients[[0, -1]] /= 2.0
+    return coefficients
+
+
 def chebyshev(t: torch.Tensor, degree: int) -> torch.Tensor:
     """Chebyshev polynomials ``T_0`` to ``T_degree`` of ``2 t - 1``, by the recurrence.
 
@@ -443,9 +472,7 @@ class TransfiniteLift(torch.nn.Module):
             np.stack([x, np.full_like(x, e)], axis=-1),
         ]
         values = [np.asarray(g(points), dtype=float) for points in edges]
-        coefficients = [
-            np.polynomial.chebyshev.chebfit(2.0 * t - 1.0, v, degree) for v in values
-        ]
+        coefficients = [chebyshev_coefficients(v) for v in values]
         corners = [[values[0][0], values[0][-1]], [values[1][0], values[1][-1]]]
         self.register_buffer("lo", torch.tensor(lo, dtype=torch.float64))
         self.register_buffer("hi", torch.tensor(hi, dtype=torch.float64))
