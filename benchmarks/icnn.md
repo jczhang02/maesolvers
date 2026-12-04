@@ -5,6 +5,8 @@
 The T6 mismatch holds under either reading of the equation term, which eq. (3.3) prints as a sum: read as a mean, the same network and optimizer meet the paper's stopping test and come about $3.6$ times closer, but stay about $3.6$ times above Table 1 (Finding 2).
 `TransportICNN`, the input convex network of Caboussat and Peruso (2025) on the transport problem T12, is compared with their Table 2 at the end of this file: **statistical for the L-BFGS row's errors, mismatch for the Adam row's errors and for both rows' final loss** (T12, below); the L-BFGS errors agree although the same row's loss does not, and Finding 3 suggests that this agreement may be in part a coincidence.
 
+`TransportICNN` with a target density, a check on test problem 1 of #97 against the same run with $g = 1$ rather than a reproduction, closes the file (Target density, below).
+
 Receipts: `icnn_t1.csv` and `icnn_t6.csv`, written by `run_icnn.py` on a100server at commit 08a29b7, CPU, one thread per seed (`THREADS_PER_SEED=1`, the `threads` column); every seed is an MLflow run named `seed=<s> preset` in `maesolvers-icnn-T1` and `maesolvers-icnn-T6`, with its training curve and the device and thread count as parameters.
 The commits this file cites are on the branch of PR #55, which was squash-merged into `next` as 02a6ab6, so they are not in its history; GitHub keeps them under `refs/pull/55/head`.
 The experiments also hold runs of the same names from earlier commits of this branch (Finding 1); the tag `mlflow.source.git.commit` tells them apart.
@@ -289,3 +291,32 @@ just remote-bg icnn-t12-std env CUDA_VISIBLE_DEVICES=2 python benchmarks/run_icn
 ```
 
 The receipt takes about $17$ minutes: the ten L-BFGS runs about $14$ minutes each, side by side, the Adam runs under $2$ minutes.
+
+## Target density (test problem 1 of #97): a check, not a reproduction
+
+`TransportICNN` with the preset's defaults, seed $0$, on test problem 1 of #97, which has no source paper and no T id yet, so no ADR 0002 level applies.
+It maps the unit square onto itself with the target density $g(y) = \exp(\lvert y \rvert^2 / 2)$ and the solution $u = \lvert x \rvert^2 / 2 - \cos(\pi x_1) \cos(\pi x_2) / (5 \pi^2)$, so $f = \det D^2 u \, g(\nabla u)$ (`tests/density.py`; `run_icnn_density.py` builds the same problem).
+The check is that `HausdorffLoss`, with $g(\nabla u)$ in its residual through the linearisation of ADR 0009 and $\nabla g$ by central differences, reaches a gradient-map error well below that of the same run with $g = 1$, what a solver that ignored the density would compute.
+The $g = 1$ arm composes the preset's four parts, step budget, tolerance and seed as a `NeuralSolver` on the same $f$ with `Transport(square)`: its masses differ ($\int_X f \approx 1.43$ against the square's area $1$), so that problem has no solution and the preset's `check` refuses it.
+Both arms draw the same collocation points (the receipt's `fingerprint` column) and start from the same network, so the density is the only change.
+
+Receipt: `icnn_density.csv`, written by `run_icnn_density.py` on a100server at commit 21bbedb (clean checkout, the MLflow tag `git.dirty` false), the two arms side by side on one A100, one CPU thread each; each arm is an MLflow run in `maesolvers-icnn-density1`, named `<arm> seed=0`, with its training curve.
+
+| Arm | RMS of $\lvert \nabla u - \nabla u_{\text{exact}} \rvert$, collocation points | the same, shared grid | max, shared grid | `evaluate` max of $u$ | final loss | equation term | time |
+|---|---|---|---|---|---|---|---|
+| density $g$ | $1.76 \times 10^{-3}$ | $1.72 \times 10^{-3}$ | $5.46 \times 10^{-3}$ | $1.26 \times 10^{-3}$ | $4.54 \times 10^{-5}$ | $1.42 \times 10^{-5}$ | $369$ s |
+| $g = 1$ | $9.90 \times 10^{-2}$ | $1.00 \times 10^{-1}$ | $2.10 \times 10^{-1}$ | $8.13 \times 10^{-2}$ | $1.82 \times 10^{-2}$ | $1.88 \times 10^{-3}$ | $308$ s |
+
+With the density the map's error on the shared grid is $58$ times smaller, of the order of the L-BFGS errors on T12 ($2.05 \times 10^{-3}$, above); both arms ran all $2000$ steps, without meeting the gradient tolerance, and both networks are convex at every grid point, by construction.
+The $g = 1$ arm cannot do better: no map solves its equation and its mass balance at once, and its loss stays $400$ times higher.
+The density arm took about a fifth longer: every evaluation of its loss takes $\nabla u$ at the interior points once more and evaluates $g$ five times in numpy on the CPU (the value and four shifted points for the central differences).
+
+### Rerun (target density)
+
+```sh
+just push
+# pick a GPU with no process in `ssh a100server nvidia-smi`
+just remote-bg icnn-density env CUDA_VISIBLE_DEVICES=0 python benchmarks/run_icnn_density.py
+```
+
+It takes about $6$ minutes and writes the receipt in the server worktree; copy it back with `scp`.

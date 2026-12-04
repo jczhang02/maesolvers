@@ -60,7 +60,10 @@ class SchemeIteration(IterativeSolver[Any, np.ndarray]):
     :meth:`~maesolvers.core.solver.IterativeSolver.converged`. The context of
     every hook is the scheme's grid and the iterate is the vector of
     unknowns; this class asks the scheme for the support, the grid and the
-    solution fields.
+    solution fields. It handles an equation form (ADR 0009) only when its
+    own class and its scheme's both declare it in ``forms``, a preset's
+    class as well as the iteration's, since the declaration of a class
+    does not pass to its subclasses.
 
     Parameters
     ----------
@@ -113,6 +116,15 @@ class SchemeIteration(IterativeSolver[Any, np.ndarray]):
         bool
         """
         return self.scheme.supports(problem)
+
+    def handled_forms(self) -> frozenset[str]:
+        """Return the equation forms that the iteration's class and its scheme both declare.
+
+        Returns
+        -------
+        frozenset of str
+        """
+        return super().handled_forms() & self.scheme.handled_forms()
 
     def check(self, problem: Problem) -> None:
         """Raise if the scheme lacks a required method or the problem.
@@ -296,6 +308,16 @@ class Newton(SchemeIteration):
         return super().supports(problem) and (
             self.start is None or self.start.supports(problem)
         )
+
+    def handled_forms(self) -> frozenset[str]:
+        """Return the equation forms that the class, the scheme and ``start`` all handle.
+
+        Returns
+        -------
+        frozenset of str
+        """
+        own = super().handled_forms()
+        return own if self.start is None else own & self.start.handled_forms()
 
     def check(self, problem: Problem) -> None:
         """Raise if the scheme lacks a required method, or a part the problem.

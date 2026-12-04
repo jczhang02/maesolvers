@@ -27,6 +27,7 @@ from maesolvers import FDMultigrid, FDNewton, FDPoisson, FDSemiLagrangian
 from maesolvers.catalogue import CATALOGUE, SHARED_TEST_SET
 from maesolvers.core import (
     Box,
+    ConvexPolygon,
     CutQuarterDisk,
     Dirichlet,
     Disk,
@@ -46,6 +47,8 @@ def test_catalogue_is_keyed_by_t_id():
         "T1",
         "T2",
         "T3",
+        "T3b",
+        "T3c",
         "T4",
         "T5",
         "T6",
@@ -58,6 +61,8 @@ def test_catalogue_is_keyed_by_t_id():
         "T20",
         "T20c",
         "T22",
+        "T23",
+        "T24",
         "T28",
         "T39",
         "T40",
@@ -169,6 +174,14 @@ _Q0 = 1.0 / (256.0 * np.pi**3) + 1.0 / (32.0 * np.pi)  # q(0) of T16
 HAND_VALUES = [
     # |x| = 1: u = 2 sqrt 2 / 3, f = 1/|x| = 1.
     ("T3", (0.6, 0.8), 2.0 * _SQRT2 / 3.0, 1.0),
+    # T3b: u = |x|^(10/3), f = 4 (25/9) (7/3) |x|^(8/3) = (700/27) |x|^(8/3);
+    # |x| = 1, |x| = 1/2, and the origin, where both vanish.
+    ("T3b", (0.6, 0.8), 1.0, 700.0 / 27.0),
+    ("T3b", (0.0, 0.5), 0.5 ** (10.0 / 3.0), 700.0 / 27.0 * 0.5 ** (8.0 / 3.0)),
+    ("T3b", (0.0, 0.0), 0.0, 0.0),
+    # T3c: u = |x|^(3/2), f = 4 (9/16) (1/2) / |x| = (9/8) / |x|.
+    ("T3c", (-0.6, 0.8), 1.0, 9.0 / 8.0),
+    ("T3c", (0.0, 0.5), 0.5**1.5, 2.25),
     # At the centre u is on its flat part 0.08 and f = 0; at (1, 1),
     # r^2 = 1/2 and r^2 - 0.16 = 0.34:
     # u = 0.08 + (sqrt(0.5 * 0.34) - 0.16 ln((sqrt 0.5 + sqrt 0.34) / 0.4)) / 2.
@@ -208,6 +221,17 @@ HAND_VALUES = [
     ("T20c", (0.0, 0.0), 0.0, 0.0),
     # At the origin u = -sqrt 3, f = 3 * 3^(-5/2).
     ("T22", (0.0, 0.0, 0.0), -np.sqrt(3.0), 3.0**-1.5),
+    # M = M(10, pi/3): M11 = cos^2/10 + 10 sin^2 = 1/40 + 30/4 = 7.525,
+    # M22 = sin^2/10 + 10 cos^2 = 3/40 + 10/4 = 2.575, M12 = (1/10 - 10) cos sin
+    # = -9.9 sqrt(3)/4; u = <x, M x>/2 and f = det M = 1 everywhere.
+    ("T23", (1.0, 0.0), 7.525 / 2.0, 1.0),
+    ("T23", (0.0, 1.0), 2.575 / 2.0, 1.0),
+    ("T23", (1.0, 1.0), (7.525 + 2.575 - 9.9 * np.sqrt(3.0) / 2.0) / 2.0, 1.0),
+    # At x0, u = delta = 0.1 and f = 1/delta^2; at (0.5, 0.8), delta^2 + r^2
+    # = 0.1, so u = sqrt(0.1) and f = 0.01/0.01; at the corner r^2 = 1/2.
+    ("T24", (0.5, 0.5), 0.1, 100.0),
+    ("T24", (0.5, 0.8), np.sqrt(0.1), 1.0),
+    ("T24", (0.0, 0.0), np.sqrt(0.51), 0.01 / 0.51**2),
     # |x| = 1: u = 1/3, f = 1/16; at (1, 1, 1), |x|^2 = 3: u = 3^(3/4) / 3,
     # f = 3^(-3/4) / 16.
     ("T28", (0.48, 0.6, 0.64), 1.0 / 3.0, 1.0 / 16.0),
@@ -245,7 +269,13 @@ def test_hand_computed_values(name, point, u, f):
 
 @pytest.mark.parametrize(
     ("name", "point"),
-    [("T2", (1.0, 1.0)), ("T3", (0.0, 0.0)), ("T22", (1.0,) * 3), ("T28", (0.0,) * 3)],
+    [
+        ("T2", (1.0, 1.0)),
+        ("T3", (0.0, 0.0)),
+        ("T3c", (0.0, 0.0)),
+        ("T22", (1.0,) * 3),
+        ("T28", (0.0,) * 3),
+    ],
 )
 def test_f_is_infinite_at_its_singular_point(name, point):
     problem = CATALOGUE[name]
@@ -259,9 +289,13 @@ def test_f_is_infinite_at_its_singular_point(name, point):
 def test_f_and_exact_are_finite_on_the_shared_grid_away_from_singular_points(name):
     problem = CATALOGUE[name]
     grid = shared_grid(problem.domain)
-    singular = {"T2": (1, 1), "T3": (0, 0), "T22": (1, 1, 1), "T28": (0, 0, 0)}.get(
-        name
-    )
+    singular = {
+        "T2": (1, 1),
+        "T3": (0, 0),
+        "T3c": (0, 0),
+        "T22": (1, 1, 1),
+        "T28": (0, 0, 0),
+    }.get(name)
     if singular is not None:
         grid = grid[np.any(grid != singular, axis=-1)]
     with np.errstate(all="raise"):
@@ -291,8 +325,10 @@ def _hessian_det(u, p, h=1e-4):
     return np.linalg.det(hess)
 
 
-# Sets where u is not smooth: the circles where D^2 u jumps.
+# Sets where u is not smooth: the circles where D^2 u jumps, and the interior
+# point where it blows up (radius 0).
 KINKS = {
+    "T3c": ((0.0, 0.0), 0.0),
     "T4": ((0.5, 0.5), 0.4),
     "T5": ((0.0, 0.0), 1.0),
     "T20": ((0.5, 0.5), 0.2),
@@ -362,6 +398,11 @@ def _boundary_points(domain, rng, count=400):
                 np.stack([np.cos(t), np.sin(t)], axis=-1),  # the arc
             ]
         )
+    if isinstance(domain, ConvexPolygon):
+        start = np.array(domain.vertices)
+        edge = rng.integers(len(start), size=count)
+        s = rng.uniform(0.0, 1.0, count)[:, None]
+        return start[edge] + s * (np.roll(start, -1, axis=0)[edge] - start[edge])
     assert isinstance(domain, CutQuarterDisk)
     corner = np.array([(1.0 + np.sqrt(7.0)) / 4.0, (np.sqrt(7.0) - 1.0) / 4.0])
     s = rng.uniform(0.0, 1.0, count)[:, None]
@@ -431,7 +472,7 @@ def _enclosed_area(loop):
 # integral of 1/|x| over (0, a)^2 is 2 a ln(1 + sqrt 2). T4, T5: the area
 # where f > 0 times f. T20: (1 - 0.04 pi) - 0.2 (4 ln(1 + sqrt 2) - 0.4 pi),
 # the square of side 1 about the centre being four squares of side 1/2; T20c
-# likewise with radius 0.1.
+# likewise with radius 0.1. T23: f = 1 on the unit square.
 _LN = np.log(1.0 + np.sqrt(2.0))
 INTEGRAL_OF_F = {
     "T1": np.e * np.sqrt(np.pi) / 2.0 * erfi(1.0),
@@ -440,6 +481,7 @@ INTEGRAL_OF_F = {
     "T5": 4.0 * (1.5**2 - np.pi / 4.0),
     "T20": 1.0 + 0.04 * np.pi - 0.8 * _LN,
     "T20c": 1.0 + 0.01 * np.pi - 0.4 * _LN,
+    "T23": 1.0,
 }
 
 

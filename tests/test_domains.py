@@ -7,6 +7,7 @@ from maesolvers.core import (
     BoundaryDistance,
     BoundarySampling,
     Box,
+    ConvexPolygon,
     CutQuarterDisk,
     Disk,
     DiskUnionSquare,
@@ -14,6 +15,9 @@ from maesolvers.core import (
     Ellipse,
 )
 from maesolvers.core.domains import _allocate
+
+HEXAGON = ConvexPolygon(((1, -1), (1, 0), (0, 1), (-1, 1), (-1, 0), (0, -1)))
+"""The domain of T3c: the square (-1, 1)^2 cut by -1 < x + y < 1."""
 
 
 @pytest.mark.parametrize(
@@ -25,6 +29,7 @@ from maesolvers.core.domains import _allocate
         Ellipse((0, 0), (2, 1)),
         CutQuarterDisk(),
         DiskUnionSquare(),
+        HEXAGON,
     ],
 )
 def test_every_domain_satisfies_the_protocol(domain):
@@ -181,6 +186,7 @@ SAMPLED = [
     Box((-1,), (3,)),
     Disk((1, -1), 2),
     CutQuarterDisk(),
+    HEXAGON,
 ]
 
 
@@ -247,6 +253,55 @@ def test_cut_quarter_disk_sides_get_points_in_proportion_to_their_length():
     np.testing.assert_allclose([bottom, cut, arc, left], expected, atol=1.0)
 
 
+def test_polygon_edges_get_points_in_proportion_to_their_length():
+    points = HEXAGON.sample_boundary(1000, np.random.default_rng(0))
+    x, y = points[:, 0], points[:, 1]
+    sides = np.sum(np.isclose(np.abs(x), 1.0) | np.isclose(np.abs(y), 1.0))
+    cuts = np.sum(np.isclose(np.abs(x + y), 1.0))
+    # The edges in vertex order: side, cut, side, side, cut, side.
+    lengths = np.array([1.0, np.sqrt(2.0), 1.0, 1.0, np.sqrt(2.0), 1.0])
+    counts = _allocate(1000, lengths)
+    assert (sides, cuts) == (counts[[0, 2, 3, 5]].sum(), counts[[1, 4]].sum())
+
+
+@pytest.mark.parametrize(
+    ("point", "inside"),
+    [
+        ((0.0, 0.0), True),
+        ((0.9, -0.9), True),
+        ((0.6, 0.6), False),  # beyond the cut x + y = 1
+        ((-0.6, -0.6), False),
+        ((-0.99, 0.99), True),
+        ((1.0, -0.5), False),  # on the side x = 1: closed, not open
+    ],
+)
+def test_polygon_membership(point, inside):
+    assert bool(HEXAGON.interior(np.array(point))) == inside
+    assert bool(HEXAGON.contains(np.array([1.0, -0.5])))
+
+
+def test_polygon_bbox_and_stored_vertices():
+    assert HEXAGON.bbox == Box((-1, -1), (1, 1))
+    assert HEXAGON.dim == 2
+    assert HEXAGON.vertices[0] == (1.0, -1.0)
+    assert all(isinstance(c, float) for v in HEXAGON.vertices for c in v)
+
+
+@pytest.mark.parametrize(
+    ("vertices", "message"),
+    [
+        (((0, 0), (1, 0)), "three or more vertices"),
+        (((0, 0, 0), (1, 0, 0), (0, 1, 0)), "three or more vertices"),
+        (((0, 0), (0, 1), (1, 0)), "counterclockwise"),  # clockwise
+        (((0, 0), (1, 0), (2, 0), (0, 1)), "counterclockwise"),  # collinear
+        (((0, 0), (2, 0), (2, 2), (1, 0.5), (0, 2)), "counterclockwise"),  # concave
+    ],
+)
+def test_polygon_rejects_bad_vertices(vertices, message):
+    with pytest.raises(ValueError, match=message):
+        ConvexPolygon(vertices)
+
+
 def test_allocation_adds_up_and_rounds_by_largest_remainder():
     counts = _allocate(10, np.array([1.0, 1.0, 1.0]))
     assert counts.tolist() == [4, 3, 3]
@@ -263,6 +318,9 @@ def test_allocation_adds_up_and_rounds_by_largest_remainder():
         (CutQuarterDisk(), (0.1, 0.5), 0.1),  # the y axis is nearest
         (CutQuarterDisk(), (0.5, 0.1), 0.1 / np.sqrt(2.0)),  # the cut
         (CutQuarterDisk(), (0.3, 0.8), 1.0 - np.hypot(0.3, 0.8)),  # the arc
+        (HEXAGON, (0.0, 0.0), 1.0 / np.sqrt(2.0)),  # the two cuts
+        (HEXAGON, (-0.8, 0.5), 0.2),  # the side x = -1
+        (HEXAGON, (0.5, 0.3), 0.2 / np.sqrt(2.0)),  # the cut x + y = 1
     ],
 )
 def test_boundary_distance_is_the_distance_to_the_nearest_side(domain, point, distance):

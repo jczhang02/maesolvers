@@ -9,8 +9,9 @@ target sets :class:`~maesolvers.core.domains.Box`,
 :class:`~maesolvers.core.domains.Disk` and
 :class:`~maesolvers.core.domains.Ellipse`, as pure functions beside the
 domains rather than as members of the
-:class:`~maesolvers.core.domains.Domain` protocol (ADR 0007), and the check
-of the mass balance that every transport problem needs.
+:class:`~maesolvers.core.domains.Domain` protocol (ADR 0007), the check
+of the mass balance that every transport problem needs, and the gradient
+of a target density (:func:`target_density_gradient`, ADR 0009).
 
 Each function dispatches on the type of the target (or domain), so a target
 set of another type, such as a rotated ellipse or a polygon, raises
@@ -435,17 +436,18 @@ def check_mass_balance(
     *,
     mass: float | None = None,
 ) -> None:
-    """Raise unless the source mass of a transport problem equals the target's volume.
+    """Raise unless the source mass of a transport problem equals the target's mass.
 
-    The target density of a
-    :class:`~maesolvers.core.boundary.Transport` problem is uniform 1, so a
-    solution exists only when the integral of ``f`` over the domain equals
-    the volume of the target. A solver of transport problems written as a
-    subclass calls this from its own ``check``, after
-    ``super().check(problem)``, so that it never runs on unbalanced data;
-    the base :meth:`~maesolvers.core.solver.Solver.check` does not. A
-    composed solver has no hook for its parts to add a check, so its caller
-    calls this before ``solve``.
+    A :class:`~maesolvers.core.boundary.Transport` problem has a solution
+    only when the integral of ``f`` over the domain equals the integral of
+    the target density ``g`` over the target: the target's volume for the
+    uniform density 1 (``Transport.density`` None), the integral of
+    ``Transport.density`` by :func:`integrate` otherwise. A solver of
+    transport problems written as a subclass calls this from its own
+    ``check``, after ``super().check(problem)``, so that it never runs on
+    unbalanced data; the base :meth:`~maesolvers.core.solver.Solver.check`
+    does not. A composed solver has no hook for its parts to add a check,
+    so its caller calls this before ``solve``.
 
     Parameters
     ----------
@@ -453,14 +455,15 @@ def check_mass_balance(
         A problem with a :class:`~maesolvers.core.boundary.Transport`
         boundary condition.
     rtol
-        Largest relative difference allowed, against the target's volume.
-        The default suits an ``f`` that :func:`integrate` resolves to
-        rounding, a smooth one. For an ``f`` that jumps, whose integral
-        :func:`integrate` resolves only to the order of the jump over
-        ``points``, pass a larger ``rtol``, more ``points`` or the ``mass``.
+        Largest relative difference allowed, against the target's mass.
+        The default suits an ``f`` and a ``g`` that :func:`integrate`
+        resolves to rounding, smooth ones. For an ``f`` that jumps, whose
+        integral :func:`integrate` resolves only to the order of the jump
+        over ``points``, pass a larger ``rtol``, more ``points`` or the
+        ``mass``.
     points
-        Quadrature nodes per axis, passed to :func:`integrate`; not used
-        when ``mass`` is given.
+        Quadrature nodes per axis, passed to :func:`integrate` for ``f``
+        (unless ``mass`` is given) and for a target density.
     mass
         The integral of ``f`` over the domain, computed by the caller: for a
         domain :func:`integrate` does not know, or with the solver's own
@@ -470,11 +473,12 @@ def check_mass_balance(
     ------
     ValueError
         If the problem's boundary condition is not ``Transport``, or if the
-        source mass and the target's volume differ by more than ``rtol``; the
+        source mass and the target's mass differ by more than ``rtol``; the
         message gives both.
     TypeError
-        If :func:`volume` does not know the target, or, with no ``mass``,
-        :func:`integrate` the domain.
+        If :func:`volume` (for the uniform density) or :func:`integrate`
+        (for a target density) does not know the target, or, with no
+        ``mass``, :func:`integrate` the domain.
     """
     rtol = positive("rtol", rtol)
     boundary = problem.boundary
@@ -485,10 +489,65 @@ def check_mass_balance(
         )
     if mass is None:
         mass = integrate(problem.domain, problem.f, points)
-    target = volume(boundary.target)
+    if boundary.density is None:
+        target, what = volume(boundary.target), "the target's volume"
+    else:
+        target = integrate(boundary.target, boundary.density, points)
+        what = "the integral of the target density over the target"
     if not abs(mass - target) <= rtol * target:
         raise ValueError(
             f"{problem.name} is out of mass balance: the integral of f over the "
-            f"domain is {mass:.12g}, the target's volume {target:.12g} "
+            f"domain is {mass:.12g}, {what} {target:.12g} "
             f"(relative difference above rtol = {rtol:g})"
         )
+
+
+def target_density_gradient(boundary: Transport, y: np.ndarray) -> np.ndarray:
+    """Gradient ``grad g`` of a transport problem's target density at some points.
+
+    What Newton's Jacobian and the linearisation of a neural loss need
+    (ADR 0009): ``Transport.density_gradient`` when it is given; otherwise
+    central differences of ``Transport.density`` with the step of
+    :func:`maesolvers.metrics.gradient_fd`, ``eps ** (1/3) * max(1, |y|)``
+    at each point (about ``6e-6`` near the origin), which balances their
+    ``O(step^2)`` truncation error against rounding of order
+    ``eps / step``; and zero for the uniform density.
+
+    Parameters
+    ----------
+    boundary
+        A :class:`~maesolvers.core.boundary.Transport` boundary condition.
+    y
+        Points of shape ``(..., d)``, ``d`` the target's dimension; ``g`` is
+        evaluated within a step of them.
+
+    Returns
+    -------
+    numpy.ndarray
+        Shape ``(..., d)``, float64.
+
+    Raises
+    ------
+    ValueError
+        If ``Transport.density_gradient`` returns another shape.
+    """
+    y = _points(y, boundary.target.dim)
+    if boundary.density is None:
+        return np.zeros_like(y)
+    if boundary.density_gradient is not None:
+        out = np.asarray(boundary.density_gradient(y), dtype=float)
+        if out.shape != y.shape:
+            raise ValueError(
+                f"Transport.density_gradient returned shape {out.shape} for "
+                f"points of shape {y.shape}"
+            )
+        return out
+    density = boundary.density
+    scale = np.maximum(1.0, np.linalg.norm(y, axis=-1, keepdims=True))
+    h = np.finfo(float).eps ** (1.0 / 3.0) * scale
+    d = y.shape[-1]
+    columns = []
+    for i in range(d):
+        shift = h * np.eye(d)[i]
+        columns.append((density(y + shift) - density(y - shift)) / (2.0 * h[..., 0]))
+    return np.stack(columns, axis=-1)

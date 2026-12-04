@@ -11,11 +11,13 @@ from maesolvers import (
     T6,
     T7,
     T8,
+    T9,
     T12,
     T16,
     Box,
     Dirichlet,
     Disk,
+    GridSampler,
     Problem,
     Transport,
     TransportSampler,
@@ -222,3 +224,36 @@ def test_the_transport_sampler_needs_a_transport_problem_with_sampled_boundaries
 def test_the_transport_sampler_checks_its_counts(name):
     with pytest.raises(ValueError, match=f"{name} must be at least 1"):
         TransportSampler(**{name: 0})
+
+
+def test_the_grid_sampler_takes_the_closed_grid_with_its_faces_as_boundary():
+    points = GridSampler(points_per_side=100).sample(T1, np.random.default_rng(0))
+    assert points.interior.shape == (98 * 98, 2)  # Table 4.1's 100 x 100: 9604
+    assert points.boundary.shape == (4 * 99, 2)  # and 396 on the sides
+    assert np.all(T1.domain.interior(points.interior))
+    assert np.all(T1.domain.contains(points.boundary))
+    assert not np.any(T1.domain.interior(points.boundary))
+    nodes = np.concatenate([points.interior, points.boundary])
+    assert len(np.unique(nodes, axis=0)) == 100 * 100
+    np.testing.assert_allclose(np.unique(nodes[:, 0]), np.linspace(0.0, 1.0, 100))
+    # C order, the last coordinate fastest.
+    np.testing.assert_array_equal(
+        points.interior[:2], [[1 / 99, 1 / 99], [1 / 99, 2 / 99]]
+    )
+
+
+def test_the_grid_is_the_same_for_every_seed_and_any_box():
+    sampler = GridSampler(points_per_side=5)
+    first = sampler.sample(T9, np.random.default_rng(0))
+    again = sampler.sample(T9, np.random.default_rng(1))
+    assert first.fingerprint() == again.fingerprint()
+    assert (len(first.interior), len(first.boundary)) == (27, 125 - 27)
+    box = Problem("B", Box((-1, 2), (3, 4)), T1.f, Dirichlet(T1.f))
+    points = sampler.sample(box, np.random.default_rng(0))
+    np.testing.assert_allclose(np.unique(points.boundary[:, 1]), [2, 2.5, 3, 3.5, 4])
+
+
+def test_the_grid_sampler_supports_a_box_only():
+    sampler = GridSampler()
+    assert sampler.supports(T1) and sampler.supports(T9) and sampler.supports(T16)
+    assert not sampler.supports(T6) and not sampler.supports(T8)

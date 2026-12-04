@@ -13,6 +13,33 @@ Every change to the public interface is listed here; 0.x may break the interface
   `lagrange_basis`, `interpolant` and `solution` take straight-edged (affine) cells only, and raise `TypeError` for a curved mesh such as scikit-fem's `MeshTri2` or `MeshTet2`.
   The pytest marker `fem` marks the tests that need the extra, and CI runs them in a third job with the `fem` extra alone; `just check` runs them too, and pyright and ty check `maesolvers.fem` with the extra installed.
   `benchmarks/fem_poisson.md` records the Poisson solve's convergence on T1, T8, T9 and the unit disk.
+- `MALBR(n=64, boundary_layer=4, boundary_width=4, jacobian_floor=1e-12, spline_degree=3)`, the MA-LBR scheme of Benamou-Collino-Mirebeau 2016 on a 2D square with Dirichlet data, and the preset `FDMALBR`, `Newton` on it with `max_iter=200` from the root of `FDMonotone` on the same grid (from `Newton`'s Poisson start the line search stalls on T24 at $n = 200$), exported at the top level and from `maesolvers.classical`, and registered in `SOLVERS` (issue #43).
+  At each interior node the operator is the smallest $h(\Delta_e^+ u, \Delta_f^+ u, \Delta_g^+ u)$ of eq. (1.8) over the superbases $e = f + g$ of a stencil that Algorithm 2 refines through the Stern-Brocot tree at every evaluation, from the 8-point stencil inside and the 48-point stencil on the layer of $4$ nodes along the boundary; it is monotone and exact on quadratics, continued below zero with the slope $\kappa$ of `Monotone17`, and its `jacobian` differentiates the active superbase, so `Newton` is semi-smooth.
+  The pure kernels `superbase_value`, `superbase_derivatives`, `superbase_operator`, `superbase_weights` and `stern_brocot_stencil` live in `maesolvers.classical.malbr`.
+  `benchmarks/ma_lbr.md` compares it with the paper's Figures 7 and 8 (figure only), and the comparison table gains its column.
+- T23 and T24 in the catalogue, from the survey: the anisotropic quadratic $\tfrac12 \langle x, M x \rangle$ with $M = M(10, \pi/3)$ of the paper's eq. (1.12) ($f = 1$, condition number $100$), and the smoothed cone $\sqrt{0.01 + \lvert x - x_0 \rvert^2}$, both on $(0, 1)^2$ with Dirichlet data; neither is in the shared test-set specification yet.
+- A target density on transport problems, the first part of ADR 0009 (#98): `Transport(target, *, density=None, density_gradient=None)`, with `density` a `Field` $g$ positive on all of $\mathbb{R}^d$ (`None` is the uniform density $1$) and `density_gradient` an optional $\nabla g$.
+  The equation is then $\det D^2 u = f / g(\nabla u)$, with `f` the source density.
+  `check_mass_balance` compares $\int_X f$ with $\int_Y g$, integrating `density` over a `Box`, `Disk` or `Ellipse` target; `target_density_gradient(boundary, y)` in `maesolvers.core` returns $\nabla g$, from `density_gradient` or by central differences.
+- Equation forms (ADR 0009): `equation_forms(problem)` in `maesolvers.core` returns a problem's forms, `{"target_density"}` for a `Transport` with a `density` and empty for every catalogue problem, out of `EQUATION_FORMS`.
+  `Solver`, `Scheme` and `Loss` subclass the new `DeclaresForms` and declare the forms they handle in the class variable `forms`, the empty set by default and counted only on the class that writes it (a subclass of a declaring class declares again); `forms` is never a field, so no `hparams` change.
+  `handled_forms()` returns what an object handles: its class's declaration, intersected for a `SchemeIteration` with its scheme's and its `start`'s, and for a `NeuralSolver` its loss's.
+  Every `supports` a subclass writes, or takes from a mixin, is wrapped when the class is made, so it is False for a problem with a form outside `handled_forms()`; `Solver.check` and `Solver.solve` raise `UnsupportedProblemError` naming the form.
+- `HausdorffLoss` declares `target_density` and puts $g(\nabla u)$ into its residual, $\det D^2 u - f / g(\nabla u)$ as in Caboussat-Peruso 2025, through the linearisation of ADR 0009 at the detached current $\nabla u$, rebuilt at every evaluation of the loss, so `TransportICNN` solves problems with a target density; every other preset refuses them.
+  `Batch` gains `density` and `density_gradient` (numpy functions, `None` for the uniform density), and `maesolvers.neural.functional` the kernel `linearised(field, gradient, x)`.
+- `DirichletKAN`, the Legendre-KAN of Hu-Jin-Li 2025 (arXiv 2504.05022) for 2D Dirichlet problems on a box, a preset in `SOLVERS`, which lists it last, so the comparison table gains a column (#46).
+  Its parts are new and exported from `maesolvers` and `maesolvers.neural`: the network `LegendreKAN`, a Kolmogorov-Arnold network whose edge functions are Legendre series of $\tanh$ of their inputs; the loss `PINNLoss`, a weighted mean squared residual plus the mean squared boundary misfit; and the sampler `GridSampler`, the nodes of a closed grid on a box, its side nodes the boundary points, the same for every seed.
+  `docs/methods/kan.md` describes the method and `benchmarks/kan.md` compares it with the paper's Tables 4.2 to 4.8.
+- `ConvexPolygon(vertices)`, a convex polygon given by its vertices counterclockwise, in `maesolvers` and `maesolvers.core`; it samples its boundary and gives the distance to it, so `UniformSampler` and `HardDirichlet` take it.
+- T3b and T3c in the catalogue (Hu-Jin-Li 2025, Example 4.2): $u = \lvert x \rvert^{10/3}$ on the unit disk and $u = \lvert x \rvert^{3/2}$ on the hexagon $-1 < x_1, x_2 < 1$, $-1 < x_1 + x_2 < 1$, with $f = \det D^2 u$; the paper prints $f$ with the exponent $2 \alpha - 1$ for $2 \alpha - 2$.
+  Neither is in `SHARED_TEST_SET`.
+
+### Changed
+
+- With no target density nothing changes: every catalogue problem has no equation form, every preset supports the problems it supported, `HausdorffLoss` computes the residual it computed, and no comparison row or pinned reproduction value was rerun.
+  A solver or part of your own that does not declare `forms` refuses problems with a target density, whatever its `supports` checks, instead of solving them as if $g = 1$.
+  `repr(Transport(...))` shows `density` and `density_gradient`; `Transport` takes them by keyword only.
+- `PenaltyMLP` and `DirichletICNN` declare `ConvexPolygon` among their domains, as their parts already support it; no result on another domain changes.
 
 ### Removed
 
@@ -32,7 +59,7 @@ Every change to the public interface is listed here; 0.x may break the interface
 ### Documentation
 
 - ADR 0009 extends the `Problem` of ADR 0007: `Transport` will take a target density $g$ and `Problem.f` a right-hand side $F(x, u, \nabla u)$, and every solver refuses the equation forms it does not declare.
-  No code changes yet; #97 tracks the implementation in four parts (#98 to #101), and #102 the metrics for problems without an exact solution.
+  #97 tracks the implementation in four parts (#98 to #101), of which #98, the target density and the forms gate, is in (Added, above), and #102 the metrics for problems without an exact solution.
   The glossary gains equation form and target density, and its mass balance integrates the target density.
 - ADRs 0001, 0003, 0004, 0005, 0007 and 0008 say what the code does: a solver declares its support on the class or, composed, on the instance through its parts (#23); the collocation set is per sampler and seed, regenerated and fingerprinted, not stored (#52); `DirichletICNN` keeps the printed sum of eq. (3.3) as its default (#13).
   The docstrings of `Solver.solve`, `NeuralSolver` and `maesolvers.neural.samplers` follow; no signature changes.

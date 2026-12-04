@@ -10,7 +10,7 @@ P5 is T2, P1 is T8 with ``g = 0``, P3 is T12, P2 left the catalogue).
 
 Every Dirichlet problem with an exact solution takes its boundary data from
 that solution. A right-hand side that blows up at a point of the closed
-domain (T2, T3, T22, T28) returns ``inf`` there. Every field checks that its points
+domain (T2, T3, T3c, T22, T28) returns ``inf`` there. Every field checks that its points
 have shape ``(..., d)`` and raises ``ValueError`` otherwise.
 
 T21 of the specification (the cone ``|x - x0|``, whose ``f`` is a Dirac mass at
@@ -30,6 +30,7 @@ from maesolvers.core._params import points
 from maesolvers.core.boundary import Dirichlet, Transport
 from maesolvers.core.domains import (
     Box,
+    ConvexPolygon,
     CutQuarterDisk,
     Disk,
     DiskUnionSquare,
@@ -56,10 +57,14 @@ __all__ = [
     "T16",
     "T20",
     "T22",
+    "T23",
+    "T24",
     "T28",
     "T39",
     "T40",
     "T46",
+    "T3b",
+    "T3c",
     "T20c",
 ]
 
@@ -138,6 +143,28 @@ def _t3_exact(x: np.ndarray) -> np.ndarray:
 def _t3_f(x: np.ndarray) -> np.ndarray:
     with np.errstate(divide="ignore"):
         return _r2(x) ** -0.5
+
+
+# T3b, T3c: u = |x|^(2 alpha) in 2D.
+
+
+def _power_solution(name: str, domain: Domain, alpha: float, note: str) -> Problem:
+    """``u = |x|^(2 alpha)`` in 2D: ``f = 4 alpha^2 (2 alpha - 1) |x|^(4 alpha - 4)``.
+
+    For the radial ``u(r) = r^(2 alpha)``, ``det D^2 u = u'' u' / r``, the
+    product of ``2 alpha (2 alpha - 1) r^(2 alpha - 2)`` and
+    ``2 alpha r^(2 alpha - 2)``; ``f`` is infinite at the origin for
+    ``alpha < 1``.
+    """
+
+    def u(x: np.ndarray) -> np.ndarray:
+        return _r2(x) ** alpha
+
+    def f(x: np.ndarray) -> np.ndarray:
+        with np.errstate(divide="ignore"):
+            return 4.0 * alpha**2 * (2.0 * alpha - 1.0) * _r2(x) ** (2.0 * alpha - 2.0)
+
+    return _dirichlet(name, domain, f, u, note)
 
 
 # T4, T5: f constant outside a disk, 0 inside.
@@ -273,6 +300,46 @@ def _t20c_f(x: np.ndarray) -> np.ndarray:
     return 1.0 - 0.1 / np.maximum(np.sqrt(_r2(x)), 0.1)
 
 
+# T23: the anisotropic quadratic u = <x, M x>/2 with M = M(kappa, theta) of
+# Benamou-Collino-Mirebeau 2016, eq. (1.12): eigenvalue 1/kappa along
+# e_theta = (cos theta, sin theta) and kappa along its normal, so det M = 1.
+
+_T23_KAPPA = 10.0
+_T23_THETA = np.pi / 3.0
+
+
+def _t23_matrix() -> np.ndarray:
+    along = np.array([np.cos(_T23_THETA), np.sin(_T23_THETA)])
+    normal = np.array([-along[1], along[0]])
+    return np.outer(along, along) / _T23_KAPPA + _T23_KAPPA * np.outer(normal, normal)
+
+
+_T23_M = _t23_matrix()
+
+
+def _t23_exact(x: np.ndarray) -> np.ndarray:
+    return 0.5 * np.einsum("...i,ij,...j->...", x, _T23_M, x)
+
+
+def _t23_f(x: np.ndarray) -> np.ndarray:
+    return np.ones(x.shape[:-1])  # det M = (1/kappa) kappa
+
+
+# T24: the smoothed cone u = sqrt(delta^2 + |x - x0|^2), delta = 0.1: u is
+# radial with u'' = delta^2 / s^3 and u'/r = 1/s, s = sqrt(delta^2 + r^2), so
+# det D^2 u = delta^2 / s^4.
+
+_T24_DELTA = 0.1
+
+
+def _t24_exact(x: np.ndarray) -> np.ndarray:
+    return np.sqrt(_T24_DELTA**2 + _r2(x, (0.5, 0.5)))
+
+
+def _t24_f(x: np.ndarray) -> np.ndarray:
+    return _T24_DELTA**2 / (_T24_DELTA**2 + _r2(x, (0.5, 0.5))) ** 2
+
+
 # T28: T3 in 3D, f = |x|^(-3/2) / 16 blows up at the corner 0 but is integrable.
 
 
@@ -336,6 +403,35 @@ T3 = _dirichlet(
     _t3_exact,
     "u = (2 sqrt 2 / 3) |x|^(3/2): f = 1/|x| blows up at the corner (0, 0) "
     "but is integrable (Benamou-Froese-Oberman 2010, Table 3).",
+)
+
+T3b = _power_solution(
+    "T3b",
+    Disk((0.0, 0.0), 1.0),
+    5.0 / 3.0,
+    "u = |x|^(10/3) on the unit disk, f = (700/27) |x|^(8/3), which vanishes "
+    "at the origin, where D^2 u does too (Hu-Jin-Li 2025, Example 4.2 with "
+    "alpha = 5/3, Table 4.3). The paper prints f = 4 alpha^2 (2 alpha - 1) "
+    "(x^2 + y^2)^(2 alpha - 1), and the survey copies it; that is not "
+    "det D^2 u, whose exponent is 2 alpha - 2, so f here is derived from u "
+    "(see benchmarks/kan.md). The paper prints the domain as "
+    "{x^2 + y^2 = 1}, the circle. From the survey; the shared test-set "
+    "specification does not define it yet.",
+)
+
+T3c = _power_solution(
+    "T3c",
+    ConvexPolygon(
+        ((1.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 1.0), (-1.0, 0.0), (0.0, -1.0))
+    ),
+    0.75,
+    "u = |x|^(3/2), f = (9/8)/|x|, which blows up at the origin, an interior "
+    "point, on the hexagon -1 < x, y < 1, -1 < x + y < 1 (Hu-Jin-Li 2025, "
+    "Example 4.2 with alpha = 3/4, Table 4.4): T3's u up to the factor "
+    "2 sqrt 2 / 3, on another domain. The paper and the survey print "
+    "f = (9/8) (x^2 + y^2)^(1/2), with the exponent 2 alpha - 1; f here is "
+    "det D^2 u, as for T3b. From the survey; the shared test-set "
+    "specification does not define it yet.",
 )
 
 T4 = _flat_disk(
@@ -462,6 +558,32 @@ T22 = _sphere_solution(
     "corner (1, 1, 1) (Froese-Oberman 2011, Table 4).",
 )
 
+T23 = _dirichlet(
+    "T23",
+    _unit_box(2),
+    _t23_f,
+    _t23_exact,
+    "Anisotropic quadratic u = <x, M x>/2 on (0, 1)^2, f = det M = 1, with "
+    "M = M(kappa, theta) = e e^T / kappa + kappa e' e'^T, e = (cos theta, "
+    "sin theta), e' its normal, kappa = 10, theta = pi/3: condition number "
+    "kappa^2 = 100 (Benamou-Collino-Mirebeau 2016, eq. (1.12) and Section 4, "
+    "the quadratic test). From the survey, whose 'condition number 10' is the "
+    "paper's kappa; the shared test-set specification does not define it yet.",
+)
+
+T24 = _dirichlet(
+    "T24",
+    _unit_box(2),
+    _t24_f,
+    _t24_exact,
+    "Smoothed cone u = sqrt(delta^2 + |x - x0|^2), delta = 0.1, x0 = (1/2, 1/2), "
+    "f = delta^2 / (delta^2 + |x - x0|^2)^2 on (0, 1)^2: smooth, with a Hessian "
+    "peaked at x0 and nearly of rank one at the boundary "
+    "(Benamou-Collino-Mirebeau 2016, Section 4, the smoothed cone). From the "
+    "survey, which also files the 3D version of Mirebeau 2015 under this id; "
+    "the shared test-set specification does not define it yet.",
+)
+
 T28 = _dirichlet(
     "T28",
     _unit_box(3),
@@ -513,6 +635,8 @@ CATALOGUE: Mapping[str, Problem] = MappingProxyType(
             T1,
             T2,
             T3,
+            T3b,
+            T3c,
             T4,
             T5,
             T6,
@@ -525,6 +649,8 @@ CATALOGUE: Mapping[str, Problem] = MappingProxyType(
             T20,
             T20c,
             T22,
+            T23,
+            T24,
             T28,
             T39,
             T40,

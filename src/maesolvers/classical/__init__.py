@@ -11,9 +11,11 @@ filtered scheme :class:`Filtered`, which filters one with the other,
 :class:`FDTransport` for :class:`SecondBoundary`, the transport problem with
 its boundary condition on a square grid, :class:`FDMixed` for the monotone
 mixed scheme :class:`MixedHJB` of Chen-Wan-Lin 2018, solved by
-:class:`PolicyIteration`, and :class:`FDSemiLagrangian` for the
+:class:`PolicyIteration`, :class:`FDSemiLagrangian` for the
 semi-Lagrangian scheme :class:`SemiLagrangian` under Howard's algorithm
-:class:`Howard`. A new scheme subclasses :class:`Scheme`, a new iteration
+:class:`Howard`, and :class:`FDMALBR` for the MA-LBR scheme :class:`MALBR`
+of Benamou-Collino-Mirebeau 2016 under :class:`Newton`, its stencil refined
+by lattice basis reduction. A new scheme subclasses :class:`Scheme`, a new iteration
 :class:`SchemeIteration`; :class:`BoxGrid` is the grid of ``n`` cells per
 side over a box in any dimension, with its operators in
 :mod:`maesolvers.classical.grid`.
@@ -30,10 +32,12 @@ from maesolvers.classical.iterations import (
     PolicyIteration,
     SchemeIteration,
 )
+from maesolvers.classical.malbr import MALBR
 from maesolvers.classical.mixed import MixedHJB
 from maesolvers.classical.monotone import Monotone17
 from maesolvers.classical.multigrid import Multigrid
 from maesolvers.classical.presets import (
+    FDMALBR,
     FDFiltered,
     FDHybrid,
     FDMixed,
@@ -50,6 +54,8 @@ from maesolvers.classical.semilagrangian import SemiLagrangian
 from maesolvers.classical.standard_box import StandardBox
 
 __all__ = [
+    "FDMALBR",
+    "MALBR",
     "BoxGrid",
     "FDFiltered",
     "FDHybrid",
