@@ -363,13 +363,16 @@ def test_fdmalbr_is_newton_on_malbr_from_the_monotone_root():
     )
     assert preset.scheme == composed.scheme and preset.start == composed.start
     a, b = preset.solve(T1), composed.solve(T1)
-    assert np.array_equal(a.values, b.values)
+    np.testing.assert_array_equal(a.values, b.values)
     assert a.info["start_converged"] and a.info["converged"]
     assert "start" not in preset.hparams["init_args"]
     assert SOLVERS["FDMALBR"] is FDMALBR
-    assert from_config({"class_path": "FDMALBR", "init_args": {"n": 12}}) == FDMALBR(
-        n=12
-    )
+
+
+def test_fdmalbr_builds_from_a_configuration():
+    pytest.importorskip("jsonargparse")
+    config = {"class_path": "FDMALBR", "init_args": {"n": 12}}
+    assert from_config(config) == FDMALBR(n=12)
 
 
 RECTANGLE = Problem("RECT", Box((0.0, 0.0), (1.0, 2.0)), T1.f, T1.boundary)
