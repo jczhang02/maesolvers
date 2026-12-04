@@ -53,11 +53,13 @@ from __future__ import annotations
 
 import argparse
 import csv
+import dataclasses
 import time
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from dataclasses import dataclass
 from multiprocessing import get_context
 from pathlib import Path
-from typing import cast
+from typing import Any, TypedDict, cast
 
 import numpy as np
 from scipy.stats import beta
@@ -65,6 +67,7 @@ from scipy.stats import beta
 from maesolvers import T1, T8, DeepRitzSplitting, Problem, T1b, T2b, tracking
 from maesolvers.metrics import shared_grid
 from maesolvers.neural.solver import Accelerator
+from maesolvers.neural.splitting import SplittingSolver, _hessians, _tensor
 
 HERE = Path(__file__).parent
 CSV = HERE / "deep_ritz_splitting.csv"
@@ -125,6 +128,67 @@ FIELDS = (
 )
 
 
+SCHEDULE = ("iterations", "epochs", "refine_epochs", "last_refine_epochs")
+"""Preset settings of the schedule the command line can change; a change needs --out."""
+
+
+class Options(TypedDict):
+    """The values of :data:`SCHEDULE`, as keyword arguments of the preset."""
+
+    iterations: int
+    epochs: int
+    refine_epochs: int
+    last_refine_epochs: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class LiveTarget(DeepRitzSplitting):
+    """A diagnostic: each resampling projects the target from the network being trained.
+
+    The preset projects ``P^n`` from the frozen ``u^n`` at the new points,
+    as eq. (2.4) reads; here a resampling instead projects the Hessian of
+    the network at that moment, at the new points, so every resampling is
+    also a splitting step. The paper does not say which network its
+    resampling projects; this tests whether the other reading explains
+    the gap between its adaptive and uniform curves (Figure 4).
+    """
+
+    def _refresher(self, problem, stage, base, target, rng):
+        resampler = self.resampler
+        assert resampler is not None
+        count = base.interior.shape[0]
+
+        def refresh(model: Any, step: int):
+            if not self._resamples(stage, step):
+                return None
+
+            def live(points: np.ndarray) -> np.ndarray:
+                return self.projection(_hessians(model, points), problem.f(points))
+
+            def indicator(points: np.ndarray) -> np.ndarray:
+                misfit = _hessians(model, points) - target(points)
+                return np.sum(misfit**2, axis=(-2, -1))
+
+            points, weights = resampler.resample(problem.domain, count, indicator, rng)
+            return dataclasses.replace(
+                base,
+                interior=_tensor(points),
+                f=_tensor(problem.f(points)),
+                hessian_target=_tensor(live(points)),
+                weights=_tensor(weights),
+            )
+
+        return refresh
+
+
+def preset(
+    cells: int, seed: int, accelerator: Accelerator, options: Options, live: bool
+) -> SplittingSolver:
+    """The preset with the schedule options, or :class:`LiveTarget` with ``live``."""
+    kind = LiveTarget if live else DeepRitzSplitting
+    return kind(cells=cells, seed=seed, accelerator=accelerator, **options)
+
+
 def exact_hessian(problem: str, x: np.ndarray) -> np.ndarray:
     """The Hessian of the problem's exact solution at the points, in closed form."""
     eye = np.broadcast_to(np.eye(2), (len(x), 2, 2))
@@ -142,7 +206,7 @@ def exact_hessian(problem: str, x: np.ndarray) -> np.ndarray:
 
 
 def iterate_errors(
-    problem: str, solver: DeepRitzSplitting, parameters: list[list[float]]
+    problem: str, solver: SplittingSolver, parameters: list[list[float]]
 ) -> list[dict[str, float]]:
     """The errors of each recorded iterate on the shared grid."""
     import torch
@@ -180,14 +244,20 @@ def iterate_errors(
 
 
 def run_seed(
-    problem: str, cells: int, seed: int, accelerator: Accelerator, name: str
+    problem: str,
+    cells: int,
+    seed: int,
+    accelerator: Accelerator,
+    name: str,
+    options: Options,
+    live: bool = False,
 ) -> list[dict]:
     """Train one run, log it to MLflow, return its rows, one per iterate."""
     import mlflow
     import torch
 
     torch.set_num_threads(1)
-    solver = DeepRitzSplitting(cells=cells, seed=seed, accelerator=accelerator)
+    solver = preset(cells, seed, accelerator, options, live)
     logger = tracking.MLflowLogger()
     experiment = f"maesolvers-deep-ritz-splitting-{problem}"
     with tracking.run(experiment, run_name=name.format(cells, seed)) as active:
@@ -215,7 +285,9 @@ def run_seed(
                 "final_relative_hessian_error": errors[-1]["relative_hessian_error"],
             }
         )
-        mlflow.log_params({"device": result.info["device"], "cells_setting": cells})
+        mlflow.log_params(
+            {"device": result.info["device"], "target": "live" if live else "frozen"}
+        )
     return [
         {
             "problem": problem,
@@ -231,6 +303,18 @@ def run_seed(
         }
         for record, error in zip(records, errors, strict=True)
     ]
+
+
+def write_rows(path: Path, rows: list[dict], mode: str) -> None:
+    """Write rows to the receipt: ``"w"`` with the header, ``"a"`` appended."""
+    with path.open(mode, newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=FIELDS, lineterminator="\n")
+        if mode == "w":
+            writer.writeheader()
+        for row in rows:
+            writer.writerow(
+                {k: f"{v:.6e}" if isinstance(v, float) else v for k, v in row.items()}
+            )
 
 
 def clopper_pearson(successes: int, runs: int) -> tuple[float, float]:
@@ -306,6 +390,20 @@ def main() -> None:
     parser.add_argument(
         "--name", default="", help="prefix of the MLflow run names, e.g. 'smoke'"
     )
+    parser.add_argument("--iterations", type=int, default=DeepRitzSplitting.iterations)
+    parser.add_argument("--epochs", type=int, default=DeepRitzSplitting.epochs)
+    parser.add_argument(
+        "--refine-epochs", type=int, default=DeepRitzSplitting.refine_epochs
+    )
+    parser.add_argument(
+        "--last-refine-epochs", type=int, default=DeepRitzSplitting.last_refine_epochs
+    )
+    parser.add_argument(
+        "--target",
+        choices=("frozen", "live"),
+        default="frozen",
+        help="the network a resampling projects (live: LiveTarget, a diagnostic)",
+    )
     parser.add_argument(
         "--summary", action="store_true", help="print Table 2 from the CSV"
     )
@@ -313,33 +411,60 @@ def main() -> None:
     if args.summary:
         summary(args.out or CSV)
         return
+    options = Options(
+        iterations=args.iterations,
+        epochs=args.epochs,
+        refine_epochs=args.refine_epochs,
+        last_refine_epochs=args.last_refine_epochs,
+    )
+    changed = {k: v for k, v in options.items() if v != getattr(DeepRitzSplitting, k)}
+    live = args.target == "live"
     default = (
         args.problems == ["T1", "T1b"]
         and args.cells == [0, 30, 60, 150]
         and args.seeds == list(range(10))
+        and not changed
+        and not live
     )
     if not default and args.out is None:
-        parser.error("problems, cells or seeds differ from the receipt: give --out")
-    name = " ".join(filter(None, (args.name, "cells={} seed={}")))
+        parser.error("the settings differ from the receipt's: give --out")
+    label = " ".join(
+        [f"{k}={v}" for k, v in changed.items()] + (["target=live"] if live else [])
+    )
+    name = " ".join(filter(None, (args.name, "cells={} seed={}", label)))
     out = args.out or CSV
     accelerator = cast(Accelerator, args.accelerator)
     start = time.time()
     context = get_context("spawn")  # CUDA cannot be forked
+    with out.open("w", newline="") as file:  # each run appends its rows as it ends
+        csv.DictWriter(file, fieldnames=FIELDS, lineterminator="\n").writeheader()
     with ProcessPoolExecutor(args.workers, mp_context=context) as pool:
         futures = [
-            pool.submit(run_seed, problem, cells, seed, accelerator, name)
+            pool.submit(
+                run_seed, problem, cells, seed, accelerator, name, options, live
+            )
             for problem in args.problems
             for cells in args.cells
             for seed in args.seeds
         ]
-        rows = [row for f in futures for row in f.result()]
-    with out.open("w", newline="") as file:
-        writer = csv.DictWriter(file, fieldnames=FIELDS, lineterminator="\n")
-        writer.writeheader()
-        for row in rows:
-            writer.writerow(
-                {k: f"{v:.6e}" if isinstance(v, float) else v for k, v in row.items()}
+        for done, future in enumerate(as_completed(futures), 1):
+            run = future.result()
+            write_rows(out, run, "a")
+            last = run[-1]
+            reached = [
+                r["time"] for r in run if r["relative_hessian_error"] < THRESHOLD
+            ]
+            print(
+                f"[{done}/{len(futures)}] {last['problem']} cells={last['cells']} "
+                f"seed={last['seed']}: final relative Hessian error "
+                f"{last['relative_hessian_error']:.3e}, "
+                f"{'reached' if reached else 'not reached'} at "
+                f"{(reached[0] if reached else last['time']) / 60:.2f} min, "
+                f"run {last['time'] / 60:.2f} min",
+                flush=True,
             )
+        rows = [row for f in futures for row in f.result()]
+    write_rows(out, rows, "w")  # in the order of the tasks, every run's iterates
     summary(out)
     print(f"{len(futures)} runs in {time.time() - start:.0f} s")
 
