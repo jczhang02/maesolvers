@@ -125,6 +125,19 @@ def test_the_poisson_ritz_energy_of_the_start():
     assert float(terms["boundary"]) == pytest.approx(0.0, abs=1e-24)
 
 
+def test_the_poisson_ritz_loss_weights_the_boundary_misfit_by_c():
+    batch = _batch()
+    terms = PoissonRitzLoss(boundary_weight=1000.0)(_Quadratic(2.0), batch)
+    # u = |x|^2: |grad u|^2 / 2 + 2 sqrt(f) u = 2 |x|^2 + 2 |x|^2 with f = 1,
+    # and the misfit to g = |x|^2 / 2 is (|x|^2 / 2)^2 at a boundary point.
+    energy = float(4.0 * batch.interior.pow(2).sum(dim=-1).mean())
+    misfit = float((0.5 * batch.boundary.pow(2).sum(dim=-1)).pow(2).mean())
+    assert misfit > 0.0
+    assert float(terms["energy"]) == pytest.approx(energy)
+    assert float(terms["boundary"]) == pytest.approx(misfit)
+    assert float(terms["loss"]) == pytest.approx(energy + 1000.0 * misfit)
+
+
 @pytest.mark.parametrize("dim", [2, 3])
 def test_the_poisson_ritz_energy_takes_the_root_of_a_varying_f(dim):
     # Eq. (2.6): the start solves Delta u0 = 2 sqrt f in 2D, d f^(1/d) in d
@@ -264,6 +277,7 @@ def test_a_transport_problem_runs_from_the_identity_start():
     records = result.info["splitting"]
     assert records[0]["steps"] == 0 and records[0]["stop"] == "none"
     assert records[1]["steps"] > 0
+    assert [r["epochs"] for r in records] == [0, 2]  # no start ran
     assert set(result.info["loss_terms"]) == {"loss", "hessian", "into", "onto"}
 
 

@@ -42,6 +42,7 @@ from maesolvers.neural import (
     Resampler,
     monge_ampere_projection,
 )
+from maesolvers.neural.samplers import sample_interior
 from maesolvers.neural.splitting import PAPER_EPOCHS, PAPER_REFINE_EPOCHS
 
 # The projection of eq. (2.4)
@@ -166,6 +167,59 @@ def test_the_resampler_puts_the_points_where_the_indicator_is_large():
     assert near > 0.5  # the quarter disk is a fifth of the square
 
 
+class _AtTheSeeds:
+    """An indicator of fixed values, one per seed, that keeps the points it gets."""
+
+    def __init__(self, values):
+        self.values = np.asarray(values, dtype=float)
+        self.calls = []
+
+    def __call__(self, x):
+        self.calls.append(np.array(x))
+        return self.values
+
+
+@pytest.mark.parametrize(
+    ("values", "count", "expected"),
+    [
+        # A constant indicator: count / S points in every cell, whatever its volume.
+        ([1.0] * 30, 3000, [100] * 30),
+        # 100 d_s / 23 = 4.35, 8.70, 17.39, 30.43, 39.13: the floors leave two
+        # points, which go to the two largest remainders, 0.70 and 0.43 (the
+        # two smallest, 0.13 and 0.35, would give 5, 8, 17, 30, 40).
+        ([1.0, 2.0, 4.0, 7.0, 9.0], 100, [4, 9, 17, 31, 39]),
+    ],
+)
+def test_each_cell_gets_points_in_proportion_to_the_indicator_at_its_seed(
+    values, count, expected
+):
+    # Section 4.3 of the paper: n_s = count d(X_s) / sum_j d(X_j), rounded by
+    # largest remainders, and each point of cell s has the weight |C_s| / n_s.
+    from scipy.spatial import KDTree
+
+    cells = len(values)
+    resampler = VoronoiResampler(cells=cells)
+    box = Box((0.0, 0.0), (1.0, 1.0))
+    indicator = _AtTheSeeds(values)
+    points, weights = resampler.resample(
+        box, count, indicator, np.random.default_rng(0)
+    )
+    assert len(indicator.calls) == 1  # the indicator is read at the seeds only
+    seeds = indicator.calls[0]
+    assert seeds.shape == (cells, 2)
+    cell = KDTree(seeds).query(points)[1]
+    assert np.bincount(cell, minlength=cells).tolist() == expected
+    # |C_s| is the share of the pool in cell s; the pool comes after the seeds
+    # from the same generator.
+    rng = np.random.default_rng(0)
+    np.testing.assert_array_equal(sample_interior(box, cells, rng), seeds)
+    pool = KDTree(seeds).query(sample_interior(box, resampler.pool, rng))[1]
+    volume = np.bincount(pool, minlength=cells) / resampler.pool
+    np.testing.assert_allclose(
+        weights, volume[cell] / np.asarray(expected)[cell], rtol=1e-12
+    )
+
+
 def test_a_vanishing_indicator_draws_by_the_cell_volumes():
     resampler = VoronoiResampler(cells=10, pool=5000)
     box = Box((0.0, 0.0), (1.0, 1.0))
@@ -233,6 +287,13 @@ def test_the_preset_is_the_paper_composition():
         assert getattr(preset, field.name) == getattr(composed, field.name), field.name
     assert DeepRitzSplitting(cells=0).resampler is None
     assert DeepRitzSplitting(cells=60).resampler == VoronoiResampler(cells=60)
+
+
+def test_the_boundary_weight_reaches_the_ritz_loss_and_the_poisson_start():
+    # Finding 3 of benchmarks/deep_ritz_splitting.md trains the start at C = 1000.
+    preset = DeepRitzSplitting(boundary_weight=1000.0)
+    assert preset.loss == RitzLoss(boundary_weight=1000.0)
+    assert preset.start == PoissonRitzLoss(boundary_weight=1000.0)
 
 
 def test_the_preset_records_flat_hyperparameters():
