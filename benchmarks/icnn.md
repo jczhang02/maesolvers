@@ -8,6 +8,7 @@ The T6 mismatch holds under either reading of the equation term, which eq. (3.3)
 `TransportICNN` with a target density, a check on test problem 1 of #97 against the same run with $g = 1$ rather than a reproduction, closes the file (Target density, below).
 
 Receipts: `icnn_t1.csv` and `icnn_t6.csv`, written by `run_icnn.py` on a100server at commit 08a29b7, CPU, one thread per seed (`THREADS_PER_SEED=1`, the `threads` column); every seed is an MLflow run named `seed=<s> preset` in `maesolvers-icnn-T1` and `maesolvers-icnn-T6`, with its training curve and the device and thread count as parameters.
+Their loss columns, `loss`, `equation` and `boundary` (the tables' loss rows), are `Result.info["loss_terms"]`, the loss terms of the trained network, which `NeuralSolver.finalize` computes after the last update; the last values of a run's MLflow metric history belong to the parameters before that update, and in the `loss` column the two differ by at most $0.06$%.
 The commits this file cites are on the branch of PR #55, which was squash-merged into `next` as 02a6ab6, so they are not in its history; GitHub keeps them under `refs/pull/55/head`.
 The experiments also hold runs of the same names from earlier commits of this branch (Finding 1); the tag `mlflow.source.git.commit` tells them apart.
 Bands are the median and the $5$% and $95$% quantiles over the ten seeds, computed by `maesolvers.metrics.summarize_errors` with ADR 0007's failed-seed rule; no seed failed.
@@ -189,6 +190,8 @@ Receipt: `icnn_t12.csv`, written by `run_icnn_transport.py` on a100server, on on
 Every seed is an MLflow run named `<schedule> seed=<s> preset` in `maesolvers-icnn-T12`, with its training curve.
 The L-BFGS runs are tagged with commit 45598f1; the server checkout moved to 21970e5 while the Adam runs started, so they carry that tag.
 The two commits differ only in `registry.py`, the tests and the guide, and the Adam runs of seeds $0$ to $2$ equal, to every printed digit, the diagnostic runs of the same seeds from commit af99748 (`diagnostic adam seed=<s> preset`).
+The loss columns, `loss`, `equation`, `into` and `onto` (the table's final loss, and Finding 3's equation and transport terms), are `Result.info["loss_terms"]`, the loss terms of the trained network, which `NeuralSolver.finalize` computes after the last update, not the last values of the run's MLflow metric history, which belong to the parameters before that update.
+In the `loss` column the two agree within $4 \times 10^{-7}$ (relative) on every L-BFGS run but differ by up to $1.1$% on the Adam runs (seed $0$: $1.96 \times 10^{-4}$ here, $1.94 \times 10^{-4}$ in MLflow), so the Adam median final loss read from MLflow would be $2.31 \times 10^{-4}$, not $2.32 \times 10^{-4}$; no verdict depends on the difference.
 
 | Table 2 | Paper, mean (std) over $10$ runs | Ours, mean (std) | Ours, median $[5, 95]$% over the seeds | Our mean's bootstrap $[5, 95]$% | Paper's mean inside: our seeds' band; our mean's band |
 |---|---|---|---|---|---|
