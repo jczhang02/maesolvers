@@ -114,5 +114,6 @@ At the levels of ADR 0002, as [`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.m
 |---|---|---|---|
 | T1 | Hu-Jin-Li 2026, Table 4.8: epochs, Newton iterations and seconds to four $\ell^2$ errors, with the $\ell^2$ and $\ell^\infty$ errors there | mismatch, in the better direction | $2125$ $[2010, 2348]$ epochs and $2$ linearisations to $\ell^2 \le 5 \times 10^{-5}$, against $28590$ and $28$; max error after $40000$ steps $1.66 \times 10^{-6}$ $[1.02 \times 10^{-6}, 4.85 \times 10^{-5}]$ on the shared grid |
 
-The first linearisation after the Poisson warm-up takes the error from about $5.8 \times 10^{-3}$ to a few $10^{-4}$ in $50$ steps, which takes the paper about ten linearisations; the paper gives neither its warm-up nor how it meets the boundary data, and we did not tune ours toward the table (`benchmarks/c_pinn.md`, Finding 1).
+The first linearisation after the Poisson warm-up takes the error from about $5.8 \times 10^{-3}$ to a few $10^{-4}$ in $50$ steps, which takes the paper about ten linearisations; without the warm-up the targets come as early, since the lift alone is a convex function within $2 \times 10^{-2}$ of the solution, a start from which Newton's method needs one or two steps.
+The paper gives neither its warm-up nor how it meets the boundary data, and we did not tune ours toward the table (`benchmarks/c_pinn.md`, Finding 1).
 No value is pinned in `tests/test_reproduction.py`: a mismatch gives no number to pin.

@@ -90,6 +90,12 @@ The paper reports $10$ linearisations to $10^{-3}$, by our reading of its Newton
 Ours are a Poisson warm-up, an exact transfinite lift, a $5 \times 64$ network with a Xavier start, and float64.
 We did not tune any of them to come closer to the table.
 
+The warm-up is not what makes the difference.
+A diagnostic run without it (`--warmup-steps 0 --max-steps 12000`, seeds $0$ to $2$, commit 4a1654f, receipts `c_pinn_t1_nowarmup.csv` and `c_pinn_t1_nowarmup_targets.csv`, MLflow runs `seed=<s> max_steps=12000 warmup_steps=0`) linearises at the initial network and reaches the four targets after $100$ $[73, 100]$, $190$ $[109, 199]$, $1060$ $[1051, 1060]$ and $2710$ $[2035, 2926]$ epochs, again about a tenth of the paper's.
+The initial network is already close to the solution: $N$ starts small, so $u$ starts near the lift $G$, and on T1 the lift alone has an $\ell^2$ error of $2.0 \times 10^{-2}$, is convex at every collocation point (smallest Hessian eigenvalue $0.59$), and has $\det D^2 G / f$ between $0.84$ and $1.38$ there (MLflow run `lift alone`).
+Newton's method converges from such a start in one or two steps.
+How the paper meets the boundary data, and so where its first linearisation starts, is not said; a start farther from the solution, or not convex, would need more linearisations.
+
 The paper's seconds are not comparable with ours: an epoch took the paper $0.0105$ s on an RTX 4090 ($301.35$ s for $28590$ epochs), and ours about $0.29$ s ($11630$ s for $40000$ steps, median), in float64, with ten processes sharing one A100 and the CPU of a loaded server, the launches of the Hessian's many small kernels being the bound.
 So our times to the targets are two to five times the paper's although our epochs are about ten times fewer.
 
