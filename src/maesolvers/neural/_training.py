@@ -52,7 +52,11 @@ class _Forever(IterableDataset):
 class TrainingModule(lightning.LightningModule):
     """One full-batch optimizer step per training step, with the solver's stopping tests.
 
-    A step evaluates the loss and its gradient at the current parameters.
+    A step first hands the batch to the loss's ``prepare`` with the number
+    of steps that updated the parameters so far, and keeps the batch it
+    returns (the same batch, unless the loss freezes something; see
+    :meth:`Loss.prepare <maesolvers.neural.losses.Loss.prepare>`). It then
+    evaluates the loss and its gradient at the current parameters.
     It stops the training, without an update, when the loss is not finite
     (``"diverged"``) or the largest gradient component is at most ``tol``
     (``"converged"``); otherwise it calls the optimizer's ``step(closure)``
@@ -128,8 +132,9 @@ class TrainingModule(lightning.LightningModule):
         self.trainer.should_stop = True
 
     def training_step(self, batch: Any, batch_idx: int) -> None:
-        """Evaluate, test the stopping criteria, then take one optimizer step."""
+        """Let the loss prepare the batch, evaluate, test the stopping criteria, step."""
         self.stepped = False
+        self.data = self._loss.prepare(self.model, self.data, len(self.history))
         parameters = _torch.trainable(self.model)
         terms = self._evaluate()
         loss = terms["loss"]

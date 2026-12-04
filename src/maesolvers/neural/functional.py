@@ -197,6 +197,70 @@ def monge_ampere_residual(hess: torch.Tensor, f: torch.Tensor) -> torch.Tensor:
     return torch.linalg.det(hess) - f
 
 
+def cofactor(hess: torch.Tensor) -> torch.Tensor:
+    """Cofactor matrix ``cof(H)`` of each matrix, from its minors.
+
+    Entry ``(i, j)`` is ``(-1)^(i + j)`` times the determinant of ``H``
+    without row ``i`` and column ``j``, so ``cof(H)`` is defined for a
+    singular ``H`` too, where ``det(H) H^(-T)`` is not. By Jacobi's formula
+    it is the derivative of the determinant, ``d det(H) = cof(H) : dH``,
+    and ``cof(H) : H = d det(H)`` for ``d x d`` matrices. In 2D,
+    ``cof([[a, b], [c, e]]) = [[e, -c], [-b, a]]``. The work grows as
+    ``d^2`` determinants of order ``d - 1``.
+
+    Parameters
+    ----------
+    hess
+        Matrices, shape ``(..., d, d)``, ``d >= 1``.
+
+    Returns
+    -------
+    torch.Tensor
+        Shape ``(..., d, d)``; all ones for ``d = 1``, the derivative of
+        the determinant of a ``1 x 1`` matrix.
+    """
+    d = hess.shape[-1]
+    if d == 1:
+        return torch.ones_like(hess)
+    rows = []
+    for i in range(d):
+        others = [k for k in range(d) if k != i]
+        without_row = hess[..., others, :]
+        entries = []
+        for j in range(d):
+            minor = without_row[..., [k for k in range(d) if k != j]]
+            entries.append((-1) ** (i + j) * torch.linalg.det(minor))
+        rows.append(torch.stack(entries, dim=-1))
+    return torch.stack(rows, dim=-2)
+
+
+def cordes_weight(coefficients: torch.Tensor, delta: float) -> torch.Tensor:
+    """Cordes multiplier ``tr(A) / (tr(A^2) + delta)`` of each matrix ``A``.
+
+    Hu, Jin and Li 2026, eqs. (2.9), (3.7): the pointwise factor that
+    scales a non-divergence operator ``A : D^2`` toward the Laplacian
+    (``lambda = tr(A) / tr(A^2)`` of their Lemma 2.1, with ``delta`` added
+    to the denominator, "a small threshold ensuring numerical stability").
+    For ``A = c I`` in ``d`` dimensions it is ``d c / (d c^2 + delta)``,
+    about ``1 / c``; it is 0 where ``A = 0``.
+
+    Parameters
+    ----------
+    coefficients
+        Matrices ``A``, shape ``(..., d, d)``.
+    delta
+        Added to ``tr(A^2)``, positive.
+
+    Returns
+    -------
+    torch.Tensor
+        Shape ``(...)``.
+    """
+    trace = torch.diagonal(coefficients, dim1=-2, dim2=-1).sum(dim=-1)
+    square = torch.einsum("...ij,...ji->...", coefficients, coefficients)
+    return trace / (square + delta)
+
+
 def diagonal_convexity_penalty(hess: torch.Tensor) -> torch.Tensor:
     """Mean over the points of ``sum_i min(0, u_{x_i x_i})^2``.
 

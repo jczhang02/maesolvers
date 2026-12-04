@@ -22,7 +22,7 @@ import numpy as np
 
 from maesolvers.core._params import integer, nonnegative, positive
 from maesolvers.core.boundary import Dirichlet
-from maesolvers.core.domains import BoundaryDistance
+from maesolvers.core.domains import BoundaryDistance, Box
 from maesolvers.core.problem import Problem
 from maesolvers.core.solver import check_part
 from maesolvers.neural.samplers import Collocation
@@ -30,8 +30,11 @@ from maesolvers.neural.samplers import Collocation
 if TYPE_CHECKING:
     import torch
 
-Activation = Literal["sigmoid", "tanh", "softplus"]
+Activation = Literal["sigmoid", "tanh", "softplus", "silu"]
 """The smooth activations :class:`MLP` offers; ReLU has no second derivative."""
+
+Initialization = Literal["normal", "xavier"]
+"""How :class:`MLP` draws its initial weights and biases."""
 
 
 def _activation(value: object) -> Activation:
@@ -40,8 +43,16 @@ def _activation(value: object) -> Activation:
         if value == name:
             return name
     raise ValueError(
-        f"activation must be 'sigmoid', 'tanh' or 'softplus', got {value!r}"
+        f"activation must be 'sigmoid', 'tanh', 'softplus' or 'silu', got {value!r}"
     )
+
+
+def _initialization(value: object) -> Initialization:
+    """Check an initialization's name against :data:`Initialization`; return it."""
+    for name in get_args(Initialization):
+        if value == name:
+            return name
+    raise ValueError(f"init must be 'normal' or 'xavier', got {value!r}")
 
 
 class Network(ABC):
@@ -97,9 +108,11 @@ class MLP(Network):
 
     ``depth`` hidden layers of ``width`` units each, with the same smooth
     activation, then one linear output unit, so ``width = 10, depth = 5`` in
-    2D has 481 parameters (Nystrom-Vestberg 2023, Example 4.1). Every weight
-    and bias starts from the standard normal distribution, as in that paper
-    (Section 4).
+    2D has 481 parameters (Nystrom-Vestberg 2023, Example 4.1). By default
+    every weight and bias starts from the standard normal distribution, as
+    in that paper (Section 4); ``init="xavier"`` draws the weights from the
+    Glorot (Xavier) normal distribution and sets the biases to 0, the start
+    of the PINNs of Raissi, Perdikaris and Karniadakis 2019.
 
     Parameters
     ----------
@@ -108,23 +121,28 @@ class MLP(Network):
     depth
         Number of hidden layers, at least 1.
     activation
-        ``"sigmoid"``, ``"tanh"`` or ``"softplus"``.
+        ``"sigmoid"``, ``"tanh"``, ``"softplus"`` or ``"silu"`` (``x`` times
+        the sigmoid of ``x``).
+    init
+        ``"normal"`` or ``"xavier"``.
 
     Raises
     ------
     TypeError, ValueError
         On construction, for a size that is not an integer or is less than 1,
-        or an unknown activation.
+        an unknown activation or an unknown initialization.
     """
 
     width: int = 10
     depth: int = 5
     activation: Activation = "sigmoid"
+    init: Initialization = "normal"
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "width", integer("width", self.width, 1))
         object.__setattr__(self, "depth", integer("depth", self.depth, 1))
         object.__setattr__(self, "activation", _activation(self.activation))
+        object.__setattr__(self, "init", _initialization(self.init))
 
     def build(self, problem: Problem, collocation: Collocation) -> "torch.nn.Module":
         """Make the network for the problem's dimension.
@@ -142,7 +160,9 @@ class MLP(Network):
         """
         from maesolvers.neural import _torch
 
-        return _torch.mlp(problem.dim, self.width, self.depth, self.activation)
+        return _torch.mlp(
+            problem.dim, self.width, self.depth, self.activation, init=self.init
+        )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -372,6 +392,119 @@ class HardDirichlet(Network):
             "distance_boundary_max": float(
                 np.max(np.abs(_torch.values(distance, boundary, dim)))
             ),
+        }
+        network = self.network.build(problem, collocation)
+        return _torch.Ansatz(lift, distance, network, report)
+
+
+@dataclass(frozen=True, kw_only=True)
+class TransfiniteDirichlet(Network):
+    """The ansatz ``u = G + D N`` on a rectangle, with ``D`` and ``G`` in closed form.
+
+    ``N`` is the trained network. ``D(x) = (x_1 - a_1)(b_1 - x_1)(x_2 -
+    a_2)(b_2 - x_2)`` on the rectangle ``[a_1, b_1] x [a_2, b_2]``, the
+    distance function of Hu, Jin and Li 2026 (Table A.1: ``x_1 (1 - x_1)
+    x_2 (1 - x_2)`` on the unit square), is 0 on the boundary. ``G`` is
+    the transfinite (Coons) interpolation of the boundary data ``g`` from
+    the four edges, each edge's data replaced by its Chebyshev interpolant
+    of degree ``lift_degree`` at the Chebyshev-Lobatto points; ``g`` is
+    read on the edges only. So ``u - g`` on the boundary is the
+    interpolation error of ``g`` along the edges, at rounding level for
+    analytic data and smaller with a higher degree for smooth data. The
+    paper's ansatz is ``u = D N`` (eq. (4.1)), for zero data; it does not
+    say how it meets non-zero data, as on its Monge-Ampere example, so
+    ``G`` is our choice (``docs/methods/c_pinn.md``). Unlike
+    :class:`HardDirichlet`, nothing is fitted: ``D`` and ``G`` are
+    polynomials, so ``u`` has an exact Hessian by automatic
+    differentiation.
+
+    The module's ``report`` (``Result.info["network"]``) holds
+    ``lift_degree`` and ``lift_boundary_misfit``, the largest ``|G - g|``
+    at 1025 equally spaced points on each edge.
+
+    Parameters
+    ----------
+    network
+        The network part ``N``.
+    lift_degree
+        Degree of the Chebyshev interpolant of ``g`` on each edge, at least
+        1; the data are read at ``4 (lift_degree + 1)`` boundary points.
+
+    Raises
+    ------
+    TypeError
+        On construction, if ``network`` is not an instance of a well-defined
+        :class:`Network`.
+    TypeError, ValueError
+        On construction, for a ``lift_degree`` that is not an integer or is
+        less than 1.
+    """
+
+    network: Network
+    lift_degree: int = 32
+
+    def __post_init__(self) -> None:
+        check_part(f"{type(self).__name__}.network", self.network, Network)
+        object.__setattr__(
+            self, "lift_degree", integer("lift_degree", self.lift_degree, 1)
+        )
+
+    def supports(self, problem: Problem) -> bool:
+        """Whether the problem is Dirichlet on a 2D ``Box`` and ``N`` supports it.
+
+        Parameters
+        ----------
+        problem
+            Any problem.
+
+        Returns
+        -------
+        bool
+        """
+        return (
+            isinstance(problem.boundary, Dirichlet)
+            and isinstance(problem.domain, Box)
+            and problem.dim == 2
+            and self.network.supports(problem)
+        )
+
+    def build(self, problem: Problem, collocation: Collocation) -> "torch.nn.Module":
+        """Build ``G`` and ``D`` from the box and the data, then return ``G + D N``.
+
+        Parameters
+        ----------
+        problem
+            A problem the ansatz supports.
+        collocation
+            Passed to the network part.
+
+        Returns
+        -------
+        torch.nn.Module
+            Its trainable parameters are those of ``N``; its ``report`` says
+            how closely ``G`` meets the data.
+        """
+        from maesolvers.neural import _torch
+
+        box, boundary = problem.domain, problem.boundary
+        assert isinstance(box, Box) and isinstance(boundary, Dirichlet)
+        lift = _torch.TransfiniteLift(box.lo, box.hi, boundary.g, self.lift_degree)
+        distance = _torch.BoxDistance(box.lo, box.hi)
+        t = np.linspace(0.0, 1.0, 1025)
+        (a, c), (b, e) = box.lo, box.hi
+        x, y = a + (b - a) * t, c + (e - c) * t
+        edges = np.concatenate(
+            [
+                np.stack([np.full_like(y, a), y], axis=-1),
+                np.stack([np.full_like(y, b), y], axis=-1),
+                np.stack([x, np.full_like(x, c)], axis=-1),
+                np.stack([x, np.full_like(x, e)], axis=-1),
+            ]
+        )
+        misfit = _torch.values(lift, edges, 2) - boundary.g(edges)
+        report = {
+            "lift_degree": self.lift_degree,
+            "lift_boundary_misfit": float(np.max(np.abs(misfit))),
         }
         network = self.network.build(problem, collocation)
         return _torch.Ansatz(lift, distance, network, report)
