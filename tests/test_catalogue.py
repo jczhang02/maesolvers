@@ -58,6 +58,8 @@ def test_catalogue_is_keyed_by_t_id():
         "T20",
         "T20c",
         "T22",
+        "T23",
+        "T24",
         "T28",
         "T39",
         "T40",
@@ -208,6 +210,17 @@ HAND_VALUES = [
     ("T20c", (0.0, 0.0), 0.0, 0.0),
     # At the origin u = -sqrt 3, f = 3 * 3^(-5/2).
     ("T22", (0.0, 0.0, 0.0), -np.sqrt(3.0), 3.0**-1.5),
+    # M = M(10, pi/3): M11 = cos^2/10 + 10 sin^2 = 1/40 + 30/4 = 7.525,
+    # M22 = sin^2/10 + 10 cos^2 = 3/40 + 10/4 = 2.575, M12 = (1/10 - 10) cos sin
+    # = -9.9 sqrt(3)/4; u = <x, M x>/2 and f = det M = 1 everywhere.
+    ("T23", (1.0, 0.0), 7.525 / 2.0, 1.0),
+    ("T23", (0.0, 1.0), 2.575 / 2.0, 1.0),
+    ("T23", (1.0, 1.0), (7.525 + 2.575 - 9.9 * np.sqrt(3.0) / 2.0) / 2.0, 1.0),
+    # At x0, u = delta = 0.1 and f = 1/delta^2; at (0.5, 0.8), delta^2 + r^2
+    # = 0.1, so u = sqrt(0.1) and f = 0.01/0.01; at the corner r^2 = 1/2.
+    ("T24", (0.5, 0.5), 0.1, 100.0),
+    ("T24", (0.5, 0.8), np.sqrt(0.1), 1.0),
+    ("T24", (0.0, 0.0), np.sqrt(0.51), 0.01 / 0.51**2),
     # |x| = 1: u = 1/3, f = 1/16; at (1, 1, 1), |x|^2 = 3: u = 3^(3/4) / 3,
     # f = 3^(-3/4) / 16.
     ("T28", (0.48, 0.6, 0.64), 1.0 / 3.0, 1.0 / 16.0),
@@ -431,7 +444,7 @@ def _enclosed_area(loop):
 # integral of 1/|x| over (0, a)^2 is 2 a ln(1 + sqrt 2). T4, T5: the area
 # where f > 0 times f. T20: (1 - 0.04 pi) - 0.2 (4 ln(1 + sqrt 2) - 0.4 pi),
 # the square of side 1 about the centre being four squares of side 1/2; T20c
-# likewise with radius 0.1.
+# likewise with radius 0.1. T23: f = 1 on the unit square.
 _LN = np.log(1.0 + np.sqrt(2.0))
 INTEGRAL_OF_F = {
     "T1": np.e * np.sqrt(np.pi) / 2.0 * erfi(1.0),
@@ -440,6 +453,7 @@ INTEGRAL_OF_F = {
     "T5": 4.0 * (1.5**2 - np.pi / 4.0),
     "T20": 1.0 + 0.04 * np.pi - 0.8 * _LN,
     "T20c": 1.0 + 0.01 * np.pi - 0.4 * _LN,
+    "T23": 1.0,
 }
 
 
