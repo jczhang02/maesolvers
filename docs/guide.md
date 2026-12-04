@@ -438,6 +438,27 @@ assert all(
 
 `ICNN(alpha=0.25)` is the input convex network plus $0.25 \lvert x \rvert^2 / 2$, whose Hessian is at least $0.25 I$.
 
+The third, `DirichletKAN`, the Legendre-KAN of Hu-Jin-Li 2025, swaps all four: a Kolmogorov-Arnold network with Legendre series on its edges, a weighted mean squared residual plus the mean squared boundary misfit, the nodes of a closed $100 \times 100$ grid, and Adam for a fixed number of steps.
+
+```python
+from maesolvers import Adam, DirichletKAN, GridSampler, LegendreKAN, PINNLoss
+
+kan = NeuralSolver(
+    network=LegendreKAN(width=8, depth=2, degree=6),
+    loss=PINNLoss(equation_weight=1e-5),
+    sampler=GridSampler(points_per_side=100),
+    optimizer=Adam(lr=0.01),
+    max_steps=10_000,
+    tol=1e-12,
+)
+assert all(
+    getattr(kan, name) == getattr(DirichletKAN(), name)
+    for name in ("network", "loss", "sampler", "optimizer", "max_steps", "tol")
+)
+```
+
+The preset is 2D, as the paper's settings are; the same parts in a `NeuralSolver` run in 3D and 4D, with a coarser grid (`benchmarks/run_kan.py`).
+
 The collocation points are drawn from the seed by the sampler, so every solver with an equal sampler and the same seed trains on the same points: `solver.collocation(problem)` returns them, and `result.info["collocation"]["fingerprint"]` identifies them.
 
 ### Write your own network, loss, sampler or optimizer
@@ -571,7 +592,7 @@ What each part does:
   A `Collocation` has a third field, `target_boundary`, empty by default: a sampler for a transport loss that compares point sets fills it with points on the target's boundary, as `TransportSampler` does, and the solver passes them on as `batch.target_boundary`.
 - `supports(problem)` says which problems a part handles; the solver supports a problem when its network, loss and sampler all do.
   A loss supports the Dirichlet problems by default, because `batch.g` is Dirichlet data; `LaplacianPenaltyLoss` reads it and so keeps the default, and a loss for another boundary condition overrides `supports` and does not read `batch.g`.
-  `UniformSampler` asks the domain for `BoundarySampling`, and `HardDirichlet` for `BoundaryDistance` as well, protocols of `maesolvers.core` that `Box`, `Disk` and `CutQuarterDisk` implement; `Ellipse` implements `BoundarySampling` only.
+  `UniformSampler` asks the domain for `BoundarySampling`, and `HardDirichlet` for `BoundaryDistance` as well, protocols of `maesolvers.core` that `Box`, `Disk`, `CutQuarterDisk` and `ConvexPolygon` implement; `Ellipse` implements `BoundarySampling` only.
 - `__post_init__` checks every parameter with `integer`, `positive`, `nonnegative` or `boolean`, and a part it takes with `check_part`, as the shipped parts do: `PlusQuadratic(network=MLP)`, the class for an instance, then fails at construction with a message that says to write `MLP(...)`.
 - A loss term built on `functional.mean_squared_misfit` raises `ValueError` when its points are empty, so a boundary term cannot drop out because the sampler gave no boundary points.
 - An optimizer's `build(parameters)` returns a torch optimizer of the trainable parameters whose `step(closure)` makes one update (one iteration, with its line search if it has one): the training loop counts its steps by the calls of `step`, so `max_steps` and the step count in the result and in MLflow mean one update each.

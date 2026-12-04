@@ -31,11 +31,17 @@ Each seed is one MLflow run in maesolvers-kan-<problem>, named by its table
 and seed; --workers seeds train at a time, each in its own process with one
 CPU thread. Table 4.2 trains on the CPU, as the comparison table does, so its
 seeds are those of ``DirichletKAN`` there; the others on a GPU
-(``CUDA_VISIBLE_DEVICES`` picks it). Run it on a100server from the
-repository root::
+(``CUDA_VISIBLE_DEVICES`` picks it) unless ``--accelerator cpu`` says
+otherwise. The receipts were made on a100server from the repository root by
+(kan.md, Rerun)::
 
-    python benchmarks/run_kan.py 4.2
-    env CUDA_VISIBLE_DEVICES=2 python benchmarks/run_kan.py 4.8 --workers 4
+    python benchmarks/run_kan.py 4.2 --out benchmarks/kan_table4_2.csv
+    python benchmarks/run_kan.py 4.2-mlp --accelerator cpu --out ...
+    python benchmarks/run_kan.py 4.4 --accelerator cpu --out ...   # 4.5, 4.6 too
+    env CUDA_VISIBLE_DEVICES=3 python benchmarks/run_kan.py 4.3 --workers 3 --out ...
+    env CUDA_VISIBLE_DEVICES=3 python benchmarks/run_kan.py 4.7 --workers 3 --out ...
+    env CUDA_VISIBLE_DEVICES=2 python benchmarks/run_kan.py 4.8 --seeds 0 1 2 3 4 \
+        --workers 5 --out ...   # and seeds 5 to 9 on another GPU, then concatenated
     python benchmarks/run_kan.py --summary   # the bands of every CSV, for kan.md
 """
 
@@ -292,7 +298,7 @@ PUBLISHED: dict[str, dict[int, tuple[float, float]]] = {
     },
 }
 """Max and average error by epoch, as Tables 4.2 to 4.8 print them
-(benchmarks/sources.md, section 9)."""
+(transcribed in kan.md)."""
 
 FIELDS = (
     "table",
