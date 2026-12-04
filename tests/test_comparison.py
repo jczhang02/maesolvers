@@ -357,7 +357,12 @@ def test_csv_covers_every_preset_on_the_shared_test_set():
                 name, {"n": comparison.N, "seed": seed}, problem_id
             )
             hparams = SOLVERS[name](**options).hparams
-            assert json.loads(row["hparams"]) == hparams, (problem_id, name, seed)
+            recorded = json.loads(row["hparams"])  # a tuple is a list in JSON
+            assert recorded == json.loads(json.dumps(hparams)), (
+                problem_id,
+                name,
+                seed,
+            )
 
 
 # The runner
