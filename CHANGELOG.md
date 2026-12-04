@@ -4,6 +4,14 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ## Unreleased
 
+### Added
+
+- `MALBR(n=64, boundary_layer=4, boundary_width=4, jacobian_floor=1e-12, spline_degree=3)`, the MA-LBR scheme of Benamou-Collino-Mirebeau 2016 on a 2D square with Dirichlet data, and the preset `FDMALBR`, `Newton` on it with `max_iter=200` from the root of `FDMonotone` on the same grid (from `Newton`'s Poisson start the line search stalls on T24 at $n = 200$), exported at the top level and from `maesolvers.classical`, and registered in `SOLVERS` (issue #43).
+  At each interior node the operator is the smallest $h(\Delta_e^+ u, \Delta_f^+ u, \Delta_g^+ u)$ of eq. (1.8) over the superbases $e = f + g$ of a stencil that Algorithm 2 refines through the Stern-Brocot tree at every evaluation, from the 8-point stencil inside and the 48-point stencil on the layer of $4$ nodes along the boundary; it is monotone and exact on quadratics, continued below zero with the slope $\kappa$ of `Monotone17`, and its `jacobian` differentiates the active superbase, so `Newton` is semi-smooth.
+  The pure kernels `superbase_value`, `superbase_derivatives`, `superbase_operator`, `superbase_weights` and `stern_brocot_stencil` live in `maesolvers.classical.malbr`.
+  `benchmarks/ma_lbr.md` compares it with the paper's Figures 7 and 8 (figure only), and the comparison table gains its column.
+- T23 and T24 in the catalogue, from the survey: the anisotropic quadratic $\tfrac12 \langle x, M x \rangle$ with $M = M(10, \pi/3)$ of the paper's eq. (1.12) ($f = 1$, condition number $100$), and the smoothed cone $\sqrt{0.01 + \lvert x - x_0 \rvert^2}$, both on $(0, 1)^2$ with Dirichlet data; neither is in the shared test-set specification yet.
+
 ### Removed
 
 - The QS-PINN presets and everything that exists only for them: QS-PINN is JC Zhang's own unpublished note, not a published method, so it is not part of the library.
