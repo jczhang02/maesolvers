@@ -136,7 +136,7 @@ def _evaluate(
     for i in range(basis.Nbfun):
         phi = basis.elem.gbasis(basis.mapping, reference, i, tind=cells)[0]
         weight = dofs[basis.element_dofs[i, cells]]
-        value += weight * phi.value[:, 0]
+        value += weight * np.asarray(phi)[:, 0]
         gradient += weight[:, None] * np.asarray(phi.grad)[:, :, 0].T
     return value, gradient
 

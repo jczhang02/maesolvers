@@ -107,7 +107,7 @@ def _outside(mesh, points):
 # Meshes ----------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("n", [1, 3, 8])
+@pytest.mark.parametrize("n", [2, 3, 8])
 def test_the_2d_box_mesh_has_the_grid_nodes_in_their_order(n):
     box = Box((-1.0, 0.0), (1.0, 0.5))
     mesh = box_mesh(box, n)
@@ -120,7 +120,7 @@ def test_the_2d_box_mesh_has_the_grid_nodes_in_their_order(n):
     np.testing.assert_array_equal(on_boundary, ~grid.interior)
 
 
-@pytest.mark.parametrize("n", [1, 4])
+@pytest.mark.parametrize("n", [2, 4])
 def test_the_3d_box_mesh_has_the_grid_nodes(n):
     mesh = box_mesh(UNIT_CUBE, n)
     grid = BoxGrid(UNIT_CUBE, n)
@@ -162,6 +162,8 @@ def test_domain_mesh_dispatches_and_refuses_other_domains():
     for box in (Box((0.0,), (1.0,)), Box((0.0,) * 4, (1.0,) * 4)):
         with pytest.raises(ValueError, match="2D or 3D box"):
             domain_mesh(box, 4)
+    assert box_mesh(UNIT_SQUARE, 1).t.shape == (3, 2)
+    assert box_mesh(UNIT_CUBE, 1).t.shape == (4, 6)
     with pytest.raises(ValueError, match="n must be at least 1"):
         box_mesh(UNIT_SQUARE, 0)
     with pytest.raises(TypeError, match="n must be an integer"):
