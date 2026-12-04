@@ -30,15 +30,16 @@ fmt:
     uv run ruff check --fix .
 
 # What CI runs on one Python: format, lint, types (pyright on src, ty on everything),
-# tests without extras, then every test with cli, mlflow and the neural extra on CPU
-# (the neural-cpu group)
+# tests without extras, the fem tests with the fem extra alone, then every test with
+# cli, mlflow, fem and the neural extra on CPU (the neural-cpu group)
 check:
     uv run --exact ruff format --check .
     uv run --exact ruff check --no-fix .
-    uv run --exact --extra cli --group experiments --group neural-cpu pyright
-    uv run --exact --extra cli --group experiments --group neural-cpu ty check
+    uv run --exact --extra cli --extra fem --group experiments --group neural-cpu pyright
+    uv run --exact --extra cli --extra fem --group experiments --group neural-cpu ty check
     uv run --exact pytest -q -m "not neural"
-    uv run --exact --extra cli --group experiments --group neural-cpu pytest -q
+    uv run --exact --extra fem pytest -q -m fem
+    uv run --exact --extra cli --extra fem --group experiments --group neural-cpu pytest -q
 
 # Rewrite the README comparison table from benchmarks/comparison.csv (a test checks it)
 comparison-table:
