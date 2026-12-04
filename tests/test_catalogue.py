@@ -44,7 +44,9 @@ from maesolvers.metrics import evaluate, shared_grid
 def test_catalogue_is_keyed_by_t_id():
     assert list(CATALOGUE) == [
         "T1",
+        "T1b",
         "T2",
+        "T2b",
         "T3",
         "T4",
         "T5",
@@ -165,8 +167,18 @@ def test_spec_covers_the_shared_test_set():
 
 _SQRT2 = np.sqrt(2.0)
 _Q0 = 1.0 / (256.0 * np.pi**3) + 1.0 / (32.0 * np.pi)  # q(0) of T16
+_R2 = (_SQRT2 + 0.01) ** 2  # R^2 of T2b
+_GAP = 0.02 * _SQRT2 + 1e-4  # R^2 - 2, the gap of T2b at the corner (1, 1)
 
 HAND_VALUES = [
+    # T1b, u = exp(2 |x|^2): f = 16 (1 + 4 |x|^2) exp(4 |x|^2), so 16 at the
+    # origin and 48 e^2 at (1/2, 1/2), where u = e.
+    ("T1b", (0.0, 0.0), 1.0, 16.0),
+    ("T1b", (0.5, 0.5), np.e, 48.0 * np.e**2),
+    # T2b, u = -sqrt(R^2 - |x|^2): f = R^2 / (R^2 - |x|^2)^2, so 1/R^2 at the
+    # origin, and finite at the corner (1, 1).
+    ("T2b", (0.0, 0.0), -(_SQRT2 + 0.01), 1.0 / _R2),
+    ("T2b", (1.0, 1.0), -np.sqrt(_GAP), _R2 / _GAP**2),
     # |x| = 1: u = 2 sqrt 2 / 3, f = 1/|x| = 1.
     ("T3", (0.6, 0.8), 2.0 * _SQRT2 / 3.0, 1.0),
     # At the centre u is on its flat part 0.08 and f = 0; at (1, 1),
@@ -427,7 +439,9 @@ def _enclosed_area(loop):
 
 
 # Integral of f over the domain, by hand. T1: with A = int_0^1 exp(t^2) dt,
-# int (1 + x^2 + y^2) exp(x^2 + y^2) = A^2 + 2 A (e - A)/2 = A e. T3: the
+# int (1 + x^2 + y^2) exp(x^2 + y^2) = A^2 + 2 A (e - A)/2 = A e; for
+# exp(alpha |x|^2 / 2) the same steps give alpha^2 A e^alpha with
+# A = int_0^1 exp(alpha t^2) dt = sqrt(pi) erfi(sqrt alpha) / (2 sqrt alpha). T3: the
 # integral of 1/|x| over (0, a)^2 is 2 a ln(1 + sqrt 2). T4, T5: the area
 # where f > 0 times f. T20: (1 - 0.04 pi) - 0.2 (4 ln(1 + sqrt 2) - 0.4 pi),
 # the square of side 1 about the centre being four squares of side 1/2; T20c
@@ -435,6 +449,8 @@ def _enclosed_area(loop):
 _LN = np.log(1.0 + np.sqrt(2.0))
 INTEGRAL_OF_F = {
     "T1": np.e * np.sqrt(np.pi) / 2.0 * erfi(1.0),
+    # T1b likewise, alpha = 4: alpha^2 A e^alpha with A = int_0^1 exp(4 t^2) dt.
+    "T1b": 16.0 * np.exp(4.0) * np.sqrt(np.pi) / 4.0 * erfi(2.0),
     "T3": 2.0 * _LN,
     "T4": 1.0 - 0.16 * np.pi,
     "T5": 4.0 * (1.5**2 - np.pi / 4.0),

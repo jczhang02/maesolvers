@@ -26,7 +26,16 @@ from maesolvers import (
     from_config,
 )
 from maesolvers.classical import Scheme
-from maesolvers.neural import Loss, Network, NeuralSolver, Optimizer, Sampler
+from maesolvers.neural import (
+    Loss,
+    Network,
+    NeuralSolver,
+    Optimizer,
+    Projection,
+    Resampler,
+    Sampler,
+    SplittingSolver,
+)
 
 pytest.importorskip("jsonargparse")
 
@@ -190,9 +199,17 @@ NEURAL_SLOTS = {
     "loss": (Loss, {"class_path": "PenaltyLoss"}),
     "sampler": (Sampler, {"class_path": "UniformSampler"}),
     "optimizer": (Optimizer, {"class_path": "LBFGS"}),
+    "projection": (Projection, {"class_path": "MongeAmpereProjection"}),
 }
+# The slots that only the splitting solver has; a part of one is checked there.
+SPLITTING_SLOTS = {"projection", "resampler"}
 NEURAL_PART_CLASSES = [
-    (slot, name) for slot, (base, _) in NEURAL_SLOTS.items() for name in _exported(base)
+    (slot, name)
+    for slot, base in [
+        *((s, b) for s, (b, _) in NEURAL_SLOTS.items()),
+        ("resampler", Resampler),
+    ]
+    for name in _exported(base)
 ]
 
 
@@ -213,7 +230,12 @@ def test_the_guards_see_every_exported_solver_and_scheme():
         "Adam",
         "ICNN",
         "BFGS",
+        "RitzLoss",
+        "PoissonRitzLoss",
+        "MongeAmpereProjection",
+        "VoronoiResampler",
     }
+    assert "SplittingSolver" in SOLVER_CLASSES
 
 
 def _class(class_path, user_module):
@@ -282,10 +304,11 @@ def test_every_numeric_neural_part_parameter_is_checked_against_its_type(slot, p
     names = _numeric_parameters(cls)
     # A part with fields has numeric ones here; BFGS has no fields at all.
     assert names or not [f for f in dataclasses.fields(cls) if f.init]
+    host = SplittingSolver if slot in SPLITTING_SLOTS else NeuralSolver
     for name in names:
         config = _solver(getattr(maesolvers, part), part, **{name: "many"})
         with pytest.raises(ValueError, match=f'key "{name}"'):
-            from_config(_solver(NeuralSolver, "NeuralSolver", **{slot: config}))
+            from_config(_solver(host, host.__name__, **{slot: config}))
 
 
 def _with_init_args(**init_args):

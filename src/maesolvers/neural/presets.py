@@ -19,7 +19,13 @@ from maesolvers.core.boundary import Dirichlet, Transport
 from maesolvers.core.domains import Box, CutQuarterDisk, Disk, Ellipse
 from maesolvers.core.problem import Problem
 from maesolvers.core.transport import check_mass_balance
-from maesolvers.neural.losses import HausdorffLoss, Loss, PenaltyLoss
+from maesolvers.neural.losses import (
+    HausdorffLoss,
+    Loss,
+    PenaltyLoss,
+    PoissonRitzLoss,
+    RitzLoss,
+)
 from maesolvers.neural.networks import (
     ICNN,
     MLP,
@@ -28,8 +34,16 @@ from maesolvers.neural.networks import (
     Network,
 )
 from maesolvers.neural.optimizers import BFGS, LBFGS, Adam, Optimizer, Switch
-from maesolvers.neural.samplers import Sampler, TransportSampler, UniformSampler
+from maesolvers.neural.projections import MongeAmpereProjection, Projection
+from maesolvers.neural.samplers import (
+    Resampler,
+    Sampler,
+    TransportSampler,
+    UniformSampler,
+    VoronoiResampler,
+)
 from maesolvers.neural.solver import NeuralSolver
+from maesolvers.neural.splitting import SplittingSolver
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -388,4 +402,145 @@ class TransportICNN(_TransportPreset):
         object.__setattr__(self, "target_points", sampler.target_points)
         object.__setattr__(self, "adam_lr", adam.lr)
         object.__setattr__(self, "adam_steps", optimizer.after)
+        super().__post_init__()
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeepRitzSplitting(SplittingSolver):
+    """The adaptive Deep Ritz splitting of Caboussat-Leclercq-Peruso 2026 on a Dirichlet problem.
+
+    ``DeepRitzSplitting(width=w, depth=k, init_std=s, boundary_weight=C,
+    interior_points=M, boundary_points=K, cells=S, every=e, pool=p,
+    adam_lr=r, history_size=h, ...)`` is ``SplittingSolver`` with
+
+    - ``network=ICNN(width=w, depth=k, init_std=s)``: convex by
+      construction (Section 4.1);
+    - ``loss=RitzLoss(boundary_weight=C)``: the Hessian fitted to ``P^n``
+      plus ``C`` times the boundary misfit, eq. (4.1);
+    - ``sampler=UniformSampler(interior_points=M, boundary_points=K)``;
+    - ``optimizer=LBFGS(history_size=h)``: L-BFGS with a strong Wolfe line
+      search (Table 1), ``epoch_steps`` iterations per epoch;
+    - ``projection=MongeAmpereProjection()``: eq. (2.4) for
+      ``det P = f``;
+    - ``start=PoissonRitzLoss(boundary_weight=C)``: the Poisson start
+      ``Delta u_0 = 2 sqrt f`` of eq. (2.6), by Deep Ritz (Section 5);
+    - ``resampler=VoronoiResampler(cells=S, every=e, pool=p)``, or None for
+      ``S = 0``, the Deep Ritz method without resampling;
+    - ``pretrain=Adam(lr=r)``: Adam before L-BFGS in every training
+      (Section 5).
+
+    The defaults are the paper's where it gives them: a 4 x 10 softplus
+    input convex network, ``C = 100`` and 3000 interior and 300 boundary
+    points (Section 6.1), L-BFGS with 25 curvature pairs, 20 iterations per
+    epoch and the gradient tolerance ``1e-7`` (Table 1), from 70 L-BFGS
+    epochs in the first training down to 4 in the last (Section 5), and
+    ``S = 30`` seeds, the smallest of Table 2. What it does not give is
+    read from its figures or chosen, and ``docs/methods/deep_ritz_splitting.md``
+    lists where each comes from: 16 splitting iterations after the start
+    and 200 epochs per training (the marker spacing of Figures 3, 4 and
+    8), Adam for the epochs before L-BFGS, its learning rate, the
+    resampling every 10 epochs (arXiv v1, Section 6.1), the pool of the
+    cell volumes and the initial parameters. The paper solves 2D problems
+    only, and the projection is 2D, so the preset takes a 2D Dirichlet
+    problem on a domain that samples its boundary
+    (:class:`~maesolvers.core.domains.BoundarySampling`). The training
+    runs on the CPU unless ``accelerator`` says otherwise.
+
+    Parameters
+    ----------
+    width, depth
+        Units per hidden layer and hidden layers of the network, each at
+        least 1.
+    init_std
+        Standard deviation of the initial parameters of the network,
+        positive.
+    boundary_weight
+        ``C``, the weight of the boundary misfit in the start and in every
+        iteration, positive.
+    interior_points, boundary_points
+        Collocation points inside the domain (at least 1) and on its
+        boundary (at least 1).
+    cells
+        ``S``, the seeds of the adaptive resampling, at least 0; 0 keeps the
+        sampler's points.
+    every
+        Epochs between two resamplings, at least 1.
+    pool
+        Uniform points that estimate the volumes of the Voronoi cells, at
+        least 1.
+    adam_lr
+        Learning rate of Adam, positive.
+    history_size
+        Curvature pairs of L-BFGS, at least 1.
+    iterations, epochs, refine_epochs, last_refine_epochs, epoch_steps
+        The schedule of :class:`~maesolvers.neural.splitting.SplittingSolver`.
+    tol
+        A training stops when the largest component of its loss gradient is
+        at most this.
+    seed
+        Seeds the collocation points, the initial network and the
+        resampling.
+    accelerator
+        ``"cpu"``, ``"gpu"`` or ``"auto"`` (a GPU when there is one).
+    """
+
+    domains: ClassVar[tuple[type, ...]] = (Box, Disk, Ellipse, CutQuarterDisk)
+    boundaries: ClassVar[tuple[type, ...]] = (Dirichlet,)
+    dims: ClassVar[tuple[int, ...] | None] = (2,)
+
+    network: Network = field(init=False, repr=False)
+    loss: Loss = field(init=False, repr=False)
+    sampler: Sampler = field(init=False, repr=False)
+    optimizer: Optimizer = field(init=False, repr=False)
+    projection: Projection = field(init=False, repr=False)
+    start: Loss | None = field(init=False, repr=False)
+    resampler: Resampler | None = field(init=False, repr=False)
+    pretrain: Optimizer | None = field(init=False, repr=False)
+    width: int = ICNN.width
+    depth: int = 4
+    init_std: float = ICNN.init_std
+    boundary_weight: float = RitzLoss.boundary_weight
+    interior_points: int = UniformSampler.interior_points
+    boundary_points: int = 300
+    cells: int = VoronoiResampler.cells
+    every: int = VoronoiResampler.every
+    pool: int = VoronoiResampler.pool
+    adam_lr: float = Adam.lr
+    history_size: int = 25
+    tol: float = 1e-7
+
+    def __post_init__(self) -> None:
+        boundary_points = integer("boundary_points", self.boundary_points, 1)
+        cells = integer("cells", self.cells, 0)
+        network = ICNN(width=self.width, depth=self.depth, init_std=self.init_std)
+        loss = RitzLoss(boundary_weight=self.boundary_weight)
+        sampler = UniformSampler(
+            interior_points=self.interior_points, boundary_points=boundary_points
+        )
+        optimizer = LBFGS(history_size=self.history_size)
+        resampler = VoronoiResampler(
+            cells=max(cells, 1), every=self.every, pool=self.pool
+        )
+        adam = Adam(lr=self.adam_lr)
+        object.__setattr__(self, "network", network)
+        object.__setattr__(self, "loss", loss)
+        object.__setattr__(self, "sampler", sampler)
+        object.__setattr__(self, "optimizer", optimizer)
+        object.__setattr__(self, "projection", MongeAmpereProjection())
+        object.__setattr__(
+            self, "start", PoissonRitzLoss(boundary_weight=loss.boundary_weight)
+        )
+        object.__setattr__(self, "resampler", resampler if cells > 0 else None)
+        object.__setattr__(self, "pretrain", adam)
+        object.__setattr__(self, "width", network.width)
+        object.__setattr__(self, "depth", network.depth)
+        object.__setattr__(self, "init_std", network.init_std)
+        object.__setattr__(self, "boundary_weight", loss.boundary_weight)
+        object.__setattr__(self, "interior_points", sampler.interior_points)
+        object.__setattr__(self, "boundary_points", sampler.boundary_points)
+        object.__setattr__(self, "cells", cells)
+        object.__setattr__(self, "every", resampler.every)
+        object.__setattr__(self, "pool", resampler.pool)
+        object.__setattr__(self, "adam_lr", adam.lr)
+        object.__setattr__(self, "history_size", optimizer.history_size)
         super().__post_init__()
