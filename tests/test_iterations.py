@@ -11,6 +11,7 @@ import pytest
 from narrow import present
 
 from maesolvers import (
+    FDMALBR,
     SOLVERS,
     T1,
     T2,
@@ -262,6 +263,7 @@ def test_the_registry_lists_the_presets_read_only():
         "FDPoisson": FDPoisson,
         "FDTransport": FDTransport,
         "FDSemiLagrangian": FDSemiLagrangian,
+        "FDMALBR": FDMALBR,
         "PenaltyMLP": PenaltyMLP,
         "DirichletICNN": DirichletICNN,
         "DeepRitzSplitting": DeepRitzSplitting,

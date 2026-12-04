@@ -16,6 +16,7 @@ lightning (the ``neural`` extra) are imported then.
 # No `from __future__ import annotations` here: jsonargparse reads the field
 # types (ADR 0005); see maesolvers.classical.iterations.
 
+import functools
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -25,9 +26,10 @@ import numpy as np
 from maesolvers.core._params import integer, positive
 from maesolvers.core.boundary import Dirichlet, Transport
 from maesolvers.core.callbacks import Callback
-from maesolvers.core.domains import Domain
+from maesolvers.core.domains import Domain, Field
 from maesolvers.core.problem import Problem
 from maesolvers.core.solver import Solution, Solver, Trace, check_part
+from maesolvers.core.transport import target_density_gradient
 from maesolvers.neural.losses import Batch, Loss
 from maesolvers.neural.networks import Network
 from maesolvers.neural.optimizers import Optimizer
@@ -61,6 +63,8 @@ class _Context:
     g: np.ndarray | None
     f_boundary: np.ndarray
     target: Domain | None
+    density: Field | None = None
+    density_gradient: Field | None = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -87,7 +91,8 @@ class NeuralSolver(Solver[_Context, _Trained]):
     unchanged or after ``max_steps`` steps. The solver supports a problem
     when its network, loss and sampler do (ADR 0003; an optimizer does not
     depend on the problem); a preset also declares its support on the
-    class.
+    class. It handles the equation forms its loss declares (ADR 0009),
+    such as the target density of :class:`~maesolvers.neural.losses.HausdorffLoss`.
 
     Parameters
     ----------
@@ -187,6 +192,15 @@ class NeuralSolver(Solver[_Context, _Trained]):
             and self.sampler.supports(problem)
         )
 
+    def handled_forms(self) -> frozenset[str]:
+        """Return the equation forms the loss handles, those its class declares.
+
+        Returns
+        -------
+        frozenset of str
+        """
+        return self.loss.handled_forms()
+
     def check(self, problem: Problem) -> None:
         """Raise if a part does not support the problem or the neural extra is missing.
 
@@ -235,8 +249,9 @@ class NeuralSolver(Solver[_Context, _Trained]):
         _Context
             The points, the network, ``f`` at the interior points, ``g``
             (None for a boundary condition other than Dirichlet) and ``f``
-            at the boundary points, and the transport target (None for a
-            boundary condition other than Transport).
+            at the boundary points, the transport target (None for a
+            boundary condition other than Transport), and the target
+            density with its gradient (None for the uniform density).
         """
         from maesolvers.neural import _torch
 
@@ -249,8 +264,19 @@ class NeuralSolver(Solver[_Context, _Trained]):
             g = boundary.g(points) if len(points) else np.zeros(0)
         f_boundary = problem.f(points) if len(points) else np.zeros(0)
         target = boundary.target if isinstance(boundary, Transport) else None
+        density = density_gradient = None
+        if isinstance(boundary, Transport) and boundary.density is not None:
+            density = boundary.density
+            density_gradient = functools.partial(target_density_gradient, boundary)
         return _Context(
-            collocation, model, problem.f(collocation.interior), g, f_boundary, target
+            collocation,
+            model,
+            problem.f(collocation.interior),
+            g,
+            f_boundary,
+            target,
+            density,
+            density_gradient,
         )
 
     def run(
@@ -365,4 +391,6 @@ class NeuralSolver(Solver[_Context, _Trained]):
             target_boundary=(
                 tensor(points.target_boundary) if len(points.target_boundary) else None
             ),
+            density=context.density,
+            density_gradient=context.density_gradient,
         )

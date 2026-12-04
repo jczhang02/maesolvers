@@ -10,24 +10,31 @@ classical iterations.
 Solvers are frozen dataclasses: their fields are the hyperparameters, and a
 solve keeps its working data in the context returned by ``setup``, never on
 the solver.
+
+A solver, and each part that decides what a problem means (a scheme, a
+loss), declares in the class variable ``forms`` the equation forms it
+handles beyond ``det D^2 u = f(x)`` (ADR 0009); :class:`DeclaresForms` makes
+``supports`` False for a problem with any other form, whatever an override
+of ``supports`` checks.
 """
 
 from __future__ import annotations
 
+import functools
 import inspect
 import sys
 import time
 from abc import ABC, abstractmethod
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass, field, fields, is_dataclass
-from typing import Any, ClassVar, Generic, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar
 
 import numpy as np
 
 from maesolvers.core._params import integer
 from maesolvers.core.callbacks import Callback
 from maesolvers.core.domains import Field, HessianField
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import EQUATION_FORMS, Problem, equation_forms
 from maesolvers.core.result import Result
 
 ContextT = TypeVar("ContextT")
@@ -153,7 +160,7 @@ def _check_part_definition(cls: type, label: str) -> None:
         from the configuration), if a constructor parameter can be passed by
         position, or if a constructor parameter is not a field (an
         ``InitVar``), which the configuration of :func:`_config` would miss
-        (ADR 0005).
+        (ADR 0005), or if ``forms`` is a field rather than a class variable.
     """
     params = cls.__dict__.get("__dataclass_params__")
     if params is None or not params.frozen or not is_dataclass(cls):
@@ -179,6 +186,11 @@ def _check_part_definition(cls: type, label: str) -> None:
         raise TypeError(
             f"{label} takes {', '.join(unrecorded)}, which the configuration "
             "cannot record; make every constructor parameter a field"
+        )
+    if issubclass(cls, DeclaresForms) and any(f.name == "forms" for f in fields(cls)):
+        raise TypeError(
+            f"{label} has a field forms; declare the equation forms as a class "
+            "variable: forms = frozenset({'target_density'})"
         )
 
 
@@ -232,7 +244,138 @@ def _class_path(cls: type) -> str:
     return f"{cls.__module__}.{cls.__qualname__}"
 
 
-class Solver(ABC, Generic[ContextT, StateT]):
+_GATED = "__maesolvers_forms_gate__"
+"""Marks a ``supports`` that :class:`DeclaresForms` has wrapped, against wrapping it twice."""
+
+
+def _declared_forms(cls: type) -> frozenset[str]:
+    """Return the equation forms a class declares in its own body, not inherited ones."""
+    return frozenset(cls.__dict__.get("forms", ()))
+
+
+def _checked_forms(cls: type) -> frozenset[str]:
+    """Return the class's own ``forms`` as a frozenset, or raise if it is malformed."""
+    declared = cls.__dict__["forms"]
+    if isinstance(declared, str) or not isinstance(
+        declared, (set, frozenset, tuple, list)
+    ):
+        raise TypeError(
+            f"{cls.__name__}.forms must be a set of equation forms, such as "
+            f"frozenset({{'target_density'}}), got {declared!r}"
+        )
+    forms = frozenset(declared)
+    unknown = sorted(map(repr, forms - EQUATION_FORMS))
+    if unknown:
+        raise ValueError(
+            f"{cls.__name__}.forms names {', '.join(unknown)}; the equation forms "
+            f"are {', '.join(sorted(EQUATION_FORMS))}"
+        )
+    return forms
+
+
+def _gated(function: Callable[[Any, Problem], bool]) -> Callable[[Any, Problem], bool]:
+    """Wrap a ``supports`` so that it is False for a problem with a form not handled."""
+
+    @functools.wraps(function)
+    def supports(self: DeclaresForms, problem: Problem) -> bool:
+        if not equation_forms(problem) <= self.handled_forms():
+            return False
+        return function(self, problem)
+
+    setattr(supports, _GATED, True)
+    return supports
+
+
+class DeclaresForms:
+    """Base of the classes that declare the equation forms they handle (ADR 0009).
+
+    :class:`Solver` and the parts that decide what a problem means, the
+    scheme of a classical solver and the loss of a neural one, subclass it.
+    A problem's forms are what its equation has beyond ``det D^2 u = f(x)``
+    and a uniform target density
+    (:func:`~maesolvers.core.problem.equation_forms`). A class declares the
+    forms it handles in the class variable ``forms``, a set of names from
+    :data:`~maesolvers.core.problem.EQUATION_FORMS`, the empty set by
+    default, and it handles no others:
+
+    - the declaration counts only on the class that writes it in its own
+      body, so a subclass of a declaring class, which may change the
+      equation, handles no form until it declares its own;
+    - every ``supports`` a subclass writes, or inherits from a mixin, is
+      wrapped when the class is created, so it returns False for a problem
+      with a form outside :meth:`handled_forms`, whatever it checks itself.
+
+    So a solver or part written before a form existed refuses the problems
+    that have it, instead of solving them as if the form were absent.
+
+    Attributes
+    ----------
+    forms : frozenset of str
+        The equation forms the class itself handles; a ``set``, ``tuple`` or
+        ``list`` of names is turned into a frozenset. A class variable, never
+        a dataclass field.
+
+    Raises
+    ------
+    TypeError
+        When a subclass is created, if its ``forms`` is not a collection of
+        names, or its ``supports`` is not a plain method.
+    ValueError
+        When a subclass is created, if its ``forms`` names an unknown form.
+    """
+
+    # The annotation is for the type checkers only. This module postpones
+    # annotations, and jsonargparse evaluates those of a part's bases in the
+    # globals of the part's own module, which need not import ClassVar: a
+    # runtime annotation here left Filtered's parameters unvalidated.
+    if TYPE_CHECKING:
+        forms: ClassVar[frozenset[str]]
+    forms = frozenset()
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if "forms" in cls.__dict__:
+            cls.forms = _checked_forms(cls)
+        function = next(
+            (k.__dict__["supports"] for k in cls.__mro__ if "supports" in k.__dict__),
+            None,
+        )
+        if function is None or getattr(function, _GATED, False):
+            return
+        if not inspect.isfunction(function):
+            raise TypeError(
+                f"{cls.__name__}.supports must be a method def supports(self, "
+                f"problem), got {type(function).__name__}"
+            )
+        cls.supports = _gated(function)
+
+    def handled_forms(self) -> frozenset[str]:
+        """Return the equation forms this object handles.
+
+        By default those its class declares in its own body. A solver
+        composed of parts overrides this with the intersection of its own
+        and its parts' (``SchemeIteration``: its own, its scheme's and its
+        start's; ``NeuralSolver``: its loss's).
+
+        Returns
+        -------
+        frozenset of str
+        """
+        return _declared_forms(type(self))
+
+
+def _refuse_forms(solver: Solver, problem: Problem) -> None:
+    """Raise UnsupportedProblemError naming each form of the problem the solver lacks."""
+    missing = equation_forms(problem) - solver.handled_forms()
+    if missing:
+        raise UnsupportedProblemError(
+            f"{type(solver).__name__} does not support {problem.name}: its equation "
+            f"has the form {', '.join(sorted(missing))}, which the solver or one of "
+            "its parts does not declare in forms (ADR 0009)"
+        )
+
+
+class Solver(DeclaresForms, ABC, Generic[ContextT, StateT]):
     """Base class of every solver.
 
     A subclass is decorated with ``@dataclass(frozen=True, kw_only=True)``;
@@ -242,7 +385,12 @@ class Solver(ABC, Generic[ContextT, StateT]):
     in dimension, ``dims``, and implements :meth:`setup`, :meth:`run` and
     :meth:`finalize`. A solver composed of parts (ADR 0004) may instead
     override :meth:`supports` and ask its parts. A subclass that defines
-    ``__post_init__`` calls ``super().__post_init__()`` from it.
+    ``__post_init__`` calls ``super().__post_init__()`` from it. A solver
+    that handles an equation form (ADR 0009), such as a target density,
+    declares it in ``forms`` (:class:`DeclaresForms`); without the
+    declaration :meth:`supports` is False for problems with that form,
+    whatever an override checks, and :meth:`check` and :meth:`solve` raise
+    :class:`UnsupportedProblemError` naming the form.
 
     Attributes
     ----------
@@ -252,6 +400,9 @@ class Solver(ABC, Generic[ContextT, StateT]):
         Boundary condition classes the solver handles.
     dims : tuple of int or None
         Space dimensions the solver handles, None for any.
+    forms : frozenset of str
+        Equation forms the solver's class itself handles, empty by default
+        (:class:`DeclaresForms`).
 
     Raises
     ------
@@ -280,7 +431,8 @@ class Solver(ABC, Generic[ContextT, StateT]):
         """Whether the solver handles the problem's domain, boundary and dimension.
 
         The default reads the class variables ``domains``, ``boundaries`` and
-        ``dims``.
+        ``dims``. This method, and every override of it, is False for a
+        problem with an equation form outside :meth:`handled_forms`.
 
         Parameters
         ----------
@@ -315,8 +467,10 @@ class Solver(ABC, Generic[ContextT, StateT]):
         Raises
         ------
         UnsupportedProblemError
-            If :meth:`supports` is False.
+            If :meth:`supports` is False; the message names the equation forms
+            of the problem that the solver does not handle, if any.
         """
+        _refuse_forms(self, problem)
         if not self.supports(problem):
             raise UnsupportedProblemError(
                 f"{type(self).__name__} does not support {problem.name}, a "
@@ -409,6 +563,7 @@ class Solver(ABC, Generic[ContextT, StateT]):
             solve stopped, as :class:`~maesolvers.core.result.Result` defines.
         """
         config = self.hparams
+        _refuse_forms(self, problem)  # also if an override of check skips super()
         self.check(problem)
         for callback in callbacks:
             callback.on_solve_start(self, problem)

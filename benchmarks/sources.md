@@ -1,6 +1,6 @@
 # Published finite-difference benchmarks for the Monge-Ampere equation
 
-This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here.
+This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, and section 10 the curves of a paper that prints figures only.
 Most of the 2D Dirichlet tables share two problems, $\det D^2 u = f$ on $(0,1)^2$ with Dirichlet data from the exact solution:
 solution (a), T1: $u = \exp(\lvert x \rvert^2 / 2)$, $f = (1 + \lvert x \rvert^2) \exp(\lvert x \rvert^2)$;
 solution (b), T2: $u = -\sqrt{2 - \lvert x \rvert^2}$, $f = 2 (2 - \lvert x \rvert^2)^{-2}$, gradient unbounded at the corner $(1,1)$.
@@ -819,6 +819,66 @@ Columns: $\lVert u - u_h \rVert_2$, its order, $\lVert u - u_h \rVert_\infty$, i
 
 The caption calls the first column the minimum values $u_{\min}$ of the numerical solutions (convex, the viscosity solution) and the second the maximum values $u_{\max}$ (concave, not a viscosity solution), while the header says $u_h(0, 0)$.
 The non-monotone scheme is the standard central $9$-point discretisation of $u_{xx} u_{yy} - u_{xy}^2 = f$.
+
+## 10. Benamou, Collino, Mirebeau, Math. Comp. (2016)
+
+J.-D. Benamou, F. Collino, J.-M. Mirebeau, "Monotone and consistent discretization of the Monge-Ampere operator", Math. Comp. 85(302) (2016) 2743-2775, doi 10.1090/mcom/3080.
+Read: local journal PDF (Zotero item JQP9ZV47, attachment WSFTNKNW); the definitions below were checked against rendered images of pp. 2767-2770.
+Our values next to these are in `ma_lbr.md`.
+
+The paper prints no table: Section 4 reports its results in Figures 7 and 8, log-log plots of the error and of the number of damped Newton iterations against $n$ for an "$n \times n$" grid, $n$ from $5$ to $200$, for MA-LBR (black solid), the finite-difference scheme of Loeper-Rapetti (grey solid) and the wide-stencil scheme of Froese-Oberman with $8$, $16$, $24$ and $48$ points (dashed).
+The dotted line in each panel has slope $-2$.
+The values below are read off the black curve by pixel from the raster figures embedded in the PDF (extracted with `pdfimages`; $2940 \times 1833$ pixels for Figure 7, $2532 \times 2537$ for Figure 8), each axis calibrated on its major tick marks; they hold to about $5$% where the curve is a single line, and an iteration count to about $\pm 0.5$.
+In the singular $L^2$ panel the label $0.01$ is printed beside the minor tick of $5 \times 10^{-3}$; the major ticks decide the scale.
+
+Grid: the paper says "grid sizes $n \times n$" and never defines $h$; ADR 0001 reads such an $N$ as cells per side, $h = 1/n$, but these curves fit $n \times n$ interior nodes, $n + 1$ cells and $h = 1/(n + 1)$, the size of the set $X$ of the unknowns (`ma_lbr.md`, Finding 1).
+Norms: "$L^\infty$ error" and "$L^2$ error", undefined; the max over the grid nodes, and the root mean square over the $n \times n$ interior nodes, fit the curves (`ma_lbr.md`, Finding 1).
+Scheme (Section 4): the operator of Algorithm 2 with the 8-point stencil $V_8$ at every node except on "a layer of 4 pixels along the domain boundary", which starts from the 48-point stencil (Figure 1, right); arms that leave the domain end on the boundary with the Dirichlet data (eq. (1.3)).
+Solver: damped Newton, $u \leftarrow u + \delta^k v$ with $\delta = 0.7$ and $k \ge 0$ the smallest integer such that the operator is positive on the grid and $\lVert f - D(u + \delta^k v) \rVert_{L^\infty}$ is a local minimum in $k$ (footnote 2), started from the convex extension of the boundary data of Remark 4.1; no stopping rule is printed.
+Cost: one evaluation of the adaptive operator takes "about $0.2$ second" on the smoothed cone at $100 \times 100$, against $55$ seconds for the extended stencils without refinement (machine not stated).
+
+Problems, on $\Omega = \, ]0, 1[^2$, with $f = \det D^2 U$ and the Dirichlet data $U|_{\partial \Omega}$:
+
+- Quadratic: $U(x) = \tfrac12 \langle x, M x \rangle$, $M = M(\kappa, \theta)$ of eq. (1.12) with $\kappa = 10$, $\theta = \pi/3$, so $f = 1$ (T23); eq. (1.12) gives $M$ the eigenvalues $1/\kappa$ and $\kappa$, so its condition number is $\kappa^2 = 100$, where the survey says $10$.
+- Smoothed cone: $U(x) = \sqrt{\delta^2 + \lVert x - x_0 \rVert^2}$, $\delta = 0.1$, $x_0 = (1/2, 1/2)$ (T24).
+- Flat, "[10]": printed as $U(x) = (\lVert x - x_0 \rVert_+ - r_0)^2 + \tfrac{\varepsilon}{2} \lVert x - x_0 \rVert^2$, $r_0 = 0.2$, $\varepsilon = 10^{-6}$; the positive part belongs outside, $((\lVert x - x_0 \rVert - r_0)^+)^2$, since a norm is already nonnegative and $(r - r_0)^2$ is not convex, and the text calls $U$ "(almost) identically $0$ on a disk".
+  That is twice T20's solution plus the perturbation; no T id (the survey lists it as a T20 variant, with the perturbation as $2 \varepsilon \lVert x - x_0 \rVert^2$, which is not what the paper prints).
+  We take $x_0 = (1/2, 1/2)$, defined for the cone just above.
+- Singular, "[10]": $U(x) = -\sqrt{2 - \lVert x \rVert^2}$ (T2).
+
+### Figure 7, MA-LBR
+
+Quadratic, $L^\infty$ error: between $2 \times 10^{-16}$ and $1 \times 10^{-15}$ at every $n$ ("recovers this solution exactly, up to floating point errors").
+
+Singular, $L^2$ error:
+
+| $n$ | $6$ | $8$ | $10$ | $15$ | $20$ | $30$ | $50$ | $70$ | $100$ | $150$ |
+|---|---|---|---|---|---|---|---|---|---|---|
+| $L^2$ | $1.33 \times 10^{-3}$ | $8.2 \times 10^{-4}$ | $5.57 \times 10^{-4}$ | $2.68 \times 10^{-4}$ | $1.56 \times 10^{-4}$ | $7.13 \times 10^{-5}$ | $2.59 \times 10^{-5}$ | $1.32 \times 10^{-5}$ | $6.46 \times 10^{-6}$ | $2.86 \times 10^{-6}$ |
+
+The curve leaves the plot through its floor, about $1.6 \times 10^{-6}$, near $n = 200$; its slope between $n = 20$ and $100$ is $-1.98$.
+
+### Figure 8, MA-LBR
+
+$L^\infty$ errors:
+
+| $n$ | Cone | Flat | Singular |
+|---|---|---|---|
+| $6$ | $5.6 \times 10^{-2}$ | $3.05 \times 10^{-3}$ | $2.58 \times 10^{-3}$ |
+| $8$ | $2.1 \times 10^{-2}$ | $2.19 \times 10^{-3}$ | $1.72 \times 10^{-3}$ |
+| $10$ | $8.68 \times 10^{-3}$ | $1.50 \times 10^{-3}$ | $1.25 \times 10^{-3}$ |
+| $15$ | $2.31 \times 10^{-3}$ | $8.91 \times 10^{-4}$ | $6.9 \times 10^{-4}$ |
+| $20$ | $1.50 \times 10^{-3}$ | $5.37 \times 10^{-4}$ | $4.53 \times 10^{-4}$ |
+| $30$ | $7.39 \times 10^{-4}$ | $3.27 \times 10^{-4}$ | $2.47 \times 10^{-4}$ |
+| $50$ | $2.80 \times 10^{-4}$ | $1.31 \times 10^{-4}$ | $1.15 \times 10^{-4}$ |
+| $70$ | $1.45 \times 10^{-4}$ | $7.75 \times 10^{-5}$ | $7.03 \times 10^{-5}$ |
+| $100$ | $7.17 \times 10^{-5}$ | $4.24 \times 10^{-5}$ | $3.30 \times 10^{-5}$ |
+| $150$ | $3.23 \times 10^{-5}$ | $2.10 \times 10^{-5}$ | $1.57 \times 10^{-5}$ |
+| $200$ | $1.87 \times 10^{-5}$ | $1.26 \times 10^{-5}$ | $1.03 \times 10^{-5}$ |
+
+Slopes between $n = 20$ and $200$: cone $-1.90$, flat $-1.63$, singular $-1.64$.
+
+Damped Newton iterations: cone $7$ up to $n = 10$, $8$ at $n = 20$ and $30$, then $9$, $10$, $11$, $12$, $13$ at $n = 50$, $70$, $100$, $150$, $200$; flat $13$ at $n = 6$, $12$ from $n = 10$ to $20$, then about $14.5$, $15.6$, $21$, $24$, $32$, $35$ at $n = 30$, $50$, $70$, $100$, $150$, $200$; singular below the plot's floor of $4$ up to $n = 50$, then $5$, and the text: "never needs more than $5$ iterations".
 
 ## What a reproduction must match
 

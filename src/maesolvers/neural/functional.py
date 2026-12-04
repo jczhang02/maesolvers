@@ -11,9 +11,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+import numpy as np
 import torch
 
-from maesolvers.core.domains import Domain
+from maesolvers.core.domains import Domain, Field
 from maesolvers.core.transport import closest_boundary_point
 
 Function = Callable[[torch.Tensor], torch.Tensor]
@@ -94,6 +95,58 @@ def signed_distance(target: Domain, y: torch.Tensor) -> torch.Tensor:
     foot_t = torch.as_tensor(foot, dtype=y.dtype, device=y.device)
     normal_t = torch.as_tensor(normal, dtype=y.dtype, device=y.device)
     return ((y - foot_t) * normal_t).sum(dim=-1)
+
+
+def linearised(field: Field, gradient: Field, x: torch.Tensor) -> torch.Tensor:
+    """Evaluate a numpy function at tensor points, differentiable through its linearisation.
+
+    ADR 0009's linearisation at the detached points ``x0``: the result is
+    ``field(x0) + gradient(x0) . (x - x0)`` at ``x = x0``, so its value is
+    ``field(x0)`` and its derivative in ``x``, and through ``x`` in a
+    network's parameters, is ``gradient(x0)``, the exact first derivative of
+    ``field``. That is all a training step uses: every optimizer takes the
+    gradient of the loss in the parameters, never its second derivative, so
+    a loss evaluates a numpy function, such as a target density at
+    ``grad u``, through this at every evaluation (a line search evaluates
+    the loss several times per step). Its second derivatives in ``x`` are
+    zero, not those of ``field``. Each call copies ``x`` to the CPU and the
+    values back, as :func:`signed_distance` does.
+
+    Parameters
+    ----------
+    field
+        Maps points of shape ``(M, d)`` (a float64 numpy array) to values of
+        shape ``(M,)``.
+    gradient
+        The gradient of ``field``, mapping points of shape ``(M, d)`` to
+        gradients of shape ``(M, d)``; for a target density,
+        :func:`~maesolvers.core.transport.target_density_gradient`.
+    x
+        Points of shape ``(M, d)``, on any device, such as ``grad u`` at the
+        collocation points with its graph.
+
+    Returns
+    -------
+    torch.Tensor
+        Shape ``(M,)``, on the device and in the dtype of ``x``.
+
+    Raises
+    ------
+    ValueError
+        If ``field`` or ``gradient`` returns another shape.
+    """
+    x0 = x.detach()
+    points = x0.cpu().double().numpy()
+    value = np.asarray(field(points), dtype=float)
+    slope = np.asarray(gradient(points), dtype=float)
+    if value.shape != points.shape[:-1] or slope.shape != points.shape:
+        raise ValueError(
+            f"linearised: for points of shape {points.shape} the field returned "
+            f"shape {value.shape} and the gradient {slope.shape}"
+        )
+    value_t = torch.as_tensor(value, dtype=x.dtype, device=x.device)
+    slope_t = torch.as_tensor(slope, dtype=x.dtype, device=x.device)
+    return value_t + ((x - x0) * slope_t).sum(dim=-1)
 
 
 def nearest_squared_distances(

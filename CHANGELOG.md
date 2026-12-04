@@ -6,12 +6,32 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ### Added
 
+- `MALBR(n=64, boundary_layer=4, boundary_width=4, jacobian_floor=1e-12, spline_degree=3)`, the MA-LBR scheme of Benamou-Collino-Mirebeau 2016 on a 2D square with Dirichlet data, and the preset `FDMALBR`, `Newton` on it with `max_iter=200` from the root of `FDMonotone` on the same grid (from `Newton`'s Poisson start the line search stalls on T24 at $n = 200$), exported at the top level and from `maesolvers.classical`, and registered in `SOLVERS` (issue #43).
+  At each interior node the operator is the smallest $h(\Delta_e^+ u, \Delta_f^+ u, \Delta_g^+ u)$ of eq. (1.8) over the superbases $e = f + g$ of a stencil that Algorithm 2 refines through the Stern-Brocot tree at every evaluation, from the 8-point stencil inside and the 48-point stencil on the layer of $4$ nodes along the boundary; it is monotone and exact on quadratics, continued below zero with the slope $\kappa$ of `Monotone17`, and its `jacobian` differentiates the active superbase, so `Newton` is semi-smooth.
+  The pure kernels `superbase_value`, `superbase_derivatives`, `superbase_operator`, `superbase_weights` and `stern_brocot_stencil` live in `maesolvers.classical.malbr`.
+  `benchmarks/ma_lbr.md` compares it with the paper's Figures 7 and 8 (figure only), and the comparison table gains its column.
+- T23 and T24 in the catalogue, from the survey: the anisotropic quadratic $\tfrac12 \langle x, M x \rangle$ with $M = M(10, \pi/3)$ of the paper's eq. (1.12) ($f = 1$, condition number $100$), and the smoothed cone $\sqrt{0.01 + \lvert x - x_0 \rvert^2}$, both on $(0, 1)^2$ with Dirichlet data; neither is in the shared test-set specification yet.
+- A target density on transport problems, the first part of ADR 0009 (#98): `Transport(target, *, density=None, density_gradient=None)`, with `density` a `Field` $g$ positive on all of $\mathbb{R}^d$ (`None` is the uniform density $1$) and `density_gradient` an optional $\nabla g$.
+  The equation is then $\det D^2 u = f / g(\nabla u)$, with `f` the source density.
+  `check_mass_balance` compares $\int_X f$ with $\int_Y g$, integrating `density` over a `Box`, `Disk` or `Ellipse` target; `target_density_gradient(boundary, y)` in `maesolvers.core` returns $\nabla g$, from `density_gradient` or by central differences.
+- Equation forms (ADR 0009): `equation_forms(problem)` in `maesolvers.core` returns a problem's forms, `{"target_density"}` for a `Transport` with a `density` and empty for every catalogue problem, out of `EQUATION_FORMS`.
+  `Solver`, `Scheme` and `Loss` subclass the new `DeclaresForms` and declare the forms they handle in the class variable `forms`, the empty set by default and counted only on the class that writes it (a subclass of a declaring class declares again); `forms` is never a field, so no `hparams` change.
+  `handled_forms()` returns what an object handles: its class's declaration, intersected for a `SchemeIteration` with its scheme's and its `start`'s, and for a `NeuralSolver` its loss's.
+  Every `supports` a subclass writes, or takes from a mixin, is wrapped when the class is made, so it is False for a problem with a form outside `handled_forms()`; `Solver.check` and `Solver.solve` raise `UnsupportedProblemError` naming the form.
+- `HausdorffLoss` declares `target_density` and puts $g(\nabla u)$ into its residual, $\det D^2 u - f / g(\nabla u)$ as in Caboussat-Peruso 2025, through the linearisation of ADR 0009 at the detached current $\nabla u$, rebuilt at every evaluation of the loss, so `TransportICNN` solves problems with a target density; every other preset refuses them.
+  `Batch` gains `density` and `density_gradient` (numpy functions, `None` for the uniform density), and `maesolvers.neural.functional` the kernel `linearised(field, gradient, x)`.
 - `DeepRitzSplitting`, the adaptive Deep Ritz framework of Caboussat-Leclercq-Peruso 2026 (arXiv 2604.27731) for 2D Dirichlet problems, in `maesolvers`, `maesolvers.neural` and `SOLVERS` (#47): a least-squares splitting whose linear step trains an input convex network by the Deep Ritz method, with adaptive resampling on Voronoi cells.
   It is a preset of the new `SplittingSolver(NeuralSolver)`, which adds three part slots to the four of `NeuralSolver`: `projection` (base `Projection`, the new `MongeAmpereProjection`, with the kernel `monge_ampere_projection`), `start` (a `Loss` or None) and `resampler` (base `Resampler`, the new `VoronoiResampler`), with `pretrain` (an `Optimizer` or None) and the schedule `iterations`, `epochs`, `refine_epochs`, `last_refine_epochs` and `epoch_steps`; its `max_steps` is the schedule's total, not a parameter.
   The new losses `RitzLoss` (the Hessian fitted to the splitting's matrix field plus a Dirichlet or transport boundary term) and `PoissonRitzLoss` (the Deep Ritz energy of the Poisson start) read two new optional fields of `Batch`, `hessian_target` and `weights`; every existing loss ignores them.
   `Result.info["splitting"]` records every training of a solve with the network's parameters after it.
 - T1b ($u = \exp(2 \lvert x \rvert^2)$, the case $\alpha = 4$ of T1) and T2b (T2 with $R = \sqrt 2 + 0.01$, smooth up to the corner) in the catalogue, from the same paper; neither is in the shared specification yet.
 - `benchmarks/deep_ritz_splitting.md` reproduces Table 2 of the paper, with its receipt `deep_ritz_splitting.csv` and `run_deep_ritz_splitting.py`.
+
+### Changed
+
+- With no target density nothing changes: every catalogue problem has no equation form, every preset supports the problems it supported, `HausdorffLoss` computes the residual it computed, and no comparison row or pinned reproduction value was rerun.
+  A solver or part of your own that does not declare `forms` refuses problems with a target density, whatever its `supports` checks, instead of solving them as if $g = 1$.
+  `repr(Transport(...))` shows `density` and `density_gradient`; `Transport` takes them by keyword only.
 
 ### Removed
 
@@ -32,7 +52,7 @@ Every change to the public interface is listed here; 0.x may break the interface
 ### Documentation
 
 - ADR 0009 extends the `Problem` of ADR 0007: `Transport` will take a target density $g$ and `Problem.f` a right-hand side $F(x, u, \nabla u)$, and every solver refuses the equation forms it does not declare.
-  No code changes yet; #97 tracks the implementation in four parts (#98 to #101), and #102 the metrics for problems without an exact solution.
+  #97 tracks the implementation in four parts (#98 to #101), of which #98, the target density and the forms gate, is in (Added, above), and #102 the metrics for problems without an exact solution.
   The glossary gains equation form and target density, and its mass balance integrates the target density.
 - ADRs 0001, 0003, 0004, 0005, 0007 and 0008 say what the code does: a solver declares its support on the class or, composed, on the instance through its parts (#23); the collocation set is per sampler and seed, regenerated and fingerprinted, not stored (#52); `DirichletICNN` keeps the printed sum of eq. (3.3) as its default (#13).
   The docstrings of `Solver.solve`, `NeuralSolver` and `maesolvers.neural.samplers` follow; no signature changes.

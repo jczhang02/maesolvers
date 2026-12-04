@@ -28,10 +28,10 @@ from maesolvers.core._params import integer
 from maesolvers.core.boundary import Dirichlet
 from maesolvers.core.domains import Box, CutQuarterDisk, Disk, Domain, Ellipse, Field
 from maesolvers.core.problem import Problem
-from maesolvers.core.solver import Solution, UnsupportedProblemError
+from maesolvers.core.solver import DeclaresForms, Solution, UnsupportedProblemError
 
 
-class Scheme(ABC):
+class Scheme(DeclaresForms, ABC):
     """Base class of every scheme (ADR 0004).
 
     A subclass is decorated with ``@dataclass(frozen=True, kw_only=True)``;
@@ -44,7 +44,10 @@ class Scheme(ABC):
     example ``residual`` and ``jacobian`` for :class:`Newton
     <maesolvers.classical.iterations.Newton>`. The grid is whatever
     :meth:`discretize` returns; iterations pass it back without looking
-    inside.
+    inside. A scheme that discretises an equation form (ADR 0009), such as
+    a target density, declares it in the class variable ``forms``
+    (:class:`~maesolvers.core.solver.DeclaresForms`); without the
+    declaration its :meth:`supports` is False for problems with that form.
     """
 
     @abstractmethod

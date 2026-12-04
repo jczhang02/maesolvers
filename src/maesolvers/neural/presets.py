@@ -275,7 +275,8 @@ class _TransportPreset(NeuralSolver):
             If :meth:`supports` is False.
         ValueError
             If the integral of ``f`` over the domain differs from the
-            target's volume by more than a relative ``1e-3``
+            target's mass, its volume or the integral of the target density
+            over it, by more than a relative ``1e-3``
             (:func:`~maesolvers.core.transport.check_mass_balance`).
         ImportError
             Without torch or lightning.
@@ -297,8 +298,9 @@ class TransportICNN(_TransportPreset):
       fit_steps=n, fit_tol=t)``: convex by construction, and fitted to
       ``grad u = x`` before the training (Section 4.1);
     - ``loss=HausdorffLoss(boundary_weight=C)``: the mean squared residual
-      plus ``C`` times the Hausdorff-type distance between ``grad u`` of the
-      boundary points and the target's boundary points, eq. (3.4);
+      of ``det D^2 u = f / g(grad u)`` plus ``C`` times the Hausdorff-type
+      distance between ``grad u`` of the boundary points and the target's
+      boundary points, eq. (3.4);
     - ``sampler=TransportSampler(interior_points=M, boundary_points=K,
       target_points=L)``;
     - ``optimizer=Switch(first=Adam(lr=r), then=LBFGS(), after=a)``: Adam
@@ -317,13 +319,16 @@ class TransportICNN(_TransportPreset):
     The preset takes a :class:`~maesolvers.core.boundary.Transport`
     problem in any dimension whose domain and target are each a ``Box``,
     a ``Disk`` or an ``Ellipse``: the sets whose boundary the sampler
-    draws and whose source mass and volume
+    draws and whose source and target masses
     :func:`~maesolvers.core.transport.check_mass_balance` computes. Its
     :meth:`supports` is False on another domain or target, such as a
     ``CutQuarterDisk``, on which the composed ``NeuralSolver`` with the
-    same parts still runs, with the caller checking the mass. Its
-    :meth:`check` raises ``ValueError`` when the source mass differs from
-    the target's volume. The training runs on the CPU unless
+    same parts still runs, with the caller checking the mass. The target
+    density may be uniform or a ``Transport.density``, the equation form
+    ``target_density`` that ``HausdorffLoss`` declares (ADR 0009): the
+    residual is then ``det D^2 u - f / g(grad u)``, the paper's eq. (3.3).
+    Its :meth:`check` raises ``ValueError`` when the source mass differs
+    from the target's. The training runs on the CPU unless
     ``accelerator`` says otherwise.
 
     Parameters
