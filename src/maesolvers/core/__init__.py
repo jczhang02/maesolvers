@@ -8,9 +8,12 @@ solver or to another part, for solvers and parts of your own as for the
 shipped ones. :func:`signed_distance`, :func:`support_function`,
 :func:`closest_boundary_point`, :func:`volume`, :func:`integrate` and
 :func:`check_mass_balance` serve the solvers of transport problems, with the
-predicates :func:`knows_support_function` and :func:`can_check_mass_balance`;
+predicates :func:`knows_support_function` and :func:`can_check_mass_balance`,
+and :func:`target_density_gradient` the solvers that handle a target density;
 :class:`SupportFunction` lets :func:`support_function` take a target of
-your own.
+your own. :func:`equation_forms` gives a problem's equation forms
+(:data:`EQUATION_FORMS`, ADR 0009), which a solver or part handles only if
+it declares them in ``forms`` (:class:`DeclaresForms`).
 """
 
 from maesolvers.core._params import boolean, floats, integer, nonnegative, positive
@@ -30,9 +33,10 @@ from maesolvers.core.domains import (
     HessianField,
     SupportFunction,
 )
-from maesolvers.core.problem import Observable, Problem
+from maesolvers.core.problem import EQUATION_FORMS, Observable, Problem, equation_forms
 from maesolvers.core.result import Result
 from maesolvers.core.solver import (
+    DeclaresForms,
     IterativeSolver,
     Solution,
     Solver,
@@ -48,10 +52,12 @@ from maesolvers.core.transport import (
     knows_support_function,
     signed_distance,
     support_function,
+    target_density_gradient,
     volume,
 )
 
 __all__ = [
+    "EQUATION_FORMS",
     "BoundaryCondition",
     "BoundaryDistance",
     "BoundarySampling",
@@ -59,6 +65,7 @@ __all__ = [
     "Callback",
     "ConvexPolygon",
     "CutQuarterDisk",
+    "DeclaresForms",
     "Dirichlet",
     "Disk",
     "DiskUnionSquare",
@@ -81,6 +88,7 @@ __all__ = [
     "check_mass_balance",
     "check_part",
     "closest_boundary_point",
+    "equation_forms",
     "floats",
     "integer",
     "integrate",
@@ -89,5 +97,6 @@ __all__ = [
     "positive",
     "signed_distance",
     "support_function",
+    "target_density_gradient",
     "volume",
 ]

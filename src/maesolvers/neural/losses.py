@@ -19,8 +19,9 @@ from typing import TYPE_CHECKING
 
 from maesolvers.core._params import boolean, nonnegative, positive
 from maesolvers.core.boundary import Dirichlet, Transport
-from maesolvers.core.domains import Domain
+from maesolvers.core.domains import Domain, Field
 from maesolvers.core.problem import Problem
+from maesolvers.core.solver import DeclaresForms
 
 if TYPE_CHECKING:
     import torch
@@ -59,6 +60,19 @@ class Batch:
         Shape ``(J, d)``: points on the boundary of the target set, for a
         loss that compares the image of the boundary with it
         (:class:`HausdorffLoss`); None when the sampler drew none.
+    density
+        The target density ``g`` of a
+        :class:`~maesolvers.core.boundary.Transport` problem, the numpy
+        :data:`~maesolvers.core.domains.Field` ``Transport.density``, for a
+        loss that puts ``g(grad u)`` into its residual through
+        :func:`maesolvers.neural.functional.linearised`; None for the
+        uniform density 1 and for another boundary condition. Not a tensor.
+    density_gradient
+        ``grad g`` as numpy points of shape ``(..., d)`` to gradients of
+        shape ``(..., d)``: ``Transport.density_gradient``, or central
+        differences of ``density`` without one
+        (:func:`~maesolvers.core.transport.target_density_gradient`); None
+        when ``density`` is None. Not a tensor.
     """
 
     interior: "torch.Tensor"
@@ -68,6 +82,8 @@ class Batch:
     f_boundary: "torch.Tensor"
     target: "Domain | None" = None
     target_boundary: "torch.Tensor | None" = None
+    density: "Field | None" = None
+    density_gradient: "Field | None" = None
 
     def to(self, device: "torch.device | str") -> "Batch":
         """Return the batch with every tensor on ``device``; the other fields stay.
@@ -92,7 +108,7 @@ class Batch:
         return dataclasses.replace(self, **moved)
 
 
-class Loss(ABC):
+class Loss(DeclaresForms, ABC):
     """Base class of every loss part (ADR 0004).
 
     A subclass is decorated with ``@dataclass(frozen=True, kw_only=True)``;
@@ -101,6 +117,12 @@ class Loss(ABC):
     builds it from a ``class_path`` (ADR 0005). It implements
     :meth:`__call__`, and overrides :meth:`supports` if it does not handle
     every Dirichlet problem, or if it handles another boundary condition.
+    A loss whose residual takes an equation form into account (ADR 0009),
+    such as a target density (``batch.density``), declares it in the class
+    variable ``forms`` (:class:`~maesolvers.core.solver.DeclaresForms`):
+    a :class:`~maesolvers.neural.solver.NeuralSolver` handles the forms its
+    loss declares, and without the declaration :meth:`supports` is False
+    for problems with that form.
     """
 
     def supports(self, problem: Problem) -> bool:
@@ -363,24 +385,32 @@ class HausdorffLoss(Loss):
     :class:`~maesolvers.core.boundary.Transport` problem, the map ``grad u``
     of the domain ``X`` onto the target set ``Y``::
 
-        E = (1/M) sum_j (det D^2 u(x_j) - f(x_j))^2
+        E = (1/M) sum_j (det D^2 u(x_j) - f(x_j) / g(grad u(x_j)))^2
             + C [ (1/K) sum_k min_l |grad u(y_k) - t_l|^2
                 + (1/L) sum_l min_k |grad u(y_k) - t_l|^2 ]
 
     over the interior points ``x_j``, the boundary points ``y_k`` of ``X``
     and the points ``t_l`` on the boundary of ``Y``, with
-    ``C = boundary_weight``. The bracket is eq. (3.4), the discrete form of
-    the condition ``grad u(dX) = dY`` through the Hausdorff distance: its
-    first sum keeps the image of each boundary point near ``dY`` (the
-    paper's injectivity term), its second leaves no point of ``dY`` far
-    from the image (surjectivity). The paper's equation
-    ``det D^2 u = f / g(grad u)`` has the target density ``g``; a
-    ``Transport`` problem's target density is uniform 1, so the residual is
-    ``det D^2 u - f``. Both terms are means, as eq. (3.4) and the
-    equation term ``E_PDE`` of the paper print them. The terms are logged
-    as ``equation``, ``into`` (the first sum) and ``onto`` (the second);
-    the squared distances come from
+    ``C = boundary_weight`` and ``g`` the target density. The first term is
+    the paper's ``E_PDE`` for its equation ``det D^2 u = f / g(grad u)``,
+    eq. (3.3); the bracket is eq. (3.4), the discrete form of the condition
+    ``grad u(dX) = dY`` through the Hausdorff distance: its first sum keeps
+    the image of each boundary point near ``dY`` (the paper's injectivity
+    term), its second leaves no point of ``dY`` far from the image
+    (surjectivity). Both terms are means, as the paper prints them. The
+    terms are logged as ``equation``, ``into`` (the first sum) and ``onto``
+    (the second); the squared distances come from
     :func:`~maesolvers.neural.functional.nearest_squared_distances`.
+
+    The loss declares the equation form ``target_density`` (ADR 0009). For
+    the uniform density, ``Transport.density`` None, the residual is
+    ``det D^2 u - f``. For a ``Transport.density``, a numpy function,
+    ``g(grad u)`` enters through its linearisation at the detached current
+    ``grad u`` (:func:`~maesolvers.neural.functional.linearised`), rebuilt
+    at every evaluation of the loss: exact in value and in the first
+    derivative in the network's parameters, which is all the optimizers
+    use. A subclass handles the density only if it declares
+    ``forms = frozenset({"target_density"})`` itself.
 
     Parameters
     ----------
@@ -396,8 +426,11 @@ class HausdorffLoss(Loss):
         When called on a batch without boundary points or without target
         boundary points (the sampler must draw both, as
         :class:`~maesolvers.neural.samplers.TransportSampler` does), so at
-        the first training step.
+        the first training step, or on a batch with a ``density`` and no
+        ``density_gradient``.
     """
+
+    forms = frozenset({"target_density"})
 
     boundary_weight: float = 1.0
 
@@ -438,7 +471,8 @@ class HausdorffLoss(Loss):
         Raises
         ------
         ValueError
-            If the batch has no boundary points or no target boundary points.
+            If the batch has no boundary points or no target boundary points,
+            or a ``density`` without a ``density_gradient``.
         """
         from maesolvers.neural import functional
 
@@ -449,10 +483,22 @@ class HausdorffLoss(Loss):
                 "use a sampler that draws both, such as TransportSampler"
             )
         hess = functional.hessian(u, batch.interior)
+        f = batch.f
+        if batch.density is not None:
+            if batch.density_gradient is None:
+                raise ValueError(
+                    "HausdorffLoss needs batch.density_gradient with a density; "
+                    "pass target_density_gradient for central differences"
+                )
+            transported = functional.gradient(u, batch.interior)
+            density = functional.linearised(
+                batch.density, batch.density_gradient, transported
+            )
+            f = f / density
         image = functional.gradient(u, batch.boundary)
         into, onto = functional.nearest_squared_distances(image, target)
         terms = {
-            "equation": functional.monge_ampere_residual(hess, batch.f).pow(2).mean(),
+            "equation": functional.monge_ampere_residual(hess, f).pow(2).mean(),
             "into": into.mean(),
             "onto": onto.mean(),
         }

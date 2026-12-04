@@ -22,6 +22,7 @@ from maesolvers.classical.iterations import (
     PolicyIteration,
     SchemeIteration,
 )
+from maesolvers.classical.malbr import MALBR
 from maesolvers.classical.mixed import MixedHJB
 from maesolvers.classical.monotone import Monotone17, stencil_dimension
 from maesolvers.classical.multigrid import Multigrid
@@ -132,7 +133,9 @@ class FDPoisson(_Standard9Preset, PoissonIteration):
     """
 
 
-_SquareSchemeT = TypeVar("_SquareSchemeT", Monotone17, Hybrid, Filtered, MixedHJB)
+_SquareSchemeT = TypeVar(
+    "_SquareSchemeT", Monotone17, Hybrid, Filtered, MixedHJB, MALBR
+)
 
 
 class _SquareBoxCheck(_IterationBase, Generic[_SquareSchemeT]):
@@ -803,3 +806,105 @@ class FDSemiLagrangian(_SemiLagrangianPreset, Howard):
     tol
         Stop when a step changes no unknown by more than ``tol``.
     """
+
+
+@dataclass(frozen=True, kw_only=True)
+class _MALBRPreset(_SquareBoxCheck[MALBR]):
+    """The fields and support of a preset on :class:`MALBR`.
+
+    Listed first among a preset's bases, so its ``__post_init__`` builds the
+    scheme and the start from the flat fields before the iteration checks
+    them.
+    """
+
+    domains: ClassVar[tuple[type, ...]] = MALBR.domains
+    boundaries: ClassVar[tuple[type, ...]] = MALBR.boundaries
+    dims: ClassVar[tuple[int, ...] | None] = MALBR.dims
+
+    scheme: MALBR = field(init=False, repr=False)
+    start: FDMonotone = field(init=False, repr=False)
+    n: int = MALBR.n
+    boundary_layer: int = MALBR.boundary_layer
+    boundary_width: int = MALBR.boundary_width
+    jacobian_floor: float = MALBR.jacobian_floor
+    spline_degree: int = MALBR.spline_degree
+
+    def __post_init__(self) -> None:
+        scheme = MALBR(
+            n=self.n,
+            boundary_layer=self.boundary_layer,
+            boundary_width=self.boundary_width,
+            jacobian_floor=self.jacobian_floor,
+            spline_degree=self.spline_degree,
+        )
+        start = FDMonotone(
+            n=scheme.n,
+            jacobian_floor=scheme.jacobian_floor,
+            spline_degree=scheme.spline_degree,
+            tol=self.tol,
+        )
+        object.__setattr__(self, "scheme", scheme)
+        object.__setattr__(self, "start", start)
+        for name in (
+            "n",
+            "boundary_layer",
+            "boundary_width",
+            "jacobian_floor",
+            "spline_degree",
+        ):
+            object.__setattr__(self, name, getattr(scheme, name))
+        super().__post_init__()
+
+
+@dataclass(frozen=True, kw_only=True)
+class FDMALBR(_MALBRPreset, Newton):
+    """The MA-LBR scheme of Benamou, Collino and Mirebeau (2016) solved by damped Newton.
+
+    ``FDMALBR(n=n, tol=t, ...)`` is ``Newton(scheme=MALBR(n=n, ...),
+    start=FDMonotone(n=n, tol=t, ...), tol=t, max_iter=200)``: the monotone
+    and consistent scheme of lattice basis reduction, with the stencil
+    refined at every evaluation by the paper's Algorithm 2, from the 8-point
+    stencil inside and the 48-point stencil on the layer of 4 nodes along
+    the boundary, the paper's choice (Section 4). Newton uses the scheme's
+    generalised Jacobian, so it is a semi-smooth Newton method. It starts
+    from the root of the monotone 17-point scheme, which is close to the
+    solution, so Newton takes fewer steps and the refinement descends less
+    deep: from ``Newton``'s Poisson start the iterates are far from convex,
+    the refinement descends deep into the tree, the operator has kinks, and
+    on the smoothed cone T24 at ``n = 200`` the line search stalls
+    (``benchmarks/ma_lbr.md``, Finding 2). The monotone root does not make
+    the operator positive: at some nodes a superbase that the refinement
+    visits has a nonpositive second difference, so the operator is not
+    positive there, nor at some node along the first Newton steps. The
+    paper starts from a convex extension of the boundary data and damps the
+    step by powers of 0.7, keeping the operator positive
+    (``docs/methods/ma_lbr.md``). The start keeps ``FDMonotone``'s budget of
+    200 steps whatever ``max_iter``; ``Result.info["start_iterations"]`` and
+    ``info["start_converged"]`` report it.
+
+    Parameters
+    ----------
+    n
+        Cells per side (``h = 1/n`` on the unit square, ADR 0001), so
+        ``(n + 1)^2`` nodes and ``(n - 1)^2`` unknowns; at least 2.
+    boundary_layer
+        The interior nodes within this many steps of the boundary take the
+        wide stencil, as in :class:`MALBR`.
+    boundary_width
+        The width of the wide stencil, 4 for its 48 points, as in
+        :class:`MALBR`.
+    jacobian_floor
+        The floor of the derivatives in the Jacobian, times ``1 / (2 h^2)``,
+        as in :class:`MALBR`, and of the start's, as in :class:`Monotone17`.
+    max_iter
+        Most Newton steps on the MA-LBR scheme.
+    tol
+        Stop when ``max |residual| <= tol * max(1, max |f|)``, on the MA-LBR
+        scheme and on the start.
+    spline_degree
+        Degree of the tensor spline that evaluates the solution off the
+        nodes, 1 to 5; a grid with fewer than ``spline_degree`` cells per
+        side takes degree ``n``.
+    """
+
+    max_iter: int = 200

@@ -27,6 +27,8 @@ from maesolvers.catalogue import (
     T16,
     T20,
     T22,
+    T23,
+    T24,
     T28,
     T39,
     T40,
@@ -36,6 +38,8 @@ from maesolvers.catalogue import (
     T20c,
 )
 from maesolvers.classical import (
+    FDMALBR,
+    MALBR,
     BoxGrid,
     FDFiltered,
     FDHybrid,
@@ -108,8 +112,10 @@ from maesolvers.registry import SOLVERS
 __all__ = [
     "BFGS",
     "CATALOGUE",
+    "FDMALBR",
     "ICNN",
     "LBFGS",
+    "MALBR",
     "MLP",
     "SHARED_TEST_SET",
     "SOLVERS",
@@ -127,6 +133,8 @@ __all__ = [
     "T16",
     "T20",
     "T22",
+    "T23",
+    "T24",
     "T28",
     "T39",
     "T40",

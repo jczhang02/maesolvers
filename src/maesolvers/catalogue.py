@@ -57,6 +57,8 @@ __all__ = [
     "T16",
     "T20",
     "T22",
+    "T23",
+    "T24",
     "T28",
     "T39",
     "T40",
@@ -298,6 +300,46 @@ def _t20c_f(x: np.ndarray) -> np.ndarray:
     return 1.0 - 0.1 / np.maximum(np.sqrt(_r2(x)), 0.1)
 
 
+# T23: the anisotropic quadratic u = <x, M x>/2 with M = M(kappa, theta) of
+# Benamou-Collino-Mirebeau 2016, eq. (1.12): eigenvalue 1/kappa along
+# e_theta = (cos theta, sin theta) and kappa along its normal, so det M = 1.
+
+_T23_KAPPA = 10.0
+_T23_THETA = np.pi / 3.0
+
+
+def _t23_matrix() -> np.ndarray:
+    along = np.array([np.cos(_T23_THETA), np.sin(_T23_THETA)])
+    normal = np.array([-along[1], along[0]])
+    return np.outer(along, along) / _T23_KAPPA + _T23_KAPPA * np.outer(normal, normal)
+
+
+_T23_M = _t23_matrix()
+
+
+def _t23_exact(x: np.ndarray) -> np.ndarray:
+    return 0.5 * np.einsum("...i,ij,...j->...", x, _T23_M, x)
+
+
+def _t23_f(x: np.ndarray) -> np.ndarray:
+    return np.ones(x.shape[:-1])  # det M = (1/kappa) kappa
+
+
+# T24: the smoothed cone u = sqrt(delta^2 + |x - x0|^2), delta = 0.1: u is
+# radial with u'' = delta^2 / s^3 and u'/r = 1/s, s = sqrt(delta^2 + r^2), so
+# det D^2 u = delta^2 / s^4.
+
+_T24_DELTA = 0.1
+
+
+def _t24_exact(x: np.ndarray) -> np.ndarray:
+    return np.sqrt(_T24_DELTA**2 + _r2(x, (0.5, 0.5)))
+
+
+def _t24_f(x: np.ndarray) -> np.ndarray:
+    return _T24_DELTA**2 / (_T24_DELTA**2 + _r2(x, (0.5, 0.5))) ** 2
+
+
 # T28: T3 in 3D, f = |x|^(-3/2) / 16 blows up at the corner 0 but is integrable.
 
 
@@ -516,6 +558,32 @@ T22 = _sphere_solution(
     "corner (1, 1, 1) (Froese-Oberman 2011, Table 4).",
 )
 
+T23 = _dirichlet(
+    "T23",
+    _unit_box(2),
+    _t23_f,
+    _t23_exact,
+    "Anisotropic quadratic u = <x, M x>/2 on (0, 1)^2, f = det M = 1, with "
+    "M = M(kappa, theta) = e e^T / kappa + kappa e' e'^T, e = (cos theta, "
+    "sin theta), e' its normal, kappa = 10, theta = pi/3: condition number "
+    "kappa^2 = 100 (Benamou-Collino-Mirebeau 2016, eq. (1.12) and Section 4, "
+    "the quadratic test). From the survey, whose 'condition number 10' is the "
+    "paper's kappa; the shared test-set specification does not define it yet.",
+)
+
+T24 = _dirichlet(
+    "T24",
+    _unit_box(2),
+    _t24_f,
+    _t24_exact,
+    "Smoothed cone u = sqrt(delta^2 + |x - x0|^2), delta = 0.1, x0 = (1/2, 1/2), "
+    "f = delta^2 / (delta^2 + |x - x0|^2)^2 on (0, 1)^2: smooth, with a Hessian "
+    "peaked at x0 and nearly of rank one at the boundary "
+    "(Benamou-Collino-Mirebeau 2016, Section 4, the smoothed cone). From the "
+    "survey, which also files the 3D version of Mirebeau 2015 under this id; "
+    "the shared test-set specification does not define it yet.",
+)
+
 T28 = _dirichlet(
     "T28",
     _unit_box(3),
@@ -581,6 +649,8 @@ CATALOGUE: Mapping[str, Problem] = MappingProxyType(
             T20,
             T20c,
             T22,
+            T23,
+            T24,
             T28,
             T39,
             T40,
