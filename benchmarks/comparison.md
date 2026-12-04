@@ -1,12 +1,12 @@
 # Comparison table: every preset on the shared test set
 
 The comparison table (GLOSSARY: 对比表) runs every preset of `maesolvers.SOLVERS` with its defaults on the shared test set T1, T2, T20, T8, T12, T9, T10, and measures each run with `evaluate` (ADR 0007).
-It carries no published numbers; those are in the reproduction tables (`standard_fd.md`, `monotone17.md`, `monotone19.md`, `hybrid.md`, `filtered.md`, `multigrid.md`, `bfo2014.md`, `chen_wan_lin2018.md`, `feng_jensen2017.md`, `ma_lbr.md`, `penalty_mlp.md`, `icnn.md`).
+It carries no published numbers; those are in the reproduction tables (`standard_fd.md`, `monotone17.md`, `monotone19.md`, `hybrid.md`, `filtered.md`, `multigrid.md`, `bfo2014.md`, `chen_wan_lin2018.md`, `feng_jensen2017.md`, `ma_lbr.md`, `penalty_mlp.md`, `icnn.md`, `deep_ritz_splitting.md`).
 README's section "Comparison" shows the tables; this file says how they were made and what they show.
 
 ## Receipt
 
-- `comparison.csv`, one row per run: one per classical preset and problem, one per neural preset, problem and seed, and one row with status `unsupported` and the reason for each pair a preset does not support ($143$ runs and $47$ unsupported pairs).
+- `comparison.csv`, one row per run: one per classical preset and problem, one per neural preset, problem and seed, and one row with status `unsupported` and the reason for each pair a preset does not support ($183$ runs and $50$ unsupported pairs).
   The columns are the fields of `evaluate`, the run's `converged`, `stop` (neural), `device`, `threads`, `cpu` (the CPU's model name), `commit` and `hparams` (the preset's `hparams` as JSON); `comparison.py` lists them and the statuses.
 - Written on a100server by `run_comparison.py` in one run of every preset at commit a717d42 on the branch of PR #76 (issue #34), clean checkout, in $5006$ s of wall time: `just remote-bg comparison-0-2 env CUDA_VISIBLE_DEVICES= python benchmarks/run_comparison.py --out /jczhang02/maesolvers-data/data/comparison-0.2.csv`, then copied here; its log is `/jczhang02/maesolvers-data/logs/comparison-0-2.log` on a100server. The rows of two presets removed since were dropped from the CSV; no run was repeated.
   The runs took $16$ worker processes, each with one CPU thread (`OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS` and torch's threads set to $1$), neural runs first, on a machine shared with other jobs.
@@ -18,6 +18,8 @@ README's section "Comparison" shows the tables; this file says how they were mad
   Before that change `FDMonotone`'s default stencil was the 2D one, so the table showed a refusal on T9 instead of the 3D scheme.
 - The `FDMALBR` rows were added with the preset (issue #43), at commit 9ec7827 of the branch `feat/ma-lbr`, clean checkout: `just remote-bg ma-lbr-comparison2 python benchmarks/run_comparison.py --solvers FDMALBR --workers 3 --out /jczhang02/maesolvers-data/data/feat-ma-lbr-comparison2.csv`, on a copy of this CSV, in about $61$ minutes of wall time; no other row was rerun, and every other row of the copy came back unchanged.
   A first run at commit cefc3be, when `FDMALBR` started from `Newton`'s Poisson start, finished T1 and T2 and was stopped on T20 after an hour; its runs are in the same experiments, the one on T20 marked `KILLED` (Finding 10).
+- The `DeepRitzSplitting` rows were added with the preset (issue #47), at commit 4c7c5a6 of the branch `feat/deep-ritz-splitting`, clean checkout: `just remote-bg drs-comparison env CUDA_VISIBLE_DEVICES= python benchmarks/run_comparison.py --solvers DeepRitzSplitting --workers 8 --out /jczhang02/maesolvers-data/data/feat-deep-ritz-splitting-comparison.csv`, on a copy of this CSV from before the `FDMALBR` rows, in $17850$ s of wall time.
+  Every other row of the copy came back unchanged; its $43$ `DeepRitzSplitting` rows ($40$ runs and $3$ unsupported pairs) were added to this CSV, and no other row was rerun (Finding 11).
 - Every run is one MLflow run in the experiment `maesolvers-<preset in lower case>-<problem>` (for example `maesolvers-fdnewton-T1`, `maesolvers-dirichleticnn-T9`), named `comparison n=361` or `comparison seed=<s>` and tagged `benchmark=comparison`; the neural runs carry their training curves.
   The runs of the earlier receipts are in the same experiments under the same names, told apart by their commit tag.
 - `comparison.py` writes README's tables from the CSV (`just comparison-table`), with notes derived from the rows (the grid steps, the seeds, the machine, the reasons), and `tests/test_comparison.py` checks that README is current and that the CSV covers every preset on every problem of the shared test set, with seeds $0$ to $9$ for a neural preset, $n = 361$ for a classical one, the reason `unsupported_reason` gives for an unsupported pair, and the `hparams` the preset has now.
@@ -108,7 +110,7 @@ The time median on T10 ($146$ s) is short because most seeds stop early, not bec
 
 ### Finding 6: cost
 
-At $n = 361$ (`FDMonotone` on T9 at $n = 31$: $47$ s, $27000$ unknowns) the classical presets take $0.77$ s (`FDMultigrid` on T1) to $258$ s (`FDMixed` on T20) on one thread, but for `FDMALBR`, $548$ s to $3598$ s on a loaded server (Finding 10), with $129600$ unknowns on the square and $102328$ on the disk, and `FDMultigrid` $163$ s on T9, with $46656000$ unknowns; the neural presets take $345$ s to $1186$ s per seed (medians), except where their seeds stop early: `DirichletICNN` on T10 ($146$ s, Finding 5); `TransportICNN` runs its full $2000$ steps on T12 in $171$ s.
+At $n = 361$ (`FDMonotone` on T9 at $n = 31$: $47$ s, $27000$ unknowns) the classical presets take $0.77$ s (`FDMultigrid` on T1) to $258$ s (`FDMixed` on T20) on one thread, but for `FDMALBR`, $548$ s to $3598$ s on a loaded server (Finding 10), with $129600$ unknowns on the square and $102328$ on the disk, and `FDMultigrid` $163$ s on T9, with $46656000$ unknowns; the neural presets take $345$ s to $1186$ s per seed (medians), but for `DeepRitzSplitting`, $1252$ s to $6954$ s on a loaded server (Finding 11), and except where their seeds stop early: `DirichletICNN` on T10 ($146$ s, Finding 5); `TransportICNN` runs its full $2000$ steps on T12 in $171$ s.
 On T1, T2 and T20 the neural presets' median errors are two to four orders of magnitude above the best classical preset's.
 The cheapest accurate classical preset differs by problem: `FDPoisson` on T1 ($2.5$ s, $5.28 \times 10^{-7}$), `FDHybrid` on T2 ($4.18 \times 10^{-5}$ in $129$ s, against $5.41 \times 10^{-3}$ for `FDPoisson`), `FDPoisson` on T20 ($1.59 \times 10^{-5}$ in $33$ s).
 
@@ -143,6 +145,14 @@ It takes nine to ten times as long as `FDMonotone`'s own rows, $52.3$ s on T1 an
 The steps on `MALBR` were faster at another time too: on T1 from `Newton`'s Poisson start (commit cefc3be, in MLflow), on other iterates, the steps after the first took $6.3$ s to $8.6$ s each, against $22.6$ s and $24.8$ s here.
 On T20 the steps on `MALBR` take most of the time instead: the first ends at $983.0$ s, and the other $22$ take $26$ s to $312$ s each, in a run of $3604.3$ s.
 From the Poisson start T1 and T2 took $75.5$ s and $174.0$ s (`Result.info["time"]`), with the same errors to nine digits, but on T20 that run did not finish in an hour (`ma_lbr.md`, Finding 2).
+
+### Finding 11: `DeepRitzSplitting` succeeds on T1 and T8, convex in every seed, at the highest cost of the neural presets
+
+`DeepRitzSplitting` meets the threshold in every seed on T1 (median $4.90 \times 10^{-3}$, band $[2.30 \times 10^{-3}, 9.37 \times 10^{-3}]$) and on T8 ($5.56 \times 10^{-4}$), below the penalty MLP's medians ($7.06 \times 10^{-3}$ and $5.04 \times 10^{-3}$) but about $100$ times above `DirichletICNN`'s ($5.14 \times 10^{-5}$ and $6.61 \times 10^{-6}$).
+On T2 its median is $0.137$ and on T20 $8.39 \times 10^{-3}$, no seed below the threshold, as for the other neural presets (Finding 4); unlike `DirichletICNN` on T2, every seed runs its whole schedule.
+Its network is an input convex network, so it has no non-convex point on any problem.
+Every seed runs the same $15484$ steps of the fixed schedule (`deep_ritz_splitting.md`), which took $1133$ s to $7601$ s: T1 and T2 ran while the reproduction receipt kept $24$ more trainings on the server, T20 and T8 mostly after it, so the medians, $6954$ s and $5789$ s against $1303$ s and $1252$ s, measure the load more than the problems.
+The success threshold here is the comparison table's, $1$% of the oscillation in the max error, not the reproduction's $5$% relative Hessian error.
 
 ## Rerun
 
