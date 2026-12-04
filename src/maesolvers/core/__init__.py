@@ -30,6 +30,7 @@ from maesolvers.core.domains import (
     Domain,
     Ellipse,
     Field,
+    GradientField,
     HessianField,
     SupportFunction,
 )
@@ -72,6 +73,7 @@ __all__ = [
     "Domain",
     "Ellipse",
     "Field",
+    "GradientField",
     "HessianField",
     "IterativeSolver",
     "Observable",

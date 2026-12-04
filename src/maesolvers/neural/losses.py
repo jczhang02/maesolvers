@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 from maesolvers.core._params import boolean, nonnegative, positive
 from maesolvers.core.boundary import Dirichlet, Transport
-from maesolvers.core.domains import Domain, Field
+from maesolvers.core.domains import Domain, Field, GradientField
 from maesolvers.core.problem import Problem
 from maesolvers.core.solver import DeclaresForms
 
@@ -77,9 +77,11 @@ class Batch:
         :func:`maesolvers.neural.functional.linearised`; None for the
         uniform density 1 and for another boundary condition. Not a tensor.
     density_gradient
-        ``grad g`` as numpy points of shape ``(..., d)`` to gradients of
-        shape ``(..., d)``: ``Transport.density_gradient``, or central
-        differences of ``density`` without one
+        ``grad g``, the numpy
+        :data:`~maesolvers.core.domains.GradientField` from points of shape
+        ``(..., d)`` to gradients of shape ``(..., d)``:
+        ``Transport.density_gradient``, or central differences of
+        ``density`` without one
         (:func:`~maesolvers.core.transport.target_density_gradient`); None
         when ``density`` is None. Not a tensor.
     """
@@ -94,7 +96,7 @@ class Batch:
     hessian_target: "torch.Tensor | None" = None
     weights: "torch.Tensor | None" = None
     density: "Field | None" = None
-    density_gradient: "Field | None" = None
+    density_gradient: "GradientField | None" = None
 
     def to(self, device: "torch.device | str") -> "Batch":
         """Return the batch with every tensor on ``device``; the other fields stay.

@@ -35,13 +35,16 @@ CPU thread. Table 4.2 trains on the CPU, as the comparison table does, so its
 seeds are those of ``DirichletKAN`` there; the others on a GPU
 (``CUDA_VISIBLE_DEVICES`` picks it) unless ``--accelerator cpu`` says
 otherwise. The receipts were made on a100server from the repository root by
-(kan.md, Rerun)::
+(kan.md, Rerun), Tables 4.3 and 4.4, on random points, with one seed per
+worker, since at d4a8a71 a worker's later seeds reused the exact solution at
+its first seed's points (kan.md, Receipts and a fix)::
 
-    python benchmarks/run_kan.py 4.2 --out ...
-    env CUDA_VISIBLE_DEVICES=3 python benchmarks/run_kan.py 4.3 --workers 3 --out ...
-    env CUDA_VISIBLE_DEVICES=3 python benchmarks/run_kan.py 4.4 --workers 4 --out ...
+    python benchmarks/run_kan.py 4.2 --workers 10 --out ...
+    env CUDA_VISIBLE_DEVICES=1 python benchmarks/run_kan.py 4.3 --seeds 0 1 2 3 4 \\
+        --workers 5 --out ...   # seeds 5 to 9 on GPU 0, then concatenated
+    env CUDA_VISIBLE_DEVICES=2 python benchmarks/run_kan.py 4.4 --workers 10 --out ...
     env CUDA_VISIBLE_DEVICES=2 python benchmarks/run_kan.py 4.8 --seeds 0 1 2 3 4 \\
-        --workers 5 --out ...   # seeds 5 to 9 on another GPU, then concatenated
+        --workers 5 --out ...   # seeds 5 to 9 on GPU 0, then concatenated
     python benchmarks/run_kan.py --summary   # the bands of every CSV, for kan.md
 
 and alike for the other tables.

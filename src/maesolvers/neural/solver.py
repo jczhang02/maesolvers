@@ -26,7 +26,7 @@ import numpy as np
 from maesolvers.core._params import integer, positive
 from maesolvers.core.boundary import Dirichlet, Transport
 from maesolvers.core.callbacks import Callback
-from maesolvers.core.domains import Domain, Field
+from maesolvers.core.domains import Domain, Field, GradientField
 from maesolvers.core.problem import Problem
 from maesolvers.core.solver import Solution, Solver, Trace, check_part
 from maesolvers.core.transport import target_density_gradient
@@ -64,7 +64,7 @@ class _Context:
     f_boundary: np.ndarray
     target: Domain | None
     density: Field | None = None
-    density_gradient: Field | None = None
+    density_gradient: GradientField | None = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -92,7 +92,11 @@ class NeuralSolver(Solver[_Context, _Trained]):
     when its network, loss and sampler do (ADR 0003; an optimizer does not
     depend on the problem); a preset also declares its support on the
     class. It handles the equation forms its loss declares (ADR 0009),
-    such as the target density of :class:`~maesolvers.neural.losses.HausdorffLoss`.
+    such as the target density of :class:`~maesolvers.neural.losses.HausdorffLoss`;
+    :meth:`handled_forms` reads the loss only, not the solver's class, so a
+    subclass that overrides :meth:`setup` or ``_batch`` and drops a form's
+    data from the :class:`~maesolvers.neural.losses.Batch` (``density``)
+    still accepts that form unless it overrides :meth:`handled_forms` too.
 
     Parameters
     ----------
