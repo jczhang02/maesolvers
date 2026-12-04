@@ -77,7 +77,8 @@ The parts compose with the others: `LegendreKAN` and `PINNLoss` work in any dime
 - Section 3.2 calls both point sets random: below eq. (3.4) the interior points are "the randomly sampled points in the domain", below eq. (3.6) the boundary points "the randomly sampled points on the boundary".
   Figure 3.1 draws a lattice on the unit square for Examples 4.1 and 4.3, with the boundary points along its sides, and random points in the disk of Example 4.2.
   The paper does not say how the "$100 \times 100$ sampling points" of Table 4.1 split into interior and boundary points.
-  The preset follows the figure, not the text: it takes the closed $100 \times 100$ grid, its $396$ side nodes the boundary points, and so do the reproduction's runs on the square and the cubes (`benchmarks/kan.md`, Conventions that differ).
+  The preset follows the figure, not the text: it takes the closed $100 \times 100$ grid, its $396$ side nodes the boundary points, as do the reproduction's runs on the square.
+  The runs on the 3D and 4D cubes take closed grids too, $50^3$ and $25^4$ nodes, with no figure behind them: Figure 3.1 is 2D only, and the reading rests on the counts (`benchmarks/kan.md`, Conventions that differ).
 - The paper gives no initialisation (above) and no data type; the training is in float64, as every neural solver of the library (ADR 0008).
 
 ## Known limits
