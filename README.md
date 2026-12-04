@@ -300,6 +300,8 @@ The equation term, which the paper prints as a sum, explains part of the gap: re
 The convex PINN of Caboussat-Peruso 2025 (`TransportICNN`) reaches the statistical level on T12 for the errors of Table 2's L-BFGS row: the root mean square error of $\nabla u$ is $2.1 \times 10^{-3}$ ($5$% to $95$%: $1.4 \times 10^{-3}$ to $3.8 \times 10^{-3}$) over seeds $0$ to $9$, against a mean of $2.67 \times 10^{-3}$ over the paper's ten runs, which also lies, just, inside the bootstrap band of our mean ($1.8 \times 10^{-3}$ to $2.8 \times 10^{-3}$).
 The agreement is in the errors only: the same row's final loss is a mismatch, and Finding 3 suggests that the error agreement may be in part a coincidence.
 Its Adam row and the final losses are a mismatch: the paper's L-BFGS loss lies ten times below both our trained seeds and the level the exact map leaves at independent random points on the two boundaries, and our Adam trains further than the paper's (`benchmarks/icnn.md`, Findings 3 and 4).
+The C-PINN of Hu-Jin-Li 2026 (`CPINN`) is a mismatch on T1 against its Table 4.8, in the better direction: over seeds $0$ to $9$ it reaches the table's last target, an $\ell^2$ error of $5 \times 10^{-5}$, after $2125$ epochs ($5$% to $95$%: $2010$ to $2348$) and two Newton linearisations, where the paper needs $28590$ epochs and $28$, and after the preset's $40000$ steps its max error is $1.7 \times 10^{-6}$ ($1.0 \times 10^{-6}$ to $4.8 \times 10^{-5}$).
+The first linearisation after our Poisson warm-up does what takes the paper ten; the paper gives neither its warm-up nor how its ansatz meets the boundary data ([`benchmarks/c_pinn.md`](benchmarks/c_pinn.md), Finding 1).
 
 <details>
 <summary><strong>Redraw the figure</strong></summary>

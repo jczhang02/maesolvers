@@ -102,9 +102,17 @@ The preset takes the parameters of its parts flat: `CPINN(width=32, seed=3)` is 
   `evaluate` reports the non-convex fraction of the trained network.
 - The lift interpolates $g$ by polynomials, so data that are not smooth along an edge are met only approximately; `result.info["network"]["lift_boundary_misfit"]` says by how much, and that misfit stays in $u$ on the boundary.
 - The cost: every step takes the Hessian of the ansatz at $10000$ points.
-  On a100server one step takes several seconds on one CPU thread and about $0.2$ to $0.4$ s on an A100, where it is bound by kernel launches, not by the GPU, so $40000$ steps take hours on a GPU and days on one CPU thread ([`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.md), Cost).
+  On a100server one step takes $3.6$ to $5.2$ s on one CPU thread and $0.2$ to $0.3$ s on an A100, where it is bound by kernel launches, not by the GPU, so $40000$ steps take about three hours on a GPU and two days or more on one CPU thread ([`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.md), Cost).
+- Adam at a fixed learning rate does not settle: from about epoch $8500$ on, the error spikes by more than ten times every few hundred epochs and recovers, so the error after the last step depends on the time since the last spike ([`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.md), Finding 2).
 - The training is deterministic only on one machine with one torch thread count and one device; `result.info` records `device` and `threads`.
 
 ## Reproduction
 
-At the levels of ADR 0002, as [`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.md) states them: RESULTS PENDING.
+At the levels of ADR 0002, as [`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.md) states them:
+
+| Problem | Source | Level | Ours over seeds $0$ to $9$, median $[5, 95]$% |
+|---|---|---|---|
+| T1 | Hu-Jin-Li 2026, Table 4.8: epochs, Newton iterations and seconds to four $\ell^2$ errors, with the $\ell^2$ and $\ell^\infty$ errors there | mismatch, in the better direction | $2125$ $[2010, 2348]$ epochs and $2$ linearisations to $\ell^2 \le 5 \times 10^{-5}$, against $28590$ and $28$; max error after $40000$ steps $1.66 \times 10^{-6}$ $[1.02 \times 10^{-6}, 4.85 \times 10^{-5}]$ on the shared grid |
+
+The first linearisation after the Poisson warm-up takes the error from about $5.8 \times 10^{-3}$ to a few $10^{-4}$ in $50$ steps, which takes the paper about ten linearisations; the paper gives neither its warm-up nor how it meets the boundary data, and we did not tune ours toward the table (`benchmarks/c_pinn.md`, Finding 1).
+No value is pinned in `tests/test_reproduction.py`: a mismatch gives no number to pin.
