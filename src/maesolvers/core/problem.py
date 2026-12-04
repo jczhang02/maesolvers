@@ -12,6 +12,13 @@ from maesolvers.core.domains import Domain, Field
 Observable = Callable[[Field], float]
 """Maps a solution ``u`` (a :data:`Field`) to one number, such as ``u(0, 0)``."""
 
+EQUATION_FORMS = frozenset({"target_density"})
+"""Every equation form a problem can have, the names a ``forms`` declaration takes.
+
+``"target_density"``: a :class:`~maesolvers.core.boundary.Transport` problem
+with a ``density`` (ADR 0009).
+"""
+
 
 @dataclass(frozen=True, eq=False)
 class Problem:
@@ -30,7 +37,8 @@ class Problem:
     f
         Right-hand side, positive or zero; a :data:`Field`. For a
         :class:`~maesolvers.core.boundary.Transport` problem it is the source
-        density; the target density is uniform 1 on the target.
+        density, a function of ``x`` alone, and the target density is
+        ``Transport.density`` (uniform 1 on the target when None).
     boundary
         :class:`~maesolvers.core.boundary.Dirichlet` or
         :class:`~maesolvers.core.boundary.Transport`.
@@ -100,3 +108,29 @@ class Problem:
         return (
             f"Problem({self.name!r}, {self.domain!r}, {type(self.boundary).__name__})"
         )
+
+
+def equation_forms(problem: Problem) -> frozenset[str]:
+    """Return the equation forms of a problem, what its equation has beyond ``f(x)``.
+
+    The forms of ADR 0009. A solver solves a problem only if it, and every
+    part it is composed of, declares each of these forms in its class
+    variable ``forms``; a problem with none, as every catalogue problem, is
+    one that every solver may support.
+
+    Parameters
+    ----------
+    problem
+        Any problem.
+
+    Returns
+    -------
+    frozenset of str
+        ``"target_density"`` for a
+        :class:`~maesolvers.core.boundary.Transport` problem with a
+        ``density``; empty otherwise.
+    """
+    boundary = problem.boundary
+    if isinstance(boundary, Transport) and boundary.density is not None:
+        return frozenset({"target_density"})
+    return frozenset()
