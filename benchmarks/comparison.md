@@ -1,12 +1,12 @@
 # Comparison table: every preset on the shared test set
 
 The comparison table (GLOSSARY: 对比表) runs every preset of `maesolvers.SOLVERS` with its defaults on the shared test set T1, T2, T20, T8, T12, T9, T10, and measures each run with `evaluate` (ADR 0007).
-It carries no published numbers; those are in the reproduction tables (`standard_fd.md`, `monotone17.md`, `monotone19.md`, `hybrid.md`, `filtered.md`, `multigrid.md`, `bfo2014.md`, `chen_wan_lin2018.md`, `feng_jensen2017.md`, `penalty_mlp.md`, `icnn.md`).
+It carries no published numbers; those are in the reproduction tables (`standard_fd.md`, `monotone17.md`, `monotone19.md`, `hybrid.md`, `filtered.md`, `multigrid.md`, `bfo2014.md`, `chen_wan_lin2018.md`, `feng_jensen2017.md`, `ma_lbr.md`, `penalty_mlp.md`, `icnn.md`).
 README's section "Comparison" shows the tables; this file says how they were made and what they show.
 
 ## Receipt
 
-- `comparison.csv`, one row per run: one per classical preset and problem, one per neural preset, problem and seed, and one row with status `unsupported` and the reason for each pair a preset does not support ($200$ runs and $51$ unsupported pairs).
+- `comparison.csv`, one row per run: one per classical preset and problem, one per neural preset, problem and seed, and one row with status `unsupported` and the reason for each pair a preset does not support ($143$ runs and $47$ unsupported pairs).
   The columns are the fields of `evaluate`, the run's `converged`, `stop` (neural), `device`, `threads`, `cpu` (the CPU's model name), `commit` and `hparams` (the preset's `hparams` as JSON); `comparison.py` lists them and the statuses.
 - Written on a100server by `run_comparison.py` in one run of every preset at commit a717d42 on the branch of PR #76 (issue #34), clean checkout, in $5006$ s of wall time: `just remote-bg comparison-0-2 env CUDA_VISIBLE_DEVICES= python benchmarks/run_comparison.py --out /jczhang02/maesolvers-data/data/comparison-0.2.csv`, then copied here; its log is `/jczhang02/maesolvers-data/logs/comparison-0-2.log` on a100server. The rows of two presets removed since were dropped from the CSV; no run was repeated.
   The runs took $16$ worker processes, each with one CPU thread (`OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS` and torch's threads set to $1$), neural runs first, on a machine shared with other jobs.
@@ -16,6 +16,8 @@ README's section "Comparison" shows the tables; this file says how they were mad
   The times are $0.57$ to $1.37$ times the old ones (median $0.91$): the run differs in the load of the shared server, not in the work (`FDMultigrid` on T9, run alone before, takes $163$ s here against $155$ s).
 - One row was rerun after the release audit: `FDMonotone` on T9 (issue #27 follow-up), at commit ea81238 of the branch of the PR that made the default stencil follow the dimension, clean checkout: `just remote-bg fdmonotone-t9 python benchmarks/run_comparison.py --solvers FDMonotone --problems T9 --workers 1 --out /jczhang02/maesolvers-data/data/comparison-fdmonotone-t9.csv`, $52$ s; its row replaces the `unsupported` row (`3D: stencil=19`), and the three `FDMonotone` rows on T1, T2 and T20 read `"stencil": null` in `hparams` (the default is now `None`, which resolves to the $17$ points they ran with), with every other field unchanged.
   Before that change `FDMonotone`'s default stencil was the 2D one, so the table showed a refusal on T9 instead of the 3D scheme.
+- The `FDMALBR` rows were added with the preset (issue #43), at commit 9ec7827 of the branch `feat/ma-lbr`, clean checkout: `just remote-bg ma-lbr-comparison2 python benchmarks/run_comparison.py --solvers FDMALBR --workers 3 --out /jczhang02/maesolvers-data/data/feat-ma-lbr-comparison2.csv`, on a copy of this CSV, in about $61$ minutes of wall time; no other row was rerun, and every other row of the copy came back unchanged.
+  A first run at commit cefc3be, when `FDMALBR` started from `Newton`'s Poisson start, finished T1 and T2 and was stopped on T20 after an hour; its runs are in the same experiments, the one on T20 marked `KILLED` (Finding 10).
 - Every run is one MLflow run in the experiment `maesolvers-<preset in lower case>-<problem>` (for example `maesolvers-fdnewton-T1`, `maesolvers-dirichleticnn-T9`), named `comparison n=361` or `comparison seed=<s>` and tagged `benchmark=comparison`; the neural runs carry their training curves.
   The runs of the earlier receipts are in the same experiments under the same names, told apart by their commit tag.
 - `comparison.py` writes README's tables from the CSV (`just comparison-table`), with notes derived from the rows (the grid steps, the seeds, the machine, the reasons), and `tests/test_comparison.py` checks that README is current and that the CSV covers every preset on every problem of the shared test set, with seeds $0$ to $9$ for a neural preset, $n = 361$ for a classical one, the reason `unsupported_reason` gives for an unsupported pair, and the `hparams` the preset has now.
@@ -84,9 +86,9 @@ At $n = 361$ the damped Newton iteration of `FDFiltered` stops after $14$, $21$ 
 
 ### Finding 3: every classical preset and `PenaltyMLP` have non-convex points on T20; `DirichletICNN` has none
 
-On T20, $f = 0$ on the disk $\lvert x - x_0 \rvert < 0.2$, where the exact Hessian is $0$; the centred discrete Hessian of every classical preset has a negative smallest eigenvalue at $3.4$% (`FDPoisson`) to $10.9$% (`FDMixed`) of the interior nodes (`FDMultigrid` $5.7$%, after cycles that do not converge, Finding 7), as `monotone17.md` (Finding 6) and `filtered.md` record for single presets.
+On T20, $f = 0$ on the disk $\lvert x - x_0 \rvert < 0.2$, where the exact Hessian is $0$; the centred discrete Hessian of every classical preset has a negative smallest eigenvalue at $3.4$% (`FDPoisson`) to $10.9$% (`FDMixed`) of the interior nodes (`FDMultigrid` $5.7$%, after cycles that do not converge, Finding 7; `FDMALBR` $9.0$%, after a Newton iteration that does not converge, Finding 10), as `monotone17.md` (Finding 6) and `filtered.md` record for single presets.
 `DirichletICNN` is convex by construction ($0$ on every problem); `PenaltyMLP` penalises only negative $u_{xx}$ and $u_{yy}$ and has non-convex points on T1, T2 and T20.
-On T2, `FDNewton` reaches its known non-convex root ($1.09$% of the nodes, `standard_fd.md`, Finding 2); the monotone, hybrid and filtered schemes have $10$ non-convex nodes ($0.0077$%), while `FDPoisson` and `FDMultigrid` have none (`FDMultigrid` had $6$ when it stopped after two cycles, `multigrid.md`, Finding 4).
+On T2, `FDNewton` reaches its known non-convex root ($1.09$% of the nodes, `standard_fd.md`, Finding 2); the monotone, hybrid, filtered and MA-LBR schemes have $10$ non-convex nodes ($0.0077$%), while `FDPoisson` and `FDMultigrid` have none (`FDMultigrid` had $6$ when it stopped after two cycles, `multigrid.md`, Finding 4).
 In one solve of `FDMonotone` outside this receipt, not recorded, these nodes lay within four grid steps of the corner $(1, 1)$, where the gradient blows up.
 `FDSemiLagrangian`'s $8.8$% on T20 (smallest eigenvalue $-2.5 \times 10^{-2}$) measures its Hessian fit, not its solution: its discrete Hessian is the least-squares fit of a symmetric matrix to its second differences along $64$ directions, and a fit to nonnegative differences can be indefinite (one unit difference and the others $0$ fit the eigenvalues $-1/64$ and $3/64$), worst where they are nearly all $0$, in the flat disk and next to kinks.
 At its root every second difference is at least $-8.1 \times 10^{-4}$ (a trace of Howard's stopping tolerance, $10^{-6}$ in $u$ divided by $k^2 / 2$), and at the $95.2$% of the nodes where all of them are at least $-10^{-8}$, $4.0$% still have a fitted eigenvalue below $-10^{-6}$, down to $-2.5 \times 10^{-2}$ (`feng_jensen2017_checks.csv`, row `fit` T20, a solve with $4$ threads whose fraction is $8.9$%, the rounding of the Krylov solves differing; `feng_jensen2017.md`, Finding 3).
@@ -106,7 +108,7 @@ The time median on T10 ($146$ s) is short because most seeds stop early, not bec
 
 ### Finding 6: cost
 
-At $n = 361$ (`FDMonotone` on T9 at $n = 31$: $47$ s, $27000$ unknowns) the classical presets take $0.77$ s (`FDMultigrid` on T1) to $258$ s (`FDMixed` on T20) on one thread, with $129600$ unknowns on the square and $102328$ on the disk, and `FDMultigrid` $163$ s on T9, with $46656000$ unknowns; the neural presets take $345$ s to $1186$ s per seed (medians), except where their seeds stop early: `DirichletICNN` on T10 ($146$ s, Finding 5); `TransportICNN` runs its full $2000$ steps on T12 in $171$ s.
+At $n = 361$ (`FDMonotone` on T9 at $n = 31$: $47$ s, $27000$ unknowns) the classical presets take $0.77$ s (`FDMultigrid` on T1) to $258$ s (`FDMixed` on T20) on one thread, but for `FDMALBR`, $548$ s to $3598$ s on a loaded server (Finding 10), with $129600$ unknowns on the square and $102328$ on the disk, and `FDMultigrid` $163$ s on T9, with $46656000$ unknowns; the neural presets take $345$ s to $1186$ s per seed (medians), except where their seeds stop early: `DirichletICNN` on T10 ($146$ s, Finding 5); `TransportICNN` runs its full $2000$ steps on T12 in $171$ s.
 On T1, T2 and T20 the neural presets' median errors are two to four orders of magnitude above the best classical preset's.
 The cheapest accurate classical preset differs by problem: `FDPoisson` on T1 ($2.5$ s, $5.28 \times 10^{-7}$), `FDHybrid` on T2 ($4.18 \times 10^{-5}$ in $129$ s, against $5.41 \times 10^{-3}$ for `FDPoisson`), `FDPoisson` on T20 ($1.59 \times 10^{-5}$ in $33$ s).
 
@@ -126,7 +128,17 @@ $n = 361$ is not a power of $2$, so its grids ($361, 181, 91, 46, 23, 12, 6, 3, 
 
 At $n = 361$ and $m = 4$, `FDSemiLagrangian` reaches $3.9 \times 10^{-3}$ on T1, $2.2 \times 10^{-3}$ on T2 and $1.1 \times 10^{-3}$ on T20, in $4$ to $8$ steps of Howard's algorithm and $20$ s to $31$ s; on T8, $9.0 \times 10^{-6}$ in $3$ steps and $17$ s.
 The error is that of the interpolation at the stencil ends, of order $(h / k)^2 = 1/16$ times the second derivatives, which does not fall with $h$ at a fixed $m$; `feng_jensen2017.md` shows that the paper's best $m$ grows with the refinement for the same reason.
-On T2 it is the third most accurate of the classical presets that converge, after `FDHybrid` and `FDMonotone`, and it is the only monotone preset that runs on the disk of T8.
+Of the classical presets that converge on T2 it is the fifth most accurate, after `FDMALBR`, `FDHybrid`, `FDMixed` and `FDMonotone`, and it is the only monotone preset that runs on the disk of T8.
+
+### Finding 10: `FDMALBR` is the most accurate preset on T2 and T20, and the slowest classical one
+
+`FDMALBR` reaches $4.01 \times 10^{-6}$ on T2, ten times below `FDHybrid`'s $4.18 \times 10^{-5}$, in $3$ Newton steps from the monotone root, with $10$ non-convex nodes ($0.0077$%), as many as the monotone, hybrid and filtered schemes.
+On T1 it reaches $7.01 \times 10^{-7}$, the error of `FDMixed` to six digits.
+On T20 its error, $4.19 \times 10^{-6}$, is below every other preset's ($1.59 \times 10^{-5}$ for `FDPoisson`), but Newton stops after $23$ steps with `converged` False, so its cell carries `\*`: on the disk $f = 0$, where the derivatives of the operator vanish, and the line search stalls as on the flat test of the reproduction (`ma_lbr.md`, Finding 4); $9.0$% of its nodes are non-convex (Finding 3).
+Its times, $548$ s, $1141$ s and $3598$ s, were measured on a loaded server (load average above $100$ on $128$ cores during the run).
+In a profile of `FDMALBR(n=361).solve(T1)` outside this receipt, at the same commit and not recorded, the start `FDMonotone` took $397$ s of $477$ s, most of it in the sparse LU solves of its $14$ Newton steps, and the $3$ steps on `MALBR` about $80$ s; the same `FDMonotone` solve alone took $406$ s there, against $52$ s in this table.
+So most of the gap to the other presets' times is the load, and most of the rest is the start.
+From `Newton`'s Poisson start (commit cefc3be, in MLflow) T1 and T2 took $77$ s and $175$ s, with the same errors to nine digits, but on T20 that run did not finish in an hour (`ma_lbr.md`, Finding 2).
 
 ## Rerun
 
