@@ -570,6 +570,7 @@ What each part does:
 - A sampler's `sample(problem, rng)` returns a `Collocation` and must draw only from `rng`, so that the seed decides the points.
   A `Collocation` has a third field, `target_boundary`, empty by default: a sampler for a transport loss that compares point sets fills it with points on the target's boundary, as `TransportSampler` does, and the solver passes them on as `batch.target_boundary`.
 - `supports(problem)` says which problems a part handles; the solver supports a problem when its network, loss and sampler all do.
+  A problem with an equation form (ADR 0009), such as a target density (Transport problems, below), is supported only when the loss declares the form in its class variable `forms`, whatever its `supports` checks.
   A loss supports the Dirichlet problems by default, because `batch.g` is Dirichlet data; `LaplacianPenaltyLoss` reads it and so keeps the default, and a loss for another boundary condition overrides `supports` and does not read `batch.g`.
   `UniformSampler` asks the domain for `BoundarySampling`, and `HardDirichlet` for `BoundaryDistance` as well, protocols of `maesolvers.core` that `Box`, `Disk` and `CutQuarterDisk` implement; `Ellipse` implements `BoundarySampling` only.
 - `__post_init__` checks every parameter with `integer`, `positive`, `nonnegative` or `boolean`, and a part it takes with `check_part`, as the shipped parts do: `PlusQuadratic(network=MLP)`, the class for an instance, then fails at construction with a message that says to write `MLP(...)`.
@@ -620,7 +621,7 @@ assert from_config(mine.hparams) == mine
 
 ## Transport problems
 
-T12 and T16 carry the boundary condition `Transport(target)`: $\nabla u$ maps the domain onto the target set, the second boundary value problem of optimal transport, with a uniform target density $1$.
+T12 and T16 carry the boundary condition `Transport(target)`: $\nabla u$ maps the domain onto the target set, the second boundary value problem of optimal transport, with a uniform target density $1$; `Transport(target, density=g)` gives the target a density (A target density, below).
 Its solution is unique up to a constant, so `evaluate` subtracts each side's mean before it takes the errors of $u$ (ADR 0007).
 The papers on these problems report the error of the transport map $\nabla u$ instead (Benamou-Froese-Oberman 2014, Tables 1 and 2; Caboussat-Peruso 2025, Table 2), which `gradient_map_error` in `maesolvers.metrics` measures, outside `evaluate`.
 `maesolvers.core` holds the geometry of the target sets `Box`, `Disk` and `Ellipse` as pure functions: `signed_distance` (positive outside the target, negative inside, as $H$ in Benamou-Froese-Oberman 2014), `support_function` ($H^\ast(n)$, the largest $y \cdot n$ over the target) and `closest_boundary_point` (the nearest boundary point and the outward unit normal there).
@@ -723,6 +724,64 @@ result = solver.solve(problem)  # UserWarning: the mass balance is unchecked
 print(result.info["converged"], result.info["u_anchor"])
 ```
 
+### A target density
+
+`Transport(target, density=g)` gives the target set a density $g$, and the equation becomes $\det D^2 u = f / g(\nabla u)$, with `f` the source density.
+Mass balance then asks $\int_X f = \int_Y g$, and `check_mass_balance` integrates `density` over the target to check it.
+$g$ must be positive on all of $\mathbb{R}^d$, not only on the target, because the iterates of $\nabla u$ leave the target.
+`density_gradient` may give $\nabla g$; without it a solver that needs it takes central differences (`target_density_gradient` in `maesolvers.core`).
+
+A target density is an equation form (ADR 0009): `equation_forms(problem)` returns `{"target_density"}`, and a solver solves the problem only if it, and each part that decides what the problem means (the scheme, the loss), declares the form in its class variable `forms`.
+`TransportICNN` does, through its `HausdorffLoss`; every other preset refuses the problem, its `supports` False and its `solve` raising `UnsupportedProblemError` with the form's name, rather than solving it as if $g = 1$.
+The example is test problem 1 of #97: the unit square onto itself with $g(y) = \exp(\lvert y \rvert^2 / 2)$ and $u = \lvert x \rvert^2 / 2 - \cos(\pi x_1) \cos(\pi x_2) / (5 \pi^2)$, whose gradient maps each side of the square onto itself.
+
+```python
+import numpy as np
+
+from maesolvers import (
+    Box,
+    FDTransport,
+    Problem,
+    Transport,
+    TransportICNN,
+    UnsupportedProblemError,
+)
+from maesolvers.core import check_mass_balance, equation_forms
+
+square = Box((0.0, 0.0), (1.0, 1.0))
+
+
+def g(y):
+    return np.exp(0.5 * np.sum(y**2, axis=-1))
+
+
+def transport_map(x):  # grad u
+    s, c = np.sin(np.pi * x), np.cos(np.pi * x)
+    wave = np.stack([s[..., 0] * c[..., 1], c[..., 0] * s[..., 1]], axis=-1)
+    return x + wave / (5 * np.pi)
+
+
+def f(x):  # det D^2 u g(grad u)
+    c = np.prod(np.cos(np.pi * x), axis=-1) / 5
+    s = np.prod(np.sin(np.pi * x), axis=-1) / 5
+    return ((1 + c) ** 2 - s**2) * g(transport_map(x))
+
+
+density_problem = Problem("density", square, f, Transport(square, density=g))
+check_mass_balance(density_problem)  # the integral of f is that of g over the target
+print(equation_forms(density_problem))  # frozenset({'target_density'})
+assert TransportICNN().supports(density_problem)
+assert not FDTransport().supports(density_problem)
+try:
+    FDTransport().solve(density_problem)
+except UnsupportedProblemError as error:
+    print(error)  # ... its equation has the form target_density, which ...
+```
+
+`HausdorffLoss` puts $g(\nabla u)$ into its residual, $\det D^2 u - f / g(\nabla u)$, the equation of Caboussat-Peruso 2025.
+`g` is a numpy function, so the loss evaluates it through its linearisation at the detached current $\nabla u$, $g(p_0) + \nabla g(p_0) \cdot (p - p_0)$ (`functional.linearised`), rebuilt at every evaluation of the loss: its value and its first derivative in the network's parameters are those of $g(\nabla u)$, which is all the optimizers use.
+`benchmarks/icnn.md` (Target density) compares `TransportICNN` on this problem with the same run with $g = 1$.
+
 ### Declare Transport support
 
 A solver supports transport problems as it supports any other.
@@ -734,6 +793,10 @@ A composed solver (`NeuralSolver`, or a scheme with an iteration) has no hook ye
 Its default `rtol` of $10^{-3}$ suits a smooth $f$; for an $f$ that jumps, which the quadrature resolves only to about the jump over the number of nodes ($10^{-2}$ at the default $64$), pass a larger `rtol`, more `points` or the `mass`.
 A scheme reads the target from `problem.boundary.target`: the scheme of Benamou-Froese-Oberman 2014 writes the condition at a boundary node as the largest $\nabla u \cdot n - H^\ast(n)$ over a set of directions $n$, with $H^\ast(n) =$ `support_function(target, n)` computed once per solve.
 A loss reads it from `batch.target`; this one penalises the squared signed distance of $\nabla u$ at the boundary points, on top of the equation's residual.
+It checks only that the problem is a transport problem and declares no form, so it refuses the problem with a target density above: its residual $\det D^2 u - f$ would solve that problem as if $g = 1$.
+A loss whose residual reads `batch.density`, the numpy $g$ (None for the uniform density), and `batch.density_gradient`, declares `forms = frozenset({"target_density"})` in its class body.
+The declaration counts only on the class that writes it: a subclass of `HausdorffLoss`, which may change the residual, refuses the density until it declares the form again.
+A solver from scratch declares the forms it handles the same way, a scheme too, and a scheme under an iteration handles a form only when the iteration's class (a preset's own, not only its base's), its scheme and its `start` all declare it.
 
 ```python
 from dataclasses import dataclass
@@ -778,6 +841,7 @@ transport = NeuralSolver(
     max_steps=20,
 )
 assert transport.supports(T12) and not transport.supports(T1)
+assert not transport.supports(density_problem)  # it declares no target density
 check_mass_balance(T12)  # a composed solver does not check it itself
 result = transport.solve(T12)
 points = shared_grid(T12.domain)
