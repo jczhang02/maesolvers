@@ -20,6 +20,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from maesolvers.core.problem import Problem
+from maesolvers.core.solver import DeclaresForms
 
 _POLISH = 3
 """Newton steps that polish the root of the quartic after the eigenvalue solve."""
@@ -123,7 +124,7 @@ def monge_ampere_projection(hessians: np.ndarray, f: np.ndarray) -> np.ndarray:
     return np.einsum("mij,mj,mkj->mik", vectors, lam, vectors)
 
 
-class Projection(ABC):
+class Projection(DeclaresForms, ABC):
     """Base class of every projection part (ADR 0004).
 
     A subclass is decorated with ``@dataclass(frozen=True, kw_only=True)``;
@@ -131,7 +132,12 @@ class Projection(ABC):
     :attr:`~maesolvers.core.solver.Solver.hparams` record it and jsonargparse
     builds it from a ``class_path`` (ADR 0005). It implements
     :meth:`__call__`, and overrides :meth:`supports` if it does not handle
-    every problem.
+    every problem. The projection decides which equation the splitting
+    solves, ``det Q = f`` for :class:`MongeAmpereProjection`, so a
+    projection that takes an equation form into account (ADR 0009) declares
+    it in the class variable ``forms``
+    (:class:`~maesolvers.core.solver.DeclaresForms`); without the
+    declaration :meth:`supports` is False for problems with that form.
     """
 
     def supports(self, problem: Problem) -> bool:

@@ -194,6 +194,7 @@ def test_the_resampler_is_due_every_few_epochs():
 # The splitting solver and the preset
 
 
+_LOSS = RitzLoss(boundary_weight=100.0)
 _PROJECTION = MongeAmpereProjection()
 _START = PoissonRitzLoss(boundary_weight=100.0)
 _RESAMPLER = VoronoiResampler(cells=30, every=10)
@@ -202,6 +203,7 @@ _PRETRAIN = Adam(lr=1e-3)
 
 def _composed(
     *,
+    loss: Loss = _LOSS,
     projection: Projection = _PROJECTION,
     start: Loss | None = _START,
     resampler: Resampler | None = _RESAMPLER,
@@ -210,7 +212,7 @@ def _composed(
     """The parts of the preset's defaults; a part you pass replaces its default."""
     return SplittingSolver(
         network=ICNN(width=10, depth=4),
-        loss=RitzLoss(boundary_weight=100.0),
+        loss=loss,
         sampler=UniformSampler(interior_points=3000, boundary_points=300),
         optimizer=LBFGS(history_size=25),
         projection=projection,
@@ -291,6 +293,45 @@ def test_the_composed_solver_supports_what_every_part_supports():
     assert not DeepRitzSplitting().supports(T9)  # the projection is 2D
     assert not DeepRitzSplitting().supports(T12)  # the Poisson start is Dirichlet
     assert _composed(start=None).supports(T12)  # the Ritz loss takes Transport
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class _DensityRitzLoss(RitzLoss):
+    forms = frozenset({"target_density"})
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class _DensityPoissonLoss(PoissonRitzLoss):
+    forms = frozenset({"target_density"})
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class _DensityProjection(MongeAmpereProjection):
+    forms = frozenset({"target_density"})
+
+
+def test_the_solver_handles_a_form_only_if_its_loss_start_and_projection_do():
+    assert DeepRitzSplitting().handled_forms() == frozenset()
+    loss, start, projection = (
+        _DensityRitzLoss(),
+        _DensityPoissonLoss(),
+        _DensityProjection(),
+    )
+    density = frozenset({"target_density"})
+    assert (
+        _composed(loss=loss, start=start, projection=projection).handled_forms()
+        == density
+    )
+    assert (
+        _composed(loss=loss, start=None, projection=projection).handled_forms()
+        == density
+    )
+    for solver in (
+        _composed(start=start, projection=projection),
+        _composed(loss=loss, projection=projection),
+        _composed(loss=loss, start=start),
+    ):
+        assert solver.handled_forms() == frozenset()
 
 
 def test_the_schedule_falls_from_70_to_4_lbfgs_epochs_in_200_epochs():

@@ -268,6 +268,21 @@ class SplittingSolver(NeuralSolver):
             and (self.resampler is None or self.resampler.supports(problem))
         )
 
+    def handled_forms(self) -> frozenset[str]:
+        """Return the equation forms the loss, the start and the projection all handle.
+
+        Each of the three decides which equation a solve fits (ADR 0009), so
+        the solver handles a form only if every one of them declares it.
+
+        Returns
+        -------
+        frozenset of str
+        """
+        forms = self.loss.handled_forms() & self.projection.handled_forms()
+        if self.start is not None:
+            forms &= self.start.handled_forms()
+        return forms
+
     def _stage_optimizer(self, stage: int) -> Optimizer:
         """Return the optimizer of one training: ``pretrain``, then ``optimizer``."""
         pretraining = self.pretraining(stage)
