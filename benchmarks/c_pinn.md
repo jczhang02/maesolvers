@@ -120,4 +120,4 @@ Figure 4.17 does not confirm a fixed schedule either: its spikes are irregular (
 One step takes the Hessian of the ansatz at the $10000$ collocation points by automatic differentiation, in float64.
 On a100server, with the server shared, a step took about $0.2$ to $0.3$ s on an A100 used by one or two processes, $0.29$ s with ten, and $3.6$ to $5.2$ s on one CPU thread, where the elementwise operations of the network's Hessian, memory-bound at $10000 \times 64$ values each, take most of it.
 A training of the preset's $40000$ steps therefore takes about three hours on the GPU and two days or more on one CPU thread.
-The comparison table runs every neural preset on one CPU thread with its defaults; `CPINN`'s runs there are the subject of the open question in the pull request.
+The comparison table runs every neural preset on one CPU thread with its defaults, so each of `CPINN`'s $30$ runs there (T1, T2 and T20, seeds $0$ to $9$) takes about two days of CPU time.
