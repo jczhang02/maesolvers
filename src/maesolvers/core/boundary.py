@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import KW_ONLY, dataclass
 
-from maesolvers.core.domains import Domain, Field
+from maesolvers.core.domains import Domain, Field, GradientField
 
 
 @dataclass(frozen=True)
@@ -54,8 +54,9 @@ class Transport:
         iterates of ``grad u`` leave the target; None for the uniform
         density 1. Keyword-only.
     density_gradient
-        ``grad g``, mapping points of shape ``(..., d)`` to gradients of
-        shape ``(..., d)``, or None for central differences of ``density``
+        ``grad g``, a :data:`~maesolvers.core.domains.GradientField` from
+        points of shape ``(..., d)`` to gradients of shape ``(..., d)``, or
+        None for central differences of ``density``
         (:func:`~maesolvers.core.transport.target_density_gradient`).
         Keyword-only; only with a ``density``.
 
@@ -71,7 +72,7 @@ class Transport:
     target: Domain
     _: KW_ONLY
     density: Field | None = None
-    density_gradient: Field | None = None
+    density_gradient: GradientField | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.target, Domain):
