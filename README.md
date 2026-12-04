@@ -210,39 +210,39 @@ For `FDSemiLagrangian` that Hessian is a least-squares fit to its second differe
 <!-- comparison table: written by benchmarks/comparison.py, do not edit -->
 **Max error at the primary points**
 
-| Problem | `FDNewton` | `FDPoisson` | `FDMonotone` | `FDHybrid` | `FDFiltered` | `FDMixed` | `FDMultigrid` | `FDTransport` | `FDSemiLagrangian` | `PenaltyMLP` | `DirichletICNN` | `TransportICNN` |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| T1 | $5.28 \times 10^{-7}$ ($361$) | $5.28 \times 10^{-7}$ ($361$) | $4.40 \times 10^{-4}$ ($361$) | $1.57 \times 10^{-6}$ ($361$) | $9.68 \times 10^{-5}$ ($361$) \* | $7.01 \times 10^{-7}$ ($361$) | $6.81 \times 10^{-7}$ ($361$) | Transport only | $3.89 \times 10^{-3}$ ($361$) | $7.06 \times 10^{-3}$ $[4.57 \times 10^{-3}, 1.66 \times 10^{-2}]$, $9/10$ | $5.14 \times 10^{-5}$ $[2.02 \times 10^{-5}, 1.93 \times 10^{-4}]$, $10/10$ | Transport only |
-| T2 | $2.22 \times 10^{-2}$ ($361$) | $5.41 \times 10^{-3}$ ($361$) | $3.26 \times 10^{-4}$ ($361$) | $4.18 \times 10^{-5}$ ($361$) | $1.34 \times 10^{-4}$ ($361$) \* | $2.13 \times 10^{-4}$ ($361$) | $5.41 \times 10^{-3}$ ($361$) | Transport only | $2.25 \times 10^{-3}$ ($361$) | $1.21 \times 10^{-1}$ $[7.46 \times 10^{-2}, 1.88 \times 10^{-1}]$, $0/10$ | $8.31 \times 10^{-1}$ $[5.64 \times 10^{-2}, 1.20 \times 10^{3}]$, $0/10$ | Transport only |
-| T20 | $5.48 \times 10^{-5}$ ($361$) | $1.59 \times 10^{-5}$ ($361$) | $6.60 \times 10^{-4}$ ($361$) | $2.97 \times 10^{-5}$ ($361$) | $4.48 \times 10^{-5}$ ($361$) \* | $1.08 \times 10^{-4}$ ($361$) | $1.69 \times 10^{-5}$ ($361$) \* | Transport only | $1.06 \times 10^{-3}$ ($361$) | $4.34 \times 10^{-3}$ $[3.65 \times 10^{-3}, 7.93 \times 10^{-3}]$, $0/10$ | $1.35 \times 10^{-2}$ $[4.25 \times 10^{-3}, 2.45 \times 10^{-2}]$, $0/10$ | Transport only |
-| T8 | $3.26 \times 10^{-13}$ ($361$) | $1.55 \times 10^{-12}$ ($361$) | not on a Disk | not on a Disk | not on a Disk | not on a Disk | not on a Disk | Transport only | $9.02 \times 10^{-6}$ ($361$) | $5.04 \times 10^{-3}$ $[3.90 \times 10^{-3}, 8.96 \times 10^{-3}]$, $5/10$ | $6.61 \times 10^{-6}$ $[2.88 \times 10^{-6}, 1.22 \times 10^{-5}]$, $10/10$ | Transport only |
-| T12 | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | $5.38 \times 10^{-3}$ ($361$) \* | Dirichlet only | Dirichlet only | Dirichlet only | $1.72 \times 10^{-3}$ $[1.33 \times 10^{-3}, 4.14 \times 10^{-3}]$, $10/10$ |
-| T9 | 2D only | 2D only | $1.25 \times 10^{-2}$ ($31$) | 2D only | 2D only | 2D only | $9.09 \times 10^{-7}$ ($361$) | Transport only | 2D only | 2D only | $1.22 \times 10^{-2}$ $[4.14 \times 10^{-3}, 1.04 \times 10^{3}]$, $7/10$ | Transport only |
-| T10 | 2D only | 2D only | 2D/3D only | 2D only | 2D only | 2D only | 2D/3D only | Transport only | 2D only | 2D only | $9.09 \times 10^{2}$ $[2.99 \times 10^{0}, 4.46 \times 10^{4}]$, $0/10$ | Transport only |
+| Problem | `FDNewton` | `FDPoisson` | `FDMonotone` | `FDHybrid` | `FDFiltered` | `FDMixed` | `FDMultigrid` | `FDTransport` | `FDSemiLagrangian` | `PenaltyMLP` | `DirichletICNN` | `TransportICNN` | `DirichletKAN` |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| T1 | $5.28 \times 10^{-7}$ ($361$) | $5.28 \times 10^{-7}$ ($361$) | $4.40 \times 10^{-4}$ ($361$) | $1.57 \times 10^{-6}$ ($361$) | $9.68 \times 10^{-5}$ ($361$) \* | $7.01 \times 10^{-7}$ ($361$) | $6.81 \times 10^{-7}$ ($361$) | Transport only | $3.89 \times 10^{-3}$ ($361$) | $7.06 \times 10^{-3}$ $[4.57 \times 10^{-3}, 1.66 \times 10^{-2}]$, $9/10$ | $5.14 \times 10^{-5}$ $[2.02 \times 10^{-5}, 1.93 \times 10^{-4}]$, $10/10$ | Transport only | $9.31 \times 10^{-3}$ $[5.97 \times 10^{-3}, 4.68 \times 10^{-2}]$, $9/10$ |
+| T2 | $2.22 \times 10^{-2}$ ($361$) | $5.41 \times 10^{-3}$ ($361$) | $3.26 \times 10^{-4}$ ($361$) | $4.18 \times 10^{-5}$ ($361$) | $1.34 \times 10^{-4}$ ($361$) \* | $2.13 \times 10^{-4}$ ($361$) | $5.41 \times 10^{-3}$ ($361$) | Transport only | $2.25 \times 10^{-3}$ ($361$) | $1.21 \times 10^{-1}$ $[7.46 \times 10^{-2}, 1.88 \times 10^{-1}]$, $0/10$ | $8.31 \times 10^{-1}$ $[5.64 \times 10^{-2}, 1.20 \times 10^{3}]$, $0/10$ | Transport only | $1.04 \times 10^{-1}$ $[3.22 \times 10^{-2}, 1.73 \times 10^{-1}]$, $0/10$ |
+| T20 | $5.48 \times 10^{-5}$ ($361$) | $1.59 \times 10^{-5}$ ($361$) | $6.60 \times 10^{-4}$ ($361$) | $2.97 \times 10^{-5}$ ($361$) | $4.48 \times 10^{-5}$ ($361$) \* | $1.08 \times 10^{-4}$ ($361$) | $1.69 \times 10^{-5}$ ($361$) \* | Transport only | $1.06 \times 10^{-3}$ ($361$) | $4.34 \times 10^{-3}$ $[3.65 \times 10^{-3}, 7.93 \times 10^{-3}]$, $0/10$ | $1.35 \times 10^{-2}$ $[4.25 \times 10^{-3}, 2.45 \times 10^{-2}]$, $0/10$ | Transport only | $4.17 \times 10^{-2}$ $[2.86 \times 10^{-2}, 7.02 \times 10^{-2}]$, $0/10$ |
+| T8 | $3.26 \times 10^{-13}$ ($361$) | $1.55 \times 10^{-12}$ ($361$) | not on a Disk | not on a Disk | not on a Disk | not on a Disk | not on a Disk | Transport only | $9.02 \times 10^{-6}$ ($361$) | $5.04 \times 10^{-3}$ $[3.90 \times 10^{-3}, 8.96 \times 10^{-3}]$, $5/10$ | $6.61 \times 10^{-6}$ $[2.88 \times 10^{-6}, 1.22 \times 10^{-5}]$, $10/10$ | Transport only | not on a Disk |
+| T12 | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | $5.38 \times 10^{-3}$ ($361$) \* | Dirichlet only | Dirichlet only | Dirichlet only | $1.72 \times 10^{-3}$ $[1.33 \times 10^{-3}, 4.14 \times 10^{-3}]$, $10/10$ | Dirichlet only |
+| T9 | 2D only | 2D only | $1.25 \times 10^{-2}$ ($31$) | 2D only | 2D only | 2D only | $9.09 \times 10^{-7}$ ($361$) | Transport only | 2D only | 2D only | $1.22 \times 10^{-2}$ $[4.14 \times 10^{-3}, 1.04 \times 10^{3}]$, $7/10$ | Transport only | 2D only |
+| T10 | 2D only | 2D only | 2D/3D only | 2D only | 2D only | 2D only | 2D/3D only | Transport only | 2D only | 2D only | $9.09 \times 10^{2}$ $[2.99 \times 10^{0}, 4.46 \times 10^{4}]$, $0/10$ | Transport only | 2D only |
 
 **Non-convex fraction**
 
-| Problem | `FDNewton` | `FDPoisson` | `FDMonotone` | `FDHybrid` | `FDFiltered` | `FDMixed` | `FDMultigrid` | `FDTransport` | `FDSemiLagrangian` | `PenaltyMLP` | `DirichletICNN` | `TransportICNN` |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| T1 | $0$ | $0$ | $0$ | $0$ | $0$ \* | $0$ | $0$ | Transport only | $0$ | $0.00124$% | $0$ | Transport only |
-| T2 | $1.09$% | $0$ | $0.00772$% | $0.00772$% | $0.00772$% \* | $0.0139$% | $0$ | Transport only | $0.0293$% | $7.39$% | $0$ | Transport only |
-| T20 | $9.79$% | $3.38$% | $4.83$% | $3.5$% | $8.46$% \* | $10.9$% | $5.71$% \* | Transport only | $8.77$% | $2.52$% | $0$ | Transport only |
-| T8 | $0$ | $0$ | not on a Disk | not on a Disk | not on a Disk | not on a Disk | not on a Disk | Transport only | $0.0205$% | $0$ | $0$ | Transport only |
-| T12 | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | $0$ \* | Dirichlet only | Dirichlet only | Dirichlet only | $0$ |
-| T9 | 2D only | 2D only | $0$ | 2D only | 2D only | 2D only | $0$ | Transport only | 2D only | 2D only | $0$ | Transport only |
-| T10 | 2D only | 2D only | 2D/3D only | 2D only | 2D only | 2D only | 2D/3D only | Transport only | 2D only | 2D only | $0$ | Transport only |
+| Problem | `FDNewton` | `FDPoisson` | `FDMonotone` | `FDHybrid` | `FDFiltered` | `FDMixed` | `FDMultigrid` | `FDTransport` | `FDSemiLagrangian` | `PenaltyMLP` | `DirichletICNN` | `TransportICNN` | `DirichletKAN` |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| T1 | $0$ | $0$ | $0$ | $0$ | $0$ \* | $0$ | $0$ | Transport only | $0$ | $0.00124$% | $0$ | Transport only | $0.0483$% |
+| T2 | $1.09$% | $0$ | $0.00772$% | $0.00772$% | $0.00772$% \* | $0.0139$% | $0$ | Transport only | $0.0293$% | $7.39$% | $0$ | Transport only | $11.7$% |
+| T20 | $9.79$% | $3.38$% | $4.83$% | $3.5$% | $8.46$% \* | $10.9$% | $5.71$% \* | Transport only | $8.77$% | $2.52$% | $0$ | Transport only | $39.6$% |
+| T8 | $0$ | $0$ | not on a Disk | not on a Disk | not on a Disk | not on a Disk | not on a Disk | Transport only | $0.0205$% | $0$ | $0$ | Transport only | not on a Disk |
+| T12 | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | $0$ \* | Dirichlet only | Dirichlet only | Dirichlet only | $0$ | Dirichlet only |
+| T9 | 2D only | 2D only | $0$ | 2D only | 2D only | 2D only | $0$ | Transport only | 2D only | 2D only | $0$ | Transport only | 2D only |
+| T10 | 2D only | 2D only | 2D/3D only | 2D only | 2D only | 2D only | 2D/3D only | Transport only | 2D only | 2D only | $0$ | Transport only | 2D only |
 
 **Time in seconds**
 
-| Problem | `FDNewton` | `FDPoisson` | `FDMonotone` | `FDHybrid` | `FDFiltered` | `FDMixed` | `FDMultigrid` | `FDTransport` | `FDSemiLagrangian` | `PenaltyMLP` | `DirichletICNN` | `TransportICNN` |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| T1 | $6.96$ | $2.48$ | $52.3$ | $62.3$ | $30.9$ \* | $11.2$ | $0.765$ | Transport only | $20.1$ | $358$ | $881$ | Transport only |
-| T2 | $35.2$ | $4.77$ | $122$ | $129$ | $39.9$ \* | $78.6$ | $3.64$ | Transport only | $24.7$ | $375$ | $490$ | Transport only |
-| T20 | $62.9$ | $32.6$ | $110$ | $200$ | $123$ \* | $258$ | $18.8$ \* | Transport only | $31.4$ | $370$ | $854$ | Transport only |
-| T8 | $2.45$ | $3.31$ | not on a Disk | not on a Disk | not on a Disk | not on a Disk | not on a Disk | Transport only | $17$ | $345$ | $750$ | Transport only |
-| T12 | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | $310$ \* | Dirichlet only | Dirichlet only | Dirichlet only | $171$ |
-| T9 | 2D only | 2D only | $47.3$ | 2D only | 2D only | 2D only | $163$ | Transport only | 2D only | 2D only | $1186$ | Transport only |
-| T10 | 2D only | 2D only | 2D/3D only | 2D only | 2D only | 2D only | 2D/3D only | Transport only | 2D only | 2D only | $146$ | Transport only |
+| Problem | `FDNewton` | `FDPoisson` | `FDMonotone` | `FDHybrid` | `FDFiltered` | `FDMixed` | `FDMultigrid` | `FDTransport` | `FDSemiLagrangian` | `PenaltyMLP` | `DirichletICNN` | `TransportICNN` | `DirichletKAN` |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| T1 | $6.96$ | $2.48$ | $52.3$ | $62.3$ | $30.9$ \* | $11.2$ | $0.765$ | Transport only | $20.1$ | $358$ | $881$ | Transport only | $18548$ |
+| T2 | $35.2$ | $4.77$ | $122$ | $129$ | $39.9$ \* | $78.6$ | $3.64$ | Transport only | $24.7$ | $375$ | $490$ | Transport only | $18584$ |
+| T20 | $62.9$ | $32.6$ | $110$ | $200$ | $123$ \* | $258$ | $18.8$ \* | Transport only | $31.4$ | $370$ | $854$ | Transport only | $18869$ |
+| T8 | $2.45$ | $3.31$ | not on a Disk | not on a Disk | not on a Disk | not on a Disk | not on a Disk | Transport only | $17$ | $345$ | $750$ | Transport only | not on a Disk |
+| T12 | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | Dirichlet only | $310$ \* | Dirichlet only | Dirichlet only | Dirichlet only | $171$ | Dirichlet only |
+| T9 | 2D only | 2D only | $47.3$ | 2D only | 2D only | 2D only | $163$ | Transport only | 2D only | 2D only | $1186$ | Transport only | 2D only |
+| T10 | 2D only | 2D only | 2D/3D only | 2D only | 2D only | 2D only | 2D/3D only | Transport only | 2D only | 2D only | $146$ | Transport only | 2D only |
 
 A classical cell is one run on the grid $n$ in parentheses, the largest $N$ of the papers, with $h = 1/n$ on T1, T2, T20 and T9, $h = 2/n$ on T8 and T12 (ADR 0001), and its error at its own nodes; `\*` marks a run whose iteration stopped before its tolerance.
 A neural cell is over seeds $0$ to $9$: the median, the $5$% to $95$% band and the number of seeds whose max error on the shared evaluation grid is below $1$% of the exact solution's oscillation $\max u - \min u$ there; a failed seed counts as an infinite error (ADR 0007).
