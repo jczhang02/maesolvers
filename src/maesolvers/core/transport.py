@@ -75,8 +75,10 @@ def can_check_mass_balance(problem: Problem) -> bool:
     """Whether :func:`check_mass_balance` can compute both sides of a problem.
 
     True for a :class:`~maesolvers.core.boundary.Transport` problem whose
-    domain :func:`integrate` knows and whose target :func:`volume` knows,
-    each a :class:`Box`, a :class:`Disk` or an :class:`Ellipse`. A solver
+    domain :func:`integrate` knows and whose target both :func:`volume`
+    (for the uniform density) and :func:`integrate` (for a target density)
+    know, each a :class:`Box`, a :class:`Disk` or an :class:`Ellipse`, the
+    three types that both functions know. A solver
     that runs the check in its ``check`` asks this first, so that a problem
     it supports on another domain or target does not raise ``TypeError``.
 

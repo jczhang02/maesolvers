@@ -22,6 +22,9 @@ from maesolvers.core._params import floats, integer, points
 Field = Callable[[np.ndarray], np.ndarray]
 """Maps points of shape ``(..., d)`` to values of shape ``(...)``."""
 
+GradientField = Callable[[np.ndarray], np.ndarray]
+"""Maps points of shape ``(..., d)`` to vectors of shape ``(..., d)``."""
+
 HessianField = Callable[[np.ndarray], np.ndarray]
 """Maps points of shape ``(..., d)`` to matrices of shape ``(..., d, d)``."""
 
