@@ -51,7 +51,7 @@ def _hessians(model: Any, points: np.ndarray) -> np.ndarray:
     from maesolvers.neural import functional
 
     device = next(model.parameters()).device
-    x = torch.as_tensor(np.asarray(points, dtype=float), device=device)
+    x = torch.tensor(np.array(points, dtype=float), device=device)
     return functional.hessian(model, x, create_graph=False).detach().cpu().numpy()
 
 
