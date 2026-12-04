@@ -47,14 +47,16 @@ Agents and skills use these forms and avoid the ones listed under "Not".
 
 | Term (zh) | Term (en) | Meaning | Not |
 |---|---|---|---|
-| 问题 | problem | A domain, a right-hand side $f$, a boundary condition, and the exact solution when it is known. | 算例 (for the definition itself), case |
+| 问题 | problem | A domain, a right-hand side ($f(x)$, or $F(x, u, \nabla u)$), a boundary condition, and the exact solution when it is known. | 算例 (for the definition itself), case |
+| 方程形式 | equation form | What a problem's equation has beyond a right-hand side $f(x)$ and a uniform target density: a target density, a right-hand side that depends on $u$, one that depends on $\nabla u$. A solver solves a problem only if it declares every form the problem has (ADR 0009). | 方程类型 |
 | 目录 | catalogue | Every problem maesolvers defines, named by T ids. Wider than the shared test set. | benchmark suite |
 | T 编号 | T id | The id of a problem in the research programme's literature survey (T1, T2, ...). An id once used is never reused. The P1 to P5 ids of 0.0.x are retired. | |
 | 共用集 | shared test set | The problems every method reports on and the rows of the comparison table: T1, T2, T20, T8, T12, T9, T10. | 基准集 |
 | 第二边值问题, 传输边界条件 (shared) | second boundary value problem, transport boundary condition | The Monge-Ampere equation with the transport boundary condition $\nabla u(\Omega) = \Omega^*$ in place of boundary values; its boundary condition is the 传输边界条件 (transport boundary condition). | transport 问题, transport 边界, 输运边界条件, 运输边界 |
-| 目标集 | target set | The convex set onto which $\nabla u$ maps the domain in a transport problem (`Transport(target)`), with a uniform density $1$; maesolvers knows the geometry of `Box`, `Disk` and `Ellipse` targets (signed distance, support function). | 目标区域 (for the set itself) |
+| 目标集 | target set | The convex set onto which $\nabla u$ maps the domain in a transport problem (`Transport(target)`), carrying the target density; maesolvers knows the geometry of `Box`, `Disk` and `Ellipse` targets (signed distance, support function). | 目标区域 (for the set itself) |
+| 目标密度 | target density | The density $g$ on the target set of a transport problem, uniform $1$ unless given (`Transport(target, density=g)`); the equation is then $\det D^2 u = f / g(\nabla u)$, with $f$ the source density. | 目标分布 |
 | 支撑函数 | support function | $H^\ast(n) = \sup_{y \in Y} y \cdot n$ of a convex target set: the transport condition on the boundary is the largest $\nabla u \cdot n - H^\ast(n)$ over the directions $n$ (Benamou-Froese-Oberman 2014); `support_function` computes it for `Box`, `Disk`, `Ellipse` and any target with the method of `SupportFunction`, the targets for which `knows_support_function` is True. | 支持函数 |
-| 质量平衡 | mass balance | For a transport problem: the integral of $f$ over the domain equals the volume of the target set, without which no solution exists; `check_mass_balance` checks it, called from the `check` of a transport solver written as a subclass (where `can_check_mass_balance` is True), or by the caller of a composed one. | 质量守恒 |
+| 质量平衡 | mass balance | For a transport problem: the integral of $f$ over the domain equals the integral of the target density over the target set (its volume for the uniform density), without which no solution exists; `check_mass_balance` checks it, called from the `check` of a transport solver written as a subclass (where `can_check_mass_balance` is True), or by the caller of a composed one. | 质量守恒 |
 | 观测量 | observable | A named number computed from a solution, reported for problems without an exact solution, such as $u(0, 0)$. | |
 
 ## Measurement

@@ -23,12 +23,13 @@ Python library of solvers for the Monge-Ampere equation $\det D^2 u = f$, classi
 ## Interface
 
 - A `Problem`, a solver with `solve(problem) -> Result`, and `evaluate(result)` in `maesolvers.metrics`.
-- The design for 0.1 is fixed in `docs/adr/` 0003 to 0008; read the ADR before you change a solver, `Problem`, `Result`, `evaluate` or the training loop:
+- The design is fixed in `docs/adr/` 0003 to 0009; read the ADR before you change a solver, `Problem`, `Result`, `evaluate` or the training loop:
   - one solver lifecycle modelled on LightningModule, in plain numpy (0003);
   - solvers composed of a scheme and an iteration, or a network, a loss and a sampler, with presets (0004);
   - parameters from constructor signatures through jsonargparse (0005);
-  - `Problem`, `Result` and `evaluate` frozen at 0.1 (0007);
-  - the neural training protocol (0008).
+  - `Problem`, `Result` and `evaluate` frozen at 0.1 (0007), `Problem` extended by 0009;
+  - the neural training protocol (0008);
+  - the equation forms beyond $f(x)$, which a solver refuses unless it declares them (0009).
 - Problems carry the T ids of the shared test-set specification (`docs/test-set.md` in `jczhang02/monge-ampere-equations`); an id once used is never reused, so tables from different methods line up.
 
 ## Reproduction

@@ -5,6 +5,8 @@ They are therefore shaped now for what v0.2 needs, even though 0.1 ships two-dim
 
 ## Problem
 
+ADR 0009 extends this `Problem`: `f` may be a right-hand side $F(x, u, \nabla u)$, and `Transport` takes a target density; the rest of this section stands.
+
 - `Box` is $d$-dimensional: `lo` and `hi` are tuples of length $d$, and points are arrays of shape `(..., d)`.
 - A boundary condition is a typed object, `Dirichlet(g)` or `Transport(target)`, not a string with two optional fields.
 - `observables` holds named quantities for problems without an exact solution (for T7, $u(0, 0)$, the number the literature prints).
