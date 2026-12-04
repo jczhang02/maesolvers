@@ -251,6 +251,17 @@ def test_a_point_past_a_boundary_edge_takes_that_edges_cell():
         assert u(beyond) == pytest.approx(expected, abs=1e-13)
 
 
+def test_the_interpolant_gives_the_same_values_in_blocks(monkeypatch):
+    from maesolvers.fem import functions
+
+    basis = lagrange_basis(disk_mesh(OFF_DISK, 8), 2)
+    dofs = np.random.default_rng(2).normal(size=basis.N)
+    points = shared_grid(OFF_DISK)
+    whole = interpolant(basis, dofs)(points)
+    monkeypatch.setattr(functions, "_PAIRS_PER_BLOCK", 100)  # 6 points, or 1 outside
+    np.testing.assert_array_equal(interpolant(basis, dofs)(points), whole)
+
+
 # The finite-element Solution -------------------------------------------------
 
 

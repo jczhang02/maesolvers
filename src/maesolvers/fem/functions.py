@@ -77,7 +77,19 @@ class _Locator:
         return np.minimum(1.0 - np.sum(xi, axis=-1), np.min(xi, axis=-1))
 
     def find(self, x: np.ndarray) -> np.ndarray:
-        """Find the cell of each point: shape ``(m,)`` for points of shape ``(m, d)``."""
+        """Find the cell of each point: shape ``(m,)`` for points of shape ``(m, d)``.
+
+        The points go through in blocks, so memory stays bounded however
+        many there are.
+        """
+        cells = np.empty(len(x), dtype=np.intp)
+        size = max(1, _PAIRS_PER_BLOCK // self.candidates)
+        for lo in range(0, len(x), size):
+            cells[lo : lo + size] = self._find(x[lo : lo + size])
+        return cells
+
+    def _find(self, x: np.ndarray) -> np.ndarray:
+        """:meth:`find` for one block of points."""
         _, nearest = self.tree.query(x, k=self.candidates)
         nearest = np.asarray(nearest).reshape(len(x), -1)
         score = self._score(x, nearest)

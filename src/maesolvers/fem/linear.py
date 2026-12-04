@@ -27,13 +27,14 @@ def poisson(basis: skfem.CellBasis, source: Field, boundary: Field) -> np.ndarra
     basis's quadrature; the linear system is solved by SciPy's sparse direct
     solver.
 
-    On a curved boundary the mesh's boundary is a polygon: the boundary
-    degrees of freedom of degree 2 at the edges' midpoints lie inside the
-    domain, on the chords, and ``boundary`` is read there. That is exact
-    when ``boundary`` is the solution itself continued inside, as for the
-    catalogue problems whose data come from their exact solution, and costs
-    an error of order ``h^2`` when it is not (T8's ``g = 0``,
-    ``benchmarks/fem_poisson.md``).
+    On a curved boundary the mesh's boundary is a polygon, and ``boundary``
+    is read on it: at the vertices, on the curve, and for degree 2 at the
+    edges' midpoints, inside the domain. That is exact when ``boundary`` is
+    the solution itself continued inside, as for the catalogue problems
+    whose data come from their exact solution. When it is not (T8's
+    ``g = 0``), the solution of the polygon's problem differs from the
+    domain's by order ``h^2``, and for degree 2 its Hessian by order 1 on
+    the cells along the boundary (``benchmarks/fem_poisson.md``, Finding 2).
 
     Parameters
     ----------
