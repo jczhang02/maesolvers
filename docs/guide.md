@@ -438,6 +438,27 @@ assert all(
 
 `ICNN(alpha=0.25)` is the input convex network plus $0.25 \lvert x \rvert^2 / 2$, whose Hessian is at least $0.25 I$.
 
+`CPINN`, the C-PINN of Hu, Jin and Li (2026), swaps all four: a $5 \times 64$ SiLU network inside the ansatz $u = G + D N$ with a transfinite lift $G$ of the boundary data, the Cordes loss on successive Newton linearisations of the equation, interior points only, and Adam.
+
+```python
+from maesolvers import CPINN, Adam, CordesLoss, TransfiniteDirichlet
+
+cpinn = NeuralSolver(
+    network=TransfiniteDirichlet(
+        network=MLP(width=64, depth=5, activation="silu", init="xavier")
+    ),
+    loss=CordesLoss(warmup_steps=1000, newton_steps=1000),
+    sampler=UniformSampler(interior_points=10_000, boundary_points=0),
+    optimizer=Adam(lr=3e-4),
+    max_steps=40_000,
+    tol=1e-14,
+)
+assert all(
+    getattr(cpinn, name) == getattr(CPINN(), name)
+    for name in ("network", "loss", "sampler", "optimizer", "max_steps", "tol")
+)
+```
+
 The collocation points are drawn from the seed by the sampler, so every solver with an equal sampler and the same seed trains on the same points: `solver.collocation(problem)` returns them, and `result.info["collocation"]["fingerprint"]` identifies them.
 
 ### Write your own network, loss, sampler or optimizer
@@ -566,7 +587,10 @@ What each part does:
   The solver calls it once per solve, with float64 as torch's default dtype and torch's CPU generator seeded from the solver's seed, so a module made there is float64 and reproducible; the parameters that require a gradient are the ones the optimizer trains.
   A network that fits something before training, like `HardDirichlet`, does it in `build`, where the collocation points are at hand, and may set an attribute `report` on the module, a dict of plain values, which the solver records as `result.info["network"]`.
 - A loss's `__call__(u, batch)` returns a dict of scalar tensors, with the total under `"loss"`; every entry is logged after each step under its name.
-  `batch` holds the tensors `interior` and `f`, `boundary`, `g` (the Dirichlet data, None for another boundary condition) and `f_boundary` (the right-hand side at the boundary points, for a loss that also puts the equation there), on the training device during training, `target`, the target set of a transport problem (None for another boundary condition), and `target_boundary`, points on the target's boundary (None when the sampler drew none); `maesolvers.neural.functional` holds the kernels: the autograd `gradient` and `hessian`, `monge_ampere_residual`, `diagonal_convexity_penalty`, `mean_squared_misfit` and, for transport problems, `signed_distance` and `nearest_squared_distances`.
+  `batch` holds the tensors `interior` and `f`, `boundary`, `g` (the Dirichlet data, None for another boundary condition) and `f_boundary` (the right-hand side at the boundary points, for a loss that also puts the equation there), on the training device during training, `target`, the target set of a transport problem (None for another boundary condition), and `target_boundary`, points on the target's boundary (None when the sampler drew none); `maesolvers.neural.functional` holds the kernels: the autograd `gradient` and `hessian`, `monge_ampere_residual`, `cofactor`, `cordes_weight`, `diagonal_convexity_penalty`, `mean_squared_misfit` and, for transport problems, `signed_distance` and `nearest_squared_distances`.
+- A loss may also override `prepare(u, batch, step)`, which the training loop calls at the start of every step with the number of updates so far; the batch it returns is the one every evaluation of that step sees, the line search of L-BFGS included, and the next step's `prepare` receives it.
+  The default returns the batch unchanged.
+  A loss that freezes something computed from the network, as `CordesLoss` freezes each Newton linearisation for $1000$ steps, returns `dataclasses.replace(batch, frozen={...})`: `batch.frozen` is a mapping of names to tensors, None by default, moved to the training device with the rest of the batch.
 - A sampler's `sample(problem, rng)` returns a `Collocation` and must draw only from `rng`, so that the seed decides the points.
   A `Collocation` has a third field, `target_boundary`, empty by default: a sampler for a transport loss that compares point sets fills it with points on the target's boundary, as `TransportSampler` does, and the solver passes them on as `batch.target_boundary`.
 - `supports(problem)` says which problems a part handles; the solver supports a problem when its network, loss and sampler all do.

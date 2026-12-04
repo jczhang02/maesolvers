@@ -4,6 +4,17 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ## Unreleased
 
+### Added
+
+- `CPINN`, the C-PINN of Hu, Jin and Li 2026 (arXiv 2604.25606), in `maesolvers`, `maesolvers.neural` and `SOLVERS`, so the comparison table gains its column (issue #45).
+  Its new parts: the network `TransfiniteDirichlet` (the ansatz $u = G + D N$ on a 2D `Box` with Dirichlet data: $D$ the box polynomial of the paper's Table A.1, $G$ the transfinite interpolation of Chebyshev interpolants of the data on the edges) and the loss `CordesLoss` (the Cordes loss of eq. (3.7) on successive Newton linearisations of the equation, after a Poisson warm-up); the kernels `cofactor` and `cordes_weight` in `maesolvers.neural.functional`.
+  `docs/methods/c_pinn.md` describes it and `benchmarks/c_pinn.md` holds its reproduction of Table 4.8.
+- `Loss.prepare(u, batch, step)`: the training loop calls it at the start of every step, with the number of updates so far, and every evaluation of that step sees the batch it returns.
+  The default returns the batch, so every existing loss trains as before.
+  `Batch` gains the field `frozen`, a mapping of names to tensors (None by default), which `Batch.to` moves with the rest; `CordesLoss` keeps its frozen linearisation there.
+- `MLP(activation="silu")`, and `MLP(init=...)`: `"normal"`, the default and the standard normal draw of before, or `"xavier"`, Xavier normal weights and zero biases.
+  The `hparams` of a composed solver now record `init` in its `MLP`; the presets' `hparams` are flat and unchanged.
+
 ### Removed
 
 - The QS-PINN presets and everything that exists only for them: QS-PINN is JC Zhang's own unpublished note, not a published method, so it is not part of the library.
