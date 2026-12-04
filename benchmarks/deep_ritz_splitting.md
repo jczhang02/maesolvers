@@ -3,11 +3,11 @@
 `DeepRitzSplitting` with the preset's defaults, seeds $0$ to $9$, against Caboussat, Leclercq and Peruso (2026), "An adaptive Deep Ritz framework for second-order fully nonlinear partial differential equations", arXiv 2604.27731v2, read from the PDF in the Zotero library (item MTP6LCPI, attachment DBZ4WALR, `papers.md`).
 **Level (ADR 0002): mismatch** on Table 2, T1 and T1b: the published success rates lie outside our $90$% Clopper-Pearson intervals in all eight rows, and the adaptive sampling gives no speed-up.
 At $\alpha = 1$ the gap is one run in ten ($9/10$ in every setting against $10/10$; Fisher's exact test cannot tell them apart), and the splitting without resampling follows the paper's own no-resampling curve (Figure 4(c)) to within $1.2$ times at every marker, at the figure-only level; at $\alpha = 4$ no run reaches the threshold, against $6$ to $10$ of $10$.
-Three findings explain most of it: as printed, the resampling barely changes the iterates (Finding 1); projecting the target from the network being trained, which the paper does not state, gives its adaptive curve at $\alpha = 1$ (Finding 2); and at $\alpha = 4$ our starts are far worse than the paper's, which is better than the exact solution of its own start problem, and the splitting does not recover from them (Finding 3).
+Three findings explain most of it: as printed, the resampling barely changes the iterates (Finding 1); projecting the target from the network being trained, which the paper does not state, gives its adaptive curve at $\alpha = 1$ (Finding 2); and at $\alpha = 4$ our starts are far worse than the paper's, a larger boundary weight than our reading of the paper's halves their error, and the splitting does not recover from them (Finding 3).
 
 Receipt: `deep_ritz_splitting.csv`, written by `run_deep_ritz_splitting.py` on a100server at commit 300dbc7, clean checkout, CPU, one torch thread per run, $24$ runs at a time; every run is an MLflow run named `cells=<S> seed=<s>` in `maesolvers-deep-ritz-splitting-T1` and `maesolvers-deep-ritz-splitting-T1b`, with its training curve, the errors and epochs of every iterate (`iterate_*`, stepped by the iteration), `success` and `wall_time`.
 It replaces the receipt of commit 4c7c5a6, which ran $16$ iterations of $200$ epochs, a schedule the paper's figures do not show (The schedule, below); those runs stay in the same experiments under the same names, told apart by their commit tag, and their CSV is in the history at 32cb1e5.
-The diagnostics below are MLflow runs of the same experiments whose names start with `diagnostic`; their iterates are in `deep_ritz_splitting_checks.csv`, whose column `schedule` names the schedule (`paper`, the preset's, at 300dbc7; `uniform`, the $16 \times 200$ epochs of the earlier receipt, and `short`, six iterations of $40$ epochs, both at 4c7c5a6) and `target` (`frozen` or `live`) the target of a resampling.
+The diagnostics below are MLflow runs of the same experiments whose names start with `diagnostic`; their iterates are in `deep_ritz_splitting_checks.csv`, whose column `schedule` names the schedule (`paper`, the preset's, at 300dbc7; `uniform`, the $16 \times 200$ epochs of the earlier receipt, and `short`, six iterations of $40$ epochs, both at 4c7c5a6; `start`, the start and one iteration of the paper's schedule, at bfb7c02), `target` (`frozen` or `live`) the target of a resampling, and `boundary_weight` the weight $C$ of the boundary penalty.
 
 ## Table 2, as printed
 
@@ -147,14 +147,27 @@ On the earlier uniform schedule the same three seeds also all reached it, ending
 At $\alpha = 4$ the live target helps too, but reaches $5$% in one seed of three ($4.0$%, seed $1$; seeds $0$ and $2$ end at $8.6$% and $6.1$%, against $22.0$% and $17.8$% frozen), against $10/10$ in the paper: it does not make up for the start (Finding 3).
 This reading departs from eq. (2.4), and the paper does not say which network its resampling projects, so the preset keeps the frozen $u^n$; the evidence says the paper's adaptive rows may rest on the other one.
 
-## Finding 3: at $\alpha = 4$ our starts are far worse than the paper's, and the splitting does not recover
+## Finding 3: at $\alpha = 4$ our starts are far worse than the paper's, the boundary weight moves them, and the splitting does not recover
 
 Trained by Deep Ritz in the start's $226$ epochs, our starts are at $26.0$% (median; $7.7$% to $36.6$%) on T1, where Figure 4(c) starts at $25$%, but at $41.6$% on T1b (median; $25.2$% to $56.4$% for eight seeds, seed $6$ at $126$% and seed $7$ at $1909$%), where Figure 8(c) starts at $12.4$% (our first transcription, by eye, read $18$%).
 From there the splitting stagnates: without resampling the median falls only to $26.2$% after $25$ iterations, and seed $7$ ends at $929$%.
 The start decides the end: without resampling the two best starts (seeds $8$ and $1$, $25$%) give the two best final iterates ($15.5$% and $10.0$%), the two worst (seeds $6$ and $7$) the two worst, and no seed comes within twice the threshold.
 The start at $\alpha = 4$ is also fragile: the $26$ more Adam epochs of the paper's schedule move seed $7$'s start from $24.4$% to $1909$% and seed $3$'s from $266$% to $41.8$%, while at $\alpha = 1$ no start moves by more than $8$ percentage points.
+
+The boundary weight $C = 100$ is our reading of Section 6.1 (Finding 4), and at $\alpha = 4$ the interior terms of the loss are about $5000$ times larger than at $\alpha = 1$ ($\lVert D^2 u \rVert_{L^2}^2 \approx 5.1 \times 10^4$ against $10$), so the same $C$ holds the boundary far more loosely.
+A diagnostic tests it (`--boundary-weight`, schedule `start` in `deep_ritz_splitting_checks.csv`, at commit bfb7c02): the start and the first iteration of the paper's schedule on T1b, `cells=0`, seeds $0$ to $9$, with $C = 1000$ and $C = 10000$; the first two trainings of the receipt's `cells=0` runs, same seeds, are the runs at $C = 100$.
+
+| $C$ | start (epoch $226$): median | range | iteration $1$ (epoch $418$): median |
+|---|---|---|---|
+| $100$ (receipt) | $41.6$% | $25.2$% to $1909$% | $34.6$% |
+| $1000$ | $21.0$% | $15.9$% to $24.8$% | $14.4$% |
+| $10000$ | $16.5$% | $3.5$% to $29.6$% | $12.2$% |
+
+A larger $C$ halves the median start and removes the starts far off, and at $C = 10000$ two seeds start below $5$%.
+Only the starts measure the start alone; the first iteration also trains with the larger $C$.
 For reference, the exact solution of the start problem (2.6), $\Delta u_0 = 2 \sqrt f$ with $u_0 = g$ (finite differences, $400 \times 400$, `--poisson-start`), has a relative Hessian error of $8.9$% on T1 and $38.3$% on T1b.
-At $\alpha = 1$ the paper's start ($25$%) and ours are worse than that solution, as a trained network may be; at $\alpha = 4$ the paper's start ($12.4$%) is three times better than the exact solution of (2.6) as we read it, so its start there must solve something the text does not state.
+Our starts at $C = 1000$ are all below that, so a start better than the exact solution of (2.6), as the paper's is at $\alpha = 4$ ($12.4$%), needs no other start problem: $226$ epochs do not reach the minimiser, and the network they stop at can be closer to the solution of the Monge-Ampere equation than the minimiser is.
+Whether the paper's $6$ to $10$ of $10$ at $\alpha = 4$ follow from a larger $C$ over the whole schedule is not measured here (issue #111); the preset keeps $C = 100$, so the level above stays a mismatch.
 
 ## Finding 4: the paper's PINN baseline is the input convex network, not the penalty MLP
 
@@ -190,7 +203,7 @@ just remote python benchmarks/run_deep_ritz_splitting.py --summary
 just remote python benchmarks/run_deep_ritz_splitting.py --poisson-start
 ```
 
-The diagnostics of Findings 1 and 2, in `deep_ritz_splitting_checks.csv` with the schedule that names them (`paper` at 300dbc7, the other two at 4c7c5a6, whose code trains them as 300dbc7 does):
+The diagnostics of Findings 1 to 3, in `deep_ritz_splitting_checks.csv` with the schedule that names them (`paper` at 300dbc7, `start` at bfb7c02, the other two at 4c7c5a6, whose code trains them as 300dbc7 does):
 
 ```sh
 D=/jczhang02/maesolvers-data/data
@@ -207,4 +220,10 @@ just remote-bg drs-diag env CUDA_VISIBLE_DEVICES= python benchmarks/run_deep_rit
   --cells 0 30 --seeds 0 $SHORT --workers 2 --name diagnostic --out $D/drs-diag-frozen.csv
 just remote-bg drs-diag-live env CUDA_VISIBLE_DEVICES= python benchmarks/run_deep_ritz_splitting.py --problems T1 \
   --cells 30 --seeds 0 $SHORT --target live --workers 1 --name diagnostic --out $D/drs-diag-live.csv
+# start: the start and one iteration with a larger boundary weight (Finding 3), C = 1000 and 10000
+for C in 1000 10000; do
+  just remote-bg drs-start-c$C env CUDA_VISIBLE_DEVICES= python benchmarks/run_deep_ritz_splitting.py --problems T1b \
+    --cells 0 --seeds 0 1 2 3 4 5 6 7 8 9 --iterations 1 --epochs 226 192 --refine-epochs 70 70 \
+    --boundary-weight $C --workers 10 --name diagnostic --out $D/drs-start-c$C.csv
+done
 ```
