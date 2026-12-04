@@ -16,16 +16,21 @@ of the operator at the solution, next to the values read off the paper's
 figures at that n (sources.md, Section 10). The rows are appended to
 ma_lbr.partial.csv as the solves end, then sorted into ma_lbr.csv.
 
-With --checks it writes ma_lbr_checks.csv instead: the work of the stencil
-refinement along Newton from the Poisson start at n = 30, 60 and 100, the
-number of operator evaluations, and for the costliest one and for one at the
-solution the seconds, the depth of the tree the refinement descends and the
-number of child superbases it generates (ma_lbr.md, Finding 2).
+With --checks it writes ma_lbr_checks.csv instead: Newton on MALBR from its
+Poisson start and FDMALBR, Newton from the root of FDMonotone, on T23, T24,
+the flat test as printed and T2 at n = 30, 60 and 100. Each row holds the
+number of operator evaluations along Newton (residuals, Jacobians and line
+search trials); for the evaluation that generates the most child superbases,
+and for one at the solution, the seconds, the depth of the tree the
+refinement descends and the children it generates; the share of the nodes
+where the operator is not positive at the start, at worst along Newton and
+at the solution, the smallest value of the operator at the start, and the
+number of evaluations with such a node (ma_lbr.md, Finding 2).
 
 Every solve is one MLflow run in maesolvers-ma_lbr-<problem> unless
---no-mlflow is given. The solves run in --processes worker processes
-(default 12), so set one thread each. Run it on a100server from the
-repository root::
+--no-mlflow is given; a checks run also logs its row as metrics. The solves
+run in --processes worker processes (default 12), so set one thread each.
+Run it on a100server from the repository root::
 
     just remote-bg ma-lbr env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
         python benchmarks/run_ma_lbr.py
@@ -191,9 +196,13 @@ def operator_time(scheme: MALBR, problem: Problem, v: np.ndarray) -> float:
 
 
 CHECK_NS = (30, 60, 100)
+CHECK_PROBLEMS = ("T23", "T24", "BCM16-flat", "T2")
+STARTS = {"poisson": 0, "monotone": 1}
+"""Newton's Poisson start, and FDMALBR's root of FDMonotone; their row order."""
 
 # The refinement work of every operator evaluation in this process, one
-# [seconds, depth, largest level, children] per evaluation; filled by the
+# [seconds, depth, largest level, children, share of the nodes where the
+# operator is not positive, smallest value] per evaluation; filled by the
 # wrappers that checks() installs around malbr's _minimise and _Front.children.
 WORK: list[list[float]] = []
 _MINIMISE = malbr._minimise
@@ -201,10 +210,12 @@ _CHILDREN = malbr._Front.children
 
 
 def _counting_minimise(grid: malbr.LBRGrid, v: np.ndarray) -> malbr._Superbases:
-    WORK.append([0.0, 0, 0, 0])
+    WORK.append([0.0, 0, 0, 0, 0.0, 0.0])
     start = time.perf_counter()
     out = _MINIMISE(grid, v)
     WORK[-1][0] = time.perf_counter() - start
+    WORK[-1][4] = float(np.mean(out.value <= 0.0))
+    WORK[-1][5] = float(np.min(out.value))
     return out
 
 
@@ -217,43 +228,75 @@ def _counting_children(self: malbr._Front, de: np.ndarray) -> malbr._Front:
     return out
 
 
-def checks(task: tuple[str, int, bool]) -> dict[str, Any]:
-    """One row of ma_lbr_checks.csv: the refinement work of Newton on MALBR(n=n)."""
-    name, n, log = task
+def checks(task: tuple[str, str, int, bool]) -> dict[str, Any]:
+    """One row of ma_lbr_checks.csv: the refinement work of Newton on MALBR(n=n).
+
+    From Newton's Poisson start (``start`` "poisson") or from the root of
+    FDMonotone, as FDMALBR (``start`` "monotone"). With ``log`` the solve is
+    the MLflow run ``check n=<n> start=<start>`` in maesolvers-ma_lbr-<problem>,
+    and the row's numbers are its metrics ``check_<column>``.
+    """
+    name, start, n, log = task
     # this worker process only; ty takes a module function for a constant
     malbr._minimise = _counting_minimise  # ty: ignore[invalid-assignment]
     malbr._Front.children = _counting_children
+    if not log:
+        return _check(name, start, n, ())
+    import mlflow
+
+    run_name = f"check n={n} start={start}"
+    with tracking.run(f"maesolvers-ma_lbr-{name}", run_name=run_name):
+        row = _check(name, start, n, (tracking.MLflowLogger(),))
+        mlflow.log_metrics(
+            {
+                f"check_{key}": float(value)
+                for key, value in row.items()
+                if key not in ("problem", "start", "n") and value != ""
+            }
+        )
+    return row
+
+
+def _check(
+    name: str, start: str, n: int, callbacks: tuple[tracking.MLflowLogger, ...]
+) -> dict[str, Any]:
+    """Solve with the counting wrappers installed and summarise WORK."""
     problem = PROBLEMS[name]
-    solver = Newton(scheme=MALBR(n=n), max_iter=200)  # from the Poisson start
+    solver: Newton = FDMALBR(n=n)
+    if start == "poisson":
+        solver = Newton(scheme=MALBR(n=n), max_iter=200)
     WORK.clear()
-    if log:
-        logger = tracking.MLflowLogger()
-        with tracking.run(f"maesolvers-ma_lbr-{name}", run_name=f"check n={n}"):
-            result = solver.solve(problem, callbacks=[logger])
-    else:
-        result = solver.solve(problem)
+    result = solver.solve(problem, callbacks=callbacks)
     solve = list(WORK)
     assert result.values is not None and result.interior is not None
     WORK.clear()
     scheme = MALBR(n=n)
     scheme.operator(scheme.discretize(problem), result.values[result.interior])
     final = WORK[-1]
-    costliest = max(solve, key=lambda record: record[0])
-    print(f"check {name} n={n}: {len(solve)} evaluations", flush=True)
+    # by the children generated, which unlike the seconds do not depend on the load
+    widest = max(solve, key=lambda record: record[3])
+    print(f"check {name} n={n} start={start}: {len(solve)} evaluations", flush=True)
     return {
         "problem": name,
+        "start": start,
         "n": n,
         "iterations": result.info["iterations"],
+        "start_iterations": result.info.get("start_iterations", ""),
         "converged": result.info["converged"],
         "evaluations": len(solve),
-        "max_eval_s": f"{costliest[0]:.4f}",
-        "max_eval_depth": costliest[1],
-        "max_eval_children": costliest[3],
+        "max_eval_s": f"{widest[0]:.4f}",
+        "max_eval_depth": widest[1],
+        "max_eval_children": widest[3],
         "deepest": max(record[1] for record in solve),
         "largest_level": max(record[2] for record in solve),
         "final_eval_s": f"{final[0]:.4f}",
         "final_depth": final[1],
         "final_children": final[3],
+        "start_nonpositive": f"{solve[0][4]:.4f}",
+        "start_min_operator": f"{solve[0][5]:.4g}",
+        "max_nonpositive": f"{max(record[4] for record in solve):.4f}",
+        "nonpositive_evaluations": sum(record[4] > 0.0 for record in solve),
+        "final_nonpositive": f"{final[4]:.4f}",
         "time_s": f"{result.info['time']:.2f}",
     }
 
@@ -365,11 +408,16 @@ def main() -> None:
     log = not args.no_mlflow
     order = {name: i for i, name in enumerate(PROBLEMS)}
     if args.checks:
-        check_tasks = [(name, n, log) for name in PROBLEMS for n in CHECK_NS]
-        check_tasks.sort(key=lambda task: -task[1])
+        check_tasks = [
+            (name, start, n, log)
+            for name in CHECK_PROBLEMS
+            for start in STARTS
+            for n in CHECK_NS
+        ]
+        check_tasks.sort(key=lambda task: -task[2])
         with Pool(args.processes) as pool:
             rows = pool.map(checks, check_tasks, 1)
-        rows.sort(key=lambda r: (order[r["problem"]], r["n"]))
+        rows.sort(key=lambda r: (order[r["problem"]], STARTS[r["start"]], r["n"]))
         write(HERE / "ma_lbr_checks.csv", rows)
         return
     partial = HERE / "ma_lbr.partial.csv"

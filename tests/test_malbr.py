@@ -4,6 +4,7 @@ import itertools
 
 import numpy as np
 import pytest
+from narrow import present
 
 from maesolvers import (
     FDMALBR,
@@ -263,15 +264,15 @@ def test_the_operator_is_monotone():
 
 
 def test_the_jacobian_matches_differences_off_the_convex_set():
-    """At Newton's Poisson start on T24 a third of the nodes see a negative second
-    difference and a tenth a refined superbase; where neither the minimising
+    """At Newton's Poisson start on T24 about four fifths of the nodes see a negative
+    second difference and a tenth a refined superbase; where neither the minimising
     superbase nor the sign of a difference changes within the step, the Jacobian
     is the derivative."""
     scheme = MALBR(n=20)
     grid = scheme.discretize(T24)
     v = scheme.solve_laplace(grid, 2.0 * np.sqrt(grid.f))
     best = malbr._minimise(grid, v)
-    assert np.mean(best.differences.min(axis=0) < 0) > 0.3
+    assert np.mean(best.differences.min(axis=0) < 0) > 0.7
     assert np.mean(best.fixed < 0) > 0.1
     direction = np.random.default_rng(3).normal(size=v.size)
     t = 1e-8
@@ -311,6 +312,43 @@ def test_minus_the_jacobian_is_an_m_matrix_pattern():
     off = jac - np.diag(np.diag(jac))
     assert np.all(np.diag(jac) < 0) and np.all(off >= 0)
     assert np.all(jac.sum(axis=1) <= 1e-9 * np.abs(np.diag(jac)))
+
+
+def _tilted(x):
+    """``u = x^2 + x y / 2 + 3 y^2 / 2 - y``: Laplacian 5, det D^2 u = 23/4."""
+    x = np.asarray(x, dtype=float)
+    return (
+        x[..., 0] ** 2 + 0.5 * x[..., 0] * x[..., 1] + 1.5 * x[..., 1] ** 2 - x[..., 1]
+    )
+
+
+TILTED = Problem(
+    "TILTED",
+    Box((-1.0, 0.5), (0.5, 2.0)),
+    lambda x: np.full(np.shape(x)[:-1], 2.0 * 3.0 - 0.25),
+    Dirichlet(_tilted),
+    exact=_tilted,
+)
+
+
+@pytest.mark.parametrize("n", [2, 7])
+def test_solve_laplace_keeps_the_dirichlet_data(n):
+    """The 5-point Laplacian is exact on a quadratic, so the solve returns it."""
+    scheme = MALBR(n=n)
+    grid = scheme.discretize(TILTED)
+    v = scheme.solve_laplace(grid, np.full((n - 1) ** 2, 5.0))
+    np.testing.assert_allclose(v, _tilted(grid.nodes[grid.interior]), atol=1e-12)
+
+
+def test_newton_from_its_poisson_start_reaches_the_monotone_start_root():
+    """``Newton``'s own start, ``solve_laplace`` of ``2 sqrt(f)``, converges on T1."""
+    result = Newton(scheme=MALBR(n=12)).solve(T1)
+    assert result.info["converged"]
+    assert "start_iterations" not in result.info
+    monotone = FDMALBR(n=12).solve(T1)
+    np.testing.assert_allclose(
+        present(result.values), present(monotone.values), atol=1e-9
+    )
 
 
 def test_negative_second_differences_make_the_residual_negative():
