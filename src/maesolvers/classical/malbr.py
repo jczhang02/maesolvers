@@ -524,9 +524,10 @@ class MALBR(Scheme):
             )
         stencil = stern_brocot_stencil(self.boundary_width)
         directions = np.concatenate([[(1, 0), (0, 1)], stencil[:, 0]])
-        lookup = {tuple(v): k for k, v in enumerate(directions.tolist())}
+        lookup = {_up_to_sign(v): k for k, v in enumerate(directions.tolist())}
         superbases = np.array(
-            [[lookup[tuple(v)] for v in row] for row in stencil.tolist()], dtype=int
+            [[lookup[_up_to_sign(v)] for v in row] for row in stencil.tolist()],
+            dtype=int,
         )
         operators, data = [], []
         for direction in directions.tolist():
@@ -695,8 +696,17 @@ class MALBR(Scheme):
         )
 
 
+def _up_to_sign(v: list[int]) -> tuple[int, int]:
+    """Return ``v`` or ``-v``, whichever is in the upper half-plane (with ``(1, 0)``).
+
+    ``Delta_v = Delta_(-v)``, so the stencil stores each direction once.
+    """
+    a, b = v
+    return (a, b) if b > 0 or (b == 0 and a > 0) else (-a, -b)
+
+
 def _seeds(
-    stencil: np.ndarray, available: np.ndarray, lookup: dict[tuple, int]
+    stencil: np.ndarray, available: np.ndarray, lookup: dict[tuple[int, int], int]
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Where the refinement starts at each node: the children of its stencil outside it.
 
@@ -707,14 +717,14 @@ def _seeds(
     parent = np.tile(np.arange(len(stencil)), 2)
     # A child in the stencil is the superbase of its direction index minus the
     # two axes; it is a seed only where that superbase is not available.
-    child = np.array([lookup.get(tuple(v), -1) - 2 for v in e.tolist()])
+    child = np.array([lookup.get(_up_to_sign(v), -1) - 2 for v in e.tolist()])
     in_stencil = child >= 0
     seed = available[parent] & ~np.where(
         in_stencil[:, None], available[np.maximum(child, 0)], False
     )
     rows, node = np.nonzero(seed)
-    f_index = np.array([lookup[tuple(v)] for v in f.tolist()], dtype=int)
-    g_index = np.array([lookup[tuple(v)] for v in g.tolist()], dtype=int)
+    f_index = np.array([lookup[_up_to_sign(v)] for v in f.tolist()], dtype=int)
+    g_index = np.array([lookup[_up_to_sign(v)] for v in g.tolist()], dtype=int)
     return node, e[rows], f[rows], g[rows], f_index[rows], g_index[rows]
 
 
