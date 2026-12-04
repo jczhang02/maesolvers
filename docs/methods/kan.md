@@ -36,7 +36,8 @@ $$
 (eqs. (3.4), (3.6), (3.7)), with $\lambda = 10^{-5}$ (Table 4.1): a mean squared residual, weighted down, plus a mean squared boundary misfit.
 This is `PINNLoss(equation_weight=1e-5, boundary_weight=1.0)`, its terms logged as `equation` and `boundary`.
 
-The collocation points are the nodes of a $100 \times 100$ grid on the closed square, the "$100 \times 100$ sampling points" of Table 4.1: the $396$ nodes on the sides are the boundary points, the other $9604$ the interior points (`GridSampler(points_per_side=100)`).
+The collocation points are the nodes of a $100 \times 100$ grid on the closed square, our reading of the "$100 \times 100$ sampling points" of Table 4.1: the $396$ nodes on the sides are the boundary points, the other $9604$ the interior points (`GridSampler(points_per_side=100)`).
+Section 3.2 calls the points random, Figure 3.1 draws a lattice on the square; the preset follows the figure (below).
 The grid does not depend on the seed, so the seed changes only the initial network.
 The optimizer is Adam with learning rate $0.01$ (Table 4.1), one full-batch step per training step, the paper's "epoch", and torch's other defaults ($\beta = (0.9, 0.999)$, $\epsilon = 10^{-8}$).
 The paper trains a fixed number of epochs, $10000$ for Table 4.2, so the preset runs `max_steps = 10000` steps with a stopping tolerance, `tol = 1e-12`, that Adam never meets.
@@ -73,7 +74,10 @@ The parts compose with the others: `LegendreKAN` and `PINNLoss` work in any dime
 
 - The paper's Section 3.3 adds points during the training where $\lvert u_\theta - u \rvert$, the error against the exact solution, is largest, and its Figure 3.1 shows such points for the examples; it gives none of the settings (the threshold $\varepsilon$, the perturbation $\delta$, the increment, how often).
   The preset trains on the fixed grid, and the reproduction does too (`benchmarks/kan.md`, Conventions that differ).
-- The paper does not say whether "$100 \times 100$ sampling points" is a grid or $10^4$ random points, nor how they split into interior and boundary points; the preset takes the closed grid, its side nodes as the boundary points.
+- Section 3.2 calls both point sets random: below eq. (3.4) the interior points are "the randomly sampled points in the domain", below eq. (3.6) the boundary points "the randomly sampled points on the boundary".
+  Figure 3.1 draws a lattice on the unit square for Examples 4.1 and 4.3, with the boundary points along its sides, and random points in the disk of Example 4.2.
+  The paper does not say how the "$100 \times 100$ sampling points" of Table 4.1 split into interior and boundary points.
+  The preset follows the figure, not the text: it takes the closed $100 \times 100$ grid, its $396$ side nodes the boundary points, and so do the reproduction's runs on the square and the cubes (`benchmarks/kan.md`, Conventions that differ).
 - The paper gives no initialisation (above) and no data type; the training is in float64, as every neural solver of the library (ADR 0008).
 
 ## Known limits

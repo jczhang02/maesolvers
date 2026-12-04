@@ -245,8 +245,12 @@ A table that prints one run at five epochs samples one point of such a curve; ou
 - Adaptive sampling (Section 3.3): the paper adds points during the training near the training points with the largest error against the exact solution, and Figure 3.1 shows such points "for the examples", so the published runs probably used it; it gives none of its settings (the threshold $\varepsilon$, the perturbation $\delta$, the increment, how often).
   Our runs train on the fixed points.
   If the published errors are over the grown point set, they are over more points near the largest errors.
-- Training points: "$100 \times 100$ sampling points" (Table 4.1) is read as the closed $100 \times 100$ grid, its $396$ side nodes the boundary points, and "$125000$" and "$390625$" points in the cubes as the closed $50^3$ and $25^4$ grids ($14408$ and $110784$ boundary nodes); the paper says neither grid nor random, and says "within the domain" for the cubes.
+- Training points: Section 3.2 calls both point sets random, the interior points "the randomly sampled points in the domain" (below eq. (3.4)) and the boundary points "the randomly sampled points on the boundary" (below eq. (3.6)); it describes the 2D case, "with the high-dimensional case following a similar approach".
+  Figure 3.1 draws a lattice on the unit square for Examples 4.1 and 4.3, with the boundary points along its sides, and random points in the disk of Example 4.2.
+  On the square we follow the figure, not the text: "$100 \times 100$ sampling points" (Table 4.1) is read as the closed $100 \times 100$ grid, its $396$ side nodes the boundary points, for Tables 4.2, 4.5 and 4.6.
+  The cubes have no figure: the "$125000$" and "$390625$" sampling points "within the domain" of Tables 4.7 and 4.8 are read as the closed $50^3$ and $25^4$ grids ($14408$ and $110784$ boundary nodes), a reading that rests only on the counts being $50^3$ and $25^4$.
   The disk of Table 4.3 takes $400000$ uniform random interior points and $5000$ on the circle, as printed, drawn from the seed; the hexagon of Table 4.4 takes $20000$ interior points, as printed, and $5000$ boundary points, which the paper does not give, by its edges' lengths.
+  On a grid every seed trains on the same points, so the bands of Tables 4.2 and 4.5 to 4.8 leave out the spread over point sets that random points would add.
 - The domain of Table 4.3 is printed $\lbrace x^2 + y^2 = 1 \rbrace$, the circle; we take the disk it bounds.
 - The paper gives no initialisation; ours is the Chebyshev KAN's (`docs/methods/kan.md`), and the MLP column's network keeps torch's default for `Linear`.
 - The paper gives no data type; ours is float64 (ADR 0008).

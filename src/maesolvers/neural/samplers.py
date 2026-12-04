@@ -264,11 +264,16 @@ class GridSampler(Sampler):
     :class:`~maesolvers.core.domains.Box`, the ends included, so
     ``points_per_side^d`` nodes in all; those on a face of the box are the
     boundary points, the others the interior points, each in C order (the
-    last coordinate fastest). The "100 x 100 sampling points" of Hu-Jin-Li
-    2025 (Table 4.1) are ``points_per_side=100``: 9604 interior and 396
-    boundary points in 2D, the closed grid their Figure 3.1 draws. The
-    points do not depend on the random generator, so every seed trains on
-    the same points.
+    last coordinate fastest). The points do not depend on the random
+    generator, so every seed trains on the same points.
+
+    ``DirichletKAN`` reads the "100 x 100 sampling points" of Hu-Jin-Li
+    2025 (Table 4.1) as ``points_per_side=100``: 9604 interior and 396
+    boundary points in 2D. Their Section 3.2 calls both point sets randomly
+    sampled, but their Figure 3.1 draws a lattice on the unit square, with
+    the boundary points along its sides, for Examples 4.1 and 4.3; the
+    closed grid, its side nodes the boundary points, follows the figure
+    (``docs/methods/kan.md``, Differences from the paper).
 
     Parameters
     ----------

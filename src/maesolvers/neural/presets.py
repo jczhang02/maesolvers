@@ -239,7 +239,8 @@ class DirichletKAN(NeuralSolver):
       times the mean squared residual plus the mean squared boundary misfit,
       eq. (3.7);
     - ``sampler=GridSampler(points_per_side=p)``: the ``p x p`` closed grid,
-      its nodes on the sides the boundary points;
+      its nodes on the sides the boundary points, the lattice of the
+      paper's Figure 3.1, where its Section 3.2 says random points;
     - ``optimizer=Adam(lr=r)``, one full-batch step per training step (the
       paper's "epoch").
 
