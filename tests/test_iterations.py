@@ -20,6 +20,7 @@ from maesolvers import (
     T12,
     T16,
     DirichletICNN,
+    DirichletKAN,
     FDFiltered,
     FDHybrid,
     FDMixed,
@@ -266,6 +267,7 @@ def test_the_registry_lists_the_presets_read_only():
         "PenaltyMLP": PenaltyMLP,
         "DirichletICNN": DirichletICNN,
         "TransportICNN": TransportICNN,
+        "DirichletKAN": DirichletKAN,
     }
     with pytest.raises(TypeError):
         SOLVERS["Mine"] = FDNewton  # ty: ignore[invalid-assignment]
