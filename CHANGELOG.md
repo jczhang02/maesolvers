@@ -6,6 +6,15 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ### Added
 
+- A target density on transport problems, the first part of ADR 0009 (#98): `Transport(target, *, density=None, density_gradient=None)`, with `density` a `Field` $g$ positive on all of $\mathbb{R}^d$ (`None` is the uniform density $1$) and `density_gradient` an optional $\nabla g$.
+  The equation is then $\det D^2 u = f / g(\nabla u)$, with `f` the source density.
+  `check_mass_balance` compares $\int_X f$ with $\int_Y g$, integrating `density` over a `Box`, `Disk` or `Ellipse` target; `target_density_gradient(boundary, y)` in `maesolvers.core` returns $\nabla g$, from `density_gradient` or by central differences.
+- Equation forms (ADR 0009): `equation_forms(problem)` in `maesolvers.core` returns a problem's forms, `{"target_density"}` for a `Transport` with a `density` and empty for every catalogue problem, out of `EQUATION_FORMS`.
+  `Solver`, `Scheme` and `Loss` subclass the new `DeclaresForms` and declare the forms they handle in the class variable `forms`, the empty set by default and counted only on the class that writes it (a subclass of a declaring class declares again); `forms` is never a field, so no `hparams` change.
+  `handled_forms()` returns what an object handles: its class's declaration, intersected for a `SchemeIteration` with its scheme's and its `start`'s, and for a `NeuralSolver` its loss's.
+  Every `supports` a subclass writes, or takes from a mixin, is wrapped when the class is made, so it is False for a problem with a form outside `handled_forms()`; `Solver.check` and `Solver.solve` raise `UnsupportedProblemError` naming the form.
+- `HausdorffLoss` declares `target_density` and puts $g(\nabla u)$ into its residual, $\det D^2 u - f / g(\nabla u)$ as in Caboussat-Peruso 2025, through the linearisation of ADR 0009 at the detached current $\nabla u$, rebuilt at every evaluation of the loss, so `TransportICNN` solves problems with a target density; every other preset refuses them.
+  `Batch` gains `density` and `density_gradient` (numpy functions, `None` for the uniform density), and `maesolvers.neural.functional` the kernel `linearised(field, gradient, x)`.
 - `CPINN`, the C-PINN of Hu, Jin and Li 2026 (arXiv 2604.25606), in `maesolvers`, `maesolvers.neural` and `SOLVERS`, so the comparison table gains its column (issue #45).
   Its new parts: the network `TransfiniteDirichlet` (the ansatz $u = G + D N$ on a 2D `Box` with Dirichlet data: $D$ the box polynomial of the paper's Table A.1, $G$ the transfinite interpolation of Chebyshev interpolants of the data on the edges) and the loss `CordesLoss` (the Cordes loss of eq. (3.7) on successive Newton linearisations of the equation, after a Poisson warm-up); the kernels `cofactor` and `cordes_weight` in `maesolvers.neural.functional`.
   `docs/methods/c_pinn.md` describes it and `benchmarks/c_pinn.md` holds its reproduction of Table 4.8.
@@ -14,6 +23,12 @@ Every change to the public interface is listed here; 0.x may break the interface
   `Batch` gains the field `frozen`, a mapping of names to tensors (None by default), which `Batch.to` moves with the rest; `CordesLoss` keeps its frozen linearisation there.
 - `MLP(activation="silu")`, and `MLP(init=...)`: `"normal"`, the default and the standard normal draw of before, or `"xavier"`, Xavier normal weights and zero biases.
   The `hparams` of a composed solver now record `init` in its `MLP`; the presets' `hparams` are flat and unchanged.
+
+### Changed
+
+- With no target density nothing changes: every catalogue problem has no equation form, every preset supports the problems it supported, `HausdorffLoss` computes the residual it computed, and no comparison row or pinned reproduction value was rerun.
+  A solver or part of your own that does not declare `forms` refuses problems with a target density, whatever its `supports` checks, instead of solving them as if $g = 1$.
+  `repr(Transport(...))` shows `density` and `density_gradient`; `Transport` takes them by keyword only.
 
 ### Removed
 
@@ -33,7 +48,7 @@ Every change to the public interface is listed here; 0.x may break the interface
 ### Documentation
 
 - ADR 0009 extends the `Problem` of ADR 0007: `Transport` will take a target density $g$ and `Problem.f` a right-hand side $F(x, u, \nabla u)$, and every solver refuses the equation forms it does not declare.
-  No code changes yet; #97 tracks the implementation in four parts (#98 to #101), and #102 the metrics for problems without an exact solution.
+  #97 tracks the implementation in four parts (#98 to #101), of which #98, the target density and the forms gate, is in (Added, above), and #102 the metrics for problems without an exact solution.
   The glossary gains equation form and target density, and its mass balance integrates the target density.
 - ADRs 0001, 0003, 0004, 0005, 0007 and 0008 say what the code does: a solver declares its support on the class or, composed, on the instance through its parts (#23); the collocation set is per sampler and seed, regenerated and fingerprinted, not stored (#52); `DirichletICNN` keeps the printed sum of eq. (3.3) as its default (#13).
   The docstrings of `Solver.solve`, `NeuralSolver` and `maesolvers.neural.samplers` follow; no signature changes.
