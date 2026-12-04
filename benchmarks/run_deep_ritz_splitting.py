@@ -39,14 +39,19 @@ a time, each in its own process with one CPU thread, on the device of
 --accelerator (on a100server a GPU picked with CUDA_VISIBLE_DEVICES). Run it
 on a100server from the repository root::
 
-    python benchmarks/run_deep_ritz_splitting.py --workers 40
+    python benchmarks/run_deep_ritz_splitting.py --workers 24
     python benchmarks/run_deep_ritz_splitting.py --problems T1 --cells 30 \\
         --seeds 0 --name smoke --out /tmp/smoke.csv
 
 ``--summary`` trains nothing and prints Table 2 from the receipt (or
 --out): per problem and setting the success rate, its 90% Clopper-Pearson
 interval, the mean wall time with the cap, the speed-up against
-``cells = 0``, and the paper's row.
+``cells = 0``, the mean epochs to the threshold (or the cap), and the
+paper's row, with whether its rate lies in our interval and the two-sided
+p-value of Fisher's exact test between its ten runs and ours.
+``--poisson-start`` prints the Hessian error of the exact solution of the
+Poisson start, a finite-difference reference (deep_ritz_splitting.md,
+Finding 3).
 """
 
 from __future__ import annotations
@@ -62,7 +67,7 @@ from pathlib import Path
 from typing import Any, TypedDict, cast
 
 import numpy as np
-from scipy.stats import beta
+from scipy.stats import beta, fisher_exact
 
 from maesolvers import T1, T8, DeepRitzSplitting, Problem, T1b, T2b, tracking
 from maesolvers.metrics import shared_grid
@@ -93,6 +98,9 @@ def quadrature(problem: str, grid: np.ndarray) -> np.ndarray:
             weights[edge] *= 0.5
     return AREA[problem] * weights / weights.sum()
 
+
+EPOCHS = DeepRitzSplitting.epochs
+"""Epochs per training, the start's and each iteration's."""
 
 THRESHOLD = 0.05
 """Table 2's threshold of the relative Hessian error."""
@@ -331,50 +339,137 @@ def clopper_pearson(successes: int, runs: int) -> tuple[float, float]:
 
 def outcomes(
     rows: list[dict[str, str]],
-) -> dict[tuple[str, int], list[tuple[bool, float]]]:
-    """Per (problem, cells): each run's success and wall time in minutes, by seed."""
+) -> dict[tuple[str, int], list[tuple[bool, float, int]]]:
+    """Per (problem, cells): each run's success, wall time in minutes and epochs, by seed.
+
+    The epochs are those to the end of the first iterate below the
+    threshold, or of the last iterate, ``EPOCHS`` per training.
+    """
     runs: dict[tuple[str, int, int], list[dict[str, str]]] = {}
     for row in rows:
         key = (row["problem"], int(row["cells"]), int(row["seed"]))
         runs.setdefault(key, []).append(row)
-    table: dict[tuple[str, int], list[tuple[bool, float]]] = {}
+    table: dict[tuple[str, int], list[tuple[bool, float, int]]] = {}
     for (problem, cells, _), iterates in sorted(runs.items()):
         iterates.sort(key=lambda r: int(r["iteration"]))
         reached = [
-            float(r["time"])
-            for r in iterates
-            if float(r["relative_hessian_error"]) < THRESHOLD
+            r for r in iterates if float(r["relative_hessian_error"]) < THRESHOLD
         ]
-        wall = reached[0] if reached else float(iterates[-1]["time"])
-        table.setdefault((problem, cells), []).append((bool(reached), wall / 60.0))
+        end = reached[0] if reached else iterates[-1]
+        epochs = EPOCHS * (int(end["iteration"]) + 1)
+        table.setdefault((problem, cells), []).append(
+            (bool(reached), float(end["time"]) / 60.0, epochs)
+        )
     return table
 
 
+CURVE = (0, 1, 2, 4, 8, 16)
+"""The iterates whose median error ``--summary`` prints, to read against Figures 4 and 8."""
+
+
+def curves(rows: list[dict[str, str]]) -> dict[tuple[str, int], dict[int, float]]:
+    """Per (problem, cells): the median relative Hessian error over the seeds, by iterate."""
+    errors: dict[tuple[str, int], dict[int, list[float]]] = {}
+    for row in rows:
+        key = (row["problem"], int(row["cells"]))
+        errors.setdefault(key, {}).setdefault(int(row["iteration"]), []).append(
+            float(row["relative_hessian_error"])
+        )
+    return {
+        key: {k: float(np.median(v)) for k, v in sorted(by.items())}
+        for key, by in sorted(errors.items())
+    }
+
+
 def summary(path: Path) -> None:
-    """Print Table 2 from a receipt next to the paper's rows."""
+    """Print Table 2 from a receipt next to the paper's rows, then the median curves."""
     with path.open() as file:
         rows = list(csv.DictReader(file))
     table = outcomes(rows)
     devices = sorted({r["device"] for r in rows})
     print(f"devices: {', '.join(devices)}; threshold {THRESHOLD:.0%}")
     for (problem, cells), runs in table.items():
-        successes = sum(ok for ok, _ in runs)
-        mean = float(np.mean([w for _, w in runs]))
+        successes = sum(ok for ok, _, _ in runs)
+        mean = float(np.mean([w for _, w, _ in runs]))
+        epochs = float(np.mean([e for _, _, e in runs]))
         base = table.get((problem, 0))
-        speedup = float(np.mean([w for _, w in base])) / mean if base else float("nan")
+        speedup = (
+            float(np.mean([w for _, w, _ in base])) / mean if base else float("nan")
+        )
         low, high = clopper_pearson(successes, len(runs))
         line = (
             f"{problem} cells={cells}: {successes}/{len(runs)} "
-            f"[{low:.2f}, {high:.2f}], wall {mean:.2f} min, speed-up {speedup:.2f}x"
+            f"[{low:.2f}, {high:.2f}], wall {mean:.2f} min, speed-up {speedup:.2f}x, "
+            f"epochs {epochs:.0f}"
         )
         if (problem, cells) in TABLE2:
             paper, minutes = TABLE2[(problem, cells)]
             inside = low <= paper / 10 <= high
+            fisher = fisher_exact(
+                [[successes, len(runs) - successes], [paper, 10 - paper]]
+            ).pvalue
             line += (
-                f"; paper {paper}/10 ({'inside' if inside else 'outside'}), "
-                f"{minutes:.2f} min"
+                f"; paper {paper}/10 ({'inside' if inside else 'outside'}; "
+                f"Fisher p {fisher:.2f}), {minutes:.2f} min"
             )
         print(line)
+    for (problem, cells), curve in curves(rows).items():
+        points = ", ".join(f"{k}: {curve[k]:.3f}" for k in CURVE if k in curve)
+        print(
+            f"{problem} cells={cells} median relative Hessian error by iterate: {points}"
+        )
+
+
+def poisson_start(n: int = 400) -> None:
+    """Print the Hessian error of the exact Poisson start of T1 and T1b, by finite differences.
+
+    The start of eq. (2.6), ``Delta u_0 = 2 sqrt f`` with ``u_0 = g``, solved
+    by the 5-point Laplacian on the ``n x n`` grid of the square, its
+    Hessian and the exact one by central differences at the interior
+    nodes; the norms are root mean squares there, so the ratio is the
+    relative Hessian error up to O(h^2). A reference for the trained starts
+    (Finding 3), not a run.
+    """
+    import scipy.sparse as sparse
+    from scipy.sparse.linalg import spsolve
+
+    h = 1.0 / n
+    x = np.linspace(0.0, 1.0, n + 1)
+    grid = np.stack(np.meshgrid(x, x, indexing="ij"), axis=-1)
+    second = (
+        sparse.diags(
+            [np.ones(n - 2), -2.0 * np.ones(n - 1), np.ones(n - 2)], [-1, 0, 1]
+        )
+        / h**2
+    )
+    eye = sparse.identity(n - 1)
+    laplacian = (sparse.kron(second, eye) + sparse.kron(eye, second)).tocsc()
+
+    def hessian(w: np.ndarray) -> np.ndarray:
+        wxx = (w[2:, 1:-1] - 2.0 * w[1:-1, 1:-1] + w[:-2, 1:-1]) / h**2
+        wyy = (w[1:-1, 2:] - 2.0 * w[1:-1, 1:-1] + w[1:-1, :-2]) / h**2
+        wxy = (w[2:, 2:] - w[2:, :-2] - w[:-2, 2:] + w[:-2, :-2]) / (4.0 * h**2)
+        return np.stack([wxx, wxy, wxy, wyy], axis=-1)
+
+    for name in ("T1", "T1b"):
+        problem = PROBLEMS[name]
+        exact = problem.exact
+        assert exact is not None
+        u = exact(grid.reshape(-1, 2)).reshape(n + 1, n + 1)
+        rhs = 2.0 * np.sqrt(problem.f(grid[1:-1, 1:-1].reshape(-1, 2)))
+        rhs = rhs.reshape(n - 1, n - 1)
+        rhs[0, :] -= u[0, 1:-1] / h**2
+        rhs[-1, :] -= u[-1, 1:-1] / h**2
+        rhs[:, 0] -= u[1:-1, 0] / h**2
+        rhs[:, -1] -= u[1:-1, -1] / h**2
+        start = u.copy()
+        start[1:-1, 1:-1] = spsolve(laplacian, rhs.ravel()).reshape(n - 1, n - 1)
+        error = np.sqrt(np.mean(np.sum((hessian(start) - hessian(u)) ** 2, axis=-1)))
+        norm = np.sqrt(np.mean(np.sum(hessian(u) ** 2, axis=-1)))
+        print(
+            f"{name}: the exact Poisson start's Hessian error {error:.4g}, "
+            f"relative {error / norm:.1%} (n = {n})"
+        )
 
 
 def main() -> None:
@@ -404,12 +499,21 @@ def main() -> None:
         default="frozen",
         help="the network a resampling projects (live: LiveTarget, a diagnostic)",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--summary", action="store_true", help="print Table 2 from the CSV"
+    )
+    mode.add_argument(
+        "--poisson-start",
+        action="store_true",
+        help="print the Hessian error of the exact Poisson start (Finding 3)",
     )
     args = parser.parse_args()
     if args.summary:
         summary(args.out or CSV)
+        return
+    if args.poisson_start:
+        poisson_start()
         return
     options = Options(
         iterations=args.iterations,
