@@ -314,8 +314,8 @@ def test_the_solution_is_reported_on_the_nodes_of_the_domain():
     result = Newton(scheme=scheme).solve(dataclasses.replace(T12))
     box_grid = BoxGrid(T12.domain.bbox, 8)
     inside = T12.domain.contains(box_grid.nodes)
-    assert np.array_equal(result.nodes, box_grid.nodes[inside])
-    assert np.array_equal(result.interior, box_grid.interior[inside])
+    assert np.array_equal(present(result.nodes), box_grid.nodes[inside])
+    assert np.array_equal(present(result.interior), box_grid.interior[inside])
     assert np.all(np.isnan(present(result.node_hessian)[~present(result.interior)]))
     assert result.info["unknowns"] == 81
     assert {
@@ -383,7 +383,7 @@ def test_the_preset_is_newton_on_the_filtered_scheme_from_the_monotone_root():
     }
     result = FDTransport(n=16).solve(T16)
     composed = Newton(scheme=SecondBoundary(n=16), start=FDTransport(n=16).start)
-    assert np.array_equal(result.values, composed.solve(T16).values)
+    assert np.array_equal(present(result.values), present(composed.solve(T16).values))
     assert result.info["start_converged"] and result.info["converged"]
 
 

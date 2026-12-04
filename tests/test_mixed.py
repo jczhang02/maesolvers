@@ -419,7 +419,7 @@ def test_a_failed_krylov_solve_warns_and_falls_back_to_lu(monkeypatch):
     with pytest.warns(RuntimeWarning, match="BiCGSTAB stopped with info 7"):
         krylov = PolicyIteration(scheme=scheme, krylov_tol=1e-12).solve(T2)
     assert krylov.info["converged"]
-    assert np.array_equal(krylov.values, lu.values)
+    assert np.array_equal(present(krylov.values), present(lu.values))
 
 
 # The wide stencil's arm on a box of side L

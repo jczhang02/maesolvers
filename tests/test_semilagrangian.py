@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 import scipy.sparse as sp
 from narrow import present
+from scipy.sparse.linalg import spsolve
 from scipy.spatial import Delaunay
 
 from maesolvers import (
@@ -617,7 +618,7 @@ def test_fe_errors_use_the_triangulation_the_scheme_interpolates_on():
     scheme = SemiLagrangian(n=12)
     result = Howard(scheme=scheme).solve(T39)
     np.testing.assert_array_equal(
-        Delaunay(result.nodes).simplices, scheme.discretize(T39).tri.simplices
+        Delaunay(present(result.nodes)).simplices, scheme.discretize(T39).tri.simplices
     )
 
 
@@ -693,7 +694,7 @@ def _m_matrix(size, seed):
 
 def test_solve_m_matrix_matches_a_direct_solve():
     matrix, rhs = _m_matrix(300, 7)
-    expected = sp.linalg.spsolve(matrix.tocsc(), rhs)
+    expected = spsolve(matrix.tocsc(), rhs)
     ours = _linear.solve_m_matrix(matrix, rhs)
     np.testing.assert_allclose(ours, expected, atol=1e-8 * np.abs(expected).max())
     np.testing.assert_array_equal(_linear.solve_m_matrix(matrix, 0 * rhs), 0.0)
@@ -706,6 +707,6 @@ def test_solve_m_matrix_falls_back_when_a_krylov_method_fails(monkeypatch, faili
             _linear, name, lambda a, b, **_: (np.full_like(b, np.nan), -10)
         )
     matrix, rhs = _m_matrix(200, 8)
-    expected = sp.linalg.spsolve(matrix.tocsc(), rhs)
+    expected = spsolve(matrix.tocsc(), rhs)
     ours = _linear.solve_m_matrix(matrix, rhs)
     np.testing.assert_allclose(ours, expected, atol=1e-8 * np.abs(expected).max())
