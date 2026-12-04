@@ -27,6 +27,7 @@ from maesolvers import FDMultigrid, FDNewton, FDPoisson, FDSemiLagrangian
 from maesolvers.catalogue import CATALOGUE, SHARED_TEST_SET
 from maesolvers.core import (
     Box,
+    ConvexPolygon,
     CutQuarterDisk,
     Dirichlet,
     Disk,
@@ -169,6 +170,14 @@ _Q0 = 1.0 / (256.0 * np.pi**3) + 1.0 / (32.0 * np.pi)  # q(0) of T16
 HAND_VALUES = [
     # |x| = 1: u = 2 sqrt 2 / 3, f = 1/|x| = 1.
     ("T3", (0.6, 0.8), 2.0 * _SQRT2 / 3.0, 1.0),
+    # T3b: u = |x|^(10/3), f = 4 (25/9) (7/3) |x|^(8/3) = (700/27) |x|^(8/3);
+    # |x| = 1, |x| = 1/2, and the origin, where both vanish.
+    ("T3b", (0.6, 0.8), 1.0, 700.0 / 27.0),
+    ("T3b", (0.0, 0.5), 0.5 ** (10.0 / 3.0), 700.0 / 27.0 * 0.5 ** (8.0 / 3.0)),
+    ("T3b", (0.0, 0.0), 0.0, 0.0),
+    # T3c: u = |x|^(3/2), f = 4 (9/16) (1/2) / |x| = (9/8) / |x|.
+    ("T3c", (-0.6, 0.8), 1.0, 9.0 / 8.0),
+    ("T3c", (0.0, 0.5), 0.5**1.5, 2.25),
     # At the centre u is on its flat part 0.08 and f = 0; at (1, 1),
     # r^2 = 1/2 and r^2 - 0.16 = 0.34:
     # u = 0.08 + (sqrt(0.5 * 0.34) - 0.16 ln((sqrt 0.5 + sqrt 0.34) / 0.4)) / 2.
@@ -245,7 +254,13 @@ def test_hand_computed_values(name, point, u, f):
 
 @pytest.mark.parametrize(
     ("name", "point"),
-    [("T2", (1.0, 1.0)), ("T3", (0.0, 0.0)), ("T22", (1.0,) * 3), ("T28", (0.0,) * 3)],
+    [
+        ("T2", (1.0, 1.0)),
+        ("T3", (0.0, 0.0)),
+        ("T3c", (0.0, 0.0)),
+        ("T22", (1.0,) * 3),
+        ("T28", (0.0,) * 3),
+    ],
 )
 def test_f_is_infinite_at_its_singular_point(name, point):
     problem = CATALOGUE[name]
@@ -259,9 +274,13 @@ def test_f_is_infinite_at_its_singular_point(name, point):
 def test_f_and_exact_are_finite_on_the_shared_grid_away_from_singular_points(name):
     problem = CATALOGUE[name]
     grid = shared_grid(problem.domain)
-    singular = {"T2": (1, 1), "T3": (0, 0), "T22": (1, 1, 1), "T28": (0, 0, 0)}.get(
-        name
-    )
+    singular = {
+        "T2": (1, 1),
+        "T3": (0, 0),
+        "T3c": (0, 0),
+        "T22": (1, 1, 1),
+        "T28": (0, 0, 0),
+    }.get(name)
     if singular is not None:
         grid = grid[np.any(grid != singular, axis=-1)]
     with np.errstate(all="raise"):
@@ -291,8 +310,10 @@ def _hessian_det(u, p, h=1e-4):
     return np.linalg.det(hess)
 
 
-# Sets where u is not smooth: the circles where D^2 u jumps.
+# Sets where u is not smooth: the circles where D^2 u jumps, and the interior
+# point where it blows up (radius 0).
 KINKS = {
+    "T3c": ((0.0, 0.0), 0.0),
     "T4": ((0.5, 0.5), 0.4),
     "T5": ((0.0, 0.0), 1.0),
     "T20": ((0.5, 0.5), 0.2),
@@ -362,6 +383,11 @@ def _boundary_points(domain, rng, count=400):
                 np.stack([np.cos(t), np.sin(t)], axis=-1),  # the arc
             ]
         )
+    if isinstance(domain, ConvexPolygon):
+        start = np.array(domain.vertices)
+        edge = rng.integers(len(start), size=count)
+        s = rng.uniform(0.0, 1.0, count)[:, None]
+        return start[edge] + s * (np.roll(start, -1, axis=0)[edge] - start[edge])
     assert isinstance(domain, CutQuarterDisk)
     corner = np.array([(1.0 + np.sqrt(7.0)) / 4.0, (np.sqrt(7.0) - 1.0) / 4.0])
     s = rng.uniform(0.0, 1.0, count)[:, None]

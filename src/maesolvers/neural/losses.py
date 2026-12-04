@@ -276,6 +276,86 @@ class PenaltyLoss(Loss):
 
 
 @dataclass(frozen=True, kw_only=True)
+class PINNLoss(Loss):
+    """The weighted mean squared residual plus the mean squared boundary misfit.
+
+    The loss of a physics-informed network with the boundary condition as a
+    penalty, as Hu-Jin-Li 2025 print it (Section 3.2, eqs. (3.4), (3.6) and
+    (3.7))::
+
+        E = lambda (1/M) sum_j (det D^2 u(x_j) - f(x_j))^2
+            + B (1/K) sum_k (u(y_k) - g(y_k))^2
+
+    over the interior points ``x_j`` and the boundary points ``y_k``, with
+    ``lambda = equation_weight`` and ``B = boundary_weight``; the paper has
+    ``B = 1`` and ``lambda = 1e-5`` (Table 4.1). Both terms are means, unlike
+    :class:`PenaltyLoss`, whose equation term is a sum. The terms are logged
+    as ``equation`` and ``boundary``, unweighted.
+
+    Parameters
+    ----------
+    equation_weight
+        ``lambda``, positive.
+    boundary_weight
+        ``B``, positive: with no ansatz to meet the boundary condition, this
+        term alone imposes it.
+
+    Raises
+    ------
+    TypeError, ValueError
+        On construction, for a weight that is not a positive real.
+    ValueError
+        When called on a batch without boundary points or without Dirichlet
+        data, so at the first training step, before any update.
+    """
+
+    equation_weight: float = 1.0
+    boundary_weight: float = 1.0
+
+    def __post_init__(self) -> None:
+        for name in ("equation_weight", "boundary_weight"):
+            object.__setattr__(self, name, positive(name, getattr(self, name)))
+
+    def __call__(self, u: "torch.nn.Module", batch: Batch) -> "dict[str, torch.Tensor]":
+        """Return ``loss``, ``equation`` and ``boundary``.
+
+        Parameters
+        ----------
+        u
+            The module being trained.
+        batch
+            The collocation points and the data there.
+
+        Returns
+        -------
+        dict
+
+        Raises
+        ------
+        ValueError
+            If the batch has no boundary points or no Dirichlet data
+            (``batch.g`` is None).
+        """
+        from maesolvers.neural import functional
+
+        if batch.boundary.shape[0] == 0 or batch.g is None:
+            raise ValueError(
+                "PINNLoss needs boundary points with Dirichlet data; the sampler "
+                "gave no boundary points or the problem is not Dirichlet"
+            )
+        hess = functional.hessian(u, batch.interior)
+        terms = {
+            "equation": functional.monge_ampere_residual(hess, batch.f).pow(2).mean(),
+            "boundary": functional.mean_squared_misfit(u(batch.boundary), batch.g),
+        }
+        loss = (
+            self.equation_weight * terms["equation"]
+            + self.boundary_weight * terms["boundary"]
+        )
+        return {"loss": loss, **terms}
+
+
+@dataclass(frozen=True, kw_only=True)
 class HausdorffLoss(Loss):
     """The equation residual plus a Hausdorff-type distance between ``grad u(dX)`` and ``dY``.
 

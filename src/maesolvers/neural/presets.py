@@ -16,19 +16,25 @@ from typing import ClassVar
 
 from maesolvers.core._params import integer, positive
 from maesolvers.core.boundary import Dirichlet, Transport
-from maesolvers.core.domains import Box, CutQuarterDisk, Disk, Ellipse
+from maesolvers.core.domains import Box, ConvexPolygon, CutQuarterDisk, Disk, Ellipse
 from maesolvers.core.problem import Problem
 from maesolvers.core.transport import check_mass_balance
-from maesolvers.neural.losses import HausdorffLoss, Loss, PenaltyLoss
+from maesolvers.neural.losses import HausdorffLoss, Loss, PenaltyLoss, PINNLoss
 from maesolvers.neural.networks import (
     ICNN,
     MLP,
     HardDirichlet,
     IdentityStart,
+    LegendreKAN,
     Network,
 )
 from maesolvers.neural.optimizers import BFGS, LBFGS, Adam, Optimizer, Switch
-from maesolvers.neural.samplers import Sampler, TransportSampler, UniformSampler
+from maesolvers.neural.samplers import (
+    GridSampler,
+    Sampler,
+    TransportSampler,
+    UniformSampler,
+)
 from maesolvers.neural.solver import NeuralSolver
 
 
@@ -82,7 +88,7 @@ class PenaltyMLP(NeuralSolver):
         ``"cpu"``, ``"gpu"`` or ``"auto"`` (a GPU when there is one).
     """
 
-    domains: ClassVar[tuple[type, ...]] = (Box, Disk, CutQuarterDisk)
+    domains: ClassVar[tuple[type, ...]] = (Box, Disk, CutQuarterDisk, ConvexPolygon)
     boundaries: ClassVar[tuple[type, ...]] = (Dirichlet,)
     dims: ClassVar[tuple[int, ...] | None] = (2,)
 
@@ -173,7 +179,13 @@ class DirichletICNN(NeuralSolver):
         ``"cpu"``, ``"gpu"`` or ``"auto"`` (a GPU when there is one).
     """
 
-    domains: ClassVar[tuple[type, ...]] = (Box, Disk, Ellipse, CutQuarterDisk)
+    domains: ClassVar[tuple[type, ...]] = (
+        Box,
+        Disk,
+        Ellipse,
+        CutQuarterDisk,
+        ConvexPolygon,
+    )
     boundaries: ClassVar[tuple[type, ...]] = (Dirichlet,)
     dims: ClassVar[tuple[int, ...] | None] = None
 
@@ -211,6 +223,117 @@ class DirichletICNN(NeuralSolver):
         object.__setattr__(self, "interior_points", sampler.interior_points)
         object.__setattr__(self, "boundary_points", sampler.boundary_points)
         super().__post_init__()
+
+
+@dataclass(frozen=True, kw_only=True)
+class DirichletKAN(NeuralSolver):
+    """The Legendre-KAN of Hu-Jin-Li 2025 on a 2D Dirichlet problem (Example 4.1, Table 4.1).
+
+    ``DirichletKAN(width=w, depth=k, degree=n, equation_weight=lam,
+    points_per_side=p, lr=r, ...)`` is ``NeuralSolver`` with
+
+    - ``network=LegendreKAN(width=w, depth=k, degree=n)``: a KAN whose edge
+      functions are Legendre series of degree ``n`` of the inputs mapped
+      into ``(-1, 1)`` by ``tanh``;
+    - ``loss=PINNLoss(equation_weight=lam, boundary_weight=1)``: ``lam``
+      times the mean squared residual plus the mean squared boundary misfit,
+      eq. (3.7);
+    - ``sampler=GridSampler(points_per_side=p)``: the ``p x p`` closed grid,
+      its nodes on the sides the boundary points;
+    - ``optimizer=Adam(lr=r)``, one full-batch step per training step (the
+      paper's "epoch").
+
+    The defaults are Table 4.1's: 2 hidden layers of 8 units, degree 6 (616
+    parameters), ``lambda = 1e-5``, ``100 x 100`` points, learning rate
+    0.01, and the 10000 epochs of Table 4.2. The paper gives no
+    initialisation, no Adam setting beyond the learning rate and no
+    stopping test: the coefficients start as
+    :class:`~maesolvers.neural.networks.LegendreKAN` says, Adam keeps
+    torch's other defaults, and ``tol`` is so small that the training runs
+    its ``max_steps``, as the paper trains a fixed number of epochs. The
+    paper's adaptive sampling (Section 3.3) is left out: it picks points by
+    their error against the exact solution, and the paper gives none of
+    its settings (``docs/methods/kan.md``, Known limits).
+
+    Table 4.1 gives the settings of a 2D example, so the preset is 2D, on a
+    box; the network and the loss take any dimension, and the paper's 3D and
+    4D examples (Tables 4.7 and 4.8) are the composed ``NeuralSolver`` with
+    the same parts and a grid of their sizes (``benchmarks/kan.md``). The
+    training runs on the CPU unless ``accelerator`` says otherwise.
+
+    Parameters
+    ----------
+    width, depth
+        Units per hidden layer and hidden layers of the network, each at
+        least 1.
+    degree
+        The highest degree of the Legendre series, at least 0.
+    equation_weight
+        ``lambda``, the weight of the mean squared residual, positive.
+    points_per_side
+        Grid nodes on each side of the box, at least 3.
+    lr
+        Learning rate of Adam, positive.
+    max_steps
+        Most training steps, one Adam step each.
+    tol
+        Stop when the largest component of the loss gradient is at most this.
+    seed
+        Seeds the initial network; the grid is the same for every seed.
+    accelerator
+        ``"cpu"``, ``"gpu"`` or ``"auto"`` (a GPU when there is one).
+    """
+
+    domains: ClassVar[tuple[type, ...]] = (Box,)
+    boundaries: ClassVar[tuple[type, ...]] = (Dirichlet,)
+    dims: ClassVar[tuple[int, ...] | None] = (2,)
+
+    network: Network = field(init=False, repr=False)
+    loss: Loss = field(init=False, repr=False)
+    sampler: Sampler = field(init=False, repr=False)
+    optimizer: Optimizer = field(init=False, repr=False)
+    width: int = LegendreKAN.width
+    depth: int = LegendreKAN.depth
+    degree: int = LegendreKAN.degree
+    equation_weight: float = 1e-5
+    points_per_side: int = GridSampler.points_per_side
+    lr: float = 0.01
+    max_steps: int = 10_000
+    tol: float = 1e-12
+
+    def __post_init__(self) -> None:
+        network = LegendreKAN(width=self.width, depth=self.depth, degree=self.degree)
+        loss = PINNLoss(equation_weight=self.equation_weight, boundary_weight=1.0)
+        sampler = GridSampler(points_per_side=self.points_per_side)
+        adam = Adam(lr=self.lr)
+        object.__setattr__(self, "network", network)
+        object.__setattr__(self, "loss", loss)
+        object.__setattr__(self, "sampler", sampler)
+        object.__setattr__(self, "optimizer", adam)
+        object.__setattr__(self, "width", network.width)
+        object.__setattr__(self, "depth", network.depth)
+        object.__setattr__(self, "degree", network.degree)
+        object.__setattr__(self, "equation_weight", loss.equation_weight)
+        object.__setattr__(self, "points_per_side", sampler.points_per_side)
+        object.__setattr__(self, "lr", adam.lr)
+        super().__post_init__()
+
+    def supports(self, problem: Problem) -> bool:
+        """Whether the parts support the problem and it is 2D.
+
+        The parts take a Dirichlet problem on a box in any dimension; the
+        preset's defaults are those of a 2D example.
+
+        Parameters
+        ----------
+        problem
+            Any problem.
+
+        Returns
+        -------
+        bool
+        """
+        return super().supports(problem) and problem.dim == 2
 
 
 class _TransportPreset(NeuralSolver):

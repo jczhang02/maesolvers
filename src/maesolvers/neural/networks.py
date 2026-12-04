@@ -233,6 +233,67 @@ class ICNN(Network):
 
 
 @dataclass(frozen=True, kw_only=True)
+class LegendreKAN(Network):
+    """A Kolmogorov-Arnold network whose edge functions are Legendre series.
+
+    The Legendre-KAN of Hu-Jin-Li 2025 (Section 2.3, Figure 2.1): ``depth``
+    hidden layers of ``width`` units between the input and one output, so
+    ``depth + 1`` layers, each of which maps every input ``x_i`` into
+    ``(-1, 1)`` by ``tanh`` (eq. (2.10)) and sums, into each output ``j``,
+    the series ``sum_{n=0}^{degree} c_ijn P_n(tanh x_i)`` of the Legendre
+    polynomials ``P_n`` (eq. (2.11)), which the three-term recurrence
+    (2.8) computes. The paper's network (Table 4.1: 2 hidden layers of 8
+    units, degree 6) has 616 parameters in 2D. Every coefficient starts
+    from the normal distribution with mean 0 and standard deviation
+    ``1 / (n_in (degree + 1))`` for a layer of ``n_in`` inputs, the rule
+    of the Chebyshev KAN the paper cites as its ref. [39]; the paper gives
+    no initialisation. It also keeps no SiLU branch (eq. (2.4) of the
+    spline KAN), since eq. (2.11) has none (``docs/methods/kan.md``).
+
+    Parameters
+    ----------
+    width
+        Units per hidden layer, at least 1.
+    depth
+        Number of hidden layers, at least 1.
+    degree
+        The highest degree of the Legendre series, at least 0.
+
+    Raises
+    ------
+    TypeError, ValueError
+        On construction, for a size that is not an integer or is out of range.
+    """
+
+    width: int = 8
+    depth: int = 2
+    degree: int = 6
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "width", integer("width", self.width, 1))
+        object.__setattr__(self, "depth", integer("depth", self.depth, 1))
+        object.__setattr__(self, "degree", integer("degree", self.degree, 0))
+
+    def build(self, problem: Problem, collocation: Collocation) -> "torch.nn.Module":
+        """Make the network for the problem's dimension.
+
+        Parameters
+        ----------
+        problem
+            Any problem.
+        collocation
+            Not used.
+
+        Returns
+        -------
+        torch.nn.Module
+        """
+        from maesolvers.neural import _torch
+
+        return _torch.legendre_kan(problem.dim, self.width, self.depth, self.degree)
+
+
+@dataclass(frozen=True, kw_only=True)
 class HardDirichlet(Network):
     """The ansatz ``u = G + D N``, which meets the Dirichlet condition by construction.
 
