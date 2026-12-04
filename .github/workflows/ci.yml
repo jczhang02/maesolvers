@@ -38,7 +38,8 @@ jobs:
       - run: "! uv pip list | grep -i -E '^(nvidia|triton)'"
       - run: uv run ruff format --check .
       - run: uv run ruff check .
-      # mlflow and torch are installed so pyright checks maesolvers.tracking and
-      # maesolvers.neural.
+      # mlflow and torch are installed so pyright and ty check maesolvers.tracking
+      # and maesolvers.neural; pyright checks src, ty the tests and benchmarks too.
       - run: uv run pyright
+      - run: uv run ty check
       - run: uv run pytest -q  # the neural tests among them, on CPU

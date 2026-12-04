@@ -49,7 +49,8 @@ class DenseBFGS(torch.optim.Optimizer):
             raise ValueError("DenseBFGS takes one parameter group")
 
     @torch.no_grad()
-    def step(self, closure: Callable[[], torch.Tensor]) -> torch.Tensor:  # type: ignore[override]
+    # torch types the closure as returning a float; the loss here is a tensor.
+    def step(self, closure: Callable[[], torch.Tensor]) -> torch.Tensor:  # pyright: ignore[reportIncompatibleMethodOverride]  # ty: ignore[incompatible-method-override]
         """Take one BFGS iteration.
 
         Parameters

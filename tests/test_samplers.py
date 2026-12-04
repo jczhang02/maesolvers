@@ -4,6 +4,7 @@ import hashlib
 
 import numpy as np
 import pytest
+from narrow import transport_of
 
 from maesolvers import (
     T1,
@@ -20,7 +21,7 @@ from maesolvers import (
     TransportSampler,
     UniformSampler,
 )
-from maesolvers.core import CutQuarterDisk
+from maesolvers.core import CutQuarterDisk, Ellipse
 from maesolvers.neural import Collocation, sample_interior
 
 
@@ -73,6 +74,7 @@ def test_rejection_sampling_gives_up_on_a_domain_without_interior():
 def test_the_sampler_draws_interior_then_boundary_points_from_the_generator():
     sampler = UniformSampler(interior_points=300, boundary_points=40)
     points = sampler.sample(T6, np.random.default_rng(7))
+    assert isinstance(T6.domain, CutQuarterDisk)
     assert points.interior.shape == (300, 2) and points.boundary.shape == (40, 2)
     assert np.all(T6.domain.interior(points.interior))
     np.testing.assert_allclose(
@@ -190,7 +192,8 @@ def test_the_transport_sampler_draws_the_uniform_points_then_the_target_points()
     first = uniform.sample(T12, rng)
     np.testing.assert_array_equal(points.interior, first.interior)
     np.testing.assert_array_equal(points.boundary, first.boundary)
-    target = T12.boundary.target
+    target = transport_of(T12).target
+    assert isinstance(target, Ellipse)
     np.testing.assert_array_equal(
         points.target_boundary, target.sample_boundary(50, rng)
     )

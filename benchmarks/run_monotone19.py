@@ -324,7 +324,9 @@ def checks(task: tuple[str, str, int, Any, bool]) -> tuple[dict[str, Any], np.nd
     run_name = f"check={check} N={N} h={convention} variant={variant}"
     m, result = solve(solver, problem, run_name, log)
     print(f"{name} {run_name}: max {m['max']:.4g} its {m['iterations']}", flush=True)
-    scheme: Any = solver.scheme  # type: ignore[attr-defined]
+    assert isinstance(solver, Newton)  # every solver of check_solver is a Newton
+    assert isinstance(solver.scheme, Monotone17)  # on a Monotone17 scheme
+    scheme = solver.scheme
     grid = scheme.discretize(problem)
     values = result.values
     assert values is not None  # a grid method's result has node values

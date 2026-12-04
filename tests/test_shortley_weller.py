@@ -5,6 +5,7 @@ import tracemalloc
 
 import numpy as np
 import pytest
+from narrow import present
 from scipy.interpolate import CloughTocher2DInterpolator
 from scipy.spatial import Delaunay
 
@@ -348,13 +349,16 @@ def test_newton_from_a_concave_start_reaches_the_concave_root():
     @dataclasses.dataclass(frozen=True, kw_only=True)
     class ConcaveStart(Newton):
         def initial_guess(self, problem, context):
+            assert isinstance(self.scheme, Standard9)
             rhs = -2.0 * np.sqrt(self.scheme.rhs(context))
             return self.scheme.solve_laplace(context, rhs)
 
     result = ConcaveStart(scheme=Standard9(n=16)).solve(T8)
     assert result.info["converged"]
     assert evaluate(result)["nonconvex_fraction"] == 1.0
-    np.testing.assert_allclose(result.values, -T8.exact(result.nodes), atol=1e-12)
+    np.testing.assert_allclose(
+        present(result.values), -present(T8.exact)(present(result.nodes)), atol=1e-12
+    )
 
 
 @pytest.mark.parametrize("preset", [FDNewton, FDPoisson])

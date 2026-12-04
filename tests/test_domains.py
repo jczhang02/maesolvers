@@ -171,7 +171,7 @@ def test_ellipse_rejects_bad_parameters(center, axes, message):
 def test_domains_are_frozen_and_hashable():
     box = Box((0, 0), (1, 1))
     with pytest.raises(AttributeError):
-        box.lo = (1, 1)
+        box.lo = (1, 1)  # ty: ignore[invalid-assignment]
     assert len({box, Box((0.0, 0.0), (1.0, 1.0)), Disk((0, 0), 1)}) == 2
 
 
@@ -218,7 +218,7 @@ def test_the_number_of_boundary_points_is_checked():
     with pytest.raises(ValueError, match="n must be at least 0"):
         Box((0, 0), (1, 1)).sample_boundary(-1, rng)
     with pytest.raises(TypeError, match="n must be an integer"):
-        CutQuarterDisk().sample_boundary(2.5, rng)
+        CutQuarterDisk().sample_boundary(2.5, rng)  # ty: ignore[invalid-argument-type]
 
 
 def test_box_faces_get_points_in_proportion_to_their_area():

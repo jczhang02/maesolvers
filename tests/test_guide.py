@@ -16,6 +16,7 @@ import re
 import shlex
 import sys
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -61,7 +62,8 @@ def test_every_block_of_the_guide_runs(tmp_path, monkeypatch):
     has_neural = all(
         importlib.util.find_spec(name) is not None for name in ("torch", "lightning")
     )
-    namespace = {"__name__": "guide"}
+    # exec fills it with the guide's names, whose types no checker can see.
+    namespace: dict[str, Any] = {"__name__": "guide"}
     try:
         for language, code, line in _blocks():
             file_name = FILE_NAME.match(code)

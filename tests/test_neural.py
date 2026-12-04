@@ -8,9 +8,11 @@ is the reproduction's business (benchmarks/penalty_mlp.md).
 import itertools
 import warnings
 from dataclasses import dataclass
+from typing import TypedDict
 
 import numpy as np
 import pytest
+from narrow import transport_of
 
 torch = pytest.importorskip("torch")
 pytest.importorskip("lightning")
@@ -38,12 +40,34 @@ from maesolvers.neural import (  # noqa: E402
     Loss,
     Network,
     Optimizer,
+    Sampler,
 )
 from maesolvers.neural import functional as F  # noqa: E402
+from maesolvers.neural.solver import Accelerator  # noqa: E402
 
 pytestmark = pytest.mark.neural
 
-SMALL = {"interior_points": 60, "boundary_points": 24, "accelerator": "cpu"}
+
+class _Function(torch.nn.Module):
+    """A plain function of the points, as the module a loss is called with."""
+
+    def __init__(self, function):
+        super().__init__()
+        self.function = function
+
+    def forward(self, x):
+        return self.function(x)
+
+
+class Small(TypedDict):
+    """The keyword arguments that keep a preset's test solve small."""
+
+    interior_points: int
+    boundary_points: int
+    accelerator: Accelerator
+
+
+SMALL: Small = {"interior_points": 60, "boundary_points": 24, "accelerator": "cpu"}
 
 
 def test_a_cpu_solve_on_a_gpu_host_does_not_advise_the_gpu(monkeypatch):
@@ -232,16 +256,29 @@ class Frozen(Optimizer):
         return torch.optim.SGD(parameters, lr=0.0)
 
 
-def _composed(**kwargs):
-    parts = {
-        "network": MLP(width=4, depth=2),
-        "loss": PenaltyLoss(boundary_weight=10.0),
-        "sampler": UniformSampler(interior_points=30, boundary_points=12),
-        "optimizer": Adam(lr=1e-2),
-        "max_steps": 3,
-        "accelerator": "cpu",
-    }
-    return NeuralSolver(**{**parts, **kwargs})
+def _composed(
+    *,
+    network: Network | None = None,
+    loss: Loss | None = None,
+    sampler: Sampler | None = None,
+    optimizer: Optimizer | None = None,
+    max_steps: int = 3,
+    tol: float = 1e-5,
+) -> NeuralSolver:
+    """A small solver on CPU; each part you leave out takes a default."""
+    return NeuralSolver(
+        network=MLP(width=4, depth=2) if network is None else network,
+        loss=PenaltyLoss(boundary_weight=10.0) if loss is None else loss,
+        sampler=(
+            UniformSampler(interior_points=30, boundary_points=12)
+            if sampler is None
+            else sampler
+        ),
+        optimizer=Adam(lr=1e-2) if optimizer is None else optimizer,
+        max_steps=max_steps,
+        tol=tol,
+        accelerator="cpu",
+    )
 
 
 def test_a_non_finite_loss_stops_the_training_as_diverged():
@@ -319,6 +356,7 @@ def test_a_network_of_your_own_plugs_in_and_trains_in_float64():
     result = solver.solve(T8)
     assert result.info["unknowns"] == 2
     assert result.u(np.zeros(2)) == pytest.approx(-0.5, abs=1e-2)
+    assert result.hessian is not None
     np.testing.assert_allclose(result.hessian(np.zeros(2)), np.eye(2), atol=2e-2)
 
 
@@ -344,20 +382,24 @@ def test_the_hard_ansatz_needs_boundary_points():
 def test_the_loss_terms_of_the_penalty_loss():
     loss = PenaltyLoss(convexity_weight=2.0, boundary_weight=3.0)
     points = torch.tensor([[0.5, 0.5], [0.25, 0.75]], dtype=torch.float64)
-    batch = type("B", (), {})()
-    batch.interior, batch.boundary = points, points
-    batch.f = torch.tensor([1.0, 3.0], dtype=torch.float64)
-    batch.g = torch.zeros(2, dtype=torch.float64)
+    g = torch.zeros(2, dtype=torch.float64)
+    batch = Batch(
+        interior=points,
+        f=torch.tensor([1.0, 3.0], dtype=torch.float64),
+        boundary=points,
+        g=g,
+        f_boundary=torch.ones(2, dtype=torch.float64),
+    )
 
     def u(x):  # det D^2 u = 4 - 0 at every point; u_yy = -2 < 0
         return x[:, 0] ** 2 - x[:, 1] ** 2 + 1.0
 
-    terms = loss(u, batch)
+    terms = loss(_Function(u), batch)
     hess = F.hessian(u, points)
     assert terms["equation"].item() == pytest.approx((-4 - 1) ** 2 + (-4 - 3) ** 2)
     assert terms["convexity"].item() == pytest.approx(4.0)
     assert terms["boundary"].item() == pytest.approx(
-        F.mean_squared_misfit(u(points), batch.g).item()
+        F.mean_squared_misfit(u(points), g).item()
     )
     expected = terms["equation"] + 2.0 * terms["convexity"] + 3.0 * terms["boundary"]
     assert terms["loss"].item() == pytest.approx(expected.item())
@@ -374,7 +416,7 @@ def test_the_penalty_loss_refuses_a_batch_without_dirichlet_data():
         f_boundary=torch.ones(1),
     )
     with pytest.raises(ValueError, match="no Dirichlet data"):
-        PenaltyLoss(boundary_weight=1.0)(lambda x: x.sum(dim=-1), batch)
+        PenaltyLoss(boundary_weight=1.0)(_Function(lambda x: x.sum(dim=-1)), batch)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -387,7 +429,7 @@ class Residual(Loss):
     def __call__(self, u, batch):
         if batch.g is not None:
             raise AssertionError("a transport problem has no Dirichlet data")
-        if batch.target is not T16.boundary.target:
+        if batch.target is not transport_of(T16).target:
             raise AssertionError("a transport problem passes its target")
         hess = F.hessian(u, batch.interior)
         return {"loss": F.monge_ampere_residual(hess, batch.f).pow(2).mean()}

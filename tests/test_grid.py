@@ -116,7 +116,7 @@ def test_reach_matches_the_full_arms_of_the_17_point_stencil():
     for direction in [(1, 0), (1, 1), (2, 1), (-1, 2), (3, -1)]:
         *_, full = directional_difference(grid, direction, lambda p: p[..., 0])
         both = (grid.reach(direction) == 1.0) & (
-            grid.reach(np.negative(direction)) == 1.0
+            grid.reach([-c for c in direction]) == 1.0
         )
         np.testing.assert_array_equal(full, both)
 
@@ -143,12 +143,12 @@ def test_reach_of_the_grid_is_the_kernel_at_its_interior_nodes():
 
 def test_grid_validates_its_fields_and_keeps_its_arrays_read_only():
     with pytest.raises(TypeError, match="Box"):
-        BoxGrid((0.0, 1.0), 4)  # type: ignore[arg-type]
+        BoxGrid((0.0, 1.0), 4)  # ty: ignore[invalid-argument-type]
     with pytest.raises(ValueError, match="n must be at least 2"):
         BoxGrid(BOXES[2], 1)
     with pytest.raises(TypeError, match="n must be an integer"):
-        BoxGrid(BOXES[2], 4.0)  # type: ignore[arg-type]
-    grid = BoxGrid(BOXES[3], np.int64(3))
+        BoxGrid(BOXES[2], 4.0)  # ty: ignore[invalid-argument-type]
+    grid = BoxGrid(BOXES[3], np.int64(3))  # ty: ignore[invalid-argument-type]
     assert type(grid.n) is int
     for array in (grid.nodes, grid.interior, grid.interior_index, *grid.axes):
         with pytest.raises(ValueError, match="read-only"):
@@ -166,6 +166,7 @@ def test_second_differences_are_exact_on_quadratics(d, points):
         assert operator.shape == (4**d, 6**d)
         np.testing.assert_allclose(operator @ values, a[k, m], rtol=1e-9)
     union = sum(abs(op) for op in operators.values())
+    assert not isinstance(union, int)
     assert union.getrow(0).nnz == points  # the 9-, 19- and 33-point stencils
 
 

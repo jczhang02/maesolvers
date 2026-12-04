@@ -5,6 +5,7 @@ import dataclasses
 import numpy as np
 import pytest
 import scipy.sparse as sp
+from narrow import present
 
 from maesolvers import (
     SOLVERS,
@@ -225,13 +226,17 @@ def test_where_f_vanishes_or_blows_up_everywhere_it_is_the_monotone_scheme():
     assert np.all(_weights(Hybrid(n=n), problem) == 0.0)
     hybrid = FDHybrid(n=n).solve(problem)
     monotone = FDMonotone(n=n).solve(problem)
-    np.testing.assert_allclose(hybrid.values, monotone.values, rtol=0, atol=1e-12)
+    np.testing.assert_allclose(
+        present(hybrid.values), present(monotone.values), rtol=0, atol=1e-12
+    )
 
 
 def test_solution_reports_the_hybrid_residual_and_the_monotone_share():
     n = 16
     result = FDHybrid(n=n).solve(T1)
-    assert result.info["residual_max"] <= 1e-10 * float(np.max(T1.f(result.nodes)))
+    assert result.info["residual_max"] <= 1e-10 * float(
+        np.max(T1.f(present(result.nodes)))
+    )
     # the boundary ring alone: 4 (n - 2) of (n - 1)^2 unknowns
     assert result.info["monotone_fraction"] == pytest.approx(4 * (n - 2) / (n - 1) ** 2)
     assert result.info["interpolant"] == "spline(3)"
@@ -292,14 +297,14 @@ def test_a_rule_of_ones_own_plugs_into_newton():
 
 
 def test_hybrid_is_a_frozen_keyword_only_part_built_from_the_two_schemes():
-    scheme = Hybrid(n=np.int64(12), stencil=np.int64(33), boundary="interpolate")
+    scheme = Hybrid(n=np.int64(12), stencil=np.int64(33), boundary="interpolate")  # ty: ignore[invalid-argument-type]
     assert scheme == Hybrid(n=12, stencil=33, boundary="interpolate")
     assert scheme.standard == Standard9(n=12)
     assert scheme.monotone == Monotone17(n=12, stencil=33, boundary="interpolate")
     with pytest.raises(TypeError):
-        Hybrid(8)
+        Hybrid(8)  # ty: ignore[too-many-positional-arguments]
     with pytest.raises(dataclasses.FrozenInstanceError):
-        Hybrid().band = 2.0
+        Hybrid().band = 2.0  # ty: ignore[invalid-assignment]
 
 
 @pytest.mark.parametrize("problem", [T1, T2])
@@ -390,9 +395,9 @@ def test_any_scheme_iteration_is_a_start():
 @pytest.mark.filterwarnings("ignore:Newton.start did not converge")
 def test_newton_checks_its_start():
     with pytest.raises(TypeError, match=r"Newton\.start must be an instance"):
-        Newton(scheme=Hybrid(n=8), start=FDMonotone)
+        Newton(scheme=Hybrid(n=8), start=FDMonotone)  # ty: ignore[invalid-argument-type]
     with pytest.raises(TypeError, match=r"Newton\.start must subclass SchemeIteration"):
-        Newton(scheme=Hybrid(n=8), start=Monotone17(n=8))  # a scheme, not a solver
+        Newton(scheme=Hybrid(n=8), start=Monotone17(n=8))  # ty: ignore[invalid-argument-type]  # a scheme, not a solver
     with pytest.raises(ValueError, match="start has 81 unknowns on T1, the scheme 49"):
         Newton(scheme=Hybrid(n=8), start=FDMonotone(n=10, max_iter=1)).solve(T1)
     oblong = Problem("R", Box((0.0, 0.0), (2.0, 1.0)), _constant(1.0), Dirichlet(_bowl))

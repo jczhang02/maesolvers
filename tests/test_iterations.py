@@ -8,6 +8,7 @@ from typing import ClassVar
 
 import numpy as np
 import pytest
+from narrow import present
 
 from maesolvers import (
     SOLVERS,
@@ -18,7 +19,6 @@ from maesolvers import (
     T12,
     T16,
     DirichletICNN,
-    DirichletQSPINN,
     FDFiltered,
     FDHybrid,
     FDMixed,
@@ -38,7 +38,6 @@ from maesolvers import (
     SchemeIteration,
     Standard9,
     TransportICNN,
-    TransportQSPINN,
     UnsupportedProblemError,
 )
 from maesolvers.classical import iterations
@@ -143,7 +142,14 @@ def test_the_scheme_must_be_a_frozen_dataclass_scheme_instance():
         def supports(self, problem):
             return True
 
-        discretize = rhs = solution = supports
+        def discretize(self, problem):
+            return True
+
+        def rhs(self, grid):
+            return True
+
+        def solution(self, grid, v):
+            return True
 
     @dataclasses.dataclass
     class Mutable(Plain):
@@ -157,11 +163,11 @@ def test_the_scheme_must_be_a_frozen_dataclass_scheme_instance():
         """Inherits the decoration, so a new field would miss from hparams."""
 
     with pytest.raises(TypeError, match="instance, got the class Standard9"):
-        Newton(scheme=Standard9)
+        Newton(scheme=Standard9)  # ty: ignore[invalid-argument-type]
     with pytest.raises(
         TypeError, match=re.escape("PoissonIteration.scheme must subclass Scheme")
     ):
-        PoissonIteration(scheme=object())
+        PoissonIteration(scheme=object())  # ty: ignore[invalid-argument-type]
 
     @dataclasses.dataclass(frozen=True)
     class Positional(Plain):
@@ -186,10 +192,12 @@ def test_a_new_iteration_writes_three_hooks():
         tol: float = 1e-10
 
         def initial_guess(self, problem, context):
+            assert isinstance(self.scheme, Standard9)
             rhs = np.sqrt(2.0 * self.scheme.rhs(context))
             return self.scheme.solve_laplace(context, rhs)
 
         def step(self, problem, context, iterate):
+            assert isinstance(self.scheme, Standard9)
             uxx, uyy, uxy = self.scheme.second_derivatives(context, iterate)
             lap = np.sqrt(uxx**2 + uyy**2 + 2 * uxy**2 + 2 * self.scheme.rhs(context))
             new = 0.5 * (iterate + self.scheme.solve_laplace(context, lap))
@@ -203,7 +211,9 @@ def test_a_new_iteration_writes_three_hooks():
     ours = solver.solve(T1)
     reference = PoissonIteration(scheme=Standard9(n=16)).solve(T1)
     assert ours.info["converged"]
-    np.testing.assert_allclose(ours.values, reference.values, rtol=1e-8)
+    np.testing.assert_allclose(
+        present(ours.values), present(reference.values), rtol=1e-8
+    )
 
 
 @pytest.mark.parametrize("iteration", [Newton, PoissonIteration, Howard])
@@ -254,11 +264,9 @@ def test_the_registry_lists_the_presets_read_only():
         "PenaltyMLP": PenaltyMLP,
         "DirichletICNN": DirichletICNN,
         "TransportICNN": TransportICNN,
-        "DirichletQSPINN": DirichletQSPINN,
-        "TransportQSPINN": TransportQSPINN,
     }
     with pytest.raises(TypeError):
-        SOLVERS["Mine"] = FDNewton  # type: ignore[index]
+        SOLVERS["Mine"] = FDNewton  # ty: ignore[invalid-assignment]
 
 
 @pytest.mark.parametrize(

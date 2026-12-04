@@ -33,7 +33,7 @@ import csv
 from dataclasses import dataclass
 from multiprocessing import Pool
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import scipy.sparse as sp
@@ -59,8 +59,10 @@ from maesolvers.metrics import evaluate
 HERE = Path(__file__).parent
 JCP_N = (31, 45, 63, 89, 127, 181, 255, 361)
 SINUM_N = (31, 63, 127, 255, 361)
-STENCILS = (9, 17, 33)
-BOUNDARIES = ("narrow", "interpolate")
+Stencil = Literal[9, 17, 19, 33]
+Boundary = Literal["narrow", "interpolate"]
+STENCILS: tuple[Stencil, ...] = (9, 17, 33)
+BOUNDARIES: tuple[Boundary, ...] = ("narrow", "interpolate")
 ITERATE_N = (31, 45, 63)
 ITERATE_STEPS = range(1, 9)
 
@@ -264,7 +266,7 @@ def solve(
     return {**logger.evaluation, **result.info}, result
 
 
-def sequence(task: tuple[str, int, str, bool]) -> list[dict[str, Any]]:
+def sequence(task: tuple[str, Stencil, Boundary, bool]) -> list[dict[str, Any]]:
     """The rows of monotone17.csv for one problem, stencil and boundary."""
     name, stencil, boundary, log = task
     rows = []
@@ -313,7 +315,7 @@ def sequence(task: tuple[str, int, str, bool]) -> list[dict[str, Any]]:
     return rows
 
 
-def iterates(task: tuple[str, int, bool]) -> list[dict[str, Any]]:
+def iterates(task: tuple[str, Stencil, bool]) -> list[dict[str, Any]]:
     """The rows of monotone17_iterates.csv for one problem and stencil."""
     name, stencil, log = task
     problem = {"T1": T1, "T2": T2}[name]
@@ -340,7 +342,7 @@ def iterates(task: tuple[str, int, bool]) -> list[dict[str, Any]]:
     return rows
 
 
-def checks(task: tuple[str, str, int, int, Any, bool]) -> dict[str, Any]:
+def checks(task: tuple[str, str, int, Stencil, Any, bool]) -> dict[str, Any]:
     """One row of monotone17_checks.csv.
 
     ``task`` is (check, problem, N, stencil, variant, log); the variant is the
@@ -372,9 +374,12 @@ def checks(task: tuple[str, str, int, int, Any, bool]) -> dict[str, Any]:
     run_name = f"check={check} N={N} stencil={stencil} variant={variant}"
     m, result = solve(solver, problem, run_name, log)
     print(f"{name} {run_name}: max {m['max']:.4g} its {m['iterations']}", flush=True)
-    min_difference: Any = ""
+    min_difference: float | str = ""
     if check != "poisson":
-        scheme: Any = solver.scheme  # type: ignore[attr-defined]
+        assert result.values is not None
+        # every check but "poisson" runs Newton on a Monotone17 scheme
+        assert isinstance(solver, Newton) and isinstance(solver.scheme, Monotone17)
+        scheme = solver.scheme
         grid = scheme.discretize(problem)
         d = scheme.directional_differences(grid, result.values[grid.interior])
         min_difference = float(
@@ -398,7 +403,7 @@ def checks(task: tuple[str, str, int, int, Any, bool]) -> dict[str, Any]:
     }
 
 
-CHECK_TASKS: list[tuple[str, str, int, int, Any]] = [
+CHECK_TASKS: list[tuple[str, str, int, Stencil, Any]] = [
     *(("floor", "T20", 181, 17, floor) for floor in (1e-8, 1e-12)),  # slowest first
     *(
         ("bare", name, N, stencil, start)

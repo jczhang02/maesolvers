@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import numbers
 import operator
+from collections.abc import Iterable
+from typing import SupportsIndex
 
 import numpy as np
 
@@ -48,12 +50,13 @@ def integer(name: str, value: object, minimum: int) -> int:
 
     >>> object.__setattr__(self, "n", integer("n", self.n, 2))  # doctest: +SKIP
     """
-    if isinstance(value, bool):
-        raise TypeError(f"{name} must be an integer, got {value!r}")
+    error = TypeError(f"{name} must be an integer, got {value!r}")
+    if isinstance(value, bool) or not isinstance(value, SupportsIndex):
+        raise error
     try:
-        out = operator.index(value)  # type: ignore[arg-type]
+        out = operator.index(value)
     except TypeError:
-        raise TypeError(f"{name} must be an integer, got {value!r}") from None
+        raise error from None
     if out < minimum:
         raise ValueError(f"{name} must be at least {minimum}, got {out}")
     return out
@@ -171,10 +174,10 @@ def floats(name: str, value: object) -> tuple[float, ...]:
     >>> object.__setattr__(self, "x0", floats("x0", self.x0))  # doctest: +SKIP
     """
     error = TypeError(f"{name} must be a sequence of numbers, got {value!r}")
-    if isinstance(value, (str, bytes)):
+    if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
         raise error
     try:
-        items = tuple(value)  # type: ignore[arg-type]
+        items = tuple(value)
     except TypeError:
         raise error from None
     if any(

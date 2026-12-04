@@ -7,7 +7,7 @@ from typing import ClassVar
 
 import numpy as np
 import pytest
-from scipy.spatial import cKDTree
+from scipy.spatial import KDTree
 
 from maesolvers import (
     T1,
@@ -127,7 +127,7 @@ def test_support_function_of_a_box_in_three_dimensions():
 def test_signed_distance_is_the_distance_to_the_boundary_with_a_sign(target):
     y = _around(target, 3000, seed=0)
     d = signed_distance(target, y)
-    brute, _ = cKDTree(_parametric_boundary(target, 400_000)).query(y)
+    brute, _ = KDTree(_parametric_boundary(target, 400_000)).query(y)
     assert np.allclose(np.abs(d), brute, atol=1e-6)
     assert np.array_equal(d < 0, target.interior(y))
 
@@ -164,7 +164,7 @@ def test_the_ellipse_on_its_axes_and_at_its_centre(target):
     )
     expected = [-small, None, big, 2 * small, 0.0]
     d = signed_distance(target, y)
-    brute, _ = cKDTree(_parametric_boundary(target, 400_000)).query(y)
+    brute, _ = KDTree(_parametric_boundary(target, 400_000)).query(y)
     assert np.allclose(np.abs(d), brute, atol=1e-6)
     for value, want in zip(d, expected, strict=True):
         if want is not None:
@@ -525,6 +525,7 @@ def test_gradient_fd_of_a_grid_result_on_the_interior_points():
     result = FDNewton(n=16).solve(T1)
     points = shared_grid(T1.domain)
     points = points[T1.domain.interior(points)]
+    assert T1.exact is not None
     errors = gradient_map_error(
         gradient_fd(result.u, points), gradient_fd(T1.exact, points)
     )

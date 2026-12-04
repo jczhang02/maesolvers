@@ -6,6 +6,7 @@ runs a handful of steps on a few points, as in test_neural.py.
 """
 
 import dataclasses
+from typing import TypedDict
 
 import numpy as np
 import pytest
@@ -18,10 +19,31 @@ from maesolvers.metrics import evaluate  # noqa: E402
 from maesolvers.neural import Batch, UniformSampler, _bfgs  # noqa: E402
 from maesolvers.neural import functional as F  # noqa: E402
 from maesolvers.neural._torch import building  # noqa: E402
+from maesolvers.neural.solver import Accelerator  # noqa: E402
 
 pytestmark = pytest.mark.neural
 
-SMALL = {"interior_points": 60, "boundary_points": 24, "accelerator": "cpu"}
+
+class _Function(torch.nn.Module):
+    """A plain function of the points, as the module a loss is called with."""
+
+    def __init__(self, function):
+        super().__init__()
+        self.function = function
+
+    def forward(self, x):
+        return self.function(x)
+
+
+class Small(TypedDict):
+    """The keyword arguments that keep a preset's test solve small."""
+
+    interior_points: int
+    boundary_points: int
+    accelerator: Accelerator
+
+
+SMALL: Small = {"interior_points": 60, "boundary_points": 24, "accelerator": "cpu"}
 
 
 def _module(dim=2, width=10, depth=5, seed=0):
@@ -103,10 +125,12 @@ def test_the_equation_term_can_sum_over_the_boundary_points_too():
     def u(x):  # det D^2 u = 4 at every point, u = 1.25 at the boundary point
         return x[:, 0] ** 2 + x[:, 1] ** 2 + 1.0
 
-    inside = PenaltyLoss(convexity_weight=0.0, boundary_weight=100.0)(u, batch)
+    inside = PenaltyLoss(convexity_weight=0.0, boundary_weight=100.0)(
+        _Function(u), batch
+    )
     both = PenaltyLoss(
         convexity_weight=0.0, boundary_weight=100.0, equation_at_boundary=True
-    )(u, batch)
+    )(_Function(u), batch)
     assert inside["equation"].item() == pytest.approx(3.0**2 + 1.0**2)
     assert both["equation"].item() == pytest.approx(3.0**2 + 1.0**2 + 2.0**2)
     assert both["boundary"].item() == pytest.approx(1.25**2)
@@ -123,9 +147,11 @@ def test_the_convexity_term_stays_on_the_interior_points():
         return x[:, 0] ** 3
 
     loss = PenaltyLoss(equation_at_boundary=True)
-    assert loss(u, batch)["convexity"].item() == 0.0
+    assert loss(_Function(u), batch)["convexity"].item() == 0.0
     flipped = _batch(boundary, interior, torch.ones(1), torch.ones(1), torch.zeros(1))
-    assert loss(lambda x: -u(x), flipped)["convexity"].item() == pytest.approx(144.0)
+    assert loss(_Function(lambda x: -u(x)), flipped)[
+        "convexity"
+    ].item() == pytest.approx(144.0)
 
 
 def test_the_equation_at_the_boundary_needs_boundary_points():
@@ -133,7 +159,9 @@ def test_the_equation_at_the_boundary_needs_boundary_points():
     empty = torch.zeros((0, 2), dtype=torch.float64)
     batch = _batch(interior, empty, torch.ones(1), torch.zeros(0), torch.zeros(0))
     with pytest.raises(ValueError, match="equation_at_boundary but the sampler"):
-        PenaltyLoss(equation_at_boundary=True)(lambda x: x.sum(dim=-1), batch)
+        PenaltyLoss(equation_at_boundary=True)(
+            _Function(lambda x: x.sum(dim=-1)), batch
+        )
 
 
 @pytest.fixture(scope="module")

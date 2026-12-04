@@ -26,7 +26,7 @@ import importlib.util
 import math
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from unittest import mock
 
 import numpy as np
@@ -161,7 +161,9 @@ FO2013_STANDARD = {  # Table 4.2, column "Standard": (problem, N, units, value)
     "T2-31": (T2, 31, 1e-3, 17.38),
     "T2-63": (T2, 63, 1e-3, 12.62),
 }
-FO2013_MONOTONE = {  # Table 4.1, columns "Monotone": (problem, N, stencil, units, value)
+FO2013_MONOTONE: dict[
+    str, tuple[Problem, int, Literal[9, 17, 19, 33], float, float]
+] = {  # Table 4.1, columns "Monotone": (problem, N, stencil, units, value)
     "C2-17": (C2_CENTRED, 31, 17, 1e-5, 9.12),
     "C2-17-63": (C2_CENTRED, 63, 17, 1e-5, 3.42),
     "T2-9": (T2, 63, 9, 1e-3, 0.86),
@@ -234,6 +236,8 @@ BFO2014_T16 = {32: 0.0220, 64: 0.0110}  # Table 1, max error; key: N nodes per s
 def test_transport_scheme_matches_bfo_2014_table_1(N, expected):
     result = FDTransport(n=N - 1).solve(T16)
     assert result.info["converged"]
+    assert result.nodes is not None and result.interior is not None
+    assert T16.exact is not None
     points, h = result.nodes[result.interior], result.info["h"][0]
     error = gradient_map_error(
         gradient_fd(result.u, points, step=h), gradient_fd(T16.exact, points)
@@ -373,6 +377,8 @@ def test_mixed_scheme_matches_chen_wan_lin_2018(case):
     name, N = case
     problem = {"T1-square": T1_SQUARE, "T2": T2, "T20c": T20c}[name]
     result = FDMixed(n=N).solve(problem)
+    assert result.values is not None and result.nodes is not None
+    assert problem.exact is not None
     error = result.values - problem.exact(result.nodes)
     h = result.info["h"][0]
     ours = (np.sqrt(h * h * np.sum(error**2)), np.max(np.abs(error)))

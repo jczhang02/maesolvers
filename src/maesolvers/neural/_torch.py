@@ -7,7 +7,7 @@ Imported only inside methods that run during a solve, so that
 from __future__ import annotations
 
 import itertools
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterator, Sequence
 from contextlib import contextmanager
 
 import numpy as np
@@ -244,89 +244,6 @@ class InputConvex(torch.nn.Module):
         return u
 
 
-class QuadraticForm(torch.nn.Module):
-    """The QS form ``(x - x0)^T A^T A (x - x0) + b . x + c`` with ``A = alpha (I + B)``.
-
-    ``B = smooth_scaling(Z, ratio)`` for the output ``Z`` of a plain
-    network, reshaped to ``d x d``, so ``|B|_op < ratio < 1``.
-    ``alpha = alpha_start exp(s)`` with ``s`` a trained scalar that starts
-    at 0, so ``alpha`` is positive for every value of the parameters and
-    ``A`` is invertible at every point, with singular values in
-    ``alpha (1 - ratio, 1 + ratio)``. ``b`` and ``c`` are trained
-    constants that start at 0. The output layer of the plain network starts
-    at 0, so the training starts from ``A = alpha_start I`` everywhere,
-    ``u = alpha_start^2 |x - x0|^2``.
-
-    Parameters
-    ----------
-    dim
-        Input dimension ``d``.
-    width, depth, activation
-        The plain network, as :func:`mlp` takes them, with ``d^2`` outputs.
-    ratio
-        ``epsilon / alpha``, in ``(0, 1)``.
-    reference
-        The reference point ``x0``, ``d`` numbers.
-    alpha_start
-        The start of ``alpha``, positive.
-    report
-        Plain values the solver records as ``Result.info["network"]``;
-        :attr:`report` adds the current ``alpha`` to them.
-    """
-
-    reference: torch.Tensor
-
-    def __init__(
-        self,
-        dim: int,
-        width: int,
-        depth: int,
-        activation: str,
-        ratio: float,
-        reference: Sequence[float],
-        alpha_start: float,
-        report: dict,
-    ) -> None:
-        super().__init__()
-        self.inner = mlp(dim, width, depth, activation, outputs=dim * dim)
-        output = self.inner[-2]
-        assert isinstance(output, torch.nn.Linear)
-        with torch.no_grad():
-            output.weight.zero_()
-            output.bias.zero_()
-        self.log_scale = torch.nn.Parameter(torch.zeros(()))
-        self.b = torch.nn.Parameter(torch.zeros(dim))
-        self.c = torch.nn.Parameter(torch.zeros(()))
-        self.register_buffer("reference", torch.tensor([float(v) for v in reference]))
-        self.dim, self.ratio, self.alpha_start = dim, ratio, alpha_start
-        self.report = report
-
-    @property
-    def alpha(self) -> torch.Tensor:
-        """``alpha = alpha_start exp(s)``, a positive scalar tensor."""
-        return self.alpha_start * torch.exp(self.log_scale)
-
-    @property
-    def report(self) -> dict:
-        """The report given, with ``alpha``, its current value, added."""
-        return {**self._report, "alpha": float(self.alpha.detach())}
-
-    @report.setter
-    def report(self, value: dict) -> None:
-        self._report = {key: v for key, v in value.items() if key != "alpha"}
-
-    def matrix(self, x: torch.Tensor) -> torch.Tensor:
-        """Return ``A`` at points of shape ``(M, d)``: shape ``(M, d, d)``."""
-        z = self.inner(x).reshape(-1, self.dim, self.dim)
-        eye = torch.eye(self.dim, dtype=x.dtype, device=x.device)
-        return self.alpha * (eye + functional.smooth_scaling(z, self.ratio))
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return functional.quadratic_form(
-            self.matrix(x), x, self.reference, self.b, self.c
-        )
-
-
 class Switching(torch.optim.Optimizer):
     """Delegate each ``step`` to one torch optimizer for a number of calls, then to another.
 
@@ -355,7 +272,8 @@ class Switching(torch.optim.Optimizer):
         self.first, self.then, self.after = first, then, after
         self.calls = 0
 
-    def step(self, closure: Callable[[], torch.Tensor]) -> torch.Tensor:  # type: ignore[override]
+    # torch types the closure as returning a float; the loss here is a tensor.
+    def step(self, closure: Callable[[], torch.Tensor]) -> torch.Tensor:  # pyright: ignore[reportIncompatibleMethodOverride]  # ty: ignore[incompatible-method-override]
         """Take one step of ``first`` for the first ``after`` calls, of ``then`` after.
 
         Parameters
@@ -371,7 +289,7 @@ class Switching(torch.optim.Optimizer):
         """
         optimizer = self.first if self.calls < self.after else self.then
         self.calls += 1
-        return optimizer.step(closure)  # pyright: ignore[reportCallIssue, reportArgumentType]
+        return optimizer.step(closure)  # pyright: ignore[reportCallIssue, reportArgumentType]  # ty: ignore[no-matching-overload]
 
 
 class Ansatz(torch.nn.Module):
@@ -404,7 +322,7 @@ class Ansatz(torch.nn.Module):
 
 
 @contextmanager
-def building(seed: int) -> Iterator[None]:
+def building(seed: int) -> Generator[None, None, None]:
     """Build modules in float64 from a seeded generator, leaving torch's state as it was.
 
     Parameters
