@@ -42,7 +42,7 @@ from maesolvers.core._params import floats, integer, nonnegative
 from maesolvers.core.boundary import Dirichlet
 from maesolvers.core.callbacks import Callback
 from maesolvers.core.domains import Box, Field
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import Problem, f_of_x
 from maesolvers.core.solver import Solution, Solver, Trace
 
 PAPER_SCHEDULE = (
@@ -221,7 +221,7 @@ class ArgyrisMoment(Scheme):
 
         domain = cast(Box, problem.domain)
         boundary = cast(Dirichlet, problem.boundary)
-        source = problem.f
+        source = f_of_x(problem)
         h = max(hi - lo for lo, hi in zip(domain.lo, domain.hi, strict=True)) / self.n
         epsilon = h**2 if self.epsilon is None else self.epsilon
         basis = argyris.argyris_basis(box_mesh(domain, self.n))
