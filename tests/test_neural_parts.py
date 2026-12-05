@@ -10,6 +10,7 @@ import pytest
 from maesolvers import (
     BFGS,
     CATALOGUE,
+    CPINN,
     ICNN,
     LBFGS,
     MLP,
@@ -22,7 +23,9 @@ from maesolvers import (
     T10,
     T12,
     T16,
+    T20,
     Adam,
+    CordesLoss,
     Dirichlet,
     DirichletICNN,
     DirichletKAN,
@@ -35,6 +38,7 @@ from maesolvers import (
     PINNLoss,
     Problem,
     T3c,
+    TransfiniteDirichlet,
     TransportICNN,
     UniformSampler,
     UnsupportedProblemError,
@@ -107,6 +111,69 @@ def test_the_preset_records_flat_hyperparameters():
     }
 
 
+def test_the_cpinn_preset_is_its_composition():
+    preset = CPINN()
+    mlp = MLP(width=64, depth=5, activation="silu", init="xavier")
+    assert preset.network == TransfiniteDirichlet(network=mlp, lift_degree=32)
+    assert preset.loss == CordesLoss(warmup_steps=1000, newton_steps=1000, delta=1e-8)
+    assert preset.sampler == UniformSampler(interior_points=10_000, boundary_points=0)
+    assert preset.optimizer == Adam(lr=3e-4)
+    assert (preset.max_steps, preset.tol, preset.accelerator) == (40_000, 1e-14, "cpu")
+
+
+def test_the_cpinn_preset_passes_every_parameter_to_its_part():
+    preset = CPINN(
+        width=8,
+        depth=3,
+        lift_degree=12,
+        warmup_steps=7,
+        newton_steps=50,
+        delta=1e-6,
+        interior_points=123,
+        lr=1e-3,
+        max_steps=99,
+    )
+    mlp = MLP(width=8, depth=3, activation="silu", init="xavier")
+    assert preset.network == TransfiniteDirichlet(network=mlp, lift_degree=12)
+    assert preset.loss == CordesLoss(warmup_steps=7, newton_steps=50, delta=1e-6)
+    assert preset.sampler == UniformSampler(interior_points=123, boundary_points=0)
+    assert preset.optimizer == Adam(lr=1e-3)
+    assert preset.max_steps == 99
+
+
+def test_the_cpinn_preset_records_flat_hyperparameters():
+    assert CPINN(width=8, newton_steps=50, seed=2).hparams == {
+        "class_path": "maesolvers.CPINN",
+        "init_args": {
+            "max_steps": 40_000,
+            "tol": 1e-14,
+            "seed": 2,
+            "accelerator": "cpu",
+            "width": 8,
+            "depth": 5,
+            "lift_degree": 32,
+            "warmup_steps": 1000,
+            "newton_steps": 50,
+            "delta": 1e-8,
+            "interior_points": 10_000,
+            "lr": 3e-4,
+        },
+    }
+
+
+def test_the_cpinn_preset_supports_dirichlet_problems_on_2d_boxes():
+    preset = CPINN()
+    assert all(preset.supports(p) for p in (T1, T2, T20))
+    assert not any(preset.supports(p) for p in (T6, T8, T9, T12))
+
+
+def test_the_cordes_loss_assigns_steps_to_the_warm_up_and_the_linearisations():
+    loss = CordesLoss(warmup_steps=3, newton_steps=2)
+    assert [loss.linearisation(step) for step in range(8)] == [0, 0, 0, 1, 1, 2, 2, 3]
+    no_warmup = CordesLoss(warmup_steps=0, newton_steps=2)
+    assert [no_warmup.linearisation(step) for step in range(4)] == [1, 1, 2, 2]
+
+
 def test_the_composed_solver_records_its_parts():
     config = _solver(optimizer=Adam(lr=0.01)).hparams
     assert config["class_path"] == "maesolvers.NeuralSolver"
@@ -116,7 +183,12 @@ def test_the_composed_solver_records_its_parts():
     }
     assert config["init_args"]["network"]["init_args"]["network"] == {
         "class_path": "maesolvers.MLP",
-        "init_args": {"width": 10, "depth": 5, "activation": "sigmoid"},
+        "init_args": {
+            "width": 10,
+            "depth": 5,
+            "activation": "sigmoid",
+            "init": "normal",
+        },
     }
 
 
@@ -124,12 +196,14 @@ def test_the_registry_lists_the_neural_presets():
     assert SOLVERS["PenaltyMLP"] is PenaltyMLP
     assert SOLVERS["DirichletICNN"] is DirichletICNN
     assert SOLVERS["DirichletKAN"] is DirichletKAN
-    # In the order they were added: DeepRitzSplitting (#47) came after DirichletKAN.
-    assert list(SOLVERS)[-2:] == ["DirichletKAN", "DeepRitzSplitting"]
+    assert SOLVERS["CPINN"] is CPINN
+    # In the order they were added: DeepRitzSplitting (#47) came after
+    # DirichletKAN, and CPINN (#45) after DeepRitzSplitting.
+    assert list(SOLVERS)[-3:] == ["DirichletKAN", "DeepRitzSplitting", "CPINN"]
 
 
 @pytest.mark.parametrize(
-    "preset", [PenaltyMLP, DirichletICNN, TransportICNN, DirichletKAN]
+    "preset", [PenaltyMLP, DirichletICNN, TransportICNN, DirichletKAN, CPINN]
 )
 @pytest.mark.parametrize("name", sorted(CATALOGUE))
 def test_the_preset_class_declaration_agrees_with_its_parts(preset, name):
@@ -296,6 +370,19 @@ def test_a_solver_with_a_loss_on_dirichlet_data_refuses_a_transport_problem():
         (lambda: MLP(width=0), ValueError, "width must be at least 1"),
         (lambda: MLP(depth=2.0), TypeError, "depth must be an integer"),  # ty: ignore[invalid-argument-type]
         (lambda: MLP(activation="relu"), ValueError, "activation must be"),  # ty: ignore[invalid-argument-type]
+        (lambda: MLP(init="he"), ValueError, "init must be 'normal' or 'xavier'"),  # ty: ignore[invalid-argument-type]
+        (
+            lambda: TransfiniteDirichlet(network=MLP(), lift_degree=0),
+            ValueError,
+            "lift_degree must be at least 1",
+        ),
+        (lambda: TransfiniteDirichlet(network=MLP), TypeError, "write MLP"),  # ty: ignore[invalid-argument-type]
+        (lambda: CordesLoss(warmup_steps=-1), ValueError, "warmup_steps"),
+        (lambda: CordesLoss(newton_steps=0), ValueError, "newton_steps"),
+        (lambda: CordesLoss(newton_steps=2.0), TypeError, "must be an integer"),  # ty: ignore[invalid-argument-type]
+        (lambda: CordesLoss(delta=0.0), ValueError, "delta must be positive"),
+        (lambda: CPINN(interior_points=0), ValueError, "interior_points"),
+        (lambda: CPINN(lr=-1.0), ValueError, "lr must be positive"),
         (lambda: HardDirichlet(network=MLP, fit_steps=1), TypeError, "write MLP"),  # ty: ignore[invalid-argument-type]
         (lambda: HardDirichlet(network=PenaltyLoss()), TypeError, "subclass Network"),  # ty: ignore[invalid-argument-type]
         (lambda: HardDirichlet(network=MLP(), fit_steps=0), ValueError, "fit_steps"),

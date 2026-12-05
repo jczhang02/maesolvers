@@ -1,0 +1,422 @@
+"""C-PINN's parts: the Cordes loss and its training-loop hook, the transfinite ansatz.
+
+The solves here train a few steps on a few points, so they check the
+protocol, not the accuracy; the accuracy is benchmarks/c_pinn.md's business.
+"""
+
+import dataclasses
+
+import numpy as np
+import pytest
+
+torch = pytest.importorskip("torch")
+pytest.importorskip("lightning")
+
+from maesolvers import (  # noqa: E402
+    CPINN,
+    LBFGS,
+    MLP,
+    T1,
+    Adam,
+    Box,
+    CordesLoss,
+    Dirichlet,
+    NeuralSolver,
+    PenaltyLoss,
+    Problem,
+    TransfiniteDirichlet,
+    UniformSampler,
+)
+from maesolvers.metrics import evaluate  # noqa: E402
+from maesolvers.neural import Batch, Collocation, Loss, _torch  # noqa: E402
+from maesolvers.neural import functional as F  # noqa: E402
+
+pytestmark = pytest.mark.neural
+
+
+class _Function(torch.nn.Module):
+    """A plain function of the points, as the module a loss is called with."""
+
+    def __init__(self, function):
+        super().__init__()
+        self.function = function
+
+    def forward(self, x):
+        return self.function(x)
+
+
+def _batch(points: np.ndarray, f: np.ndarray) -> Batch:
+    """A batch of interior points and right-hand side, no boundary points."""
+    tensor = torch.tensor(points, dtype=torch.float64)
+    return Batch(
+        interior=tensor,
+        f=torch.tensor(f, dtype=torch.float64),
+        boundary=tensor[:0],
+        g=None,
+        f_boundary=torch.zeros(0, dtype=torch.float64),
+    )
+
+
+def _t1_batch(m: int = 50, seed: int = 0) -> Batch:
+    points = np.random.default_rng(seed).uniform(0.0, 1.0, size=(m, 2))
+    return _batch(points, T1.f(points))
+
+
+def _t1_exact(x):
+    return torch.exp(0.5 * (x**2).sum(dim=-1))
+
+
+def _t1_boundary(n: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
+    """Random points on the boundary of T1's unit square, and T1's data there."""
+    points = Box((0.0, 0.0), (1.0, 1.0)).sample_boundary(n, np.random.default_rng(seed))
+    return points, np.exp(0.5 * (points**2).sum(axis=-1))
+
+
+# Kernels
+
+
+def test_the_cofactor_of_a_2x2_matrix():
+    hess = torch.tensor([[[2.0, 3.0], [5.0, 7.0]]], dtype=torch.float64)
+    expected = torch.tensor([[[7.0, -5.0], [-3.0, 2.0]]], dtype=torch.float64)
+    torch.testing.assert_close(F.cofactor(hess), expected)
+
+
+@pytest.mark.parametrize("d", [1, 3, 4])
+def test_the_cofactor_is_the_determinant_times_the_inverse_transpose(d):
+    rng = np.random.default_rng(d)
+    hess = torch.tensor(rng.normal(size=(6, d, d)), dtype=torch.float64)
+    expected = torch.linalg.det(hess)[:, None, None] * torch.linalg.inv(hess).mT
+    torch.testing.assert_close(F.cofactor(hess), expected)
+    double = (F.cofactor(hess) * hess).sum(dim=(-2, -1))  # Jacobi: cof(H) : H
+    torch.testing.assert_close(double, d * torch.linalg.det(hess))
+
+
+def test_the_cofactor_of_a_singular_matrix_is_finite():
+    hess = torch.tensor([[[1.0, 2.0], [2.0, 4.0]]], dtype=torch.float64)
+    torch.testing.assert_close(
+        F.cofactor(hess),
+        torch.tensor([[[4.0, -2.0], [-2.0, 1.0]]], dtype=torch.float64),
+    )
+
+
+def test_the_cordes_weight_of_a_multiple_of_the_identity():
+    c = torch.tensor([0.0, 0.5, 2.0], dtype=torch.float64)
+    a = c[:, None, None] * torch.eye(2, dtype=torch.float64)
+    torch.testing.assert_close(F.cordes_weight(a, 1e-8), 2 * c / (2 * c**2 + 1e-8))
+
+
+# The training-loop hook
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class _Recording(Loss):
+    """The plain residual loss, which tags each step's batch with its step and records.
+
+    ``prepared`` holds the step of every ``prepare`` call, ``seen`` the tag of
+    the batch of every evaluation.
+    """
+
+    prepared: list = dataclasses.field(default_factory=list)
+    seen: list = dataclasses.field(default_factory=list)
+
+    def prepare(self, u, batch, step):
+        self.prepared.append(step)
+        tag = torch.tensor(float(step), device=batch.f.device)
+        return dataclasses.replace(batch, frozen={"step": tag})
+
+    def __call__(self, u, batch):
+        if batch.frozen is not None:
+            self.seen.append(int(batch.frozen["step"]))
+        return PenaltyLoss(convexity_weight=0.0)(u, batch)
+
+
+@pytest.mark.parametrize("optimizer", [Adam(lr=1e-3), LBFGS()])
+def test_the_loop_prepares_each_step_and_keeps_its_batch_for_every_evaluation(
+    optimizer,
+):
+    loss = _Recording()
+    solver = NeuralSolver(
+        network=MLP(width=4, depth=1),
+        loss=loss,
+        sampler=UniformSampler(interior_points=20, boundary_points=0),
+        optimizer=optimizer,
+        max_steps=4,
+        tol=1e-300,
+    )
+    assert solver.solve(T1).info["iterations"] == 4
+    assert loss.prepared == [0, 1, 2, 3]
+    # Each step's evaluations (L-BFGS's line search included) see its own batch.
+    assert sorted(set(loss.seen)) == [0, 1, 2, 3]
+    assert loss.seen == sorted(loss.seen)
+
+
+class _Linear(torch.nn.Module):
+    """``u(x) = w . x``, one trainable vector."""
+
+    def __init__(self):
+        super().__init__()
+        self.w = torch.nn.Parameter(torch.ones(2, dtype=torch.float64))
+
+    def forward(self, x):
+        return x @ self.w
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class _Receiving(Loss):
+    """A loss that records the points ``prepare`` gets and those it evaluates on."""
+
+    received: list = dataclasses.field(default_factory=list)
+    evaluated: list = dataclasses.field(default_factory=list)
+
+    def prepare(self, u, batch, step):
+        self.received.append(batch.interior)
+        return dataclasses.replace(batch, frozen={"step": torch.tensor(float(step))})
+
+    def __call__(self, u, batch):
+        assert batch.frozen is not None  # every evaluation follows a prepare
+        self.evaluated.append(batch.interior)
+        return {"loss": (u(batch.interior) - 1.0).pow(2).mean()}
+
+
+def test_a_resampled_batch_reaches_prepare_in_the_step_that_resamples():
+    from maesolvers.neural import _training
+
+    loss = _Receiving()
+    base, fresh = _t1_batch(seed=0), _t1_batch(seed=1)
+    solver = NeuralSolver(
+        network=MLP(width=4, depth=1),
+        loss=loss,
+        sampler=UniformSampler(interior_points=20, boundary_points=0),
+        optimizer=Adam(lr=1e-2),
+        max_steps=3,
+        tol=1e-300,
+    )
+
+    def refresh(model, call):
+        return fresh if call == 2 else None
+
+    _training.train(solver, _Linear(), base, (), refresh=refresh)
+    # The refresh comes first in its step, so prepare and the evaluation see it.
+    for points in (loss.received, loss.evaluated):
+        assert [torch.equal(x, fresh.interior) for x in points] == [False, True, True]
+
+
+def test_by_default_a_loss_prepares_nothing():
+    batch = _t1_batch()
+    assert PenaltyLoss().prepare(_Function(_t1_exact), batch, 7) is batch
+
+
+def test_a_batch_moves_its_frozen_tensors():
+    batch = dataclasses.replace(
+        _t1_batch(), frozen={"weight": torch.ones(3, dtype=torch.float64)}
+    )
+    moved = batch.to("meta")
+    assert moved.interior.device.type == "meta"
+    assert moved.frozen is not None and moved.frozen["weight"].device.type == "meta"
+    assert batch.frozen is not None and batch.frozen["weight"].device.type == "cpu"
+
+
+# The Cordes loss
+
+
+def test_the_warm_up_freezes_the_poisson_equation():
+    loss = CordesLoss(warmup_steps=3, newton_steps=2)
+    batch = _t1_batch()
+    prepared = loss.prepare(_Function(_t1_exact), batch, 0)
+    assert prepared.frozen is not None
+    eye = torch.eye(2, dtype=torch.float64).expand(50, 2, 2)
+    torch.testing.assert_close(prepared.frozen["coefficients"], eye)
+    torch.testing.assert_close(prepared.frozen["rhs"], 2.0 * batch.f.sqrt())
+    assert loss.prepare(_Function(_t1_exact), prepared, 1) is prepared
+
+
+def test_a_linearisation_freezes_the_cofactor_of_the_network():
+    loss = CordesLoss(warmup_steps=3, newton_steps=2)
+    batch = _t1_batch()
+    u = _Function(lambda x: x[:, 0] ** 2 + 3.0 * x[:, 0] * x[:, 1] + 4.0 * x[:, 1] ** 2)
+    hess = torch.tensor([[2.0, 3.0], [3.0, 8.0]], dtype=torch.float64)
+    for step in (3, 5, 7):
+        frozen = loss.prepare(u, batch, step).frozen
+        assert frozen is not None
+        torch.testing.assert_close(
+            frozen["coefficients"], F.cofactor(hess).expand(50, 2, 2)
+        )
+        # f - det H + cof(H) : H = f + det H in 2D
+        torch.testing.assert_close(frozen["rhs"], batch.f + 7.0)
+        torch.testing.assert_close(
+            frozen["weight"],
+            torch.full((50,), 10.0 / (86.0 + 1e-8), dtype=torch.float64),
+        )
+    assert loss.prepare(u, batch, 4) is batch
+
+
+def test_the_loss_vanishes_at_the_exact_solution_of_its_linearisation():
+    loss = CordesLoss()
+    batch = _t1_batch()
+    linearised = loss.prepare(_Function(_t1_exact), batch, loss.warmup_steps)
+    terms = loss(_Function(_t1_exact), linearised)
+    assert set(terms) == {"loss", "equation"}
+    assert float(terms["loss"]) < 1e-24 and float(terms["equation"]) < 1e-24
+
+
+def test_the_loss_of_a_frozen_linearisation_is_the_weighted_linear_residual():
+    loss = CordesLoss(warmup_steps=0)
+    batch = _t1_batch()
+    linearised = loss.prepare(_Function(_t1_exact), batch, 0)
+    assert linearised.frozen is not None
+    u = _Function(lambda x: 1.5 * (x**2).sum(dim=-1))  # Hessian 3 I
+    a, rhs, w = (linearised.frozen[k] for k in ("coefficients", "rhs", "weight"))
+    residual = 3.0 * torch.diagonal(a, dim1=-2, dim2=-1).sum(dim=-1) - rhs
+    terms = loss(u, linearised)
+    torch.testing.assert_close(terms["loss"], (w * residual).pow(2).mean())
+    torch.testing.assert_close(terms["equation"], (9.0 - batch.f).pow(2).mean())
+
+
+def test_without_frozen_coefficients_the_loss_is_the_weighted_monge_ampere_residual():
+    loss = CordesLoss()
+    batch = _t1_batch()
+    u = _Function(lambda x: 1.5 * (x**2).sum(dim=-1))  # Hessian 3 I, cofactor 3 I
+    weight = 6.0 / (18.0 + loss.delta)
+    terms = loss(u, batch)
+    torch.testing.assert_close(terms["loss"], (weight * (9.0 - batch.f)).pow(2).mean())
+
+
+def test_the_loss_trains_the_network_through_the_hessian():
+    loss = CordesLoss(warmup_steps=0)
+    model = torch.nn.Sequential(
+        torch.nn.Linear(2, 6), torch.nn.SiLU(), torch.nn.Linear(6, 1)
+    )
+    model = model.double()
+    u = _Function(lambda x: model(x).squeeze(-1) + 0.5 * (x**2).sum(dim=-1))
+    batch = loss.prepare(u, _t1_batch(), 0)
+    loss(u, batch)["loss"].backward()
+    assert all(
+        p.grad is not None and p.grad.abs().sum() > 0 for p in model[0].parameters()
+    )
+
+
+# The transfinite ansatz
+
+
+def _box_problem(g, lo=(0.0, -1.0), hi=(2.0, 0.5)) -> Problem:
+    return Problem(
+        name="box",
+        domain=Box(lo, hi),
+        f=lambda x: np.ones(len(x)),
+        boundary=Dirichlet(g),
+    )
+
+
+_ONE_POINT = Collocation(interior=np.full((1, 2), 0.5), boundary=np.empty((0, 2)))
+
+
+def _ansatz(problem: Problem, degree: int = 32):
+    network = TransfiniteDirichlet(network=MLP(width=4, depth=1), lift_degree=degree)
+    with _torch.building(0):
+        return network.build(problem, _ONE_POINT)
+
+
+def test_the_lift_reproduces_a_sum_of_univariate_polynomials_everywhere():
+    def g(x):
+        return x[..., 0] ** 2 - 3.0 * x[..., 0] + x[..., 1] ** 3
+
+    module = _ansatz(_box_problem(g))
+    points = np.random.default_rng(0).uniform((0.0, -1.0), (2.0, 0.5), size=(200, 2))
+    lift = module.lift(torch.tensor(points)).detach().numpy()
+    np.testing.assert_allclose(lift, g(points), rtol=0, atol=1e-11)
+
+
+def test_the_series_and_its_derivatives_of_every_order():
+    coefficients = np.random.default_rng(3).normal(size=(2, 6))
+    chains = torch.tensor(np.stack([_torch.derivative_chain(c) for c in coefficients]))
+    t = np.linspace(0.0, 1.0, 11)
+    for order in range(8):
+        expected = [
+            np.polynomial.chebyshev.chebval(
+                2 * t - 1, np.polynomial.chebyshev.chebder(c, order, scl=2.0)
+            )
+            for c in coefficients
+        ]
+        values = _torch.series(torch.tensor(t), chains, order).numpy()
+        np.testing.assert_allclose(values, np.stack(expected, axis=-1), atol=1e-9)
+    inside = torch.tensor(t[1:-1], requires_grad=True)
+    assert torch.autograd.gradgradcheck(lambda x: _torch.series(x, chains), (inside,))
+
+
+def test_the_lift_has_the_hessian_of_the_data_it_reproduces():
+    def g(x):
+        return x[..., 0] ** 2 - 3.0 * x[..., 0] + x[..., 1] ** 3
+
+    module = _ansatz(_box_problem(g))
+    points = np.random.default_rng(1).uniform((0.0, -1.0), (2.0, 0.5), size=(30, 2))
+    x = torch.tensor(points)
+    hess = F.hessian(module.lift, x)
+    expected = torch.zeros(30, 2, 2, dtype=torch.float64)
+    expected[:, 0, 0], expected[:, 1, 1] = 2.0, 6.0 * x[:, 1]
+    torch.testing.assert_close(hess, expected, rtol=0, atol=1e-9)
+    hess.pow(2).sum().backward()  # a loss on the Hessian back-propagates through it
+
+
+def test_the_ansatz_meets_smooth_data_on_the_boundary():
+    module = _ansatz(T1)
+    boundary, g = _t1_boundary(400, 1)
+    u = module(torch.tensor(boundary)).detach().numpy()
+    np.testing.assert_allclose(u, g, rtol=0, atol=1e-12)
+    assert module.report["lift_degree"] == 32
+    assert module.report["lift_boundary_misfit"] < 1e-12
+
+
+def test_the_distance_is_the_box_polynomial():
+    module = _ansatz(T1)
+    x = torch.tensor(
+        [[0.5, 0.5], [0.25, 0.75], [0.0, 0.3], [1.0, 1.0]], dtype=torch.float64
+    )
+    expected = x[:, 0] * (1 - x[:, 0]) * x[:, 1] * (1 - x[:, 1])
+    torch.testing.assert_close(module.distance(x), expected)
+
+
+def test_a_low_degree_lift_reports_its_misfit():
+    module = _ansatz(T1, degree=2)
+    assert 1e-6 < module.report["lift_boundary_misfit"] < 1e-1
+
+
+def test_only_the_inner_network_trains():
+    module = _ansatz(T1)
+    trained = {name for name, p in module.named_parameters() if p.requires_grad}
+    assert trained and all(name.startswith("network.") for name in trained)
+
+
+# The preset
+
+
+def test_a_short_cpinn_solve_follows_the_schedule_and_meets_the_data():
+    solver = CPINN(
+        width=6,
+        depth=2,
+        interior_points=40,
+        warmup_steps=2,
+        newton_steps=3,
+        max_steps=8,
+        lift_degree=16,
+    )
+    result = solver.solve(T1)
+    info = result.info
+    assert (info["iterations"], info["stop"]) == (8, "max_steps")
+    assert set(info["loss_terms"]) == {"loss", "equation"}
+    assert info["collocation"]["boundary_points"] == 0
+    assert info["network"]["lift_boundary_misfit"] < 1e-12
+    boundary, g = _t1_boundary(100, 2)
+    np.testing.assert_allclose(result.u(boundary), g, rtol=0, atol=1e-12)
+    assert np.isfinite(evaluate(result)["max"])
+
+
+def test_the_xavier_start_of_the_mlp():
+    with _torch.building(0):
+        module = MLP(width=200, depth=2, activation="silu", init="xavier").build(
+            T1, _ONE_POINT
+        )
+    linears = [m for m in module.modules() if isinstance(m, torch.nn.Linear)]
+    assert any(isinstance(m, torch.nn.SiLU) for m in module.modules())
+    assert all(float(m.bias.abs().max()) == 0.0 for m in linears)
+    hidden = linears[1].weight
+    assert abs(float(hidden.std()) - (2.0 / 400.0) ** 0.5) < 0.005

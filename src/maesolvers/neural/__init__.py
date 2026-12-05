@@ -6,8 +6,10 @@ the shared loop of ADR 0008, a Lightning ``Trainer`` in float64;
 2023, :class:`DirichletICNN` for its input convex network (:class:`ICNN`),
 :class:`TransportICNN` for the input convex network of Caboussat-Peruso
 2025 on a transport problem, :class:`DirichletKAN` for the Legendre-KAN
-(:class:`LegendreKAN`) of Hu-Jin-Li 2025. A new part subclasses :class:`Network`, :class:`Loss`,
-:class:`Sampler` or :class:`Optimizer` as a frozen dataclass;
+(:class:`LegendreKAN`) of Hu-Jin-Li 2025, :class:`CPINN` for the
+Cordes-weighted Newton linearisations of Hu-Jin-Li 2026. A new part
+subclasses :class:`Network`, :class:`Loss`, :class:`Sampler` or
+:class:`Optimizer` as a frozen dataclass;
 :mod:`maesolvers.neural.functional` holds the torch kernels a loss is built
 from.
 
@@ -19,6 +21,7 @@ extra without them.
 
 from maesolvers.neural.losses import (
     Batch,
+    CordesLoss,
     HausdorffLoss,
     Loss,
     PenaltyLoss,
@@ -33,9 +36,11 @@ from maesolvers.neural.networks import (
     IdentityStart,
     LegendreKAN,
     Network,
+    TransfiniteDirichlet,
 )
 from maesolvers.neural.optimizers import BFGS, LBFGS, Adam, Optimizer, Switch
 from maesolvers.neural.presets import (
+    CPINN,
     DeepRitzSplitting,
     DirichletICNN,
     DirichletKAN,
@@ -62,12 +67,14 @@ from maesolvers.neural.splitting import SplittingSolver
 
 __all__ = [
     "BFGS",
+    "CPINN",
     "ICNN",
     "LBFGS",
     "MLP",
     "Adam",
     "Batch",
     "Collocation",
+    "CordesLoss",
     "DeepRitzSplitting",
     "DirichletICNN",
     "DirichletKAN",
@@ -91,6 +98,7 @@ __all__ = [
     "Sampler",
     "SplittingSolver",
     "Switch",
+    "TransfiniteDirichlet",
     "TransportICNN",
     "TransportSampler",
     "UniformSampler",

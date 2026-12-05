@@ -24,6 +24,7 @@ from maesolvers.classical import (
 )
 from maesolvers.core.solver import Solver
 from maesolvers.neural import (
+    CPINN,
     DeepRitzSplitting,
     DirichletICNN,
     DirichletKAN,
@@ -50,6 +51,7 @@ SOLVERS: Mapping[str, type[Solver]] = MappingProxyType(
             TransportICNN,
             DirichletKAN,
             DeepRitzSplitting,
+            CPINN,
         )
     }
 )

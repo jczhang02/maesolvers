@@ -20,6 +20,7 @@ from maesolvers.core.domains import Box, ConvexPolygon, CutQuarterDisk, Disk, El
 from maesolvers.core.problem import Problem
 from maesolvers.core.transport import check_mass_balance
 from maesolvers.neural.losses import (
+    CordesLoss,
     HausdorffLoss,
     Loss,
     PenaltyLoss,
@@ -34,6 +35,7 @@ from maesolvers.neural.networks import (
     IdentityStart,
     LegendreKAN,
     Network,
+    TransfiniteDirichlet,
 )
 from maesolvers.neural.optimizers import BFGS, LBFGS, Adam, Optimizer, Switch
 from maesolvers.neural.projections import MongeAmpereProjection, Projection
@@ -678,4 +680,113 @@ class DeepRitzSplitting(SplittingSolver):
         object.__setattr__(self, "pool", resampler.pool)
         object.__setattr__(self, "adam_lr", adam.lr)
         object.__setattr__(self, "history_size", optimizer.history_size)
+        super().__post_init__()
+
+
+@dataclass(frozen=True, kw_only=True)
+class CPINN(NeuralSolver):
+    """C-PINN of Hu, Jin and Li 2026: Cordes-weighted Newton linearisations on a PINN.
+
+    The dual-loop C-PINN of arXiv 2604.25606v2 (Sections 3.2 and 4.1,
+    Example 4.6) for ``det D^2 u = f`` with Dirichlet data.
+    ``CPINN(width=w, depth=k, lift_degree=p, warmup_steps=W,
+    newton_steps=E, delta=t, interior_points=M, lr=r, ...)`` is
+    ``NeuralSolver`` with
+
+    - ``network=TransfiniteDirichlet(network=MLP(width=w, depth=k,
+      activation="silu", init="xavier"), lift_degree=p)``: the hard
+      constraint ``u = G + D N`` (eq. (4.1), Table A.1), with ``G`` the
+      transfinite interpolation of ``g``;
+    - ``loss=CordesLoss(warmup_steps=W, newton_steps=E, delta=t)``: a
+      warm-up of ``W`` steps, then a Newton linearisation every ``E``
+      steps, each trained on the Cordes loss of eq. (3.7);
+    - ``sampler=UniformSampler(interior_points=M, boundary_points=0)``: the
+      loss has no boundary term, so no boundary points are drawn;
+    - ``optimizer=Adam(lr=r)``: Adam with the paper's ``3e-4``, one
+      full-batch step per epoch.
+
+    The paper gives the activation (SiLU), the learning rate, the 10,000
+    interior points, ``D`` and the loss. It does not give the network's
+    size, its initialization, ``G``, the warm-up, the steps per
+    linearisation, ``delta`` or the step budget;
+    ``docs/methods/c_pinn.md`` says where each default comes from: 5
+    hidden layers of 64 units, the MLP of the same authors on the same
+    problem (Hu, Jin and Li 2025, arXiv 2504.05022, Table 4.1); 1000
+    warm-up steps and 1000 steps per linearisation, inferred from the
+    epochs and Newton iterations of Table 4.8; and 40,000 steps, the cap
+    the paper states for its Table 4.1. ``tol`` is so small that only the
+    budget ends a run: a small gradient of one frozen linearisation is not
+    convergence of the method. The training runs on the CPU unless
+    ``accelerator`` says otherwise.
+
+    Parameters
+    ----------
+    width, depth
+        Units per hidden layer and hidden layers of ``N``, each at least 1.
+    lift_degree
+        Degree of the Chebyshev interpolant of ``g`` on each edge in ``G``,
+        at least 1.
+    warmup_steps
+        Steps of the warm-up, at least 0.
+    newton_steps
+        Steps per linearisation, at least 1.
+    delta
+        Added to ``tr(A^2)`` in the Cordes multiplier, positive.
+    interior_points
+        Collocation points inside the domain, at least 1.
+    lr
+        Learning rate of Adam, positive.
+    max_steps
+        Most training steps, the warm-up's included.
+    tol
+        Stop when the largest component of the loss gradient is at most this.
+    seed
+        Seeds the collocation points and the initial network.
+    accelerator
+        ``"cpu"``, ``"gpu"`` or ``"auto"`` (a GPU when there is one).
+    """
+
+    domains: ClassVar[tuple[type, ...]] = (Box,)
+    boundaries: ClassVar[tuple[type, ...]] = (Dirichlet,)
+    dims: ClassVar[tuple[int, ...] | None] = (2,)
+
+    network: Network = field(init=False, repr=False)
+    loss: Loss = field(init=False, repr=False)
+    sampler: Sampler = field(init=False, repr=False)
+    optimizer: Optimizer = field(init=False, repr=False)
+    width: int = 64
+    depth: int = 5
+    lift_degree: int = TransfiniteDirichlet.lift_degree
+    warmup_steps: int = CordesLoss.warmup_steps
+    newton_steps: int = CordesLoss.newton_steps
+    delta: float = CordesLoss.delta
+    interior_points: int = 10_000
+    lr: float = 3e-4
+    max_steps: int = 40_000
+    tol: float = 1e-14
+
+    def __post_init__(self) -> None:
+        mlp = MLP(width=self.width, depth=self.depth, activation="silu", init="xavier")
+        network = TransfiniteDirichlet(network=mlp, lift_degree=self.lift_degree)
+        loss = CordesLoss(
+            warmup_steps=self.warmup_steps,
+            newton_steps=self.newton_steps,
+            delta=self.delta,
+        )
+        sampler = UniformSampler(
+            interior_points=self.interior_points, boundary_points=0
+        )
+        adam = Adam(lr=self.lr)
+        object.__setattr__(self, "network", network)
+        object.__setattr__(self, "loss", loss)
+        object.__setattr__(self, "sampler", sampler)
+        object.__setattr__(self, "optimizer", adam)
+        object.__setattr__(self, "width", mlp.width)
+        object.__setattr__(self, "depth", mlp.depth)
+        object.__setattr__(self, "lift_degree", network.lift_degree)
+        object.__setattr__(self, "warmup_steps", loss.warmup_steps)
+        object.__setattr__(self, "newton_steps", loss.newton_steps)
+        object.__setattr__(self, "delta", loss.delta)
+        object.__setattr__(self, "interior_points", sampler.interior_points)
+        object.__setattr__(self, "lr", adam.lr)
         super().__post_init__()
