@@ -401,7 +401,7 @@ def test_mixed_scheme_matches_chen_wan_lin_2018(case):
 # paper starts from -laplace psi = sqrt f: on the convex T1, T3 and T33 that
 # is start="concave"; its sphere is concave, so on T32 it is start="convex".
 # Table 2's error and Tables 7 and 8's second column miss the printed digits
-# by 1% or less, and Table 6 is order of magnitude: findings in
+# by 1% or less, and Table 6 is a mismatch: findings in
 # benchmarks/dean_glowinski.md, not pinned.
 _DG_RADIUS2 = (np.sqrt(2.0) + 0.1) ** 2
 

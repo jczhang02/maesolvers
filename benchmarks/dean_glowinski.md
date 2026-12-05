@@ -2,9 +2,9 @@
 
 `AugmentedLagrangian` and `LeastSquaresSplitting` on `MixedP1(n)`, the iterations of the presets `FEAugmentedLagrangian` and `FELeastSquares`, against Dean and Glowinski, Comput. Methods Appl. Mech. Engrg. 195 (2006) 1344-1386, Tables 1 to 8 and the norms its text prints for the fourth test, read from the journal PDF (`sources.md`, section 11).
 Every row runs the paper's settings ($r = 1$, its $\tau$, its number of steps) from the paper's start, $-\Delta_h \psi = \sqrt f$, and most also from the other start.
-**Levels (ADR 0002):** exact on Tables 1 and 3; order of magnitude on Table 2, whose error column is $1$% off while its gap column agrees to every printed digit (Finding 2), on Table 4, one last digit off, and on the least-squares Tables 5, 7 and 8, where most values agree to all four printed digits; mismatch on Table 6, the least squares on the smooth sphere, where the paper's gaps are up to $18$ times below ours at small $\tau$ (Finding 5).
-Overall the reproduction is at the level the issue expected, order of magnitude, with Table 6 a mismatch.
-The fourth test, which the issue does not target, prints no step count; after $2000$ steps, on the closed inner squares, $8$ of its $9$ norms agree to the printed digits, and the ninth is $0.59$ times the printed value (Finding 6).
+**Levels (ADR 0002):** exact on Tables 1 and 3; order of magnitude on Table 2, whose error column is $1$% off while its gap column agrees to every printed digit (Finding 2), on Table 4, one last digit off, and on the least-squares Tables 5, 7 and 8, where most values agree to all four printed digits; mismatch on Table 6, the least squares on the smooth sphere, where the paper's gaps are up to $18$ times below ours at small $\tau$ (Finding 5); and on the fourth test, `DG-fourth`, T7 mapped to the unit square, mismatch on the nine norms its text prints, and figure only on the value at the centre, T7's observable $u(0, 0)$, against the peaks of Figs. 11 and 12 (Finding 6).
+The fourth test prints no step count, and we compare its norms after $2000$ steps and on the closed inner squares, both chosen because they fit the printed digits; there $7$ of the $9$ norms agree to the printed digits, an eighth is $1.01$ times the printed value and the ninth $0.59$ times, which breaks the orders of its column (Finding 6).
+The paper shows the value at the centre only as the peaks of the curves of Figs. 11 and 12, which ours matches within $0.05$% after those $2000$ steps and within $0.6$% after any of $1000$ to $10000$ (Finding 6).
 The paper's least-squares numbers are those of non-convex stationary points of the splitting, reached from its start; from the convex start the same splitting reaches errors $50$ to $400$ times smaller (Finding 3), which is why the presets start convex.
 
 ## Receipts
@@ -226,10 +226,11 @@ From $\tau = 2$ on our errors change by at most $1.5$% with $\tau$ and are the a
 At $h = 1/128$ our gap stays at $8.2 \times 10^{-8}$ to $8.7 \times 10^{-8}$ for $\tau = 2$, $4$ and $16$ while the residual falls; we have not found why.
 The ratio of the errors is outside $[1/2, 2]$ once ($0.310$), the ratio of the gaps at ten of the fifteen settings, and the orders differ by up to $1.0$ in the error and $3.9$ in the gap, so the table is a mismatch; we did not tune anything to it.
 
-## Finding 6: the fourth test is consistent with $2000$ steps (inferred) and the closed inner squares
+## Finding 6: the fourth test is a mismatch in its printed norms and agrees with Figs. 11 and 12 at the centre
 
 The paper prints no step count for the fourth test; its gaps on $\Omega$, $1.8$, $3.3$ and $4.2 \times 10^{-2}$, agree with ours after $2000$ steps to the printed digits at all three $h$, and after $1000$ or $3000$ steps at none; our reads are $500$ steps apart there, so $2000$ is an inference, not a reading of the paper.
-At $2000$ steps the gaps on the open squares $\Omega_1$ and $\Omega_2$ are $0.46$ to $0.88$ times the printed ones; with the vertices on the squares' sides counted too (`dean_glowinski_checks.csv`), they agree with the printed digits in five of the six:
+At $2000$ steps the gaps on the open squares $\Omega_1$ and $\Omega_2$ are $0.46$ to $0.88$ times the printed ones.
+The paper does not say which vertices its norms on $\Omega_1$ and $\Omega_2$ count; with those on the squares' sides counted too (`dean_glowinski_checks.csv`), a choice made because it fits, four of the six agree with the printed digits, and a fifth, $\bar \Omega_2$ at $h = 1/128$, is $1.01$ times the printed value ($5.152$ against $5.1 \times 10^{-5}$):
 
 | $h$ | on $\Omega$ | published | on $\bar \Omega_1$ | published | on $\bar \Omega_2$ | published |
 |---|---|---|---|---|---|---|
@@ -237,11 +238,13 @@ At $2000$ steps the gaps on the open squares $\Omega_1$ and $\Omega_2$ are $0.46
 | $1/64$ | $3.258 \times 10^{-2}$ | $3.3 \times 10^{-2}$ | $4.147 \times 10^{-4}$ | $4.1 \times 10^{-4}$ | $2.888 \times 10^{-5}$ | $4.9 \times 10^{-5}$ |
 | $1/128$ | $4.194 \times 10^{-2}$ | $4.2 \times 10^{-2}$ | $4.901 \times 10^{-4}$ | $4.9 \times 10^{-4}$ | $5.152 \times 10^{-5}$ | $5.1 \times 10^{-5}$ |
 
-The ninth value, $\Omega_2$ at $h = 1/64$, is $0.59$ times the printed one, which breaks the orders of that column ($0.59$ and $-0.84$ against the paper's $-0.16$ and $-0.06$), so by ADR 0002 the fourth test is a mismatch at that value; it is outside the issue's targets.
+The sixth, $\bar \Omega_2$ at $h = 1/64$, is $0.59$ times the printed one, which breaks the orders of that column ($0.59$ and $-0.84$ against the paper's $-0.16$ and $-0.06$), so by ADR 0002 the printed norms of the fourth test are a mismatch, on the closed squares as on the open ones, where two of the six ratios, $0.47$ and $0.46$, are below $1/2$.
 The text says the iterates converge "geometrically (albeit slowly)" and the multipliers diverge "arithmetically".
 Ours grow without settling but slower than linearly, by about a third for each doubling of the steps ($60.6$, $80.5$, $104.0$ after $1000$, $2000$, $4000$ steps at $h = 1/32$), and the gap on $\Omega$ falls at $h = 1/32$ and $1/64$ to $3.0 \times 10^{-3}$ and $1.4 \times 10^{-2}$ after $10000$ steps; at $h = 1/128$ it falls to $3.1 \times 10^{-2}$ at $4000$ steps and then rises, to $7.5 \times 10^{-2}$ at $10000$, while the gaps on $\Omega_1$ and $\Omega_2$ keep falling, so the growth is near the boundary.
 $D^2_h \psi$ is not positive semidefinite at $2$% to $4.5$% of the vertices at $h = 1/64$ and $1/128$ after $1000$ and $2000$ steps, though $p$ is by construction.
-The value at the centre, $-0.1805$, $-0.1822$ and $-0.1829$ after $2000$ steps, is the negative of the paper's Figs. 10 and 11, whose maximum is near $0.18$; for T7 it gives $u(0, 0) = 0.2779$, $0.2713$ and $0.2685$, and $0.2757$, $0.2680$ and $0.2644$ after $10000$ steps, next to the $0.2734$ to $0.2621$ that Benamou-Froese-Oberman 2010 print for the standard scheme on its grids of $41$ to $141$ nodes (`standard_fd.md`), a different discretisation.
+The paper prints no value at the centre: Figs. 11 and 12 plot $\psi^c_h$ along $x_1 = 1/2$ and $x_1 = x_2$ for the three $h$, without saying which curve is which, and the peaks of their curves, read from the PDF's vector paths (`sources.md`, section 11), are $0.1805$, $0.1822$ and $0.1829$ in Fig. 11 and $0.1805$, $0.1822$ and $0.1830$ in Fig. 12.
+Ours, with the sign of the paper's concave solution, is $0.1805$, $0.1822$ and $0.1829$ after $2000$ steps at $h = 1/32$, $1/64$ and $1/128$, $0.9995$ to $1.0001$ times the peaks paired with $h$ by their order, and $0.9951$ to $1.0056$ times them after any of $1000$ to $10000$ steps; the two figures differ from each other by up to $8 \times 10^{-5}$ and ours moves by $1.1$ to $2.0 \times 10^{-4}$ from $2000$ to $2500$ steps, so the figures do not fix the step count, and the value at the centre is at the figure-only level (log `/jczhang02/maesolvers-data/logs/dean-glowinski-figures.log` on a100server).
+For T7 it gives $u(0, 0) = 0.2779$, $0.2713$ and $0.2685$ after $2000$ steps, against $0.2779$, $0.2710$ and $0.2682$ from the peaks of Fig. 12, and $0.2757$, $0.2680$ and $0.2644$ after $10000$ steps, next to the $0.2734$ to $0.2621$ that Benamou-Froese-Oberman 2010 print for the standard scheme on its grids of $41$ to $141$ nodes (`standard_fd.md`), a different discretisation.
 
 ## Finding 7: the gap is no stopping rule for the least squares
 
