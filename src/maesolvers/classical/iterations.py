@@ -254,7 +254,12 @@ class Newton(SchemeIteration):
     ----------
     scheme
         A scheme with ``residual(grid, v)``, its sparse ``jacobian(grid, v)``
-        and ``solve_laplace(grid, rhs)``.
+        and ``solve_laplace(grid, rhs)``. Each step solves its linear system
+        by SciPy's sparse LU factorisation, or, if the scheme has a method
+        ``solve_linear(grid, matrix, rhs)``, by that method, for a scheme
+        whose Jacobian has a structure a factorisation does not use, such
+        as the M-matrix of a wide stencil
+        (:meth:`TwoScale.solve_linear <maesolvers.fem.TwoScale.solve_linear>`).
     max_iter
         Most Newton steps on ``scheme``.
     tol
@@ -444,7 +449,12 @@ class Newton(SchemeIteration):
         norm = float(np.max(np.abs(r)))
         if self.converged(problem, context, norm):
             return iterate, norm
-        direction = spsolve(self._scheme.jacobian(context, iterate), -r)
+        jacobian = self._scheme.jacobian(context, iterate)
+        solve_linear = getattr(self.scheme, "solve_linear", None)
+        if solve_linear is None:
+            direction = spsolve(jacobian, -r)
+        else:
+            direction = solve_linear(context, jacobian, -r)
         t = 1.0
         for _ in range(_BACKTRACKS):
             candidate = iterate + t * direction

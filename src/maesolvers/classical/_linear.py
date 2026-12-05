@@ -21,7 +21,9 @@ _RESTART = 50
 """Krylov vectors GMRES keeps between restarts."""
 
 
-def solve_m_matrix(matrix: sp.spmatrix, rhs: np.ndarray) -> np.ndarray:
+def solve_m_matrix(
+    matrix: sp.spmatrix, rhs: np.ndarray, budget: int | None = None
+) -> np.ndarray:
     """Solve a sparse system whose matrix is, up to sign, an M-matrix.
 
     Both sides are divided by the diagonal, and the system is solved by
@@ -38,6 +40,9 @@ def solve_m_matrix(matrix: sp.spmatrix, rhs: np.ndarray) -> np.ndarray:
         Square and sparse, with no zero on the diagonal.
     rhs
         The right-hand side.
+    budget
+        The most BiCGSTAB steps, and GMRES steps in restarts; None for ten
+        times the size of the system.
 
     Returns
     -------
@@ -48,7 +53,7 @@ def solve_m_matrix(matrix: sp.spmatrix, rhs: np.ndarray) -> np.ndarray:
     scale = 1.0 / np.asarray(matrix.diagonal(), dtype=float)
     scaled, b = sp.csr_matrix(sp.diags(scale) @ matrix), scale * rhs
     target = _ACCEPT * np.linalg.norm(b)
-    budget = 10 * len(b)
+    budget = 10 * len(b) if budget is None else budget
     x, _ = bicgstab(scaled, b, rtol=_RTOL, atol=0.0, maxiter=budget)
     if np.linalg.norm(scaled @ x - b) <= target:
         return x

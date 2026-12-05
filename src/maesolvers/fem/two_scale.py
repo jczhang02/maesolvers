@@ -48,6 +48,7 @@ import scipy.sparse as sp
 from numpy.typing import ArrayLike
 from scipy.sparse.linalg import spsolve
 
+from maesolvers.classical._linear import solve_m_matrix
 from maesolvers.classical.iterations import Newton, SchemeIteration
 from maesolvers.classical.schemes import Scheme
 from maesolvers.classical.semilagrangian import _hull_distance, fit_hessian
@@ -60,6 +61,10 @@ from maesolvers.core.solver import Solution, UnsupportedProblemError
 _ANGLE_ROUNDING = 1e-9
 """A frame angle within this fraction of a step of ``pi / 2`` counts as ``pi / 2``,
 the perpendicular of the first frame, and is left out."""
+
+KRYLOV_BUDGET = 2000
+"""The most BiCGSTAB steps of :meth:`TwoScale.solve_linear`, and GMRES steps
+after them, before the LU factorisation."""
 
 _ROUNDING = 1e-12
 """An unknown closer than this share of the mesh's extent to its boundary has no
@@ -668,6 +673,34 @@ class TwoScale(Scheme):
             shape=(m, 2 * frames * m),
         )
         return sp.csc_matrix(collapse @ grid.operators)
+
+    def solve_linear(
+        self, grid: TwoScaleGrid, matrix: sp.spmatrix, rhs: np.ndarray
+    ) -> np.ndarray:
+        """Solve a Newton step's linear system ``matrix x = rhs``.
+
+        ``-J`` is an M-matrix whose rows reach ``delta / h`` cells away, so a
+        sparse LU factorisation fills in (some 30 s a step at ``n = 128``
+        with the default ``delta``), where BiCGSTAB with diagonal scaling
+        takes some 50 steps: :func:`~maesolvers.classical._linear.solve_m_matrix`
+        with at most :data:`KRYLOV_BUDGET` BiCGSTAB steps, then as many
+        restarted GMRES steps, then the LU factorisation.
+        :class:`~maesolvers.classical.iterations.Newton` calls it.
+
+        Parameters
+        ----------
+        grid
+            From :meth:`discretize`.
+        matrix
+            The Jacobian of :meth:`jacobian`, or another matrix of its kind.
+        rhs
+            The right-hand side at the unknowns.
+
+        Returns
+        -------
+        numpy.ndarray
+        """
+        return solve_m_matrix(matrix, rhs, budget=KRYLOV_BUDGET)
 
     def solve_laplace(self, grid: TwoScaleGrid, rhs: np.ndarray) -> np.ndarray:
         """Solve the P1 Galerkin ``laplace u = rhs`` with the Dirichlet data.
