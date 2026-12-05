@@ -87,7 +87,7 @@ The default start is `"convex"`, not the paper's: on a convex problem the augmen
 ## Known limits
 
 - 2D only: the operators and the local steps are $2 \times 2$.
-- The augmented Lagrangian needs $\psi \in H^2$: on T2, the sphere through the corner $(1, 1)$, it stops at $1000$ steps with the gap at $2.59$ (`benchmarks/comparison.md`, Finding 12), and the paper reports it divergent for $R = \sqrt 2$ and $\sqrt 2 + 10^{-2}$; on T20 it stops there too, with the gap at $0.149$.
+- The augmented Lagrangian needs $\psi \in H^2$: on T2, the sphere through the corner $(1, 1)$, it stops at $1000$ steps with the gap at $2.59$ (`benchmarks/comparison.md`, Finding 13), and the paper reports it divergent for $R = \sqrt 2$ and $\sqrt 2 + 10^{-2}$; on T20 it stops there too, with the gap at $0.149$.
   On problems without a classical solution (T7, $\det D^2 u = 1$ on the square) $\psi$ settles while the gap falls slowly and the multiplier keeps growing, so (93) is not reached in `max_iter` steps; at $h = 1/128$ the gap turns back up after $4000$ steps (`benchmarks/dean_glowinski.md`, Finding 6).
   The paper reads such a result as a solution in the least-squares sense of its Section 4.2.
 - The least-squares splitting has no convexity constraint and settles at a non-convex stationary point from the paper's start on T1, T3 and T33; `evaluate`'s `nonconvex_fraction`, computed from $D^2_h \psi$ at the interior vertices, shows it.

@@ -94,8 +94,10 @@ from maesolvers.fem import (
     AugmentedLagrangian,
     FEAugmentedLagrangian,
     FELeastSquares,
+    FETwoScale,
     LeastSquaresSplitting,
     MixedP1,
+    TwoScale,
 )
 from maesolvers.neural import (
     BFGS,
@@ -185,6 +187,7 @@ __all__ = [
     "FDTransport",
     "FEAugmentedLagrangian",
     "FELeastSquares",
+    "FETwoScale",
     "Filtered",
     "GridSampler",
     "HardDirichlet",
@@ -230,6 +233,7 @@ __all__ = [
     "Transport",
     "TransportICNN",
     "TransportSampler",
+    "TwoScale",
     "UniformSampler",
     "UnsupportedProblemError",
     "VoronoiResampler",

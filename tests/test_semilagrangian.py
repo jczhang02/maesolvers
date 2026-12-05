@@ -700,6 +700,45 @@ def test_solve_m_matrix_matches_a_direct_solve():
     np.testing.assert_array_equal(_linear.solve_m_matrix(matrix, 0 * rhs), 0.0)
 
 
+@pytest.mark.parametrize(("budget", "steps"), [(None, 3000), (120, 120), (3, 3)])
+def test_solve_m_matrix_caps_the_krylov_steps_at_the_budget(monkeypatch, budget, steps):
+    # Each Krylov method records its cap and fails, so the LU factorisation
+    # must still return the direct solution.
+    caps = {}
+
+    def recording(name):
+        def failing(a, b, **kwargs):
+            caps[name] = kwargs["maxiter"]
+            return np.full_like(b, np.nan), -10
+
+        return failing
+
+    for name in ("bicgstab", "gmres"):
+        monkeypatch.setattr(_linear, name, recording(name))
+    matrix, rhs = _m_matrix(300, 7)
+    expected = spsolve(matrix.tocsc(), rhs)
+    ours = _linear.solve_m_matrix(matrix, rhs, budget=budget)
+    assert caps == {"bicgstab": steps, "gmres": steps // 50 + 1}
+    np.testing.assert_allclose(ours, expected, atol=1e-8 * np.abs(expected).max())
+
+
+def test_solve_m_matrix_stops_bicgstab_at_the_budget(monkeypatch):
+    # The real BiCGSTAB, stopped after 3 steps, is far from the solution; the
+    # fallbacks still return it.
+    steps = []
+    real = _linear.bicgstab
+
+    def counting(a, b, **kwargs):
+        return real(a, b, callback=lambda x: steps.append(1), **kwargs)
+
+    monkeypatch.setattr(_linear, "bicgstab", counting)
+    matrix, rhs = _m_matrix(300, 7)
+    expected = spsolve(matrix.tocsc(), rhs)
+    ours = _linear.solve_m_matrix(matrix, rhs, budget=3)
+    assert len(steps) == 3
+    np.testing.assert_allclose(ours, expected, atol=1e-8 * np.abs(expected).max())
+
+
 @pytest.mark.parametrize("failing", [("bicgstab",), ("bicgstab", "gmres")])
 def test_solve_m_matrix_falls_back_when_a_krylov_method_fails(monkeypatch, failing):
     for name in failing:

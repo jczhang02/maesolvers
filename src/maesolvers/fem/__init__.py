@@ -11,15 +11,18 @@ function into the :class:`~maesolvers.core.solver.Solution` a solver's
 ``finalize`` returns, with the mesh vertices as the result's nodes and
 :func:`interpolant` as its ``u``.
 
-The methods built on it: :mod:`maesolvers.fem.dean_glowinski`, the mixed
-P1 approximation of Dean-Glowinski 2006 (:class:`MixedP1`) with its two
-iterations, :class:`AugmentedLagrangian` and :class:`LeastSquaresSplitting`,
-and their presets :class:`FEAugmentedLagrangian` and :class:`FELeastSquares`.
+The methods built on it: :class:`TwoScale`, the two-scale scheme of Nochetto,
+Ntogkas and Zhang (2019) on P1 elements, and :class:`FETwoScale`, its preset
+under Newton (:mod:`maesolvers.fem.two_scale`); and
+:mod:`maesolvers.fem.dean_glowinski`, the mixed P1 approximation of
+Dean-Glowinski 2006 (:class:`MixedP1`) with its two iterations,
+:class:`AugmentedLagrangian` and :class:`LeastSquaresSplitting`, and their
+presets :class:`FEAugmentedLagrangian` and :class:`FELeastSquares`.
 
 Importing this package needs no scikit-fem: scikit-fem, in the ``fem`` extra,
-is imported when one of the infrastructure's names is first used, which
-raises an ImportError that names the extra without it, and when a solve of
-one of the methods starts, which raises the same error.
+is imported when one of the infrastructure's names is first used, or when a
+method discretises a problem or starts a solve, which raises an ImportError
+that names the extra without it.
 """
 
 from __future__ import annotations
@@ -34,6 +37,7 @@ from maesolvers.fem.dean_glowinski import (
     LeastSquaresSplitting,
     MixedP1,
 )
+from maesolvers.fem.two_scale import FETwoScale, TwoScale
 
 if TYPE_CHECKING:
     from maesolvers.fem.functions import interpolant, solution
@@ -44,8 +48,10 @@ __all__ = [
     "AugmentedLagrangian",
     "FEAugmentedLagrangian",
     "FELeastSquares",
+    "FETwoScale",
     "LeastSquaresSplitting",
     "MixedP1",
+    "TwoScale",
     "box_mesh",
     "disk_mesh",
     "domain_mesh",
