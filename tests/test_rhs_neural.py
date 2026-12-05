@@ -259,18 +259,34 @@ def test_f_is_evaluated_at_every_evaluation_of_the_loss_and_not_in_setup():
     assert float(first) != float(second)  # F at the new parameters
 
 
-@pytest.mark.parametrize("problem", [CURVATURE, CAP], ids=lambda p: p.name)
 @pytest.mark.parametrize(
-    "make",
+    ("make", "problem"),
     [
-        lambda: PenaltyMLP(interior_points=60, boundary_points=24, max_steps=15),
-        # The default init_std = 1 starts with |grad u| near 5e4, where F of
-        # test problem 2 is near 1e18 (benchmarks/equation_forms_rhs.md).
-        lambda: DirichletICNN(
-            interior_points=60, boundary_points=24, max_steps=15, init_std=0.3
+        (
+            lambda: PenaltyMLP(interior_points=60, boundary_points=24, max_steps=15),
+            CURVATURE,
+        ),
+        (lambda: PenaltyMLP(interior_points=60, boundary_points=24, max_steps=15), CAP),
+        (
+            lambda: DirichletICNN(interior_points=60, boundary_points=24, max_steps=15),
+            CAP,
+        ),
+        # At the default init_std = 1 the first |grad u| is near 5e4, where F of
+        # test problem 2 grows like |p|^4: the first loss is near 1e38 and BFGS
+        # stalls at its first step (benchmarks/equation_forms_rhs.md).
+        (
+            lambda: DirichletICNN(
+                interior_points=60, boundary_points=24, max_steps=15, init_std=0.3
+            ),
+            CURVATURE,
         ),
     ],
-    ids=["penalty_mlp", "dirichlet_icnn"],
+    ids=[
+        "penalty_mlp-rhs2",
+        "penalty_mlp-rhs3",
+        "dirichlet_icnn-rhs3",
+        "dirichlet_icnn-std0.3-rhs2",
+    ],
 )
 def test_the_penalty_loss_presets_train_on_an_rhs(make, problem):
     result = make().solve(problem)

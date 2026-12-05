@@ -175,18 +175,21 @@ def test_rhs_checks_the_shapes():
 
 
 def test_central_differences_take_a_step_relative_to_the_values():
-    # F = exp(u) |p|^2 at large u and p: a fixed step would lose the digits.
+    # F = exp(u / s) |p|^2 at u and p of order 1e6 and 1e5: a fixed step,
+    # eps^(1/3) ~ 6e-6, would lose the digits to rounding (relative error near
+    # 1e-5); the relative step keeps them.
+    scale = 1e6
     rhs = RHS(
-        lambda x, u, p: np.exp(u / 100.0) * np.sum(p**2, axis=-1),
+        lambda x, u, p: np.exp(u / scale) * np.sum(p**2, axis=-1),
         depends={"u", "gradient"},
     )
     x = np.zeros((3, 2))
-    u = np.array([0.5, 300.0, -40.0])
-    p = np.array([[1.0, 2.0], [300.0, -100.0], [1e-3, 0.0]])
+    u = np.array([1e6, 3e6, -4e5])
+    p = np.array([[1.0, 2.0], [3e5, -1e5], [1e-3, 0.0]])
     du, dp = rhs.derivatives(x, u, p)
     value = rhs.values(x, u, p)
-    np.testing.assert_allclose(du, value / 100.0, rtol=1e-8)
-    np.testing.assert_allclose(dp, 2.0 * p * np.exp(u / 100.0)[:, None], rtol=1e-8)
+    np.testing.assert_allclose(du, value / scale, rtol=1e-8)
+    np.testing.assert_allclose(dp, 2.0 * p * np.exp(u / scale)[:, None], rtol=1e-8)
 
 
 # Problem
