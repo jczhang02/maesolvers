@@ -254,7 +254,8 @@ def dof_scale(basis: skfem.CellBasis, h: float) -> np.ndarray:
     size of the function's values, the degree of freedom times ``h^k``. A
     system in those unknowns, ``D A D`` for ``D`` the diagonal of these
     factors, is equilibrated: the bi-Laplacian of the Argyris element
-    otherwise mixes entries of sizes from ``h^-2`` to ``h^6``.
+    otherwise mixes entries ``(laplace phi_i, laplace phi_j)`` of sizes
+    ``h^(k_i + k_j - 2)``, from ``h^-2`` to ``h^2``.
 
     Parameters
     ----------
