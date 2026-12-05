@@ -9,7 +9,7 @@ Levels (ADR 0002), table by table:
 - Table 3, T1 at $h = \sqrt{\varepsilon}$: **order of magnitude** from the second row on; the first row is a **mismatch**, the paper's value ten times ours (Finding 6).
 
 Where the error is that of the regularisation, $u_0 - u^\varepsilon$, ours matches the paper's; where it is the discretisation error alone, at $\varepsilon = 0$ and in Table 2, it does not.
-`tests/test_reproduction.py` pins none of Test 1a: one level at $n = 111$ takes minutes.
+`tests/test_reproduction.py` pins Test 1a's first row, $\varepsilon = 0.75$, behind the marker `slow`, since one level at $n = 111$ takes over two minutes on one thread (CI skips it; `pytest --slow -k feng_neilan` runs it), and Table 3's row at $n = 9$, which runs in seconds.
 
 ## Receipts
 

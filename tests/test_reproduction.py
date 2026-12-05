@@ -57,6 +57,7 @@ from maesolvers import (
     FDPoisson,
     FDTransport,
     FETwoScale,
+    FEVanishingMoment,
     LeastSquaresSplitting,
     MixedP1,
     Newton,
@@ -493,8 +494,44 @@ def test_two_scale_degenerate_example_matches_nochetto_ntogkas_zhang(n, printed)
 
 
 # Feng-Neilan, J. Sci. Comput. 47 (2011), Table 1, Test 1a: FEVanishingMoment's
-# L2, H1 and H2 errors on T1 agree to the printed digits at every eps > 0
-# (benchmarks/feng_neilan.md), but at the paper's h = 0.009 (n = 111, 111109
-# unknowns) one level of the continuation takes minutes, so none is pinned.
-# Its eps = 0 row, Test 1b and Tables 2 and 3 are order of magnitude or a
-# mismatch.
+# L2, H1 and H2 errors on T1 (full norms, integrated as run_feng_neilan.errors
+# does) agree to the printed digits at every eps > 0 (benchmarks/feng_neilan.md).
+# At the paper's h = 0.009 (n = 111, 111109 unknowns) one level of the
+# continuation takes over two minutes on one thread, so only the first, eps =
+# 0.75 from the Poisson start, is pinned, and behind the slow marker: CI skips
+# it, `pytest --slow -k feng_neilan` runs it. The eps = 0 row (a mismatch),
+# Test 1b (order of magnitude) and Table 2 (a mismatch) are not pinned.
+FN2011_TEST1A = {0.75: ("1.09e-01", "5.29e-01", "3.40e+00")}  # L2, H1, H2
+
+
+@pytest.mark.fem
+@pytest.mark.slow
+@pytest.mark.parametrize("epsilon", sorted(FN2011_TEST1A))
+def test_vanishing_moment_matches_feng_neilan_table_1_test_1a(epsilon):
+    pytest.importorskip("skfem")
+    runner = _load_runner("run_feng_neilan")
+    solver = FEVanishingMoment(n=runner.TABLE1_N, epsilon=epsilon)
+    grid = solver.setup(T1)
+    ((level, trace),) = solver.levels(T1, grid)  # no schedule level above 0.75
+    assert level == epsilon and trace.converged
+    measured = runner.errors(grid.basis, grid.dofs(trace.state), runner.T1_EXACT)
+    for norm, printed in zip(("l2", "h1", "h2"), FN2011_TEST1A[epsilon], strict=True):
+        assert _printed(measured[norm], printed), (norm, measured[norm])
+
+
+# Feng-Neilan (2011), Table 3: the max error on T1 with h = sqrt(eps), order of
+# magnitude from its second row on (benchmarks/feng_neilan.md; the first row
+# is a mismatch, Finding 6). evaluate's max is over the vertices, the column
+# "at the vertices" there; at n = round(eps^(-1/2)) = 9 it and the max over the
+# quadrature points both round to the printed value, and the run takes seconds.
+FN2011_TABLE3 = {0.0125: (9, 2.49e-2)}  # eps: (n, printed max error)
+
+
+@pytest.mark.fem
+@pytest.mark.parametrize("epsilon", sorted(FN2011_TABLE3))
+def test_vanishing_moment_matches_feng_neilan_table_3(epsilon):
+    pytest.importorskip("skfem")
+    n, printed = FN2011_TABLE3[epsilon]
+    result = FEVanishingMoment(n=n, epsilon=epsilon).solve(T1)
+    assert result.info["converged"] and result.info["stop"] == "converged"
+    assert float(f"{evaluate(result)['max']:.2e}") == printed
