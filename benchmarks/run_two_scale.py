@@ -17,8 +17,9 @@ Each row asserts that the number of points the paper prints, P = 4 (D - 1)
 for the D frames of the angle step, is the table's. With --variants it also
 writes the pre-declared variants of the unprinted constants (two_scale.md),
 each row marked by its ``setting``: T20 with delta = h^(4/5), the stated rate
-with the constant 1, and T1 and T2 with delta = (sqrt(2) h)^(1/2), the rate
-of the triangles' diameter.
+with the constant 1, and with the radius of Figure 2 at 6.40 h_7 and 6.50 h_7,
+about four times the scatter of its measurement on either side; and T1 and T2
+with delta = (sqrt(2) h)^(1/2), the rate of the triangles' diameter.
 
 Every solve is one MLflow run in maesolvers-two_scale-<problem> unless
 --no-mlflow is given. The solves run in --processes worker processes
@@ -86,6 +87,8 @@ def scales(problem: str, setting: str, n: int) -> tuple[float, float]:
             return FIGURE_RADIUS * H7 * (h / H7) ** 0.8, theta
         if setting == "delta=h^(4/5)":
             return h**0.8, theta
+        if setting.startswith("radius="):
+            return float(setting[len("radius=") :]) * H7 * (h / H7) ** 0.8, theta
     else:
         theta = 0.5 * math.pi * math.sqrt(math.sqrt(2.0) * h)
         if setting == "paper":
@@ -97,7 +100,7 @@ def scales(problem: str, setting: str, n: int) -> tuple[float, float]:
 
 SETTINGS = {
     "T1": ("paper", "delta=(sqrt2 h)^(1/2)"),
-    "T20": ("paper", "delta=h^(4/5)"),
+    "T20": ("paper", "delta=h^(4/5)", "radius=6.40", "radius=6.50"),
     "T2": ("paper", "delta=(sqrt2 h)^(1/2)"),
 }
 
