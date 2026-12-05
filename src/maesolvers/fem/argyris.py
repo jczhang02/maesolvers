@@ -5,12 +5,14 @@ vertex the value, the gradient and the Hessian, and at each edge's midpoint
 the normal derivative, 21 degrees of freedom (Ciarlet 1978, Section 2.2).
 scikit-fem's ``ElementTriArgyris`` has these degrees of freedom, but builds
 each cell's basis from the monomials of the global coordinates, whose
-Vandermonde matrix on a cell of size ``h`` has a condition number that grows
-like ``h^-5``: the L2 projection of ``x^4 + y^2``, which lies in the space,
-misses it by ``4e-6`` at ``n = 64`` (``benchmarks/feng_neilan.md``,
-Finding 1). :class:`ArgyrisElement` builds the same space from the monomials
-of the cell's own scaled coordinates ``(x - c) / s``, ``c`` the centroid and
-``s`` the longest edge, and misses it by ``4e-12``.
+Vandermonde matrix grows worse conditioned as the cell shrinks: the L2
+projection of the quintic ``x^5 - 2 x^2 y^3 + y + 0.5``, which lies in the
+space, misses it by ``5.30e-6`` in L2 at ``n = 64``, an error that grows about
+like ``h^-5`` (``benchmarks/feng_neilan_element.csv``;
+``benchmarks/feng_neilan.md``, Finding 1). :class:`ArgyrisElement` builds the
+same space from the monomials of the cell's own scaled coordinates
+``(x - c) / s``, ``c`` the centroid and ``s`` the longest edge, and misses it
+by ``1.24e-13``.
 
 The forms here are those of a Galerkin method in ``H^2`` for the
 Monge-Ampere operator: the bi-Laplacian, the Laplacian, the load, the normal
