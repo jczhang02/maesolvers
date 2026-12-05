@@ -60,6 +60,7 @@ __all__ = [
     "T23",
     "T24",
     "T28",
+    "T35",
     "T39",
     "T40",
     "T46",
@@ -376,6 +377,20 @@ def _t28_f(x: np.ndarray) -> np.ndarray:
         return _r2(x) ** -0.75 / 16.0
 
 
+# T35: Awanou 2015, Test 3, u = exp(|x|^2 / 3) on (0, 1)^3. The Hessian
+# u (2/3 I + 4/9 x x^T) has the eigenvalues 2/3 u (twice) and 2/3 u (1 + 2/3 |x|^2),
+# so f = (8/81) (3 + 2 |x|^2) u^3.
+
+
+def _t35_exact(x: np.ndarray) -> np.ndarray:
+    return np.exp(_r2(x) / 3.0)
+
+
+def _t35_f(x: np.ndarray) -> np.ndarray:
+    r2 = _r2(x)
+    return 8.0 / 81.0 * (3.0 + 2.0 * r2) * np.exp(r2)
+
+
 # T39, T40: Feng-Jensen 2017, Section 8, on the union of the unit disk and
 # the unit square.
 
@@ -639,6 +654,17 @@ T28 = _dirichlet(
     "and the definition are the survey's.",
 )
 
+T35 = _dirichlet(
+    "T35",
+    _unit_box(3),
+    _t35_f,
+    _t35_exact,
+    "Smooth 3D solution u = exp(|x|^2 / 3) on (0, 1)^3, f = (8/81) (3 + 2 |x|^2) "
+    "exp(|x|^2), the exponent a third where T9's is a half (Awanou 2015, Test 3). "
+    "Not in the shared test-set specification yet: the id and the definition are "
+    "the survey's.",
+)
+
 T39 = _dirichlet(
     "T39",
     DiskUnionSquare(),
@@ -698,6 +724,7 @@ CATALOGUE: Mapping[str, Problem] = MappingProxyType(
             T23,
             T24,
             T28,
+            T35,
             T39,
             T40,
             T46,

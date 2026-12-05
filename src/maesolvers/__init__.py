@@ -30,6 +30,7 @@ from maesolvers.catalogue import (
     T23,
     T24,
     T28,
+    T35,
     T39,
     T40,
     T46,
@@ -86,6 +87,12 @@ from maesolvers.core import (
     Trace,
     Transport,
     UnsupportedProblemError,
+)
+from maesolvers.fem.splines import (
+    SplineElement,
+    SplineSpace,
+    SubharmonicIteration,
+    VanishingMomentNewton,
 )
 from maesolvers.neural import (
     BFGS,
@@ -144,6 +151,7 @@ __all__ = [
     "T23",
     "T24",
     "T28",
+    "T35",
     "T39",
     "T40",
     "T46",
@@ -199,9 +207,12 @@ __all__ = [
     "SemiLagrangian",
     "Solution",
     "Solver",
+    "SplineElement",
+    "SplineSpace",
     "SplittingSolver",
     "Standard9",
     "StandardBox",
+    "SubharmonicIteration",
     "Switch",
     "T1b",
     "T2b",
@@ -214,6 +225,7 @@ __all__ = [
     "TransportSampler",
     "UniformSampler",
     "UnsupportedProblemError",
+    "VanishingMomentNewton",
     "VoronoiResampler",
     "from_config",
 ]

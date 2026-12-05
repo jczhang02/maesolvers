@@ -23,6 +23,7 @@ from maesolvers.classical import (
     FDTransport,
 )
 from maesolvers.core.solver import Solver
+from maesolvers.fem.splines import SplineElement
 from maesolvers.neural import (
     DeepRitzSplitting,
     DirichletICNN,
@@ -45,6 +46,7 @@ SOLVERS: Mapping[str, type[Solver]] = MappingProxyType(
             FDTransport,
             FDSemiLagrangian,
             FDMALBR,
+            SplineElement,
             PenaltyMLP,
             DirichletICNN,
             TransportICNN,
@@ -53,5 +55,6 @@ SOLVERS: Mapping[str, type[Solver]] = MappingProxyType(
         )
     }
 )
-"""Every preset by class name, read-only: the classical presets, then the
-neural ones, each in the order they were added."""
+"""Every preset by class name, read-only: the classical presets (the
+finite-element ones among them), then the neural ones, each in the order they
+were added."""
