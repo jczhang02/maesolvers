@@ -51,3 +51,9 @@ The second derivative of $\tilde F$ in $\theta$ is not that of $F$, so an optimi
   `FDMixed` and `FDSemiLagrangian` refuse the general $F$ for now, because their policy systems are linear in $u$ only for a right-hand side of $x$ alone; an outer iteration that lags $F$ could lift this later.
 - New test problems need T ids from the shared test-set specification first.
 - Not decided here: other boundary conditions (periodic, Neumann), added with the first solver that needs one; a residual and a grid-refinement check for problems without an exact solution, a separate decision on `maesolvers.metrics`; general transport costs and Dirac targets (Tables 5 and 6 of the same paper), out of scope.
+
+## Addendum (December 2026)
+
+The splitting solver of #109 (issue #47) has a part besides its loss that decides which equation a solve fits: `Projection`, the base of the local step, subclasses `DeclaresForms`, so a projection declares the forms it handles in `forms` as a scheme or a loss does, under the same rule (only on the class that writes it).
+`SplittingSolver.handled_forms` is the intersection of its loss's, its projection's and, when it has one, its start's; the network, the sampler, the resampler and the optimizers are not `DeclaresForms` and do not enter it, nor does the solver class's own declaration.
+None of the shipped parts of the splitting declares a form (`RitzLoss`, `PoissonRitzLoss`, `MongeAmpereProjection`), so `DeepRitzSplitting` refuses a target density, and so does a `SplittingSolver` with `start=None`, whose parts take a transport problem (`tests/test_splitting.py`).

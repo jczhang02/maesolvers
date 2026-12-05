@@ -173,7 +173,7 @@ from scipy.sparse.linalg import factorized
 
 from maesolvers import Box, BoxGrid, Dirichlet, IterativeSolver, Solution
 from maesolvers.classical.schemes import difference_operators
-from maesolvers.core import integer, positive
+from maesolvers.core import f_of_x, integer, positive
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -206,7 +206,7 @@ class MyPoisson(IterativeSolver):
             laplace=laplace,
             solve=factorized(laplace[:, inner].tocsc()),
             g=np.where(inner, 0.0, problem.boundary.g(grid.nodes)),
-            f=problem.f(grid.nodes[inner]),
+            f=f_of_x(problem)(grid.nodes[inner]),  # an RHS never gets here
         )
 
     def poisson(self, context, rhs):
@@ -382,6 +382,7 @@ from dataclasses import dataclass
 from typing import ClassVar
 
 from maesolvers import T8, Box, Dirichlet, Disk, Solver, Trace, fem
+from maesolvers.core import f_of_x
 from maesolvers.metrics import evaluate
 
 
@@ -400,7 +401,7 @@ class PoissonStart(Solver):
 
     def run(self, problem, basis, callbacks):
         def source(x):
-            return problem.dim * problem.f(x) ** (1 / problem.dim)
+            return problem.dim * f_of_x(problem)(x) ** (1 / problem.dim)
 
         dofs = fem.poisson(basis, source, problem.boundary.g)
         return Trace(dofs, iterations=1, converged=True)
@@ -968,3 +969,56 @@ assert all(
 ```
 
 `TransportICNN(adam_steps=2000)` trains with Adam alone, the other row of the paper's Table 2; `docs/methods/icnn.md` gives the parameters and `benchmarks/icnn.md` the reproduction on T12.
+
+## A right-hand side in $u$ and $\nabla u$
+
+`Problem.f` may be an `RHS`, a right-hand side $F(x, u, \nabla u)$ (ADR 0009), such as prescribed Gaussian curvature $K$, $\det D^2 u = K (1 + \lvert \nabla u \rvert^2)^{(d + 2)/2}$.
+An `RHS` holds the numpy function `function(x, u, p)`, with `x` of shape `(..., d)`, `u` of shape `(...)` and `p` of shape `(..., d)`, and declares in `depends` what it depends on besides $x$: `"u"`, `"gradient"` or both, never neither, since a right-hand side of $x$ alone stays a plain function.
+It gives the problem the equation forms `rhs_u` and `rhs_gradient` of that dependence, and, like a target density, only a solver that declares them solves it: `FDNewton`, and `PenaltyMLP` and `DirichletICNN` through their `PenaltyLoss` (whose default start can fail where $f(x)$ trains, Findings 3 and 4 of `benchmarks/equation_forms_rhs.md`).
+Optional `derivative_u` and `derivative_p` give $F_u$ and $F_p$, which Newton's Jacobian and the neural linearisation need; without them both take central differences (`RHS.derivatives`).
+The example is test problem 2 of #97: the sphere $u = -\sqrt{R^2 - \lvert x \rvert^2}$ of radius $R = 2$ over the unit square, whose Gaussian curvature is $1 / R^2$.
+
+```python
+import numpy as np
+
+from maesolvers import RHS, Box, Dirichlet, FDNewton, FDPoisson, PenaltyMLP, Problem
+from maesolvers.core import equation_forms
+from maesolvers.metrics import evaluate
+
+R = 2.0
+
+
+def sphere(x):
+    return -np.sqrt(R**2 - np.sum(x**2, axis=-1))
+
+
+def curvature(x, u, p):  # K (1 + |p|^2)^2 with K = 1 / R^2
+    return (1 + np.sum(p**2, axis=-1)) ** 2 / R**2
+
+
+def curvature_p(x, u, p):  # F_p, optional
+    return 4 * (1 + np.sum(p**2, axis=-1))[..., None] * p / R**2
+
+
+sphere_problem = Problem(
+    "sphere",
+    Box((0.0, 0.0), (1.0, 1.0)),
+    RHS(curvature, depends={"gradient"}, derivative_p=curvature_p),
+    Dirichlet(sphere),
+    exact=sphere,
+)
+print(equation_forms(sphere_problem))  # frozenset({'rhs_gradient'})
+result = FDNewton(n=32).solve(sphere_problem)
+assert f"{evaluate(result)['max']:.2e}" == "4.35e-06"  # second order, as on T1
+assert PenaltyMLP().supports(sphere_problem)
+assert not FDPoisson().supports(sphere_problem)  # the Poisson iteration declares none
+```
+
+`Standard9` evaluates $F$ at the unknowns with $\nabla u$ from first differences on the arms of its stencil, and its Jacobian gains $-\operatorname{diag}(F_u) - \sum_k \operatorname{diag}(F_{p_k}) D_k$; Newton starts from $\Delta u = 2 \sqrt{F}$ with $F$ taken at the discrete harmonic function with the boundary data (`docs/methods/standard9.md`).
+`PenaltyLoss` evaluates $F$ at every evaluation of the loss, at the $u$ and $\nabla u$ of the pass that computes the Hessian: the numpy $F$ through its linearisation at the detached current values, $F + F_u (u - u_0) + F_p \cdot (p - p_0)$ (`functional.linearised_rhs`), which has the value and the first derivative in the network's parameters of $F$, all that the optimizers use.
+Pass `torch_function`, the same $F$ written in torch, and the loss uses it instead, with its second derivatives too.
+A transport problem's `f` is the source density, so `Problem` refuses an `RHS` there; its target density goes on `Transport(target, density=g)`.
+
+Code that calls `problem.f(x)`, such as a solver of your own, narrows `f` first: `f_of_x(problem)` from `maesolvers.core` returns `f` and raises `TypeError` for an `RHS`.
+A solver that declares no form never meets an `RHS`, because `solve` refuses the problem first, so for it the narrowing only tells the type checkers what holds.
+A loss of your own that declares `rhs_u` or `rhs_gradient` reads the `RHS` from `batch.rhs` (None for a right-hand side of $x$ alone) and evaluates it with `functional.rhs_values(batch.rhs, points, u, grad_u)`; `batch.f` is NaN for an `RHS` problem, since it depends on $u$.

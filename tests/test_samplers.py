@@ -23,7 +23,7 @@ from maesolvers import (
     TransportSampler,
     UniformSampler,
 )
-from maesolvers.core import CutQuarterDisk, Ellipse
+from maesolvers.core import CutQuarterDisk, Ellipse, f_of_x
 from maesolvers.neural import Collocation, sample_interior
 
 
@@ -90,7 +90,7 @@ def test_the_sampler_draws_interior_then_boundary_points_from_the_generator():
 def test_the_sampler_needs_boundary_sampling_only_for_boundary_points():
     assert UniformSampler().supports(T6) and UniformSampler().supports(T8)
     assert UniformSampler().supports(T12)  # any boundary condition: a disk samples
-    bare = Problem("E", BareDisk(), T1.f, Dirichlet(T1.f))
+    bare = Problem("E", BareDisk(), T1.f, Dirichlet(f_of_x(T1)))
     assert not UniformSampler().supports(bare)
     assert UniformSampler(boundary_points=0).supports(bare)
     points = UniformSampler(interior_points=5, boundary_points=0).sample(
@@ -176,7 +176,7 @@ def test_the_fingerprint_tells_point_sets_apart():
 
 
 def test_a_box_problem_in_any_dimension_samples():
-    cube = Problem("C", Box((0,) * 3, (1,) * 3), T1.f, Dirichlet(T1.f))
+    cube = Problem("C", Box((0,) * 3, (1,) * 3), T1.f, Dirichlet(f_of_x(T1)))
     points = UniformSampler(interior_points=20, boundary_points=30).sample(
         cube, np.random.default_rng(0)
     )
@@ -248,7 +248,7 @@ def test_the_grid_is_the_same_for_every_seed_and_any_box():
     again = sampler.sample(T9, np.random.default_rng(1))
     assert first.fingerprint() == again.fingerprint()
     assert (len(first.interior), len(first.boundary)) == (27, 125 - 27)
-    box = Problem("B", Box((-1, 2), (3, 4)), T1.f, Dirichlet(T1.f))
+    box = Problem("B", Box((-1, 2), (3, 4)), T1.f, Dirichlet(f_of_x(T1)))
     points = sampler.sample(box, np.random.default_rng(0))
     np.testing.assert_allclose(np.unique(points.boundary[:, 1]), [2, 2.5, 3, 3.5, 4])
 
