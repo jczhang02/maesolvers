@@ -47,7 +47,7 @@ from maesolvers.classical.schemes import Scheme
 from maesolvers.core._params import integer, positive
 from maesolvers.core.boundary import Dirichlet
 from maesolvers.core.domains import Box
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import Problem, f_of_x
 from maesolvers.core.solver import Solution, UnsupportedProblemError
 
 _ROOTS: tuple[tuple[tuple[int, int], tuple[int, int], tuple[int, int]], ...] = (
@@ -520,7 +520,7 @@ class MALBR(Scheme):
         n, g = self.n, problem.boundary.g
         box_grid = BoxGrid(problem.domain.bbox, n)
         nodes, interior = box_grid.nodes, box_grid.interior
-        f = problem.f(nodes[interior])
+        f = f_of_x(problem)(nodes[interior])
         if not np.all(np.isfinite(f)) or np.any(f < 0):
             raise ValueError(
                 f"MALBR needs a finite f >= 0 at the interior nodes, and "

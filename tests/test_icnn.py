@@ -15,6 +15,7 @@ torch = pytest.importorskip("torch")
 pytest.importorskip("lightning")
 
 from maesolvers import BFGS, ICNN, T1, T6, T9, Box, DirichletICNN, PenaltyLoss  # noqa: E402
+from maesolvers.core import f_of_x  # noqa: E402
 from maesolvers.metrics import evaluate  # noqa: E402
 from maesolvers.neural import Batch, UniformSampler, _bfgs  # noqa: E402
 from maesolvers.neural import functional as F  # noqa: E402
@@ -209,7 +210,7 @@ def test_the_solver_passes_f_at_the_boundary_points():
     solver = DirichletICNN(**SMALL)
     context = solver.setup(T6)
     boundary = context.collocation.boundary
-    np.testing.assert_array_equal(context.f_boundary, T6.f(boundary))
+    np.testing.assert_array_equal(context.f_boundary, f_of_x(T6)(boundary))
     assert context.target is None  # a Dirichlet problem has no transport target
     batch = solver._batch(context)
     assert batch.f_boundary.shape == (24,) and batch.f_boundary.dtype == torch.float64

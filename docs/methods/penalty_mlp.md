@@ -28,6 +28,7 @@ $$
 
 with $C = 10^4$ (`PenaltyLoss`); the equation term is a sum, not a mean, as the paper prints it, so its weight against the penalty grows with $M$.
 The derivatives are those of the whole ansatz, by automatic differentiation.
+For a right-hand side $F(x, u, \nabla u)$, an `RHS` (ADR 0009), $f(x_j)$ is $F(x_j, u(x_j), \nabla u(x_j))$, evaluated at every evaluation of the loss with $u$ and $\nabla u$ from the pass that computes the Hessian: through `RHS.torch_function` when it is given, and otherwise through the linearisation $F + F_u (u - u_0) + F_p \cdot (p - p_0)$ at the detached current values, which has the value and the first derivative in the parameters of $F$ (`docs/guide.md`, "A right-hand side in $u$ and $\nabla u$"; `benchmarks/equation_forms_rhs.md`).
 The penalty works because the equation term makes $\det D^2 u$ close to $f \ge 0$: a symmetric $2 \times 2$ matrix with a nonnegative determinant is positive semidefinite exactly when both diagonal entries are nonnegative.
 In three dimensions it fails: the matrix with $1$ on the diagonal and $2$ everywhere else has determinant $5$ and eigenvalues $5$, $-1$ and $-1$.
 So the method is 2D only, as the paper says (Section 3.1).
