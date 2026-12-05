@@ -99,12 +99,12 @@ On T20, $f = 0$ on the disk $\lvert x - x_0 \rvert < 0.2$, where the exact Hessi
 `DirichletICNN` is convex by construction ($0$ on every problem); `PenaltyMLP` penalises only negative $u_{xx}$ and $u_{yy}$ and has non-convex points on T1, T2 and T20.
 `DirichletKAN` has no convexity term at all: its median non-convex fraction is $0.048$% on T1, $11.7$% on T2 and $39.6$% on T20, the largest of any preset (`kan.md`, Finding 3).
 On T2, `FDNewton` reaches its known non-convex root ($1.09$% of the nodes, `standard_fd.md`, Finding 2); the monotone, hybrid, filtered and MA-LBR schemes have $10$ non-convex nodes ($0.0077$%), while `FDPoisson` and `FDMultigrid` have none (`FDMultigrid` had $6$ when it stopped after two cycles, `multigrid.md`, Finding 4).
-`FEVanishingMoment` is not convex at $4$ of the $12100$ interior vertices on T20 ($0.033$%), by the Hessian degrees of freedom of its Argyris solution, and at none on T1 (Finding 13).
 In one solve of `FDMonotone` outside this receipt, not recorded, these nodes lay within four grid steps of the corner $(1, 1)$, where the gradient blows up.
 `FDSemiLagrangian`'s $8.8$% on T20 (smallest eigenvalue $-2.5 \times 10^{-2}$) measures its Hessian fit, not its solution: its discrete Hessian is the least-squares fit of a symmetric matrix to its second differences along $64$ directions, and a fit to nonnegative differences can be indefinite (one unit difference and the others $0$ fit the eigenvalues $-1/64$ and $3/64$), worst where they are nearly all $0$, in the flat disk and next to kinks.
 At its root every second difference is at least $-8.1 \times 10^{-4}$ (a trace of Howard's stopping tolerance, $10^{-6}$ in $u$ divided by $k^2 / 2$), and at the $95.2$% of the nodes where all of them are at least $-10^{-8}$, $4.0$% still have a fitted eigenvalue below $-10^{-6}$, down to $-2.5 \times 10^{-2}$ (`feng_jensen2017_checks.csv`, row `fit` T20, a solve with $4$ threads whose fraction is $8.9$%, the rounding of the Krylov solves differing; `feng_jensen2017.md`, Finding 3).
 So its cell in the non-convex column is not comparable with the other classical presets' centred Hessians; #73 proposes the Hessian of the maximising frame instead.
 `FETwoScale`'s $5.1$% on T20 (smallest eigenvalue $-2.1 \times 10^{-2}$) and its $87$ nodes ($0.067$%) on T2 are fits of the same kind: P1 has no Hessian, and its `node_hessian` is the least-squares fit to the second differences along its $2 D = 32$ directions at the coarse scale (`docs/methods/two_scale.md`).
+`FEVanishingMoment` is not convex at $4$ of the $12100$ interior vertices on T20 ($0.033$%), by the Hessian degrees of freedom of its Argyris solution, and at none on T1 (Finding 13).
 
 ### Finding 4: no neural seed meets the threshold on T2 and T20
 
