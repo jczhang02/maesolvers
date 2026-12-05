@@ -121,6 +121,26 @@ def test_the_cpinn_preset_is_its_composition():
     assert (preset.max_steps, preset.tol, preset.accelerator) == (40_000, 1e-14, "cpu")
 
 
+def test_the_cpinn_preset_passes_every_parameter_to_its_part():
+    preset = CPINN(
+        width=8,
+        depth=3,
+        lift_degree=12,
+        warmup_steps=7,
+        newton_steps=50,
+        delta=1e-6,
+        interior_points=123,
+        lr=1e-3,
+        max_steps=99,
+    )
+    mlp = MLP(width=8, depth=3, activation="silu", init="xavier")
+    assert preset.network == TransfiniteDirichlet(network=mlp, lift_degree=12)
+    assert preset.loss == CordesLoss(warmup_steps=7, newton_steps=50, delta=1e-6)
+    assert preset.sampler == UniformSampler(interior_points=123, boundary_points=0)
+    assert preset.optimizer == Adam(lr=1e-3)
+    assert preset.max_steps == 99
+
+
 def test_the_cpinn_preset_records_flat_hyperparameters():
     assert CPINN(width=8, newton_steps=50, seed=2).hparams == {
         "class_path": "maesolvers.CPINN",

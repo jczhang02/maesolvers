@@ -1,7 +1,7 @@
 # Comparison table: every preset on the shared test set
 
 The comparison table (GLOSSARY: 对比表) runs every preset of `maesolvers.SOLVERS` with its defaults on the shared test set T1, T2, T20, T8, T12, T9, T10, and measures each run with `evaluate` (ADR 0007).
-It carries no published numbers; those are in the reproduction tables (`standard_fd.md`, `monotone17.md`, `monotone19.md`, `hybrid.md`, `filtered.md`, `multigrid.md`, `bfo2014.md`, `chen_wan_lin2018.md`, `feng_jensen2017.md`, `ma_lbr.md`, `kan.md`, `penalty_mlp.md`, `icnn.md`, `deep_ritz_splitting.md`).
+It carries no published numbers; those are in the reproduction tables (`standard_fd.md`, `monotone17.md`, `monotone19.md`, `hybrid.md`, `filtered.md`, `multigrid.md`, `bfo2014.md`, `chen_wan_lin2018.md`, `feng_jensen2017.md`, `ma_lbr.md`, `kan.md`, `penalty_mlp.md`, `icnn.md`, `deep_ritz_splitting.md`, `c_pinn.md`).
 README's section "Comparison" shows the tables; this file says how they were made and what they show.
 
 ## Receipt
@@ -95,11 +95,11 @@ Both reach the convex branch (non-convex fraction $0$), from the Poisson start; 
 
 At $n = 361$ the damped Newton iteration of `FDFiltered` stops after $14$, $21$ and $56$ steps with `converged` False on all three box problems, the known limit of `filtered.md` (Finding 4, #56); its cells are the last iterates and carry `\*`.
 
-### Finding 3: every classical preset, `PenaltyMLP` and `DirichletKAN` have non-convex points on T20; `DirichletICNN` has none
+### Finding 3: every classical preset, `PenaltyMLP`, `DirichletKAN` and `CPINN` have non-convex points on T20; `DirichletICNN` has none
 
 On T20, $f = 0$ on the disk $\lvert x - x_0 \rvert < 0.2$, where the exact Hessian is $0$; the centred discrete Hessian of every classical preset has a negative smallest eigenvalue at $3.4$% (`FDPoisson`) to $10.9$% (`FDMixed`) of the interior nodes (`FDMultigrid` $5.7$%, after cycles that do not converge, Finding 7; `FDMALBR` $9.0$%, after a Newton iteration that does not converge, Finding 10), as `monotone17.md` (Finding 6) and `filtered.md` record for single presets.
 `DirichletICNN` is convex by construction ($0$ on every problem); `PenaltyMLP` penalises only negative $u_{xx}$ and $u_{yy}$ and has non-convex points on T1, T2 and T20.
-`DirichletKAN` has no convexity term at all: its median non-convex fraction is $0.048$% on T1, $11.7$% on T2 and $39.6$% on T20, the largest of any preset (`kan.md`, Finding 3).
+`DirichletKAN` has no convexity term at all: its median non-convex fraction is $0.048$% on T1, $11.7$% on T2 and $39.6$% on T20, the largest of any preset on T20 (`kan.md`, Finding 3); `CPINN` has none on T1, $8.81$% on T20 and $63.9$% on T2, the largest on T2 (Finding 12).
 On T2, `FDNewton` reaches its known non-convex root ($1.09$% of the nodes, `standard_fd.md`, Finding 2); the monotone, hybrid, filtered and MA-LBR schemes have $10$ non-convex nodes ($0.0077$%), while `FDPoisson` and `FDMultigrid` have none (`FDMultigrid` had $6$ when it stopped after two cycles, `multigrid.md`, Finding 4).
 In one solve of `FDMonotone` outside this receipt, not recorded, these nodes lay within four grid steps of the corner $(1, 1)$, where the gradient blows up.
 `FDSemiLagrangian`'s $8.8$% on T20 (smallest eigenvalue $-2.5 \times 10^{-2}$) measures its Hessian fit, not its solution: its discrete Hessian is the least-squares fit of a symmetric matrix to its second differences along $64$ directions, and a fit to nonnegative differences can be indefinite (one unit difference and the others $0$ fit the eigenvalues $-1/64$ and $3/64$), worst where they are nearly all $0$, in the flat disk and next to kinks.
@@ -158,12 +158,12 @@ The steps on `MALBR` were faster at another time too: on T1 from `Newton`'s Pois
 On T20 the steps on `MALBR` take most of the time instead: the first ends at $983.0$ s, and the other $22$ take $26$ s to $312$ s each, in a run of $3604.3$ s.
 From the Poisson start T1 and T2 took $75.5$ s and $174.0$ s (`Result.info["time"]`), with the same errors to nine digits, but on T20 that run did not finish in an hour (`ma_lbr.md`, Finding 2).
 
-### Finding 11: `DeepRitzSplitting` succeeds on T1 and T8, convex in every seed, at the highest cost of the neural presets but `DirichletKAN`
+### Finding 11: `DeepRitzSplitting` succeeds on T1 and T8, convex in every seed, at the highest cost of the neural presets but `DirichletKAN` and `CPINN`
 
 The rows are the preset as it ships: its default is the adaptive variant with $S = 30$ cells, resampling every $10$ epochs, the paper's method.
 `deep_ritz_splitting.md` reports the variant without resampling apart, as ADR 0008 asks.
 `DeepRitzSplitting` meets the threshold in every seed on T1 (median $4.02 \times 10^{-3}$, band $[1.21 \times 10^{-3}, 8.62 \times 10^{-3}]$) and on T8 ($5.34 \times 10^{-4}$), below the penalty MLP's medians ($7.06 \times 10^{-3}$ and $5.04 \times 10^{-3}$) but about $80$ times above `DirichletICNN`'s ($5.14 \times 10^{-5}$ and $6.61 \times 10^{-6}$).
-On T2 its median is $9.30 \times 10^{-2}$ and on T20 $9.32 \times 10^{-3}$, no seed below the threshold, as for the other neural presets (Finding 4); unlike `DirichletICNN` on T2, every seed runs its whole schedule.
+On T2 its median is $9.30 \times 10^{-2}$ and on T20 $9.32 \times 10^{-3}$, no seed below the threshold, as for the other neural presets but `CPINN` on T20 (Finding 4); unlike `DirichletICNN` on T2, every seed runs its whole schedule.
 Its network is an input convex network, so it has no non-convex point on any problem.
 Every seed runs the same $14729$ steps of the paper's schedule, $25$ iterations and $3500$ epochs (`deep_ritz_splitting.md`), which took $1055$ s to $1939$ s: T1 and T2 ran while the reproduction receipt kept $24$ more trainings on the server, T20 and T8 mostly after it, so the medians, $1861$ s and $1541$ s against $1321$ s and $1154$ s, measure the load more than the problems.
 The earlier schedule, $16$ iterations of $200$ epochs ($15484$ steps), gave medians of $4.90 \times 10^{-3}$, $0.137$, $8.39 \times 10^{-3}$ and $5.56 \times 10^{-4}$ on T1, T2, T20 and T8, and the same successes.
