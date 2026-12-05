@@ -32,7 +32,7 @@ from maesolvers import (  # noqa: E402
     UniformSampler,
     VoronoiResampler,
 )
-from maesolvers.core import check_mass_balance  # noqa: E402
+from maesolvers.core import check_mass_balance, f_of_x  # noqa: E402
 from maesolvers.metrics import evaluate  # noqa: E402
 from maesolvers.neural import (  # noqa: E402
     Batch,
@@ -458,7 +458,7 @@ def _projected(module, points):
     """``P^n`` at the points: the projected Hessian of ``module``, numpy."""
     x = torch.as_tensor(np.asarray(points), dtype=torch.float64)
     hessians = functional.hessian(module, x, create_graph=False).detach().numpy()
-    return monge_ampere_projection(hessians, T1.f(np.asarray(points)))
+    return monge_ampere_projection(hessians, f_of_x(T1)(np.asarray(points)))
 
 
 def test_each_iteration_fits_the_projection_of_the_frozen_last_iterate():
@@ -475,7 +475,7 @@ def test_each_iteration_fits_the_projection_of_the_frozen_last_iterate():
     # One target per iteration, the same in every evaluation of its training.
     assert len(targets) == 2
     interior = _Recording.seen[0].interior.numpy()
-    f = T1.f(interior)
+    f = f_of_x(T1)(interior)
     for n, target in enumerate(targets):
         p = target.numpy()
         np.testing.assert_allclose(np.linalg.det(p), f, rtol=1e-9)
@@ -505,7 +505,7 @@ def test_a_refresh_brings_the_resampler_points_and_the_frozen_target_there():
         ]
         assert fresh, "the loss never saw the resampled points"
         batch = fresh[0]
-        np.testing.assert_array_equal(batch.f.numpy(), T1.f(points))
+        np.testing.assert_array_equal(batch.f.numpy(), f_of_x(T1)(points))
         assert batch.weights is not None and batch.hessian_target is not None
         np.testing.assert_array_equal(batch.weights.numpy(), weights)
         np.testing.assert_allclose(

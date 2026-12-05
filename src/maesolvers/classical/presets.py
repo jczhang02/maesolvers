@@ -81,7 +81,10 @@ class FDNewton(_Standard9Preset, Newton):
     ``FDNewton(n=n, spline_degree=k, ...)`` is
     ``Newton(scheme=Standard9(n=n, spline_degree=k), ...)``. On a singular
     problem it may converge to a non-convex discrete root
-    (``benchmarks/standard_fd.md``, Finding 2).
+    (``benchmarks/standard_fd.md``, Finding 2). It declares the equation
+    forms ``rhs_u`` and ``rhs_gradient`` (ADR 0009), so it solves a problem
+    whose ``f`` is an :class:`~maesolvers.core.problem.RHS`
+    ``F(x, u, grad u)`` (``benchmarks/equation_forms_rhs.md``).
 
     Parameters
     ----------
@@ -103,6 +106,8 @@ class FDNewton(_Standard9Preset, Newton):
         cells per side takes degree ``n``. On a curved domain the solution
         off the nodes is the Clough-Tocher interpolant, whatever the degree.
     """
+
+    forms = frozenset({"rhs_u", "rhs_gradient"})
 
     start: None = field(default=None, init=False, repr=False)
 

@@ -67,7 +67,7 @@ from maesolvers.classical.schemes import Scheme, difference_operators
 from maesolvers.core._params import integer
 from maesolvers.core.boundary import Dirichlet
 from maesolvers.core.domains import Box, Field
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import Problem, f_of_x
 from maesolvers.core.solver import Solution, UnsupportedProblemError
 
 _MIN_ARM_CELLS = 2
@@ -726,7 +726,7 @@ class MixedHJB(Scheme):
         n, box, g = self.n, problem.domain.bbox, problem.boundary.g
         box_grid = BoxGrid(box, n)
         h, nodes, interior = box_grid.h[0], box_grid.nodes, box_grid.interior
-        f = problem.f(nodes[interior])
+        f = f_of_x(problem)(nodes[interior])
         if not np.all(np.isfinite(f)) or np.any(f < 0):
             raise ValueError(
                 f"MixedHJB needs a finite f >= 0 at the interior nodes, and "

@@ -27,7 +27,7 @@ from maesolvers.core._params import integer, positive
 from maesolvers.core.boundary import Dirichlet, Transport
 from maesolvers.core.callbacks import Callback
 from maesolvers.core.domains import Domain, Field, GradientField
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import RHS, Problem
 from maesolvers.core.solver import Solution, Solver, Trace, check_part
 from maesolvers.core.transport import target_density_gradient
 from maesolvers.neural.losses import Batch, Loss
@@ -65,6 +65,7 @@ class _Context:
     target: Domain | None
     density: Field | None = None
     density_gradient: GradientField | None = None
+    rhs: RHS | None = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -254,8 +255,11 @@ class NeuralSolver(Solver[_Context, _Trained]):
             The points, the network, ``f`` at the interior points, ``g``
             (None for a boundary condition other than Dirichlet) and ``f``
             at the boundary points, the transport target (None for a
-            boundary condition other than Transport), and the target
-            density with its gradient (None for the uniform density).
+            boundary condition other than Transport), the target density
+            with its gradient (None for the uniform density), and the
+            problem's :class:`~maesolvers.core.problem.RHS` (None for a
+            ``Field``). For an ``RHS``, which depends on ``u``, ``f`` is NaN
+            at every point and the loss evaluates the RHS instead.
         """
         from maesolvers.neural import _torch
 
@@ -266,7 +270,14 @@ class NeuralSolver(Solver[_Context, _Trained]):
         g = None
         if isinstance(boundary, Dirichlet):
             g = boundary.g(points) if len(points) else np.zeros(0)
-        f_boundary = problem.f(points) if len(points) else np.zeros(0)
+        source, rhs = problem.f, None
+        if isinstance(source, RHS):
+            rhs = source
+            f = np.full(len(collocation.interior), np.nan)
+            f_boundary = np.full(len(points), np.nan)
+        else:
+            f_boundary = source(points) if len(points) else np.zeros(0)
+            f = source(collocation.interior)
         target = boundary.target if isinstance(boundary, Transport) else None
         density = density_gradient = None
         if isinstance(boundary, Transport) and boundary.density is not None:
@@ -275,12 +286,13 @@ class NeuralSolver(Solver[_Context, _Trained]):
         return _Context(
             collocation,
             model,
-            problem.f(collocation.interior),
+            f,
             g,
             f_boundary,
             target,
             density,
             density_gradient,
+            rhs,
         )
 
     def run(
@@ -397,4 +409,5 @@ class NeuralSolver(Solver[_Context, _Trained]):
             ),
             density=context.density,
             density_gradient=context.density_gradient,
+            rhs=context.rhs,
         )

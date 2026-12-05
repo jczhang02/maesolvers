@@ -44,7 +44,7 @@ from maesolvers.classical.schemes import Scheme
 from maesolvers.core._params import integer
 from maesolvers.core.boundary import Dirichlet
 from maesolvers.core.domains import Box
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import Problem, f_of_x
 from maesolvers.core.solver import Solution, UnsupportedProblemError
 
 _NEWTON_STEPS = 100
@@ -368,7 +368,7 @@ class StandardBox(Scheme):
         grid = BoxGrid(problem.domain, self.n)
         return BoxContext(
             grid=grid,
-            f=problem.f(grid.nodes[grid.interior]),
+            f=f_of_x(problem)(grid.nodes[grid.interior]),
             boundary_values=problem.boundary.g(grid.nodes[~grid.interior]),
             spline_degree=min(self.spline_degree, self.n),  # degree + 1 knots
         )
