@@ -336,21 +336,23 @@ def main() -> None:
         return
     if args.table is None:
         parser.error("--table is needed without --merge")
-    table = list(
-        rows(
-            args.table,
-            args.degree,
-            args.sizes,
-            args.penalty,
-            args.start,
-            not args.no_mlflow,
-        )
+    table = rows(
+        args.table,
+        args.degree,
+        args.sizes,
+        args.penalty,
+        args.start,
+        not args.no_mlflow,
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=list(table[0]))
-        writer.writeheader()
-        writer.writerows(table)
+        writer: csv.DictWriter | None = None
+        for row in table:  # row by row, so a run stopped early keeps its rows
+            if writer is None:
+                writer = csv.DictWriter(fh, fieldnames=list(row))
+                writer.writeheader()
+            writer.writerow(row)
+            fh.flush()
 
 
 if __name__ == "__main__":
