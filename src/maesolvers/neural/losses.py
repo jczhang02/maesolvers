@@ -170,8 +170,10 @@ class Loss(DeclaresForms, ABC):
         u
             The module being trained, at the parameters the step starts from.
         batch
-            The batch of the previous step (for step 0, the solver's batch,
-            with ``frozen`` None).
+            The batch of the previous step, or the one a solver that
+            resamples (:class:`~maesolvers.neural.splitting.SplittingSolver`)
+            put in its place at the start of this step; for step 0, the
+            solver's batch, with ``frozen`` None.
         step
             The number of steps that have updated the parameters so far: 0
             for the first step.

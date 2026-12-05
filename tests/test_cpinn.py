@@ -150,6 +150,57 @@ def test_the_loop_prepares_each_step_and_keeps_its_batch_for_every_evaluation(
     assert loss.seen == sorted(loss.seen)
 
 
+class _Linear(torch.nn.Module):
+    """``u(x) = w . x``, one trainable vector."""
+
+    def __init__(self):
+        super().__init__()
+        self.w = torch.nn.Parameter(torch.ones(2, dtype=torch.float64))
+
+    def forward(self, x):
+        return x @ self.w
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class _Receiving(Loss):
+    """A loss that records the points ``prepare`` gets and those it evaluates on."""
+
+    received: list = dataclasses.field(default_factory=list)
+    evaluated: list = dataclasses.field(default_factory=list)
+
+    def prepare(self, u, batch, step):
+        self.received.append(batch.interior)
+        return dataclasses.replace(batch, frozen={"step": torch.tensor(float(step))})
+
+    def __call__(self, u, batch):
+        assert batch.frozen is not None  # every evaluation follows a prepare
+        self.evaluated.append(batch.interior)
+        return {"loss": (u(batch.interior) - 1.0).pow(2).mean()}
+
+
+def test_a_resampled_batch_reaches_prepare_in_the_step_that_resamples():
+    from maesolvers.neural import _training
+
+    loss = _Receiving()
+    base, fresh = _t1_batch(seed=0), _t1_batch(seed=1)
+    solver = NeuralSolver(
+        network=MLP(width=4, depth=1),
+        loss=loss,
+        sampler=UniformSampler(interior_points=20, boundary_points=0),
+        optimizer=Adam(lr=1e-2),
+        max_steps=3,
+        tol=1e-300,
+    )
+
+    def refresh(model, call):
+        return fresh if call == 2 else None
+
+    _training.train(solver, _Linear(), base, (), refresh=refresh)
+    # The refresh comes first in its step, so prepare and the evaluation see it.
+    for points in (loss.received, loss.evaluated):
+        assert [torch.equal(x, fresh.interior) for x in points] == [False, True, True]
+
+
 def test_by_default_a_loss_prepares_nothing():
     batch = _t1_batch()
     assert PenaltyLoss().prepare(_Function(_t1_exact), batch, 7) is batch
