@@ -23,11 +23,24 @@ the L2, H1 and H2 errors (H2 for ``C^1`` only), the largest residual of the
 to awanou_splines.partial.csv as the solves end, then sorted into
 awanou_splines.csv.
 
+With --variants it runs, instead, the two variants the findings rest on
+into awanou_splines_variants.csv, with a ``load`` column:
+
+- Finding 1: Tables 1 and 2 with ``f`` replaced by its spline interpolant in
+  every integral (``load=interpolant``), as Section 4.1 prints the load
+  ``M F``, next to the same solves with ``f`` itself (``load=quadrature``),
+  on both diagonals;
+- Finding 3: Tables 3 and 4 on T2 with the boundary data ``interpolant``,
+  h = 1/2 to 1/16, on the default diagonal.
+
 Every solve is one MLflow run in maesolvers-awanou_splines-<problem> unless
---no-mlflow is given. Run it on a100server from the repository root::
+--no-mlflow is given; the variants' run names start with ``variants:``. Run
+it on a100server from the repository root::
 
     just remote-bg awanou-splines env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
         python benchmarks/run_awanou_splines.py
+    just remote-bg awanou-splines-variants env OMP_NUM_THREADS=1 \
+        OPENBLAS_NUM_THREADS=1 python benchmarks/run_awanou_splines.py --variants
 """
 
 from __future__ import annotations
@@ -45,11 +58,14 @@ from maesolvers import (
     T1,
     T2,
     T35,
+    Problem,
     SplineSpace,
     SubharmonicIteration,
     VanishingMomentNewton,
     tracking,
 )
+from maesolvers.fem import bernstein
+from maesolvers.fem.splines import SplineGrid
 
 HERE = Path(__file__).parent
 
@@ -161,36 +177,105 @@ DERIVATIVES = {
     "T35": _exp_gradient(2.0 / 3.0),
 }
 
-Task = tuple[str, str, int, int, int, str, str, float, bool]
-"""Table, problem, n, degree, smoothness, diagonal, boundary, eps or a, log."""
+Task = tuple[str, str, int, int, int, str, str, float, str, str | None]
+"""Table, problem, n, degree, smoothness, diagonal, boundary, eps or a, load, log.
+
+``load`` is ``quadrature`` (``f`` itself at the quadrature points, as
+:class:`SplineSpace` integrates it) or ``interpolant`` (:class:`InterpolatedLoad`);
+``log`` is the prefix of the MLflow run name, None for no MLflow run.
+"""
 
 
-def tasks(log: bool) -> list[Task]:
-    """Every solve, the largest first."""
+class InterpolatedLoad(SplineSpace):
+    """``C^0`` splines with ``f`` replaced by its spline interpolant in every integral.
+
+    The paper's Section 4.1 prints the load of ``int f v`` as ``M F``, ``F``
+    the coefficients of the spline interpolant of ``f``; :class:`SplineSpace`
+    integrates ``f`` itself by quadrature. Here ``f`` is replaced, at the
+    quadrature points, by its Lagrange interpolant at the domain points of
+    each cell, which is the spline interpolant for ``C^0`` splines (Tables 1
+    and 2), in the load and in the nonlinear right-hand sides alike.
+    """
+
+    def discretize(self, problem: Problem) -> SplineGrid:
+        """Discretise as :class:`SplineSpace` does, then interpolate ``f``."""
+        if self.smoothness != 0:
+            raise ValueError("the interpolated load is the C^0 interpolant")
+        grid = super().discretize(problem)
+        lam = bernstein.domain_points(grid.dim, grid.degree)
+        x = np.einsum("pk,ekd->epd", lam, grid.vertices[grid.cells])
+        basis = bernstein.bernstein(lam, grid.degree)
+        values = np.asarray(problem.f(x), dtype=float)
+        coefficients = np.linalg.solve(basis, values.T).T
+        grid.f = coefficients @ grid.value.T
+        return grid
+
+
+def tasks(log: str | None) -> list[Task]:
+    """Every solve of the receipt, the largest first."""
     out: list[Task] = []
+    q = "quadrature"
     for diagonal in ("positive", "negative"):
         for n in (2, 4, 8, 16):
-            out.append(("1", "T1", n, 5, 0, diagonal, "fit", 2.0, log))
-            out.append(("2", "T1", n, 5, 0, diagonal, "fit", 0.0, log))
+            out.append(("1", "T1", n, 5, 0, diagonal, "fit", 2.0, q, log))
+            out.append(("2", "T1", n, 5, 0, diagonal, "fit", 0.0, q, log))
         for n in H2D:
             if n <= 32:
-                out.append(("3 eps=1e-3", "T2", n, 5, 1, diagonal, "fit", 1e-3, log))
-            out.append(("3 eps=1e-2", "T2", n, 5, 1, diagonal, "fit", 1e-2, log))
-            out.append(("4 Newton", "T2", n, 3, 1, diagonal, "fit", 0.0, log))
-            out.append(("4 BFO", "T2", n, 3, 1, diagonal, "fit", 2.0, log))
+                out.append(("3 eps=1e-3", "T2", n, 5, 1, diagonal, "fit", 1e-3, q, log))
+            out.append(("3 eps=1e-2", "T2", n, 5, 1, diagonal, "fit", 1e-2, q, log))
+            out.append(("4 Newton", "T2", n, 3, 1, diagonal, "fit", 0.0, q, log))
+            out.append(("4 BFO", "T2", n, 3, 1, diagonal, "fit", 2.0, q, log))
     for boundary in ("fit", "interpolant"):
         for table, n in (("5", 1), ("6", 2)):
             for degree in (3, 4, 5, 6):
-                out.append((table, "T35", n, degree, 1, "positive", boundary, 0.0, log))
+                out.append(
+                    (table, "T35", n, degree, 1, "positive", boundary, 0.0, q, log)
+                )
         for eps in TABLE_7:
-            out.append(("7", "T35", 2, 5, 1, "positive", boundary, eps, log))
-    out.sort(key=lambda t: -(t[2] ** (2 if t[1] != "T35" else 3)) * t[3] ** 2)
-    return out
+            out.append(("7", "T35", 2, 5, 1, "positive", boundary, eps, q, log))
+    return _largest_first(out)
+
+
+def variant_tasks(log: str | None) -> list[Task]:
+    """The solves of --variants, the largest first."""
+    out: list[Task] = []
+    for load in ("quadrature", "interpolant"):
+        for diagonal in ("positive", "negative"):
+            for n in (2, 4, 8, 16):
+                out.append(("1", "T1", n, 5, 0, diagonal, "fit", 2.0, load, log))
+                out.append(("2", "T1", n, 5, 0, diagonal, "fit", 0.0, load, log))
+    for n in H2D[:4]:
+        for table, degree, parameter in (
+            ("3 eps=1e-3", 5, 1e-3),
+            ("3 eps=1e-2", 5, 1e-2),
+            ("4 Newton", 3, 0.0),
+            ("4 BFO", 3, 2.0),
+        ):
+            out.append(
+                (
+                    table,
+                    "T2",
+                    n,
+                    degree,
+                    1,
+                    "positive",
+                    "interpolant",
+                    parameter,
+                    "quadrature",
+                    log,
+                )
+            )
+    return _largest_first(out)
+
+
+def _largest_first(out: list[Task]) -> list[Task]:
+    """The solves sorted by their size, the largest first."""
+    return sorted(out, key=lambda t: -(t[2] ** (2 if t[1] != "T35" else 3)) * t[3] ** 2)
 
 
 def _solver(task: Task):
-    table, _, n, degree, smoothness, diagonal, boundary, parameter, _ = task
-    space = SplineSpace(
+    table, _, n, degree, smoothness, diagonal, boundary, parameter, load, _ = task
+    space = (InterpolatedLoad if load == "interpolant" else SplineSpace)(
         n=n,
         degree=degree,
         smoothness=smoothness,
@@ -214,19 +299,19 @@ def _paper(table: str, n: int, degree: int, parameter: float) -> tuple[Any, ...]
 
 
 def run(task: Task) -> dict[str, Any]:
-    """One row of awanou_splines.csv."""
-    table, name, n, degree, smoothness, diagonal, boundary, parameter, log = task
+    """One row of awanou_splines.csv or awanou_splines_variants.csv."""
+    table, name, n, degree, smoothness, diagonal, boundary, parameter, load, log = task
     problem = PROBLEMS[name]
     solver = _solver(task)
     start = time.perf_counter()
-    if log:
+    if log is not None:
         import mlflow
 
         run_name = (
             f"table {table} n={n} d={degree} r={smoothness} {diagonal} {boundary} "
             f"p={parameter:g}"
         )
-        params = {
+        params: dict[str, Any] = {
             "table": table,
             "n": n,
             "degree": degree,
@@ -236,6 +321,9 @@ def run(task: Task) -> dict[str, Any]:
             "parameter": parameter,
             "tol": TOL,
         }
+        if log:
+            run_name = f"{log}{run_name} load={load}"
+            params["load"] = load
         with tracking.run(
             f"maesolvers-awanou_splines-{name}", params=params, run_name=run_name
         ):
@@ -252,7 +340,8 @@ def run(task: Task) -> dict[str, Any]:
         result = solver.solve(problem)
         row = _row(task, result, time.perf_counter() - start)
     print(
-        f"table {table} {name} n={n} d={degree} {diagonal} {boundary} p={parameter:g}: "
+        f"table {table} {name} n={n} d={degree} {diagonal} {boundary} load={load} "
+        f"p={parameter:g}: "
         f"its {row['iterations']} {row['stop']} L2 {row['l2']} (paper {row['paper_l2']})",
         flush=True,
     )
@@ -260,7 +349,7 @@ def run(task: Task) -> dict[str, Any]:
 
 
 def _row(task: Task, result: Any, seconds: float) -> dict[str, Any]:
-    table, name, n, degree, smoothness, diagonal, boundary, parameter, _ = task
+    table, name, n, degree, smoothness, diagonal, boundary, parameter, load, _ = task
     problem = PROBLEMS[name]
     gradient, hessian = DERIVATIVES[name]
     assert problem.exact is not None
@@ -275,6 +364,7 @@ def _row(task: Task, result: Any, seconds: float) -> dict[str, Any]:
         "smoothness": smoothness,
         "diagonal": diagonal,
         "boundary": boundary,
+        "load": load,
         "parameter": parameter,
         "iterations": result.info["iterations"],
         "stop": result.info["stop"],
@@ -314,6 +404,8 @@ FIELDS = (
     "paper_h2",
     "time_s",
 )
+VARIANT_FIELDS = (*FIELDS[:8], "load", *FIELDS[8:])
+"""The variants' columns: the receipt's and ``load`` after ``boundary``."""
 TABLES = ("1", "2", "3 eps=1e-3", "3 eps=1e-2", "4 Newton", "4 BFO", "5", "6", "7")
 
 
@@ -322,14 +414,25 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--no-mlflow", action="store_true", help="do not log runs")
     parser.add_argument("--processes", type=int, default=16, help="worker processes")
+    parser.add_argument(
+        "--variants",
+        action="store_true",
+        help="run the variants of Findings 1 and 3 into awanou_splines_variants.csv",
+    )
     args = parser.parse_args()
-    partial = HERE / "awanou_splines.partial.csv"
+    stem = "awanou_splines_variants" if args.variants else "awanou_splines"
+    fields = VARIANT_FIELDS if args.variants else FIELDS
+    prefix = "variants: " if args.variants else ""
+    todo = (variant_tasks if args.variants else tasks)(
+        None if args.no_mlflow else prefix
+    )
+    partial = HERE / f"{stem}.partial.csv"
     rows = []
     with partial.open("w", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=FIELDS)
+        writer = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
         with Pool(args.processes) as pool:
-            for row in pool.imap_unordered(run, tasks(not args.no_mlflow)):
+            for row in pool.imap_unordered(run, todo):
                 writer.writerow(row)
                 fh.flush()
                 rows.append(row)
@@ -338,14 +441,15 @@ def main() -> None:
         key=lambda r: (
             TABLES.index(r["table"]),
             r["boundary"],
+            r["load"],
             r["diagonal"],
             -r["parameter"],
             r["degree"],
             r["n"],
         )
     )
-    with (HERE / "awanou_splines.csv").open("w", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=FIELDS)
+    with (HERE / f"{stem}.csv").open("w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(rows)
     partial.unlink()
