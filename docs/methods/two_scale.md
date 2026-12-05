@@ -1,7 +1,7 @@
 # Two-scale method
 
 The two-scale method of Nochetto, Ntogkas and Zhang (2019) discretises $\det D^2 u = f$ with continuous piecewise linear (P1) elements on a mesh of size $h$, and takes the second differences that enter the equation at a coarser scale $\delta$, so the stencil is wide in space but not tied to the grid: its ends lie anywhere in the mesh and take the value of the P1 function there.
-maesolvers ships it as the scheme `TwoScale`, solved by `Newton`, and as the preset `FETwoScale` for that pair (ADR 0004); both live in `maesolvers.fem` and need the `fem` extra (scikit-fem) to solve, though they import without it.
+maesolvers ships the discretisation as `TwoScale`, a `Scheme` part in the sense of ADR 0004 (GLOSSARY keeps the word scheme for finite differences), solved by `Newton`, and as the preset `FETwoScale` for that pair (ADR 0004); both live in `maesolvers.fem` and need the `fem` extra (scikit-fem) to solve, though they import without it.
 Reproduction: [`benchmarks/two_scale.md`](../../benchmarks/two_scale.md).
 
 ```python
@@ -20,7 +20,7 @@ solver = FETwoScale(n=128, delta=delta, theta=(math.sqrt(2) * h) ** 0.4)
 print(evaluate(solver.solve(T20))["max"])  # 9.05e-04, printed 9.0e-04
 ```
 
-## The scheme
+## The discretisation
 
 The unknowns are the values of a P1 function $u_h$ at the interior vertices of `domain_mesh(domain, n)`, $n$ cells per side of the domain's bounding box ($h = 1/n$ on the unit square, ADR 0001); the boundary vertices carry the Dirichlet data $g$.
 On a box each square of the grid is cut along its diagonal from the lower to the upper corner, the mesh of the paper's Figure 2; a disk is meshed by rings, its boundary vertices on the circle.
@@ -45,13 +45,13 @@ T_\varepsilon[u_h](x_i) = \min_{(v, v^\perp)} \big( a^+ b^+ - a^- - b^- \big) = 
 $$
 
 (`two_scale_values`).
-The value is nondecreasing in $a$ and $b$ and the interpolation weights are nonnegative, so the scheme is monotone (the paper's Lemma 2.3), it has a discrete comparison principle (Lemma 2.4), and its solution exists and is unique (Lemma 3.1).
+The value is nondecreasing in $a$ and $b$ and the interpolation weights are nonnegative, so the discretisation is monotone (the paper's Lemma 2.3), it has a discrete comparison principle (Lemma 2.4), and its solution exists and is unique (Lemma 3.1).
 Where $T_\varepsilon \ge 0$ every second difference is nonnegative (Lemma 2.2), so a solution is discretely convex: convex along every direction of the stencil, at the coarse scale, which is weaker than convexity of $u_h$ itself.
 The paper proves uniform convergence to the viscosity solution as $\delta \to 0$, $h / \delta \to 0$ and $\theta \to 0$, and its reference [30] (Nochetto-Ntogkas-Zhang, "Two-scale method for the Monge-Ampere equation: pointwise error estimates", IMA J. Numer. Anal., doi 10.1093/imanum/dry026) proves rates that pick $\delta$ and $\theta$ as powers of $h$ according to the regularity of $u$.
 
 ## Newton's method
 
-`Newton` solves the scheme as the paper does (Section 6.1), by a semi-smooth Newton method: at each vertex its `jacobian` differentiates the frame that attains the minimum (Danskin's theorem) with the slant derivatives of the positive and negative parts, $1$ for a strictly positive difference and $-1$ for a nonpositive one (`two_scale_slopes`), so the row of $a^+ b^+ - a^- - b^-$ is $b^+ \partial a$ where $a > 0$ and $\partial a$ where $a \le 0$, and likewise in $b$.
+`Newton` solves the discrete equations as the paper does (Section 6.1), by a semi-smooth Newton method: at each vertex its `jacobian` differentiates the frame that attains the minimum (Danskin's theorem) with the slant derivatives of the positive and negative parts, $1$ for a strictly positive difference and $-1$ for a nonpositive one (`two_scale_slopes`), so the row of $a^+ b^+ - a^- - b^-$ is $b^+ \partial a$ where $a > 0$ and $\partial a$ where $a \le 0$, and likewise in $b$.
 Each partial derivative is nonnegative, and $\partial a$ is a negative centre plus nonnegative weights summing to the same, so $-J$ is an M-matrix: positive diagonal, nonpositive off-diagonal, diagonally dominant.
 Its rows reach $\delta / h$ cells away, where a sparse LU factorisation fills in, so `TwoScale.solve_linear` solves each step by BiCGSTAB with Jacobi scaling (`solve_m_matrix`, at most `KRYLOV_BUDGET` $= 2000$ steps, then restarted GMRES, then LU); `Newton` calls a scheme's `solve_linear` where the scheme has one and `spsolve` otherwise, so no other scheme changes.
 The steps are halved until the max residual decreases, and Newton stops when it is at most `tol` $\cdot \max(1, \max \lvert f \rvert)$.
@@ -62,7 +62,7 @@ Since the discrete solution is unique, these change the number of Newton steps, 
 
 ## Source paper
 
-- R. H. Nochetto, D. Ntogkas, W. Zhang, "Two-scale method for the Monge-Ampere equation: convergence to the viscosity solution", Math. Comp. 88 (2019) 637-664, doi 10.1090/mcom/3353: the second differences (2.1), the scheme (2.4), discrete convexity, monotonicity and the comparison principle (Lemmas 2.2 to 2.4), existence and uniqueness (Lemma 3.1), the semi-smooth Newton method (Section 6.1), and Tables 1 and 2 on the smooth T1, T20 with its discontinuous Hessian, and T2 with its unbounded $f$.
+- R. H. Nochetto, D. Ntogkas, W. Zhang, "Two-scale method for the Monge-Ampere equation: convergence to the viscosity solution", Math. Comp. 88 (2019) 637-664, doi 10.1090/mcom/3353: the second differences (2.1), the discrete equation (2.4), discrete convexity, monotonicity and the comparison principle (Lemmas 2.2 to 2.4), existence and uniqueness (Lemma 3.1), the semi-smooth Newton method (Section 6.1), and Tables 1 and 2 on the smooth T1, T20 with its discontinuous Hessian, and T2 with its unbounded $f$.
 
 `benchmarks/sources.md`, section 11, transcribes the tables and the constants we read from them.
 
@@ -87,10 +87,10 @@ For its example with a discontinuous Hessian the paper takes $\delta = O(h^{4/5}
   The paper's method is defined in any dimension; the frames of `two_scale_directions` and the distance to the boundary are 2D here.
 - The constants of $\delta$ and $\theta$ are not in the paper, and the error depends on them: on T20 the rate $\delta = h^{4/5}$ with the constant $1$, a stencil $2$ to $3$ cells long, gives errors up to $3.5$ times those with the constant read off the paper's Figure 2 (`benchmarks/two_scale.md`, Finding 2).
   The defaults suit smooth solutions; there is no rule that picks the constants from the problem.
-- `Result.node_hessian` is not a quantity of the scheme: P1 has no Hessian, so at an interior vertex it is the least-squares fit to the second differences along the $2 D$ directions (`fit_hessian` of the semi-Lagrangian scheme), NaN at the boundary vertices.
+- `Result.node_hessian` is not a quantity of the method: P1 has no Hessian, so at an interior vertex it is the least-squares fit to the second differences along the $2 D$ directions (`fit_hessian` of the semi-Lagrangian scheme), NaN at the boundary vertices.
   On a convex function those differences overestimate the curvature between vertices ($I_h w \ge w$), so the fit can be off even on a quadratic, and where they are nearly all $0$ it can be indefinite; `evaluate`'s `nonconvex_fraction` and `eigmin` measure the fit.
 - $f$ must be finite and nonnegative at the interior vertices; `discretize` raises `ValueError` otherwise.
-  On T2, where $f$ is infinite at the corner $(1, 1)$, a boundary vertex, the scheme runs, but the error falls at orders $0.53$ to $0.61$ and the Newton steps grow, to $33$ at $h = 2^{-8}$ (`benchmarks/two_scale.md`, Finding 3).
+  On T2, where $f$ is infinite at the corner $(1, 1)$, a boundary vertex, the method runs, but the error falls at orders $0.53$ to $0.61$ and the Newton steps grow, to $33$ at $h = 2^{-8}$ (`benchmarks/two_scale.md`, Finding 3).
 - The cost is in locating the $4 D$ stencil ends of every vertex in the mesh, which `discretize` does once, and in the Newton steps' Krylov solves; a solve on T1 at $h = 2^{-8}$ takes about $70$ s on one thread (`benchmarks/two_scale.csv`).
   The second differences are stored as a sparse matrix of $2 D (n - 1)^2$ rows and up to $7$ nonzeros each.
 - The filtered two-scale scheme of Nochetto and Ntogkas ("Convergent two-scale filtered scheme for the Monge-Ampere equation", SIAM J. Sci. Comput. 41 (2019) B295-B319) is not implemented.

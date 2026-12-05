@@ -168,7 +168,7 @@ The success threshold here is the comparison table's, $1$% of the oscillation in
 ### Finding 12: `FETwoScale` is first order with its default coarse scale
 
 `FETwoScale`, the two-scale method on P1 elements with $\delta = h^{1/2}$, reaches $5.49 \times 10^{-4}$ on T1, $2.84 \times 10^{-3}$ on T2, $3.66 \times 10^{-4}$ on T20 and $6.31 \times 10^{-4}$ on the disk of T8, converging in $6$, $31$, $11$ and $5$ Newton steps.
-That is about a thousand times `FDPoisson`'s error on T1 and twenty times on T20, and below it on T2 ($5.41 \times 10^{-3}$) but above every other monotone scheme's there, `FDSemiLagrangian`'s $2.25 \times 10^{-3}$ included: the stencil ends lie between the vertices, and the P1 interpolation there costs a consistency error of order $h^2 / \delta^2 = h$, so the method converges at order about $1$, as the paper's Table 1 shows (`two_scale.md`).
+That is about a thousand times `FDPoisson`'s error on T1 and twenty times on T20, and below it on T2 ($5.41 \times 10^{-3}$) but above every other monotone preset's there, `FDSemiLagrangian`'s $2.25 \times 10^{-3}$ included: the stencil ends lie between the vertices, and the P1 interpolation there costs a consistency error of order $h^2 / \delta^2 = h$, so the method converges at order about $1$, as the paper's Table 1 shows (`two_scale.md`).
 On T8 it runs on the meshed disk ($97741$ unknowns), where `FDSemiLagrangian`, the other monotone preset there, reaches $9.0 \times 10^{-6}$ on the grid's nodes.
 Its times, $103$ s to $280$ s, were measured with the server's load average near $127$ on $128$ cores; most of a solve is `discretize`, which locates the stencil ends of every vertex in the mesh (`two_scale.md`, Cost).
 Its non-convex fractions measure a Hessian fit (Finding 3).

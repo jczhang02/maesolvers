@@ -192,7 +192,9 @@ def main() -> None:
     parser.add_argument("--no-mlflow", action="store_true", help="do not log runs")
     parser.add_argument("--processes", type=int, default=12, help="worker processes")
     parser.add_argument(
-        "--variants", action="store_true", help="also the pre-declared variants"
+        "--variants",
+        action="store_true",
+        help="also the variants of the unprinted constants",
     )
     parser.add_argument("--out", type=Path, default=HERE / "two_scale.csv")
     args = parser.parse_args()
