@@ -4,3 +4,9 @@ The finite-difference papers say only "an $N \times N$ grid" and never state the
 On P4 (now T1) at $N = 31$, $h = 1/(N - 1)$ gives $7.617 \times 10^{-5}$, $h = 1/N$ gives $7.144 \times 10^{-5}$ and $h = 1/(N + 1)$ gives $6.696 \times 10^{-5}$, against the published $7.14 \times 10^{-5}$; $h = 1/N$ matches to the printed digits at every published $N$ (`benchmarks/standard_fd.md`, Finding 1).
 So every grid method in maesolvers takes `n` as the number of cells per side: $h = 1/n$ on the unit box and $(n + 1)^d$ nodes, and tables label a grid by this $N$.
 The one known exception is Table 7 of Benamou-Froese-Oberman 2010, which counts nodes, not cells ($h = 2 / (N - 1)$ on $[-1, 1]^2$, so its $N = 21$ is $n = 20$ cells per side); we compare it at $n = N - 1$ (`benchmarks/standard_fd.md`, Finding 3).
+
+## Addendum (December 2026)
+
+Benamou-Collino-Mirebeau 2016, the paper of the MA-LBR scheme (#107, issue #43), is another exception, found by fit, not stated: it writes "grid sizes $n \times n$" and never gives $h$ for its $n$.
+Its unknowns are the set $X$ of the grid nodes $h \mathbb{Z}^2$ inside the open square $]0, 1[^2$ (Section 1, p. 2744), which has $n \times n$ nodes when $h = 1/(n + 1)$, and its Figures 7 and 8 fit that grid, $n + 1$ cells per side: on T2 ours on that grid is within $2$% of the paper's $L^\infty$ curve at every $n$ from $6$ to $200$, and on $n$ cells $27$% above it at $n = 6$ (`benchmarks/ma_lbr.md`, Finding 1).
+`MALBR(n)` keeps this ADR's `n`, cells per side; `benchmarks/ma_lbr.md` runs every row on both grids, $h = 1/n$ and $h = 1/(n + 1)$, and its levels hold on either grid from $n = 20$ on.
