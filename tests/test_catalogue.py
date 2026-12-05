@@ -67,8 +67,11 @@ def test_catalogue_is_keyed_by_t_id():
         "T23",
         "T24",
         "T28",
+        "T32",
+        "T33",
         "T34",
         "T34b",
+        "T35",
         "T39",
         "T40",
         "T46",
@@ -119,7 +122,15 @@ def test_every_problem_has_an_exact_solution_or_observables(name):
 
 @pytest.mark.parametrize(
     ("name", "dim"),
-    [("T1", 2), ("T9", 3), ("T10", 4), ("T2", 2), ("T22", 3), ("T28", 3)],
+    [
+        ("T1", 2),
+        ("T9", 3),
+        ("T10", 4),
+        ("T2", 2),
+        ("T22", 3),
+        ("T28", 3),
+        ("T35", 3),
+    ],
 )
 def test_unit_box_problems_have_their_dimension(name, dim):
     assert CATALOGUE[name].domain == Box((0,) * dim, (1,) * dim)
@@ -251,6 +262,13 @@ HAND_VALUES = [
     # f = 3^(-3/4) / 16.
     ("T28", (0.48, 0.6, 0.64), 1.0 / 3.0, 1.0 / 16.0),
     ("T28", (1.0, 1.0, 1.0), 3.0**0.75 / 3.0, 3.0**-0.75 / 16.0),
+    # R = 2: at the origin u = -2, f = 4 / 16; at (1, 1), |x|^2 = 2, u = -sqrt 2,
+    # f = 4 / 4.
+    ("T32", (0.0, 0.0), -2.0, 0.25),
+    ("T32", (1.0, 1.0), -_SQRT2, 1.0),
+    # |x| = 1: u = 1, f = 50/27; at (1, 1), u = 2^(5/6), f = (50/27) 2^(-1/3).
+    ("T33", (0.6, 0.8), 1.0, 50.0 / 27.0),
+    ("T33", (1.0, 1.0), 2.0 ** (5.0 / 6.0), 50.0 / 27.0 * 2.0 ** (-1.0 / 3.0)),
     # u = |x|^2, f = 4, at a corner of the hexagon and inside it.
     ("T34", (1.0, 0.0), 1.0, 4.0),
     ("T34", (0.5, 0.25), 0.3125, 4.0),
@@ -258,6 +276,12 @@ HAND_VALUES = [
     # r^2 = 1/4, so f = 4 sec^4(1/4) (1 + 4 (1/4) tan(1/4)).
     ("T34b", (0.0, 0.0), 0.0, 4.0),
     ("T34b", (0.5, 0.0), np.tan(0.25), 4.0 * (1.0 + np.tan(0.25)) / np.cos(0.25) ** 4),
+    # u = exp(|x|^2 / 3), f = (8/81) (3 + 2 |x|^2) exp(|x|^2): at the origin
+    # u = 1 and f = 24/81; at (1, 1, 1), |x|^2 = 3, u = e and f = (72/81) e^3;
+    # at (0.3, 0.4, 0), |x|^2 = 1/4, u = e^(1/12) and f = (28/81) e^(1/4).
+    ("T35", (0.0, 0.0, 0.0), 1.0, 24.0 / 81.0),
+    ("T35", (1.0, 1.0, 1.0), np.e, 72.0 / 81.0 * np.e**3),
+    ("T35", (0.3, 0.4, 0.0), np.exp(1.0 / 12.0), 28.0 / 81.0 * np.exp(0.25)),
     # u = |x|^4 and f = 48 |x|^4: on the unit circle, at the corner (1, 1)
     # of the square (|x|^2 = 2), and at (0.5, -0.5) (|x|^2 = 1/2); f vanishes
     # at the origin.
@@ -307,6 +331,7 @@ def test_t34_is_the_hexagon_with_corners_on_the_unit_circle(name):
         ("T3c", (0.0, 0.0)),
         ("T22", (1.0,) * 3),
         ("T28", (0.0,) * 3),
+        ("T33", (0.0, 0.0)),
     ],
 )
 def test_f_is_infinite_at_its_singular_point(name, point):
@@ -327,6 +352,7 @@ def test_f_and_exact_are_finite_on_the_shared_grid_away_from_singular_points(nam
         "T3c": (0, 0),
         "T22": (1, 1, 1),
         "T28": (0, 0, 0),
+        "T33": (0, 0),
     }.get(name)
     if singular is not None:
         grid = grid[np.any(grid != singular, axis=-1)]

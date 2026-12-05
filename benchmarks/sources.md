@@ -1,6 +1,6 @@
 # Published finite-difference benchmarks for the Monge-Ampere equation
 
-This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, section 10 the curves of a paper that prints figures only, and section 11 the tables of the first discretisation of the Monge-Ampere measure, on hexagonal nodes.
+This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, section 10 the curves of a paper that prints figures only, sections 11 and 12 the tables of the two-scale method on finite elements, section 13 the tables of a mixed finite-element method, section 14 the tables of a spline element (finite-element) method, and section 15 the tables of the first discretisation of the Monge-Ampere measure, on hexagonal nodes.
 Most of the 2D Dirichlet tables share two problems, $\det D^2 u = f$ on $(0,1)^2$ with Dirichlet data from the exact solution:
 solution (a), T1: $u = \exp(\lvert x \rvert^2 / 2)$, $f = (1 + \lvert x \rvert^2) \exp(\lvert x \rvert^2)$;
 solution (b), T2: $u = -\sqrt{2 - \lvert x \rvert^2}$, $f = 2 (2 - \lvert x \rvert^2)^{-2}$, gradient unbounded at the corner $(1,1)$.
@@ -880,7 +880,382 @@ Slopes between $n = 20$ and $200$: cone $-1.90$, flat $-1.63$, singular $-1.64$.
 
 Damped Newton iterations: cone $7$ up to $n = 10$, $8$ at $n = 20$ and $30$, then $9$, $10$, $11$, $12$, $13$ at $n = 50$, $70$, $100$, $150$, $200$; flat $13$ at $n = 6$, $12$ from $n = 10$ to $20$, then about $14.5$, $15.6$, $21$, $24$, $32$, $35$ at $n = 30$, $50$, $70$, $100$, $150$, $200$; singular below the plot's floor of $4$ up to $n = 50$, then $5$, and the text: "never needs more than $5$ iterations".
 
-## 11. Oliker, Prussner, Numer. Math. (1988)
+## 11. Nochetto, Ntogkas, Zhang, Math. Comp. (2019)
+
+R. H. Nochetto, D. Ntogkas, W. Zhang, "Two-scale method for the Monge-Ampere equation: convergence to the viscosity solution", Math. Comp. 88(316) (2019) 637-664, doi 10.1090/mcom/3353.
+Read: local journal PDF (Zotero item 26H2AHTT, attachment QR8B3X2S); the text and the tables below were checked against rendered images of pp. 639-640 and 658-661, and Figure 2 (right) against the raster image embedded in the PDF ($1374 \times 1110$ pixels, extracted with `pdfimages`).
+Our values next to these are in `two_scale.md`.
+
+Scheme (Section 2): $u_\varepsilon$ is continuous and piecewise linear on a triangulation of $\Omega_h$, with the Dirichlet data at the boundary vertices; at an interior vertex $x_i$ the second difference at the coarse scale $\delta$ along a unit vector $v_j$ is (2.1)
+
+$$
+\nabla^2_\delta w(x_i; v_j) = \frac{w(x_i + \rho \delta v_j) - 2 w(x_i) + w(x_i - \rho \delta v_j)}{\rho^2 \delta^2},
+$$
+
+"where $0 < \rho \le 1$ is the largest number such that both $x_i \pm \rho \delta v_j \in \Omega_h$ for all $v_j \in \mathbb{S}$", one $\rho$ per vertex, and the equation is (2.4)
+
+$$
+T_\varepsilon[u_\varepsilon](x_i) = \min_{v \in \mathbb{S}^\perp_\theta} \Big( \prod_{j=1}^d \nabla^{2,+}_\delta u_\varepsilon(x_i; v_j) - \sum_{j=1}^d \nabla^{2,-}_\delta u_\varepsilon(x_i; v_j) \Big) = f(x_i),
+$$
+
+with $\nabla^{2,\pm}_\delta$ the positive and negative parts, $\mathbb{S}_\theta$ a set of unit vectors within $\theta$ of every unit vector, and $\mathbb{S}^\perp_\theta$ orthonormal frames from it; the paper does not say how it builds $\mathbb{S}_\theta$ in 2D.
+"The computation of $\rho$ in (2.1) is exact, because $\Omega_h$ is a square" (Section 6.2).
+
+Grid: $\Omega = (0, 1)^2$; the tables print "$N = 1089$, $h = 2^{-5}$" to "$N = 66049$, $h = 2^{-8}$", so $N = (n + 1)^2$ vertices with $n = 1/h$ cells per side: the convention of ADR 0001, here stated by the paper itself.
+The mesh is not described in the text; Figure 2 (right) shows a uniform mesh of right triangles, each square cut by its diagonal from lower left to upper right.
+Norm: "$L^\infty$-error" in the tables, "Error in the Sup Norm" in Figure 1; whether it is taken at the vertices or over $\Omega$ is not stated.
+
+Solver (Section 6.1): damped semi-smooth Newton, $D T_\varepsilon[u^n] w^n = f - T_\varepsilon[u^n]$, $u^{n+1} = u^n + \tau w^n$ with $\tau \in (0, 1]$ such that the $L^2$ norm of the residual decreases, with the slant derivatives $H^+$ ("assigns $1$ to a strictly positive component and zero otherwise") and $H^-$ ("assigns $-1$ to a nonpositive component and $0$ otherwise") of the positive and negative parts, by Danskin's theorem at the minimising frame.
+Start: "the Galerkin solution in $V_h$ to the auxiliary problem $\Delta u_0 = (d! f)^{1/d}$ in $\Omega$ and $u_0 = g$ on $\partial \Omega$", in 2D $\Delta u_0 = \sqrt{2 f}$, "but only for the coarser mesh $h = 2^{-5}$"; on the finer meshes of Table 1 the interpolant of the solution on the previous mesh, and in Table 2 the Galerkin start at every $h$.
+Stop: $\lVert f - T_\varepsilon[u^{n+1}] \rVert_{L^2} < 10^{-8} \lVert f - T_\varepsilon[u^0] \rVert_{L^2}$.
+The linear systems are solved by MATLAB's backslash, and FELICITY locates the stencil ends in the mesh.
+
+$P$: "The number $P = 4(D - 1)$ stands for the number of points $x_i \pm \delta v_j$ used in the evaluation of the operator $T_\varepsilon$ at each interior node $x_i \in \mathcal{N}^0_h$ and for $D$ directions $v_j$ in a quarter circle dictated by $\theta$."
+
+Scales (Section 6.2, p. 659): "For the first two examples we choose $\delta = h^\alpha$ and $\theta = h^\beta$ for appropriate $\alpha, \beta > 0$ which yield provable rates of convergence according to theory [30]. We stress that smaller values of $\theta$ lead to similar convergence rates but affect the sparsity pattern of the matrix in the semi-smooth Newton iteration because the number of search directions within $\mathbb{S}_\theta$ increase. We thus choose $\theta$ consistent with theory [30]."
+Read literally, both constants are $1$; the sentences of each example below give the rates only, with "$\approx$" and "$O(\cdot)$".
+The paper's own $P$ and Figure 2 rule the constant $1$ out for $\theta$ on every example and for $\delta$ on T20 (below, and `two_scale.md`, Finding 5).
+
+### Table 1 (top), smooth Hessian, T1
+
+$u = e^{\lvert x \rvert^2 / 2}$, $f = (1 + \lvert x \rvert^2) e^{\lvert x \rvert^2}$; "We choose $\delta, \theta \approx h^{1/2}$ on the basis of [30, Theorem 5.3]".
+
+| $h$ | $N$ | $P$ | $L^\infty$ error | Newton steps |
+|---|---|---|---|---|
+| $2^{-5}$ | $1089$ | $16$ | $5.4 \times 10^{-3}$ | $8$ |
+| $2^{-6}$ | $4225$ | $24$ | $2.8 \times 10^{-3}$ | $7$ |
+| $2^{-7}$ | $16641$ | $36$ | $1.5 \times 10^{-3}$ | $7$ |
+| $2^{-8}$ | $66049$ | $52$ | $7.8 \times 10^{-4}$ | $8$ |
+
+### Table 1 (bottom), discontinuous Hessian, T20
+
+$u = \tfrac12 (\max(\lvert x - x_0 \rvert - 0.2, 0))^2$, $f = \max(1 - 0.2 / \lvert x - x_0 \rvert, 0)$, $x_0 = (0.5, 0.5)$; "We choose $\delta = O(h^{4/5})$ and $\theta = O(h^{2/5})$ on the basis of [30, Theorem 5.6]", and "This time [30] suggests a larger $\theta$, but we choose a smaller $\theta$ without compromising the sparsity pattern of the Newton matrix".
+
+| $h$ | $N$ | $P$ | $L^\infty$ error | Newton steps |
+|---|---|---|---|---|
+| $2^{-5}$ | $1089$ | $20$ | $4.0 \times 10^{-3}$ | $10$ |
+| $2^{-6}$ | $4225$ | $28$ | $1.9 \times 10^{-3}$ | $9$ |
+| $2^{-7}$ | $16641$ | $36$ | $9.0 \times 10^{-4}$ | $9$ |
+| $2^{-8}$ | $66049$ | $48$ | $5.7 \times 10^{-4}$ | $9$ |
+
+Figure 2 (right) shows the stencil of the vertex $(0.76562, 0.53906)$ in this example at $h = 2^{-7}$, "the thirty-six directions $v_j$ in $\mathbb{S}_\theta$ scaled by $\delta$"; text and caption: "$\delta / h \approx 7$".
+
+### Table 2, unbounded $f$, T2
+
+$u = -\sqrt{2 - \lvert x \rvert^2}$, $f = 2 (2 - \lvert x \rvert^2)^{-2}$; "We choose $\delta$ and $\theta$ similarly to the smooth Hessian case, but without any theoretical justification".
+
+| $h$ | $N$ | $P$ | $L^\infty$ error | Newton steps |
+|---|---|---|---|---|
+| $2^{-5}$ | $1089$ | $16$ | $8.3 \times 10^{-3}$ | $8$ |
+| $2^{-6}$ | $4225$ | $24$ | $5.0 \times 10^{-3}$ | $15$ |
+| $2^{-7}$ | $16641$ | $36$ | $3.3 \times 10^{-3}$ | $18$ |
+| $2^{-8}$ | $66049$ | $52$ | $2.0 \times 10^{-3}$ | $50$ |
+
+### The constants, as we read them
+
+The paper's general sentence reads as the constant $1$ for both scales, but its own $P$ and Figure 2 contradict that, except for $\delta = h^{1/2}$ on T1 and T2:
+
+- $\theta = h^{1/2}$ gives $D = \lceil (\pi / 2) / \theta \rceil = 9$, $13$, $18$, $26$ frames, so $P = 4 (D - 1) = 32$, $48$, $68$, $100$ against the printed $16$, $24$, $36$, $52$ of Tables 1 (top) and 2;
+- $\theta = h^{2/5}$ gives $D = 7$, $9$, $11$, $15$, so $P = 24$, $32$, $40$, $56$ against the printed $20$, $28$, $36$, $48$ of Table 1 (bottom), and $11$ frames at $h = 2^{-7}$ where Figure 2 draws $10$;
+- $\delta = h^{4/5}$ gives $\delta / h = 2.64$ at $h = 2^{-7}$, against the "$\delta / h \approx 7$" of the text and the $6.45$ of Figure 2.
+
+So the constants below depart from the literal statement wherever it contradicts the printed $P$ or Figure 2; we fixed them before the logged runs, from $P$ and Figure 2, and `run_two_scale.py` asserts the printed $P$ in every row of the main setting.
+`two_scale.csv` also runs the literal statement (`two_scale.md`, Finding 5).
+
+- Figure 2 (right): the mesh lines calibrate $h$; the centre and the stencil ends were located by blob detection.
+  The figure draws $40$ ends; $36$ were located (the other four, at $0^\circ$, $265^\circ$, $270^\circ$ and $355^\circ$, merge with a neighbour or with the label), at radii $6.42 h$ to $6.47 h$, mean $6.45 h$, and at angles $9.45^\circ$ apart except for one gap of $4.9^\circ$ just below $90^\circ$ and its images under $v \mapsto v^\perp$ and $v \mapsto -v$.
+  So the directions are $k \theta$, $k = 0, \dots, D - 1$, with their perpendiculars, $D = 10$ frames and $\theta = 9.45^\circ = 0.165$, which is $(\sqrt 2 h)^{2/5}$ at $h = 2^{-7}$ ($\sqrt 2 h$ is the diameter of the triangles); the last frame stops short of $90^\circ$.
+  The figure has $4 D = 40$ ends where the paper's $P = 4 (D - 1)$ gives $36$, the "thirty-six directions" of the text: $P$ undercounts by $4$.
+- Table 1 (bottom): $\theta = (\sqrt 2 h)^{2/5}$ gives $D = \lceil (\pi / 2) / \theta \rceil = 6$, $8$, $10$, $13$, so $P = 20$, $28$, $36$, $48$, the printed values; $\delta = 6.45 h_7 (h / h_7)^{4/5}$ with $h_7 = 2^{-7}$, the radius of Figure 2 at the stated rate, so $\delta / h = 4.89$, $5.62$, $6.45$, $7.41$.
+  The SISC paper's "$\delta_m = 2.44\, h$", read as $2.44\, h^{4/5}$, is $6.44 h$ at $h = 2^{-7}$, inside the spread of the figure (section 12); the printed digits of Table 1 (bottom) hold at $6.45 h_7$ but not across that spread (`two_scale.md`, Finding 2).
+- Tables 1 (top) and 2: $\delta = h^{1/2}$, the literal statement, which no printed number contradicts ($\delta / h = 5.66$, $8$, $11.3$, $16$), and $\theta = (\pi / 2) (\sqrt 2 h)^{1/2}$, which gives $D = 5$, $7$, $10$, $14$ and $P = 16$, $24$, $36$, $52$, the printed values.
+
+## 12. Nochetto, Ntogkas, SIAM J. Sci. Comput. (2019)
+
+R. H. Nochetto, D. Ntogkas, "Convergent two-scale filtered scheme for the Monge-Ampere equation", SIAM J. Sci. Comput. 41(2) (2019) B295-B319, doi 10.1137/18M1191634.
+Read: local journal PDF (Zotero item 5F4XNECW, attachment G22RDHWY); the tables and the sentences below were checked against rendered images of pp. B302, B304, B305, B308 and B311.
+Our values next to these are in `two_scale.md`.
+
+Operators: $T_{\varepsilon,m}$ (1.4) is the monotone operator of section 11 ((2.4) of the Math. Comp. paper, the paper's reference [25]), at a coarse scale $\delta_m$ and an angle step $\theta_m$ on continuous piecewise linear functions; it is `FETwoScale`.
+$T_{\varepsilon,a}$ (1.6), the accurate operator, takes the same min over frames of five-point second differences (1.5) of continuous piecewise quadratic functions on a mesh of size $2 h$ with the same nodes, at its own $\delta_a$ and $\theta_a$; the filtered scheme $T_{\varepsilon,f}$ (1.7) combines the two through a filter function of their difference over a scale $\tau$.
+Neither $T_{\varepsilon,a}$ nor $T_{\varepsilon,f}$ is implemented here; only the $T_{\varepsilon,m}$ columns are transcribed.
+
+Grid: $\Omega = [0, 1]^2$, "$N = 4225$, $h = 2^{-6}$" to "$N = 263169$, $h = 2^{-9}$", so $N = (n + 1)^2$ vertices with $n = 1/h$ cells per side, as in section 11.
+Norm: "$L^\infty$ error" in the tables; Section 3.1 compares $\lVert u - u^1_\varepsilon \rVert_{L^\infty(\Omega)}$, and Section 4.2 "the $\ell^\infty$-norm of the difference between $\mathbf{U}_\varepsilon$ and $u$ at the nodes".
+
+### Table 1, $T_{\varepsilon,m}$ column, T1 and T20
+
+Caption (p. B302): "$L^\infty$ error for monotone and accurate operators, $T_{\varepsilon,m}$ and $T_{\varepsilon,a}$, for the smooth Hessian (top) and the discontinuous Hessian (bottom). $P$: Number of points $x_i \pm \delta_a v_j, x_i \pm \frac{\delta_a}{2} v_j$ used for $T_{\varepsilon,a}$ at each $x_i \in \mathcal{N}^0_h$; $P = 8(D - 1)$ ... The number of Newton iterations corresponds to $T_{\varepsilon,a}$."
+So the table prints neither $P$ nor Newton steps for $T_{\varepsilon,m}$, nor its $\delta_m$ and $\theta_m$.
+
+| $h$ | $N$ | T1, $T_{\varepsilon,m}$ | T20, $T_{\varepsilon,m}$ |
+|---|---|---|---|
+| $2^{-6}$ | $4225$ | $2.8 \times 10^{-3}$ | $1.9 \times 10^{-3}$ |
+| $2^{-7}$ | $16641$ | $1.5 \times 10^{-3}$ | $9.0 \times 10^{-4}$ |
+| $2^{-8}$ | $66049$ | $7.8 \times 10^{-4}$ | $5.7 \times 10^{-4}$ |
+| $2^{-9}$ | $263169$ | $6.4 \times 10^{-4}$ | $3.83 \times 10^{-4}$ |
+
+At $h = 2^{-6}$ to $2^{-8}$ these are the values of section 11's Table 1; the row $h = 2^{-9}$ is new.
+The text on T1 (p. B302): "It is worth noting that the accuracy improvement for the monotone operator for the smooth example exhibits saturation in the last refinement. Upon examining where the error is largest, we realize that it appears on the boundary layer that arises from the definition of $T_{\varepsilon,m}$. As shown in [26, Theorem 5.3], this error does not obey operator consistency, but is instead bounded by $C \lVert u \rVert_{W^2_\infty(\Omega)} \delta_m$ through a barrier argument. This effect manifests in our experiments, where for $h = 2^{-9}$ the above upper bound is already of order $10^{-2}$."
+Tables 2 and 3 (pp. B304, B305) repeat these $T_{\varepsilon,m}$ columns from $h = 2^{-5}$, with section 11's $5.4 \times 10^{-3}$ and $4.0 \times 10^{-3}$ there.
+
+### Table 4, $T_{\varepsilon,m}$ column, T2
+
+Caption (p. B308): "Unbounded $f$, $\tau = 13 e^2 h^{2/5}$."; the text: "we choose the same parameters as for the smooth example".
+
+| $h$ | T2, $T_{\varepsilon,m}$ |
+|---|---|
+| $2^{-5}$ | $8.3 \times 10^{-3}$ |
+| $2^{-6}$ | $5.0 \times 10^{-3}$ |
+| $2^{-7}$ | $3.3 \times 10^{-3}$ |
+| $2^{-8}$ | $2.0 \times 10^{-3}$ |
+
+These are the values of section 11's Table 2.
+
+### The constants of $T_{\varepsilon,m}$
+
+- Remark 5.6 (p. B311), for a smooth $u$: "Lemma 5.5 gives a consistency error of order $h$ upon equating $\delta_m^2$, $\theta_m^2$, and $\frac{h^2}{\delta_m^2}$ and taking $\delta_m = h^{1/2}$", the $\delta$ of section 11 for T1.
+- Section 4.2, Experiment 2 (p. B304), on T20: "we choose $\tau = 0.62\, h^{2/5}$, which is motivated by the theoretical consistency error of the monotone operator for $\delta_m = 2.44\, h$".
+  Read literally, $\delta_m / h = 2.44$ at every $h$, against the "$\delta / h \approx 7$" of the Math. Comp. paper's Figure 2 at $h = 2^{-7}$.
+  Lemma 5.5 bounds the consistency error of $T_{\varepsilon,m}$ for $u \in W^2_\infty$ by a constant times $h^2 / \delta_m^2 + \theta_m^2$ (and a term that does not vanish), which falls like the $h^{2/5}$ of $\tau$ when $\delta_m$ is a multiple of $h^{4/5}$, and not at all when $\delta_m = 2.44\, h$.
+  Read as $\delta_m = 2.44\, h^{4/5}$, it gives $\delta / h = 2.44 \cdot 2^{7/5} = 6.44$ at $h = 2^{-7}$, inside the $6.42$ to $6.47$ of Figure 2 (section 11); our main setting, $6.45\, h_7 (h / h_7)^{4/5}$, is $2.444\, h^{4/5}$.
+  `two_scale.csv` runs both readings (`two_scale.md`, Finding 2).
+- At $h = 2^{-9}$ the paper prints no $P$, $\delta_m$ or $\theta_m$ for $T_{\varepsilon,m}$; we extend the rules of section 11, which give $\delta / h = 22.6$ and $D = 20$ frames on T1, $\delta / h = 8.51$ and $D = 17$ on T20.
+
+## 13. Dean, Glowinski, Comput. Methods Appl. Mech. Engrg. (2006)
+
+E. J. Dean, R. Glowinski, "Numerical methods for fully nonlinear elliptic equations of the Monge-Ampere type", Comput. Methods Appl. Mech. Engrg. 195 (2006) 1344-1386, doi 10.1016/j.cma.2005.05.023.
+Read: local journal PDF (Zotero item KVWDYFQP, attachment NB5ZMIE3); every number below was checked against rendered images of pp. 1360-1365 and 1371-1374.
+The ETNA paper of the same authors (2006) prints other numbers for related tests; none of them is used here.
+Our values next to these are in `dean_glowinski.md`.
+
+Discretisation (Section 5.2): continuous piecewise linear elements on the uniform triangulation of $\Omega = (0, 1)^2$ in Fig. 2, each square of side $h$ cut by its diagonal from the lower left to the upper right corner, with $h$ "the length of the edges adjacent to the right angles", so $h = 1/N$ for $N$ cells per side, as ADR 0001 reads it.
+The discrete Hessian $D^2_h \psi$ lives at the interior vertices $P_k$ (eqs. (55)-(56)); on this triangulation it is the finite differences (59)-(61).
+Norms: $\lVert \cdot \rVert_{0, \Omega}$, written $L^2(\Omega)$ or $(L^2(\Omega))^4$, is the lumped norm $(\sum_k (A_k / 3) \lvert v(P_k) \rvert^2)^{1/2}$ of (68)-(70) over the interior vertices, with the Frobenius norm for a matrix field; $A_k / 3 = h^2$ on this triangulation.
+Columns: $\lVert \psi^c_h - \psi \rVert_{0, \Omega}$, the error, and $\lVert D^2_h \psi^c_h - p^c_h \rVert_{0, \Omega}$, the distance between the discrete Hessian and the auxiliary field $p$ with $\det p = f$.
+Start: the discrete Poisson-Dirichlet problem $-\Delta \varphi = \sqrt f$ in $\Omega$, $\varphi = g$ on $\Gamma$, with the lumped load, for the augmented Lagrangian (eq. (76), and in the text of the first test) and for the least squares (eqs. (127)-(128)).
+
+### Augmented Lagrangian, Section 6, $r = 1$
+
+Algorithm (72)-(75), with the step (74) solved by a conjugate gradient method preconditioned by fast Poisson solvers (Remark 6.2).
+
+Table 1, first test (T1), "after 100 iterations":
+
+| $h$ | $\lVert \psi^c_h - \psi \rVert_{0, \Omega}$ | $\lVert D^2_h \psi^c_h - p^c_h \rVert_{0, \Omega}$ |
+|---|---|---|
+| $1/32$ | $2.6 \times 10^{-5}$ | $2.8 \times 10^{-5}$ |
+| $1/64$ | $6.7 \times 10^{-6}$ | $4.1 \times 10^{-5}$ |
+| $1/128$ | $1.8 \times 10^{-6}$ | $4.8 \times 10^{-5}$ |
+
+Second test: $\det D^2 \psi = R^2 / (R^2 - \lvert x \rvert^2)^2$ with $\psi = \sqrt{R^2 - \lvert x \rvert^2}$ on $\Gamma$, the concave solution $\psi = \sqrt{R^2 - \lvert x \rvert^2}$; our T32 is its negative for $R = 2$.
+For $R = \sqrt 2$ (T2 negated), where $\psi$ is not in $H^2$, and for $R = \sqrt 2 + 10^{-2}$ the text reports algorithm (72)-(75) "divergent for any value of $r$".
+Remark 6.1: at $h = 1/32$ the iterations stop on (93), $\lVert D^2_h \psi^n_h - p^n_h \rVert_{0, \Omega} \le 10^{-6}$, after $78$ steps for $R = 2$ and $117$ for $R = \sqrt 2 + 10^{-1}$, and at $h = 1/64$ and $1/128$ after the same numbers of steps.
+
+Table 2, $R = 2$, $78$ iterations:
+
+| $h$ | $\lVert \psi^c_h - \psi \rVert_{0, \Omega}$ | $\lVert D^2_h \psi^c_h - p^c_h \rVert_{0, \Omega}$ |
+|---|---|---|
+| $1/32$ | $4.45 \times 10^{-6}$ | $9.48 \times 10^{-7}$ |
+| $1/64$ | $1.14 \times 10^{-6}$ | $1.35 \times 10^{-6}$ |
+| $1/128$ | $2.97 \times 10^{-7}$ | $1.58 \times 10^{-6}$ |
+
+Table 3, $R = \sqrt 2 + 10^{-1}$, $117$ iterations:
+
+| $h$ | $\lVert \psi^c_h - \psi \rVert_{0, \Omega}$ | $\lVert D^2_h \psi^c_h - p^c_h \rVert_{0, \Omega}$ |
+|---|---|---|
+| $1/32$ | $2.20 \times 10^{-5}$ | $9.68 \times 10^{-7}$ |
+| $1/64$ | $5.51 \times 10^{-6}$ | $1.54 \times 10^{-6}$ |
+| $1/128$ | $1.37 \times 10^{-6}$ | $2.04 \times 10^{-6}$ |
+
+Table 4, third test (T3, $\psi = \frac{2 \sqrt 2}{3} \lvert x \rvert^{3/2}$, $f = 1 / \lvert x \rvert$), "after 160 iterations":
+
+| $h$ | $\lVert \psi^c_h - \psi \rVert_{0, \Omega}$ | $\lVert D^2_h \psi^c_h - p^c_h \rVert_{0, \Omega}$ |
+|---|---|---|
+| $1/32$ | $5.56 \times 10^{-5}$ | $9.91 \times 10^{-7}$ |
+| $1/64$ | $1.50 \times 10^{-5}$ | $1.60 \times 10^{-6}$ |
+| $1/128$ | $3.94 \times 10^{-6}$ | $2.02 \times 10^{-6}$ |
+
+Fourth test, problem (1): $\det D^2 \psi = 1$ in $\Omega$, $\psi = 0$ on $\Gamma$, which has no classical solution; its concave generalised solution is the negative of the affine image $(u(2 y - 1) - 1) / 4$ of T7's.
+No table: the text says that $\lbrace \psi^n_h, p^n_h \rbrace$ "converges geometrically (albeit slowly)" while $\lbrace \lambda^n_h \rbrace$ "diverges arithmetically", and gives, for $h = 1/32$, $1/64$ and $1/128$, without a number of iterations,
+
+| $h$ | on $\Omega$ | on $\Omega_1 = (1/8, 7/8)^2$ | on $\Omega_2 = (1/4, 3/4)^2$ |
+|---|---|---|---|
+| $1/32$ | $1.8 \times 10^{-2}$ | $2.7 \times 10^{-4}$ | $4.4 \times 10^{-5}$ |
+| $1/64$ | $3.3 \times 10^{-2}$ | $4.1 \times 10^{-4}$ | $4.9 \times 10^{-5}$ |
+| $1/128$ | $4.2 \times 10^{-2}$ | $4.9 \times 10^{-4}$ | $5.1 \times 10^{-5}$ |
+
+of $\lVert D^2_h \psi^c_h - p^c_h \rVert$ on each set.
+Fig. 10 is a raster image of $\psi^c_h$ at $h = 1/64$; Figs. 11 and 12 plot $\psi^c_h$ along $x_1 = 1/2$ and $x_1 = x_2$ for $h = 1/32$, $1/64$ and $1/128$, in three curves, one solid, one dashed and one dash-dot, with no legend to say which $h$ each is.
+The journal PDF draws Figs. 11 and 12 as vector paths, and the peaks of their curves, at $x_2 = 1/2$ and at the centre, in the units of the axes, are
+
+| curve | Fig. 11 | Fig. 12 |
+|---|---|---|
+| solid | $0.18288$ | $0.18296$ |
+| dashed | $0.18219$ | $0.18225$ |
+| dash-dot | $0.18052$ | $0.18054$ |
+
+read with `mutool draw -F trace` from p. 1366 (PDF page 23 of NB5ZMIE3): in Fig. 11 the top of the Bézier segment that spans $x_2 = 1/2$, in Fig. 12 the path's vertex at the centre, against the axes' ticks $0$ to $0.25$ (script and output: `/jczhang02/maesolvers-data/logs/dean-glowinski-figures.log` on a100server).
+The two figures, which show the same values at the centre, differ by up to $8 \times 10^{-5}$, the precision of this reading.
+
+### Least squares, Section 7
+
+The Marchuk-Yanenko splitting (129)-(131) of the flow (125) with time step $\tau$, the local step (132) solved by Newton's method at each interior vertex; $n_{\text{stop}}$ is "the number of time steps which have been performed", and no stopping rule is printed.
+Values keep the printed scaling.
+
+Table 5, first test (T1):
+
+| $h$ | $\tau$ | $n_{\text{stop}}$ | $\lVert \psi^c_h - \psi \rVert_{0, \Omega}$ | $\lVert D^2_h \psi^c_h - p^c_h \rVert_{0, \Omega}$ |
+|---|---|---|---|---|
+| $1/32$ | $0.01$ | $286$ | $0.5704 \times 10^{-2}$ | $0.1217 \times 10^{-2}$ |
+| $1/32$ | $0.005$ | $540$ | $0.2705 \times 10^{-2}$ | $0.2553 \times 10^{-2}$ |
+| $1/32$ | $0.0025$ | $1373$ | $0.3110 \times 10^{-2}$ | $0.1917 \times 10^{-3}$ |
+| $1/64$ | $0.01$ | $357$ | $0.2720 \times 10^{-2}$ | $0.1212 \times 10^{-2}$ |
+| $1/64$ | $0.005$ | $983$ | $0.7775 \times 10^{-3}$ | $0.1059 \times 10^{-3}$ |
+| $1/64$ | $0.0025$ | $1272$ | $0.6096 \times 10^{-3}$ | $0.9992 \times 10^{-4}$ |
+
+Table 6, second test, $R = 2$ (T32 negated):
+
+| $h$ | $\tau$ | $n_{\text{stop}}$ | $\lVert \psi^c_h - \psi \rVert_{0, \Omega}$ | $\lVert D^2_h \psi^c_h - p^c_h \rVert_{0, \Omega}$ |
+|---|---|---|---|---|
+| $1/32$ | $0.5$ | $76$ | $0.5556 \times 10^{-5}$ | $0.1535 \times 10^{-6}$ |
+| $1/32$ | $1$ | $54$ | $0.4993 \times 10^{-5}$ | $0.6684 \times 10^{-7}$ |
+| $1/32$ | $2$ | $41$ | $0.4735 \times 10^{-5}$ | $0.5820 \times 10^{-7}$ |
+| $1/32$ | $4$ | $36$ | $0.4531 \times 10^{-5}$ | $0.5174 \times 10^{-7}$ |
+| $1/32$ | $16$ | $34$ | $0.4472 \times 10^{-5}$ | $0.6276 \times 10^{-8}$ |
+| $1/64$ | $0.5$ | $82$ | $0.2243 \times 10^{-5}$ | $0.7264 \times 10^{-7}$ |
+| $1/64$ | $1$ | $59$ | $0.1649 \times 10^{-5}$ | $0.3679 \times 10^{-7}$ |
+| $1/64$ | $2$ | $44$ | $0.1379 \times 10^{-5}$ | $0.4430 \times 10^{-7}$ |
+| $1/64$ | $4$ | $42$ | $0.1185 \times 10^{-5}$ | $0.1099 \times 10^{-7}$ |
+| $1/64$ | $16$ | $39$ | $0.1109 \times 10^{-5}$ | $0.9690 \times 10^{-8}$ |
+| $1/128$ | $0.5$ | $90$ | $0.1420 \times 10^{-5}$ | $0.5980 \times 10^{-7}$ |
+| $1/128$ | $1$ | $51$ | $0.8171 \times 10^{-6}$ | $0.7564 \times 10^{-6}$ |
+| $1/128$ | $2$ | $52$ | $0.5404 \times 10^{-6}$ | $0.1580 \times 10^{-7}$ |
+| $1/128$ | $4$ | $49$ | $0.3582 \times 10^{-6}$ | $0.1506 \times 10^{-7}$ |
+| $1/128$ | $16$ | $41$ | $0.2664 \times 10^{-6}$ | $0.8856 \times 10^{-8}$ |
+
+Table 7, third test (T3):
+
+| $h$ | $\tau$ | $n_{\text{stop}}$ | $\lVert \psi^c_h - \psi \rVert_{0, \Omega}$ | $\lVert D^2_h \psi^c_h - p^c_h \rVert_{0, \Omega}$ |
+|---|---|---|---|---|
+| $1/32$ | $0.05$ | $291$ | $0.8956 \times 10^{-2}$ | $0.9965 \times 10^{-3}$ |
+| $1/32$ | $0.025$ | $306$ | $0.4862 \times 10^{-2}$ | $0.9970 \times 10^{-3}$ |
+| $1/32$ | $0.0125$ | $570$ | $0.3064 \times 10^{-2}$ | $0.9957 \times 10^{-3}$ |
+| $1/64$ | $0.05$ | $1000$ | $0.6048 \times 10^{-2}$ | $0.2093 \times 10^{-2}$ |
+| $1/64$ | $0.025$ | $470$ | $0.2710 \times 10^{-2}$ | $0.9939 \times 10^{-3}$ |
+| $1/64$ | $0.0125$ | $350$ | $0.1363 \times 10^{-2}$ | $0.9981 \times 10^{-3}$ |
+
+Table 8, fourth least-squares test (T33, $\psi = \lvert x \rvert^{5/3}$, $f = \frac{50}{27} \lvert x \rvert^{-2/3}$):
+
+| $h$ | $\tau$ | $n_{\text{stop}}$ | $\lVert \psi^c_h - \psi \rVert_{0, \Omega}$ | $\lVert D^2_h \psi^c_h - p^c_h \rVert_{0, \Omega}$ |
+|---|---|---|---|---|
+| $1/32$ | $0.02$ | $265$ | $0.3991 \times 10^{-2}$ | $0.1857 \times 10^{-2}$ |
+| $1/32$ | $0.01$ | $368$ | $0.2527 \times 10^{-2}$ | $0.3035 \times 10^{-2}$ |
+| $1/32$ | $0.005$ | $821$ | $0.2062 \times 10^{-2}$ | $0.6453 \times 10^{-3}$ |
+| $1/64$ | $0.02$ | $337$ | $0.1720 \times 10^{-2}$ | $0.2840 \times 10^{-2}$ |
+| $1/64$ | $0.01$ | $477$ | $0.5778 \times 10^{-3}$ | $0.3399 \times 10^{-3}$ |
+| $1/64$ | $0.005$ | $1096$ | $0.3455 \times 10^{-3}$ | $0.8880 \times 10^{-4}$ |
+
+## 14. Awanou, BIT Numer. Math. (2015)
+
+G. Awanou, "Spline element method for Monge-Ampere equations", BIT Numer. Math. 55 (2015) 625-646, doi 10.1007/s10543-014-0524-y; preprint arXiv:1012.1775v2.
+Read: local journal PDF (Zotero item RJ9NFR53, attachment UC6KFAD3) and the arXiv preprint (item VCCSB2BR, attachment J3F7DQ2E); the tables below were checked against rendered images of pp. 641-644.
+Our values next to these are in `awanou_splines.md`.
+
+Method (Sections 4.1 to 4.3): the spline element method, piecewise polynomials of degree $d$ in Bernstein-Bezier form whose continuity, smoothness and boundary conditions are linear constraints $R c = G$ on the coefficients, solved with the discrete equations by an augmented Lagrangian iteration with "$\mu$ in the order of $10^{-5}$" and an unstated matrix $M$.
+The load of $\int f v$ is printed as $M F$ with $F$ "the spline interpolant of $f$"; the boundary data $g_h$ is "the natural interpolant in $V_h$ of a smooth extension of $g$".
+Iterations: the vanishing moment problem $-\varepsilon \Delta^2 u + \det D^2 u = f$, $u = g$ and $\Delta u = \varepsilon^2$ on $\partial \Omega$, by Newton's method (3), $\varepsilon = 0$ giving Newton's method for (2); and the subharmonicity preserving iterations (21), $\Delta u^{k+1} = ((\Delta u^k)^n + a (f - \det D^2 u^k))^{1/n}$ with $a = n^n$ (the natural iteration (22)), $a = 2$ in 2D (BFO, (24)) and $a = 9$ in 3D ((26)).
+Start (Section 4.3): for (21), the solution of $\Delta u = n^n f^{1/n}$, as both the journal and the preprint print it; for the vanishing moment method, of $-\varepsilon \Delta^2 u + \Delta u = n f^{1/n}$.
+No stopping rule is printed.
+
+Meshes: in 2D the unit square is divided into squares of side $h$, "each square divided into two triangles by the diagonal with negative slope" (Section 4.4); in 3D the unit cube is divided into six tetrahedra (Domain 1) or twelve (Domain 2), a partition $T_1$, refined uniformly "following a strategy introduced in [2] similar to the one of [47]" (Ong 1994) into $T_k$.
+The paper does not say which six tetrahedra; Kuhn's six around a diagonal, refined by Ong's or Bey's red refinement, are the Kuhn mesh with $2^{k-1}$ cells per side, $h = 2^{1-k}$.
+Grid: $h$ is the side of the squares or cubes, $h = 1/n$ with $n$ cells per side (ADR 0001).
+Norms: the $L^2$, $H^1$ and $H^2$ norms of $u - u_h$ (Section 2 defines the $H^m$ norm as the full norm, the sum over the derivatives of order up to $m$); Tables 1 and 2 use "Lagrange finite elements", the $C^0$ splines, and Tables 3 to 7 $C^1$ splines.
+Iterations: "It" is the number of iterations.
+
+Problems:
+Test 1 is T1 on $(0,1)^2$;
+Test 2 is T2 on $(0,1)^2$;
+Test 3 is $u = e^{\lvert x \rvert^2/3}$, $f = \tfrac{8}{81} (3 + 2 \lvert x \rvert^2) e^{\lvert x \rvert^2}$ on $(0,1)^3$, T35 in the catalogue (not in the shared test set);
+Test 4 is $f = 0$, $g = \lvert x - (1/2, 1/2, 1/2) \rvert$ on $(0,1)^3$ (Domain 2, Figure 3 only).
+The survey's row T63 is a 2D cone, $u = \lvert x \rvert$ or $\lvert x - x_0 \rvert$ in the plane, while Test 4 is 3D, so the paper prints no table for T63.
+
+### Table 1, BFO iteration (24), Test 1, Lagrange elements, $d = 5$
+
+| $h$ | It | $L^2$ | rate | $H^1$ | rate |
+|---|---|---|---|---|---|
+| $1/2$ | $35$ | $1.3558 \times 10^{-5}$ | | $1.1212 \times 10^{-4}$ | |
+| $1/4$ | $36$ | $9.2704 \times 10^{-7}$ | $3.87$ | $5.5654 \times 10^{-6}$ | $4.33$ |
+| $1/8$ | $35$ | $5.8359 \times 10^{-8}$ | $3.99$ | $3.0329 \times 10^{-7}$ | $4.20$ |
+| $1/16$ | $35$ | $3.6861 \times 10^{-9}$ | $3.98$ | $1.8180 \times 10^{-8}$ | $4.06$ |
+
+### Table 2, natural iteration (22), Test 1, Lagrange elements, $d = 5$
+
+| $h$ | It | $L^2$ | rate | $H^1$ | rate |
+|---|---|---|---|---|---|
+| $1/2$ | $14$ | $3.4383 \times 10^{-6}$ | | $8.8363 \times 10^{-5}$ | |
+| $1/4$ | $17$ | $1.1022 \times 10^{-7}$ | $4.96$ | $3.1305 \times 10^{-6}$ | $4.82$ |
+| $1/8$ | $18$ | $7.5096 \times 10^{-9}$ | $3.87$ | $1.0762 \times 10^{-7}$ | $4.86$ |
+| $1/16$ | $18$ | $4.9561 \times 10^{-10}$ | $3.92$ | $4.1682 \times 10^{-9}$ | $4.69$ |
+
+### Table 3, vanishing moment methodology, Test 2, $d = 5$
+
+| $h$ | $L^2$, $\varepsilon = 10^{-3}$ | $H^1$, $\varepsilon = 10^{-3}$ | $L^2$, $\varepsilon = 10^{-2}$ | $H^1$, $\varepsilon = 10^{-2}$ |
+|---|---|---|---|---|
+| $1/2$ | $7.6680 \times 10^{-3}$ | $7.4491 \times 10^{-2}$ | $7.8254 \times 10^{-3}$ | $9.3184 \times 10^{-2}$ |
+| $1/4$ | $1.4536 \times 10^{-3}$ | $3.9244 \times 10^{-2}$ | $1.0646 \times 10^{-2}$ | $9.5201 \times 10^{-2}$ |
+| $1/8$ | $9.8727 \times 10^{-3}$ | $2.5112 \times 10^{-1}$ | $1.1306 \times 10^{-2}$ | $9.6154 \times 10^{-2}$ |
+| $1/16$ | $5.6819 \times 10^{-3}$ | $2.4927 \times 10^{-1}$ | $1.1500 \times 10^{-2}$ | $9.1336 \times 10^{-2}$ |
+| $1/32$ | $1.9830 \times 10^{4}$ | $1.1812 \times 10^{6}$ | $1.1625 \times 10^{-2}$ | $8.7785 \times 10^{-2}$ |
+| $1/64$ | | | $1.1681 \times 10^{-2}$ | $8.5632 \times 10^{-2}$ |
+
+The table prints no iteration counts; Figure 1 plots them against $d$ at $h = 1/2$.
+
+### Table 4, Newton's method (top) and the BFO iteration (24) (bottom), Test 2, $d = 3$
+
+| $h$ | It, Newton | $L^2$, Newton | $H^1$, Newton | It, BFO | $L^2$, BFO | $H^1$, BFO |
+|---|---|---|---|---|---|---|
+| $1/2$ | $6$ | $2.1954 \times 10^{-2}$ | $1.6409 \times 10^{-1}$ | $50$ | $2.3921 \times 10^{-1}$ | $1.1900$ |
+| $1/4$ | $5$ | $3.6097 \times 10^{-3}$ | $6.1405 \times 10^{-2}$ | $159$ | $1.2585 \times 10^{-1}$ | $7.1292 \times 10^{-1}$ |
+| $1/8$ | $6$ | $1.0685 \times 10^{-3}$ | $4.0978 \times 10^{-2}$ | $151$ | $1.0341 \times 10^{-1}$ | $6.4299 \times 10^{-1}$ |
+| $1/16$ | $3$ | $5.0838 \times 10^{-3}$ | $2.8048 \times 10^{-1}$ | $160$ | $9.6031 \times 10^{-2}$ | $6.2088 \times 10^{-1}$ |
+| $1/32$ | $2$ | $2.5797 \times 10^{3}$ | $2.2688 \times 10^{5}$ | $199$ | $9.4551 \times 10^{-2}$ | $6.2453 \times 10^{-1}$ |
+| $1/64$ | $1$ | $1.8452 \times 10^{4}$ | $3.5922 \times 10^{6}$ | $8$ | $1.6977 \times 10^{-2}$ | $2.2925 \times 10^{-1}$ |
+
+The table prints $h$ as $1/2^1$ to $1/2^6$; the $L^2$ entry of BFO at $h = 1/8$ is printed with a doubled "$\times$".
+
+### Tables 5 and 6, Newton's method, Test 3, Domain 1, on $T_1$ ($h = 1$) and $T_2$ ($h = 1/2$)
+
+| $h$ | $d$ | It | $L^2$ | $H^1$ | $H^2$ |
+|---|---|---|---|---|---|
+| $1$ | $3$ | $1$ | $1.2338 \times 10^{-2}$ | $7.6984 \times 10^{-2}$ | $4.4411 \times 10^{-1}$ |
+| $1$ | $4$ | $3$ | $1.6289 \times 10^{-3}$ | $1.4719 \times 10^{-2}$ | $1.3983 \times 10^{-1}$ |
+| $1$ | $5$ | $4$ | $1.5333 \times 10^{-3}$ | $8.7312 \times 10^{-3}$ | $6.0412 \times 10^{-2}$ |
+| $1$ | $6$ | $5$ | $1.2324 \times 10^{-4}$ | $9.7171 \times 10^{-4}$ | $1.0584 \times 10^{-2}$ |
+| $1/2$ | $3$ | $1$ | $3.1739 \times 10^{-3}$ | $2.3005 \times 10^{-2}$ | $2.4496 \times 10^{-1}$ |
+| $1/2$ | $4$ | $7$ | $3.2786 \times 10^{-4}$ | $3.5626 \times 10^{-3}$ | $5.2079 \times 10^{-2}$ |
+| $1/2$ | $5$ | $5$ | $2.4027 \times 10^{-5}$ | $3.9210 \times 10^{-4}$ | $8.8868 \times 10^{-3}$ |
+| $1/2$ | $6$ | $6$ | $1.3821 \times 10^{-6}$ | $2.2369 \times 10^{-5}$ | $6.0918 \times 10^{-4}$ |
+
+Each table ends with a fitted rate in $d$: on $T_1$, $0.18 \times 0.25^{d-1}$, $4.58 \times 0.25^{d}$ and $59.96 \times 0.3^{d+1}$; on $T_2$, $0.65 \times 0.075^{d-1}$, $28.96 \times 0.1^{d}$ and $849.85 \times 0.14^{d+1}$.
+
+### Table 7, robustness of the vanishing moment methodology, Test 3, Domain 1 on $T_2$, $h = 1/2$, $d = 5$
+
+| $\varepsilon$ | $L^2$ | $H^1$ | $H^2$ |
+|---|---|---|---|
+| $10^{-1}$ | $6.6870 \times 10^{-2}$ | $3.9292 \times 10^{-1}$ | $2.8852$ |
+| $10^{-2}$ | $1.8832 \times 10^{-2}$ | $1.3137 \times 10^{-1}$ | $1.5882$ |
+| $10^{-3}$ | $2.4237 \times 10^{-3}$ | $2.5273 \times 10^{-2}$ | $5.3206 \times 10^{-1}$ |
+| $10^{-4}$ | $2.5661 \times 10^{-4}$ | $3.2633 \times 10^{-3}$ | $7.9936 \times 10^{-2}$ |
+| $10^{-5}$ | $3.1058 \times 10^{-5}$ | $5.0367 \times 10^{-4}$ | $1.2543 \times 10^{-2}$ |
+| $10^{-6}$ | $2.3519 \times 10^{-5}$ | $3.9165 \times 10^{-4}$ | $8.9744 \times 10^{-3}$ |
+| $10^{-7}$ | $2.3964 \times 10^{-5}$ | $3.9193 \times 10^{-4}$ | $8.8921 \times 10^{-3}$ |
+| $10^{-10}$ | $2.4027 \times 10^{-5}$ | $3.9210 \times 10^{-4}$ | $8.8868 \times 10^{-3}$ |
+| $0$ | $2.4027 \times 10^{-5}$ | $3.9210 \times 10^{-4}$ | $8.8868 \times 10^{-3}$ |
+
+Figure 1 (iterations against $d$ for Test 2) and Figure 3 (Test 4 by iteration (26), Domain 2 on $T_3$, $h = 1/8$, $d = 5$, $r = 1$) print no numbers.
+
+## 15. Oliker, Prussner, Numer. Math. (1988)
 
 V. I. Oliker, L. D. Prussner, "On the numerical solution of the equation $\frac{\partial^2 z}{\partial x^2} \frac{\partial^2 z}{\partial y^2} - \left(\frac{\partial^2 z}{\partial x \partial y}\right)^2 = f$ and its discretizations, I", Numer. Math. 54 (1988) 271-293, the title from the PDF header (the Zotero title is truncated).
 Read: local PDF, a scan (Zotero item HHWECHN6, attachment 4VZ8KXVP); every value below was read from rendered images of pp. 289-292, not from the OCR layer.
