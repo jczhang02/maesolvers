@@ -28,6 +28,7 @@ from maesolvers import (
     from_config,
 )
 from maesolvers.classical.hybrid import hybrid_weights
+from maesolvers.core import f_of_x
 from maesolvers.core.callbacks import Callback
 from maesolvers.metrics import evaluate
 
@@ -235,7 +236,7 @@ def test_solution_reports_the_hybrid_residual_and_the_monotone_share():
     n = 16
     result = FDHybrid(n=n).solve(T1)
     assert result.info["residual_max"] <= 1e-10 * float(
-        np.max(T1.f(present(result.nodes)))
+        np.max(f_of_x(T1)(present(result.nodes)))
     )
     # the boundary ring alone: 4 (n - 2) of (n - 1)^2 unknowns
     assert result.info["monotone_fraction"] == pytest.approx(4 * (n - 2) / (n - 1) ** 2)

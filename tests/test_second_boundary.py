@@ -35,6 +35,7 @@ from maesolvers.classical.second_boundary import (
     uniform_directions,
     upwind_gradient,
 )
+from maesolvers.core import f_of_x
 from maesolvers.core.transport import support_function
 from maesolvers.metrics import gradient_fd, gradient_map_error
 
@@ -388,7 +389,7 @@ def test_the_preset_is_newton_on_the_filtered_scheme_from_the_monotone_root():
 
 
 def test_the_preset_checks_the_mass_balance():
-    unbalanced = dataclasses.replace(T16, f=lambda x: 2.0 * T16.f(x))
+    unbalanced = dataclasses.replace(T16, f=lambda x: 2.0 * f_of_x(T16)(x))
     with pytest.raises(ValueError, match="out of mass balance"):
         FDTransport(n=8).solve(unbalanced)
     with pytest.raises(UnsupportedProblemError):

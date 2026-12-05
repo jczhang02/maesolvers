@@ -56,6 +56,7 @@ from maesolvers import (
     tracking,
 )
 from maesolvers.classical.schemes import Grid
+from maesolvers.core import f_of_x
 from maesolvers.metrics import evaluate
 
 HERE = Path(__file__).parent
@@ -190,7 +191,7 @@ def trace(log: bool) -> Iterator[dict[str, object]]:
             run_name = f"n={n}-unscaled-trace"
         result, m = solve(solver, problem, run_name, log)
         assert result.nodes is not None and result.interior is not None
-        f = problem.f(result.nodes[result.interior])
+        f = f_of_x(problem)(result.nodes[result.interior])
         tolerance = solver.tol * max(1.0, float(np.max(np.abs(f))))
         print(
             f"trace {problem.name} n={n} scaled={scaled}: {result.info['history']}",

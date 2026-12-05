@@ -35,7 +35,7 @@ from scipy.ndimage import distance_transform_edt
 from maesolvers.classical.monotone import Monotone17, MonotoneGrid
 from maesolvers.classical.schemes import Grid, Scheme, Standard9
 from maesolvers.core._params import nonnegative, positive
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import Problem, f_of_x
 from maesolvers.core.solver import Solution, UnsupportedProblemError
 
 _ON_THE_BAND = 1e-9
@@ -250,7 +250,7 @@ class Hybrid(Scheme):
             Shape ``((n - 1)^2,)``, in ``[0, 1]``: ``w`` at ``nodes``.
         """
         epsilon = h if self.epsilon is None else self.epsilon
-        f = problem.f(nodes).reshape(self.n - 1, self.n - 1)
+        f = f_of_x(problem)(nodes).reshape(self.n - 1, self.n - 1)
         return hybrid_weights(f, epsilon, self.band).ravel()
 
     def discretize(self, problem: Problem) -> HybridGrid:

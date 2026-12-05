@@ -55,7 +55,7 @@ from maesolvers.classical.semilagrangian import _hull_distance, fit_hessian
 from maesolvers.core._params import integer, positive
 from maesolvers.core.boundary import Dirichlet
 from maesolvers.core.domains import Box, Disk
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import Problem, f_of_x
 from maesolvers.core.solver import Solution, UnsupportedProblemError
 
 _ANGLE_ROUNDING = 1e-9
@@ -538,7 +538,7 @@ class TwoScale(Scheme):
         interior = np.ones(len(nodes), dtype=bool)
         interior[np.asarray(mesh.boundary_nodes())] = False
         unknown = np.flatnonzero(interior)
-        f = problem.f(nodes[unknown])
+        f = f_of_x(problem)(nodes[unknown])
         if not np.all(np.isfinite(f)) or np.any(f < 0):
             raise ValueError(
                 f"TwoScale needs a finite f >= 0 at the unknowns, and "

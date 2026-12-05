@@ -250,6 +250,15 @@ class Newton(SchemeIteration):
     :class:`~maesolvers.classical.presets.FDMonotone`, puts it next to the
     convex root (Froese-Oberman 2011, J. Comput. Phys., Section 7.1).
 
+    Newton declares the equation forms ``rhs_u`` and ``rhs_gradient``
+    (ADR 0009): it solves a problem whose ``f`` is an
+    :class:`~maesolvers.core.problem.RHS` when its scheme and ``start``
+    declare them too. The scheme's residual and Jacobian then carry ``F``
+    at the iterate, and the Poisson start and the stopping scale read the
+    scheme's ``rhs(grid)``, a reference value of ``F`` (for
+    :class:`~maesolvers.classical.schemes.Standard9`, ``F`` at the discrete
+    harmonic function with the boundary data).
+
     Parameters
     ----------
     scheme
@@ -285,6 +294,8 @@ class Newton(SchemeIteration):
         On construction, if ``start`` is neither None nor an instance of a
         well-defined subclass of :class:`SchemeIteration`.
     """
+
+    forms = frozenset({"rhs_u", "rhs_gradient"})
 
     measure: ClassVar[str] = "residual"
     requires: ClassVar[tuple[str, ...]] = ("residual", "jacobian", "solve_laplace")

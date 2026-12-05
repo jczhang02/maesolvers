@@ -25,7 +25,7 @@ import numpy as np
 
 from maesolvers.core._params import integer
 from maesolvers.core.callbacks import Callback
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import Problem, f_of_x
 from maesolvers.core.solver import Trace, check_part
 from maesolvers.neural.losses import Batch, Loss
 from maesolvers.neural.optimizers import Optimizer, Switch
@@ -469,7 +469,7 @@ class SplittingSolver(NeuralSolver):
         """Return ``P^n`` at any interior points: the projected Hessians of the frozen ``u^n``."""
 
         def target(points: np.ndarray) -> np.ndarray:
-            return self.projection(_hessians(frozen, points), problem.f(points))
+            return self.projection(_hessians(frozen, points), f_of_x(problem)(points))
 
         return target
 
@@ -498,7 +498,7 @@ class SplittingSolver(NeuralSolver):
             return dataclasses.replace(
                 base,
                 interior=_tensor(points),
-                f=_tensor(problem.f(points)),
+                f=_tensor(f_of_x(problem)(points)),
                 hessian_target=_tensor(target(points)),
                 weights=_tensor(weights),
             )
