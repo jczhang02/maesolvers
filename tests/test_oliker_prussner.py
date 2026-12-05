@@ -32,6 +32,7 @@ from maesolvers import (
     UnsupportedProblemError,
 )
 from maesolvers.classical.oliker_prussner import (
+    _orient_slivers,
     convex_envelope,
     lattice_nodes,
     lower_hull,
@@ -142,6 +143,59 @@ def test_lower_hull_faces_are_counterclockwise_with_consistent_neighbours():
     # every node a corner, and the faces tile the square
     assert set(hull.triangles.ravel()) == set(range(len(nodes)))
     assert 0.5 * turn.sum() == pytest.approx(1.0, rel=1e-12)
+
+
+def _consistent(hull) -> bool:
+    """Whether every edge between two faces runs one way in each of them."""
+    t, nb = hull.triangles, hull.neighbors
+    for face in range(len(t)):
+        for k in range(3):
+            other = nb[face, k]
+            if other < 0:
+                continue
+            u, v = t[face, (k + 1) % 3], t[face, (k + 2) % 3]
+            row = list(t[other])
+            if row[(row.index(u) + 1) % 3] == v:
+                return False
+    return True
+
+
+def test_slivers_take_their_plane_and_their_neighbours_orientation():
+    """Qhull's triangulation of a nearly flat polygon can leave a face of zero area.
+
+    On these nodes (scipy's Qhull, a lattice of n = 4 with values flat to
+    1e-13 on half of it) one face has three collinear corners; its gradient
+    is the polygon's plane, its corners run against its neighbours', and the
+    measure and the envelope stay finite and equal those of the exact data.
+    """
+    nodes, boundary = lattice_nodes(SQUARE, 4)
+    exact = np.maximum(0.0, nodes[:, 0] + nodes[:, 1] - 1.0)
+    values = exact + 1e-13 * np.random.default_rng(126).standard_normal(len(nodes))
+    hull = lower_hull(nodes, values, boundary)
+    assert np.all(np.isfinite(hull.gradients))
+    assert _consistent(hull)
+    np.testing.assert_allclose(
+        subgradient_measure(nodes, values, boundary),
+        subgradient_measure(nodes, exact, boundary),
+        atol=1e-9,
+    )
+    np.testing.assert_allclose(
+        convex_envelope(nodes, values, boundary), exact, atol=1e-12
+    )
+
+
+def test_a_sliver_is_oriented_from_its_oriented_neighbour():
+    # faces: 0 = (0, 1, 2) oriented; 1 = the sliver (3, 1, 0) across edge 0-1
+    triangles = np.array([[0, 1, 2], [3, 1, 0]])
+    neighbors = np.array([[-1, -1, 1], [0, -1, -1]])
+    _orient_slivers(triangles, neighbors, np.array([1]))
+    # face 0 runs 0 -> 1, so the sliver runs 1 -> 0: (3, 1, 0) stays
+    assert triangles[1].tolist() == [3, 1, 0]
+    triangles = np.array([[0, 1, 2], [3, 0, 1]])
+    neighbors = np.array([[-1, -1, 1], [0, -1, -1]])
+    _orient_slivers(triangles, neighbors, np.array([1]))
+    assert triangles[1].tolist() == [3, 1, 0]
+    assert neighbors[1].tolist() == [0, -1, -1]
 
 
 def test_lower_hull_gradients_of_affine_data_are_its_slope():
@@ -316,7 +370,7 @@ def test_the_runs_of_example_1_match_table_1_to_the_order_of_magnitude():
     published = {5: 1.1e-1, 10: 1.6e-2, 15: 2.4e-3, 20: 3.5e-4, 25: 5.2e-5}
     for m, value in published.items():
         assert 0.5 <= errors[m - 1] / value <= 2.0
-    # the ones this implementation gives, as in benchmarks/oliker_prussner.csv
+    # the ones this implementation gives, as in benchmarks/oliker_prussner_table1.csv
     assert float(f"{errors[4]:.2e}") == 9.66e-2
     assert float(f"{errors[24]:.2e}") == 4.71e-5
 

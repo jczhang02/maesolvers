@@ -53,6 +53,11 @@ _LOWER = 1e-12
 """A hull facet whose unit normal has a vertical component below ``-_LOWER`` is a
 lower face; the vertical walls over the boundary have it at the rounding level."""
 
+_SLIVER = 1e-10
+"""A face whose corners span a parallelogram of area at most ``_SLIVER`` times the
+product of its two sides at a corner is a sliver: Qhull's triangulation of a flat
+polygon with collinear corners can leave triangles of zero area."""
+
 _FLAT = 1e-9
 """Two faces are coplanar, and the edge between them not a true edge, when their
 gradients differ by at most ``_FLAT`` times ``1 + max |gradient|``."""
@@ -157,11 +162,56 @@ def lower_hull(nodes: ArrayLike, values: ArrayLike, boundary: ArrayLike) -> Lowe
     if triangles.size and int(np.max(triangles)) >= len(x):
         raise RuntimeError("a raised boundary copy reached the lower hull")
     corner = x[triangles]
-    turn = _cross(corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0])
-    flip = turn < 0.0
+    e1, e2 = corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0]
+    turn = _cross(e1, e2)
+    sliver = np.abs(turn) <= _SLIVER * np.linalg.norm(e1, axis=1) * np.linalg.norm(
+        e2, axis=1
+    )
+    flip = (turn < 0.0) & ~sliver
     triangles[flip] = triangles[flip][:, [0, 2, 1]]
     neighbors[flip] = neighbors[flip][:, [0, 2, 1]]
-    return LowerHull(triangles, _gradients(x, z, triangles), neighbors)
+    gradients = np.zeros((len(triangles), 2))
+    gradients[~sliver] = _gradients(x, z, triangles[~sliver])
+    if np.any(sliver):
+        # a sliver lies in a flat polygon: its plane is the polygon's, and its
+        # corners take the order that its neighbours' shared edges give
+        plane = hull.equations[faces[sliver]]
+        gradients[sliver] = -plane[:, :2] / plane[:, 2:3]
+        _orient_slivers(triangles, neighbors, np.flatnonzero(sliver))
+    return LowerHull(triangles, gradients, neighbors)
+
+
+def _orient_slivers(
+    triangles: np.ndarray, neighbors: np.ndarray, slivers: np.ndarray
+) -> None:
+    """Order the corners of each sliver against a neighbour's, in place.
+
+    Two faces of a consistently oriented triangulation run their shared edge
+    in opposite directions; a sliver has no orientation of its own, so it
+    takes the one its first oriented neighbour gives, and slivers next to
+    slivers wait for them.
+    """
+    pending = [int(f) for f in slivers]
+    waiting = set(pending)
+    while pending:
+        left = []
+        for f in pending:
+            for k in range(3):
+                g = int(neighbors[f, k])
+                if g < 0 or g in waiting:
+                    continue
+                u, v = triangles[f, (k + 1) % 3], triangles[f, (k + 2) % 3]
+                row = triangles[g].tolist()
+                if row[(row.index(int(u)) + 1) % 3] == v:
+                    triangles[f] = triangles[f, [0, 2, 1]]
+                    neighbors[f] = neighbors[f, [0, 2, 1]]
+                waiting.discard(f)
+                break
+            else:
+                left.append(f)
+        if len(left) == len(pending):
+            return
+        pending = left
 
 
 def _gradients(x: np.ndarray, z: np.ndarray, triangles: np.ndarray) -> np.ndarray:
@@ -205,7 +255,9 @@ def _locate(x: np.ndarray, nodes: np.ndarray, hull: LowerHull) -> np.ndarray:
     face = np.asarray(seed).reshape(len(x))
     walking = np.arange(len(x))
     for _ in range(_WALK):
-        lam = _barycentric(x[walking], corners[face[walking]])
+        with np.errstate(divide="ignore", invalid="ignore"):
+            lam = _barycentric(x[walking], corners[face[walking]])
+        lam[~np.isfinite(lam)] = -np.inf  # a sliver holds no point
         worst = np.argmin(lam, axis=1)
         inside = lam[np.arange(walking.size), worst] >= -_INSIDE
         found[walking[inside]] = face[walking[inside]]
@@ -218,7 +270,9 @@ def _locate(x: np.ndarray, nodes: np.ndarray, hull: LowerHull) -> np.ndarray:
     size = max(1, _BLOCK // len(t))
     for lo in range(0, walking.size, size):
         block = walking[lo : lo + size]
-        score = _barycentric(x[block, None, :], corners[None]).min(axis=-1)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            score = _barycentric(x[block, None, :], corners[None]).min(axis=-1)
+        score[~np.isfinite(score)] = -np.inf
         best = np.argmax(score, axis=1)
         inside = score[np.arange(block.size), best] >= -_INSIDE
         found[block[inside]] = best[inside]
