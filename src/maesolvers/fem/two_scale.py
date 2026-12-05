@@ -76,8 +76,9 @@ def default_delta(h: float) -> float:
 
     The rate the paper chooses on the basis of its rates of convergence for
     classical solutions (Section 6.2: ``delta, theta ~ h^(1/2)`` for the
-    smooth Hessian, and likewise for the unbounded ``f``); it prints no
-    constant, and this is the rate with constant 1.
+    smooth Hessian, and likewise for the unbounded ``f``), with the
+    constant 1 of its general statement ``delta = h^alpha``, which no
+    printed number contradicts for this example.
 
     Parameters
     ----------
@@ -98,8 +99,10 @@ def default_theta(h: float) -> float:
     the number of points ``P`` of the paper's Tables 1 (top) and 2 at
     ``h = 2^-5`` to ``2^-8``: ``P = 4 floor(pi / (2 theta)) = 16, 24, 36,
     52``. ``sqrt(2) h`` is the diameter of the triangles of the box mesh.
-    The paper prints the rate only; the constant is read off ``P``
-    (``benchmarks/sources.md``).
+    The paper's general statement ``theta = h^beta`` reads as the constant
+    1, but ``theta = h^(1/2)`` gives ``P = 32, 48, 68, 100``, so the
+    constant is read off the printed ``P`` instead
+    (``benchmarks/two_scale.md``, Finding 5).
 
     Parameters
     ----------

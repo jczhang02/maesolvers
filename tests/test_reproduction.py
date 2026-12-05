@@ -393,8 +393,10 @@ def test_mixed_scheme_matches_chen_wan_lin_2018(case):
 # discontinuous Hessian T20: the L-infinity error at the vertices of the P1
 # mesh with h = 1/N, with the coarse scale delta of the paper's Figure 2 and
 # the angle step (sqrt(2) h)^(2/5) that gives its number of points
-# (benchmarks/two_scale.md). Exact at every printed N; the cheap ones are
-# pinned. Needs the fem extra.
+# (benchmarks/two_scale.md). Graded order of magnitude: every printed N agrees
+# to the printed digits only at the radius 6.45 h_7, not across the spread
+# 6.42 h_7 to 6.47 h_7 measured from the figure (Finding 2). N = 32 and 64
+# agree across that spread, so they are pinned. Needs the fem extra.
 NNZ2019_T20 = {32: 4.0e-3, 64: 1.9e-3}
 
 

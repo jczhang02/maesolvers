@@ -63,20 +63,21 @@ Since the discrete solution is unique, these change the number of Newton steps, 
 ## Source paper
 
 - R. H. Nochetto, D. Ntogkas, W. Zhang, "Two-scale method for the Monge-Ampere equation: convergence to the viscosity solution", Math. Comp. 88 (2019) 637-664, doi 10.1090/mcom/3353: the second differences (2.1), the discrete equation (2.4), discrete convexity, monotonicity and the comparison principle (Lemmas 2.2 to 2.4), existence and uniqueness (Lemma 3.1), the semi-smooth Newton method (Section 6.1), and Tables 1 and 2 on the smooth T1, T20 with its discontinuous Hessian, and T2 with its unbounded $f$.
+- R. H. Nochetto, D. Ntogkas, "Convergent two-scale filtered scheme for the Monge-Ampere equation", SIAM J. Sci. Comput. 41 (2019) B295-B319, doi 10.1137/18M1191634: the same operator as $T_{\varepsilon,m}$ (1.4), whose columns of Tables 1 and 4 repeat the Math. Comp. tables and add $h = 2^{-9}$ on T1 and T20.
 
-`benchmarks/sources.md`, section 11, transcribes the tables and the constants we read from them.
+`benchmarks/sources.md`, sections 11 and 12, transcribes the tables and the constants we read from them.
 
 ## Parameters
 
 | Part | Parameter | Default | Meaning |
 |---|---|---|---|
-| `TwoScale` | $n$ | $64$ | cells per side of the mesh over the bounding box, at least $2$ |
+| `TwoScale` | `n` | $64$ | cells per side of the mesh over the bounding box, at least $2$ |
 | `TwoScale` | `delta` | `None`: $h^{1/2}$ | the coarse scale $\delta$ of the second differences |
 | `TwoScale` | `theta` | `None`: $(\pi / 2) (\sqrt 2 h)^{1/2}$ | the angle between consecutive frames, below $\pi / 2$ |
 | `Newton` | `max_iter` | $50$ (`FETwoScale`: $200$) | most steps |
 | `Newton` | `tol` | $10^{-10}$ | largest residual, relative to $\max(1, \max \lvert f \rvert)$ |
 
-The defaults are the paper's choice for its smooth example, $\delta, \theta \approx h^{1/2}$, with the constant $1$ for $\delta$ and the constant of $\theta$ that gives the paper's number of points at $h = 2^{-5}$ to $2^{-8}$; $\sqrt 2 h$ is the diameter of the triangles.
+The defaults are the rates of the paper's smooth example, $\delta, \theta \approx h^{1/2}$: $\delta = h^{1/2}$ is its literal "$\delta = h^\alpha$", and $\theta$ takes the constant that gives the paper's number of points at $h = 2^{-5}$ to $2^{-8}$, since the literal $\theta = h^{1/2}$ gives twice as many (`benchmarks/two_scale.md`, Finding 5); $\sqrt 2 h$ is the diameter of the triangles.
 For its example with a discontinuous Hessian the paper takes $\delta = O(h^{4/5})$ and $\theta = O(h^{2/5})$; pass them as `delta` and `theta`, as `benchmarks/run_two_scale.py` does.
 `FETwoScale(n=n, delta=d, theta=t, tol=e)` is `Newton(scheme=TwoScale(n=n, delta=d, theta=t), max_iter=200, tol=e)`; it takes no `start`.
 `Result.info` holds `h`, `delta`, `theta`, `frames` ($D$), `points` ($4 D$), `residual_max` and `min_reach`, the smallest $\rho \delta / h$.
@@ -85,12 +86,13 @@ For its example with a discontinuous Hessian the paper takes $\delta = O(h^{4/5}
 
 - Only 2D, on a `Box` or a `Disk`, with a `Dirichlet` boundary: `solve` raises `UnsupportedProblemError` for a transport boundary (T12), a box in 3D (T9) or another domain such as an ellipse.
   The paper's method is defined in any dimension; the frames of `two_scale_directions` and the distance to the boundary are 2D here.
-- The constants of $\delta$ and $\theta$ are not in the paper, and the error depends on them: on T20 the rate $\delta = h^{4/5}$ with the constant $1$, a stencil $2$ to $3$ cells long, gives errors up to $3.5$ times those with the constant read off the paper's Figure 2 (`benchmarks/two_scale.md`, Finding 2).
+- The paper's literal scales, $\delta = h^\alpha$ and $\theta = h^\beta$, contradict its own number of points and Figure 2, so the constant of $\theta$, and of $\delta$ on T20, are read off those, and the error depends on them: on T20 the literal $\delta = h^{4/5}$, a stencil $2$ to $3$ cells long, gives errors up to $3.5$ times those with the constant read off Figure 2, and moving that constant by $0.15$% moves one of four errors off the printed digits (`benchmarks/two_scale.md`, Findings 2 and 5).
   The defaults suit smooth solutions; there is no rule that picks the constants from the problem.
 - `Result.node_hessian` is not a quantity of the method: P1 has no Hessian, so at an interior vertex it is the least-squares fit to the second differences along the $2 D$ directions (`fit_hessian` of the semi-Lagrangian scheme), NaN at the boundary vertices.
   On a convex function those differences overestimate the curvature between vertices ($I_h w \ge w$), so the fit can be off even on a quadratic, and where they are nearly all $0$ it can be indefinite; `evaluate`'s `nonconvex_fraction` and `eigmin` measure the fit.
 - $f$ must be finite and nonnegative at the interior vertices; `discretize` raises `ValueError` otherwise.
   On T2, where $f$ is infinite at the corner $(1, 1)$, a boundary vertex, the method runs, but the error falls at orders $0.53$ to $0.61$ and the Newton steps grow, to $33$ at $h = 2^{-8}$ (`benchmarks/two_scale.md`, Finding 3).
-- The cost is in locating the $4 D$ stencil ends of every vertex in the mesh, which `discretize` does once, and in the Newton steps' Krylov solves; a solve on T1 at $h = 2^{-8}$ takes about $70$ s on one thread (`benchmarks/two_scale.csv`).
+- The cost is in locating the $4 D$ stencil ends of every vertex in the mesh, which `discretize` does once, and in the Newton steps' Krylov solves; a solve on T1 takes about $17$ s at $h = 2^{-8}$ and $2$ minutes at $2^{-9}$ on one thread of a loaded server (`benchmarks/two_scale.csv`).
   The second differences are stored as a sparse matrix of $2 D (n - 1)^2$ rows and up to $7$ nonzeros each.
-- The filtered two-scale scheme of Nochetto and Ntogkas ("Convergent two-scale filtered scheme for the Monge-Ampere equation", SIAM J. Sci. Comput. 41 (2019) B295-B319) is not implemented.
+- The accurate operator and the filtered two-scale scheme of Nochetto and Ntogkas (SIAM J. Sci. Comput. 41 (2019) B295-B319) are not implemented; issue #130 proposes them.
+- On T1 at $h = 2^{-9}$ the error keeps falling at order $1$, where the SISC paper's saturates at $6.4 \times 10^{-4}$ (`benchmarks/two_scale.md`, Finding 6).
