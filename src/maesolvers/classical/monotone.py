@@ -43,7 +43,7 @@ from maesolvers.classical.schemes import Scheme
 from maesolvers.core._params import integer, positive
 from maesolvers.core.boundary import Dirichlet
 from maesolvers.core.domains import Box, Field
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import Problem, f_of_x
 from maesolvers.core.solver import Solution, UnsupportedProblemError
 
 _STENCILS: dict[int, tuple[int, int]] = {9: (2, 1), 17: (2, 2), 33: (2, 3), 19: (3, 1)}
@@ -725,7 +725,7 @@ class Monotone17(Scheme):
             available = np.asarray(full.all(axis=1))  # every direction of a frame
         else:
             available = np.ones((len(frames), (n - 1) ** dim), dtype=bool)
-        f = problem.f(nodes[interior])
+        f = f_of_x(problem)(nodes[interior])
         if not np.all(np.isfinite(f)) or np.any(f < 0):
             raise ValueError(
                 f"Monotone17 needs a finite f >= 0 at the interior nodes, and "

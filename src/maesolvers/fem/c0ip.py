@@ -35,7 +35,7 @@ from maesolvers.core._params import floats, integer, positive
 from maesolvers.core.boundary import Dirichlet
 from maesolvers.core.callbacks import Callback
 from maesolvers.core.domains import Box, Disk, Field
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import Problem, f_of_x
 from maesolvers.core.solver import Solution, Trace
 
 DEGREES: dict[int, tuple[int, ...]] = {2: (2, 3, 4), 3: (2,)}
@@ -167,7 +167,9 @@ class C0IP(Scheme):
         boundary = cast(Dirichlet, problem.boundary)
         mesh = domain_mesh(problem.domain, self.n)
         sigma = PENALTIES[problem.dim] if self.penalty is None else self.penalty
-        return penalty.Discretization(mesh, self.degree, sigma, problem.f, boundary.g)
+        return penalty.Discretization(
+            mesh, self.degree, sigma, f_of_x(problem), boundary.g
+        )
 
     def rhs(self, grid: Any) -> np.ndarray:
         """Return ``f`` at the nodes of the elements.

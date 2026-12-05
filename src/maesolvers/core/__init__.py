@@ -13,7 +13,9 @@ and :func:`target_density_gradient` the solvers that handle a target density;
 :class:`SupportFunction` lets :func:`support_function` take a target of
 your own. :func:`equation_forms` gives a problem's equation forms
 (:data:`EQUATION_FORMS`, ADR 0009), which a solver or part handles only if
-it declares them in ``forms`` (:class:`DeclaresForms`).
+it declares them in ``forms`` (:class:`DeclaresForms`); an :class:`RHS`
+``F(x, u, grad u)`` as a problem's ``f`` gives it the forms of its
+dependence, and :func:`f_of_x` narrows ``f`` to a function of ``x`` alone.
 """
 
 from maesolvers.core._params import boolean, floats, integer, nonnegative, positive
@@ -35,7 +37,15 @@ from maesolvers.core.domains import (
     HessianField,
     SupportFunction,
 )
-from maesolvers.core.problem import EQUATION_FORMS, Observable, Problem, equation_forms
+from maesolvers.core.problem import (
+    EQUATION_FORMS,
+    RHS,
+    Observable,
+    Problem,
+    RHSFunction,
+    equation_forms,
+    f_of_x,
+)
 from maesolvers.core.result import Result
 from maesolvers.core.solver import (
     DeclaresForms,
@@ -60,6 +70,7 @@ from maesolvers.core.transport import (
 
 __all__ = [
     "EQUATION_FORMS",
+    "RHS",
     "BoundaryCondition",
     "BoundaryDistance",
     "BoundarySampling",
@@ -80,6 +91,7 @@ __all__ = [
     "IterativeSolver",
     "Observable",
     "Problem",
+    "RHSFunction",
     "Result",
     "Solution",
     "Solver",
@@ -93,6 +105,7 @@ __all__ = [
     "check_part",
     "closest_boundary_point",
     "equation_forms",
+    "f_of_x",
     "floats",
     "integer",
     "integrate",

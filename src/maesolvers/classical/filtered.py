@@ -331,6 +331,22 @@ class Filtered(Scheme):
         """
         return self.accurate.supports(problem) and self.monotone.supports(problem)
 
+    def handled_forms(self) -> frozenset[str]:
+        """Return the equation forms that the class and both parts declare.
+
+        A form that a subclass declares but a part does not is left out, so
+        that :meth:`~maesolvers.core.solver.Solver.check` names it.
+
+        Returns
+        -------
+        frozenset of str
+        """
+        return (
+            super().handled_forms()
+            & self.accurate.handled_forms()
+            & self.monotone.handled_forms()
+        )
+
     def discretize(self, problem: Problem) -> FilteredGrid:
         """Discretise the problem with both parts and fix the filter width.
 

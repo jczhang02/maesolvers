@@ -37,6 +37,7 @@ from maesolvers.core import (
     Result,
     Transport,
     UnsupportedProblemError,
+    f_of_x,
 )
 from maesolvers.metrics import evaluate, shared_grid
 
@@ -70,6 +71,9 @@ def test_catalogue_is_keyed_by_t_id():
         "T26b",
         "T27",
         "T28",
+        "T32",
+        "T33",
+        "T35",
         "T39",
         "T40",
         "T46",
@@ -95,7 +99,7 @@ def test_every_problem_is_exported_at_the_top_level():
 @pytest.mark.parametrize("name", list(CATALOGUE))
 def test_fields_reject_points_of_the_wrong_dimension(name):
     problem = CATALOGUE[name]
-    fields = [problem.f, problem.exact]
+    fields = [f_of_x(problem), problem.exact]
     if isinstance(problem.boundary, Dirichlet):
         fields.append(problem.boundary.g)
     for field in filter(None, fields):
@@ -120,7 +124,15 @@ def test_every_problem_has_an_exact_solution_or_observables(name):
 
 @pytest.mark.parametrize(
     ("name", "dim"),
-    [("T1", 2), ("T9", 3), ("T10", 4), ("T2", 2), ("T22", 3), ("T28", 3)],
+    [
+        ("T1", 2),
+        ("T9", 3),
+        ("T10", 4),
+        ("T2", 2),
+        ("T22", 3),
+        ("T28", 3),
+        ("T35", 3),
+    ],
 )
 def test_unit_box_problems_have_their_dimension(name, dim):
     assert CATALOGUE[name].domain == Box((0,) * dim, (1,) * dim)
@@ -165,7 +177,7 @@ def test_spec_point_values(name, point, u, f):
     x = np.array(point)
     assert problem.exact is not None
     assert _close(problem.exact(x), u)
-    assert _close(problem.f(x), f)
+    assert _close(f_of_x(problem)(x), f)
 
 
 def test_spec_covers_the_shared_test_set():
@@ -272,6 +284,19 @@ HAND_VALUES = [
     # f = 3^(-3/4) / 16.
     ("T28", (0.48, 0.6, 0.64), 1.0 / 3.0, 1.0 / 16.0),
     ("T28", (1.0, 1.0, 1.0), 3.0**0.75 / 3.0, 3.0**-0.75 / 16.0),
+    # R = 2: at the origin u = -2, f = 4 / 16; at (1, 1), |x|^2 = 2, u = -sqrt 2,
+    # f = 4 / 4.
+    ("T32", (0.0, 0.0), -2.0, 0.25),
+    ("T32", (1.0, 1.0), -_SQRT2, 1.0),
+    # |x| = 1: u = 1, f = 50/27; at (1, 1), u = 2^(5/6), f = (50/27) 2^(-1/3).
+    ("T33", (0.6, 0.8), 1.0, 50.0 / 27.0),
+    ("T33", (1.0, 1.0), 2.0 ** (5.0 / 6.0), 50.0 / 27.0 * 2.0 ** (-1.0 / 3.0)),
+    # u = exp(|x|^2 / 3), f = (8/81) (3 + 2 |x|^2) exp(|x|^2): at the origin
+    # u = 1 and f = 24/81; at (1, 1, 1), |x|^2 = 3, u = e and f = (72/81) e^3;
+    # at (0.3, 0.4, 0), |x|^2 = 1/4, u = e^(1/12) and f = (28/81) e^(1/4).
+    ("T35", (0.0, 0.0, 0.0), 1.0, 24.0 / 81.0),
+    ("T35", (1.0, 1.0, 1.0), np.e, 72.0 / 81.0 * np.e**3),
+    ("T35", (0.3, 0.4, 0.0), np.exp(1.0 / 12.0), 28.0 / 81.0 * np.exp(0.25)),
     # u = |x|^4 and f = 48 |x|^4: on the unit circle, at the corner (1, 1)
     # of the square (|x|^2 = 2), and at (0.5, -0.5) (|x|^2 = 1/2); f vanishes
     # at the origin.
@@ -300,7 +325,7 @@ def test_hand_computed_values(name, point, u, f):
     x = np.array(point)
     assert problem.exact is not None
     assert problem.exact(x) == pytest.approx(u, rel=1e-12, abs=1e-15)
-    assert problem.f(x) == pytest.approx(f, rel=1e-12, abs=1e-15)
+    assert f_of_x(problem)(x) == pytest.approx(f, rel=1e-12, abs=1e-15)
 
 
 @pytest.mark.parametrize(
@@ -311,13 +336,14 @@ def test_hand_computed_values(name, point, u, f):
         ("T3c", (0.0, 0.0)),
         ("T22", (1.0,) * 3),
         ("T28", (0.0,) * 3),
+        ("T33", (0.0, 0.0)),
     ],
 )
 def test_f_is_infinite_at_its_singular_point(name, point):
     problem = CATALOGUE[name]
     assert problem.exact is not None
     with np.errstate(all="raise"):
-        assert problem.f(np.array(point)) == np.inf
+        assert f_of_x(problem)(np.array(point)) == np.inf
         assert np.isfinite(problem.exact(np.array(point)))
 
 
@@ -331,11 +357,14 @@ def test_f_and_exact_are_finite_on_the_shared_grid_away_from_singular_points(nam
         "T3c": (0, 0),
         "T22": (1, 1, 1),
         "T28": (0, 0, 0),
+        "T33": (0, 0),
     }.get(name)
     if singular is not None:
         grid = grid[np.any(grid != singular, axis=-1)]
     with np.errstate(all="raise"):
-        assert np.all(np.isfinite(problem.f(grid))) and np.all(problem.f(grid) >= 0)
+        assert np.all(np.isfinite(f_of_x(problem)(grid))) and np.all(
+            f_of_x(problem)(grid) >= 0
+        )
         if problem.exact is not None:
             assert np.all(np.isfinite(problem.exact(grid)))
 
@@ -409,7 +438,10 @@ def test_exact_solution_satisfies_the_equation(name):
     assert exact is not None
     scale = max(1.0, float(np.max(np.abs(exact(p)))))
     assert np.allclose(
-        _hessian_det(problem.exact, p), problem.f(p), rtol=1e-4, atol=1e-6 * scale**2
+        _hessian_det(problem.exact, p),
+        f_of_x(problem)(p),
+        rtol=1e-4,
+        atol=1e-6 * scale**2,
     )
 
 
@@ -589,7 +621,7 @@ def test_transport_mass_balance(name):
         y = y0 + (nodes + 1) * (y1 - y0) / 2
         w = np.outer(weights, weights) * (x1 - x0) * (y1 - y0) / 4
         p = np.stack(np.meshgrid(x, y, indexing="ij"), axis=-1)
-        integral = np.sum(w * problem.f(p))
+        integral = np.sum(w * f_of_x(problem)(p))
     else:
         assert isinstance(domain, Disk) and domain.center == (0.0, 0.0)
         r = (nodes + 1) / 2 * domain.radius
@@ -597,7 +629,7 @@ def test_transport_mass_balance(name):
         rr, tt = np.meshgrid(r, t, indexing="ij")
         p = np.stack([rr * np.cos(tt), rr * np.sin(tt)], axis=-1)
         w = (weights * domain.radius / 2 * r)[:, None] * (2 * np.pi / len(t))
-        integral = np.sum(w * problem.f(p))
+        integral = np.sum(w * f_of_x(problem)(p))
     assert integral == pytest.approx(area, rel=1e-10)
 
 

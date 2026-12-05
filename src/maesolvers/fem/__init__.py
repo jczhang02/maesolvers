@@ -11,16 +11,21 @@ function into the :class:`~maesolvers.core.solver.Solution` a solver's
 ``finalize`` returns, with the mesh vertices as the result's nodes and
 :func:`interpolant` as its ``u``.
 
-The C0 interior penalty method of Brenner-Gudi-Neilan-Sung 2011 is the
-first finite-element solver on it (:mod:`maesolvers.fem.c0ip`): the scheme
-:class:`C0IP`, the iteration :class:`MomentNewton` and the preset
-:class:`FEC0IP`.
+The methods built on it: :class:`TwoScale`, the two-scale scheme of Nochetto,
+Ntogkas and Zhang (2019) on P1 elements, and :class:`FETwoScale`, its preset
+under Newton (:mod:`maesolvers.fem.two_scale`);
+:mod:`maesolvers.fem.dean_glowinski`, the mixed P1 approximation of
+Dean-Glowinski 2006 (:class:`MixedP1`) with its two iterations,
+:class:`AugmentedLagrangian` and :class:`LeastSquaresSplitting`, and their
+presets :class:`FEAugmentedLagrangian` and :class:`FELeastSquares`; and the
+C0 interior penalty method of Brenner-Gudi-Neilan-Sung 2011
+(:mod:`maesolvers.fem.c0ip`): the scheme :class:`C0IP`, the iteration
+:class:`MomentNewton` and the preset :class:`FEC0IP`.
 
-Importing this package needs no scikit-fem: the solver classes import with
-numpy and scipy, so they can be configured and listed anywhere, and
-scikit-fem, in the ``fem`` extra, is imported when one of the functions
-above is first used or a solve starts, which raises an ImportError that names
-the extra without it.
+Importing this package needs no scikit-fem: scikit-fem, in the ``fem`` extra,
+is imported when one of the infrastructure's names is first used, or when a
+method discretises a problem or starts a solve, which raises an ImportError
+that names the extra without it.
 """
 
 from __future__ import annotations
@@ -29,6 +34,14 @@ import importlib
 from typing import TYPE_CHECKING, Any
 
 from maesolvers.fem.c0ip import C0IP, FEC0IP, MomentNewton
+from maesolvers.fem.dean_glowinski import (
+    AugmentedLagrangian,
+    FEAugmentedLagrangian,
+    FELeastSquares,
+    LeastSquaresSplitting,
+    MixedP1,
+)
+from maesolvers.fem.two_scale import FETwoScale, TwoScale
 
 if TYPE_CHECKING:
     from maesolvers.fem.functions import interpolant, solution
@@ -38,7 +51,14 @@ if TYPE_CHECKING:
 __all__ = [
     "C0IP",
     "FEC0IP",
+    "AugmentedLagrangian",
+    "FEAugmentedLagrangian",
+    "FELeastSquares",
+    "FETwoScale",
+    "LeastSquaresSplitting",
+    "MixedP1",
     "MomentNewton",
+    "TwoScale",
     "box_mesh",
     "disk_mesh",
     "domain_mesh",

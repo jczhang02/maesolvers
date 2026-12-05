@@ -63,6 +63,9 @@ __all__ = [
     "T26",
     "T27",
     "T28",
+    "T32",
+    "T33",
+    "T35",
     "T39",
     "T40",
     "T46",
@@ -412,6 +415,20 @@ def _t28_f(x: np.ndarray) -> np.ndarray:
         return _r2(x) ** -0.75 / 16.0
 
 
+# T35: Awanou 2015, Test 3, u = exp(|x|^2 / 3) on (0, 1)^3. The Hessian
+# u (2/3 I + 4/9 x x^T) has the eigenvalues 2/3 u (twice) and 2/3 u (1 + 2/3 |x|^2),
+# so f = (8/81) (3 + 2 |x|^2) u^3.
+
+
+def _t35_exact(x: np.ndarray) -> np.ndarray:
+    return np.exp(_r2(x) / 3.0)
+
+
+def _t35_f(x: np.ndarray) -> np.ndarray:
+    r2 = _r2(x)
+    return 8.0 / 81.0 * (3.0 + 2.0 * r2) * np.exp(r2)
+
+
 # T39, T40: Feng-Jensen 2017, Section 8, on the union of the unit disk and
 # the unit square.
 
@@ -711,6 +728,39 @@ T28 = _dirichlet(
     "and the definition are the survey's.",
 )
 
+T32 = _sphere_solution(
+    "T32",
+    2,
+    "u = -sqrt(R^2 - |x|^2) with R = 2 on (0, 1)^2, f = R^2 (R^2 - |x|^2)^(-2): "
+    "T2 made smooth, a larger radius keeping the sphere's rim away from the "
+    "corner (1, 1) (Dean-Glowinski 2006, Tables 2 and 6, which compute the "
+    "concave +sqrt(R^2 - |x|^2), and also R = sqrt 2 + 0.1 in Table 3). The "
+    "survey's T32 is the family of radii; this is its R = 2. From the survey; "
+    "the shared test-set specification does not define it yet.",
+    radius2=4.0,
+)
+
+T33 = _power_solution(
+    "T33",
+    _unit_box(2),
+    5.0 / 6.0,
+    "u = |x|^(5/3), f = (50/27) |x|^(-2/3), which blows up at the corner (0, 0) "
+    "but less than T3's, so u is in W^(2,p) for p < 6 (Dean-Glowinski 2006, "
+    "Table 8, the fourth least-squares test). From the survey; the shared "
+    "test-set specification does not define it yet.",
+)
+
+T35 = _dirichlet(
+    "T35",
+    _unit_box(3),
+    _t35_f,
+    _t35_exact,
+    "Smooth 3D solution u = exp(|x|^2 / 3) on (0, 1)^3, f = (8/81) (3 + 2 |x|^2) "
+    "exp(|x|^2), the exponent a third where T9's is a half (Awanou 2015, Test 3). "
+    "Not in the shared test-set specification yet: the id and the definition are "
+    "the survey's.",
+)
+
 T39 = _dirichlet(
     "T39",
     DiskUnionSquare(),
@@ -773,6 +823,9 @@ CATALOGUE: Mapping[str, Problem] = MappingProxyType(
             T26b,
             T27,
             T28,
+            T32,
+            T33,
+            T35,
             T39,
             T40,
             T46,

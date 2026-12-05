@@ -45,11 +45,21 @@ README = HERE.parent / "README.md"
 
 N = 361
 """The classical grid: the largest N the papers print in 2D."""
-GRIDS: dict[tuple[str, str], int] = {("FDMonotone", "T9"): 31, ("FEC0IP", "T9"): 16}
+GRIDS: dict[tuple[str, str], int] = {
+    ("FDMonotone", "T9"): 31,
+    ("SplineElement", "T1"): 16,
+    ("SplineElement", "T2"): 16,
+    ("SplineElement", "T20"): 16,
+    ("SplineElement", "T9"): 2,
+    ("FEC0IP", "T9"): 16,
+}
 """The classical pairs that run on another grid than :data:`N`: ``FDMonotone`` on
 T9, the 19-point scheme, at the largest N of the 3D paper table (31 cells,
 about a minute; 361 cells are 46 million unknowns, too many for its direct
-factorisations); ``FEC0IP`` on T9 at ``1/h = 16`` of Brenner-Neilan 2012,
+factorisations); ``SplineElement``, quintic splines, at the smallest h of the
+paper's tables for its configuration, 1/16 in 2D (Table 2) and 1/2 in 3D
+(Tables 6 and 7): 361 cells would be 3.3 million unknowns in 2D;
+``FEC0IP`` on T9 at ``1/h = 16`` of Brenner-Neilan 2012,
 Table 1 (35,937 unknowns with quadratic elements; 361 cells would be 377
 million): at the table's largest, 20 cells, one Newton step took 684 s on
 a100server, and from 8 cells on the second stage of the schedule does not

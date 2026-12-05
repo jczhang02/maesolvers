@@ -1,6 +1,6 @@
 # C0 interior penalty method: published versus ours
 
-Papers: Brenner, Gudi, Neilan, Sung, Math. Comp. 80 (2011), Tables 1 to 3 in 2D, and Brenner, Neilan, ESAIM: M2AN 46 (2012), Tables 1 to 5 in 3D; `sources.md`, sections 11 and 12, transcribes them with their conventions, checked against the page images.
+Papers: Brenner, Gudi, Neilan, Sung, Math. Comp. 80 (2011), Tables 1 to 3 in 2D, and Brenner, Neilan, ESAIM: M2AN 46 (2012), Tables 1 to 5 in 3D; `sources.md`, sections 15 and 16, transcribes them with their conventions, checked against the page images.
 Both solve the $C^0$ interior penalty equations with Lagrange elements of degree $k$ in COMSOL, by Newton's method through the vanishing moment continuation from $u = \lvert x \rvert^2$, with $\sigma = 100$ in 2D and $150$ in 3D; they print $h$ but not the mesh, except for the cell counts of the 3D Table 2.
 
 Ours: `FEC0IP(n=n, degree=k)`, the preset `MomentNewton(scheme=C0IP(n=n, degree=k))` with the papers' penalty and schedule (its defaults), on the structured mesh of `domain_mesh`: $n = 1/h$ cells per side of the unit square or cube (ADR 0001), each split into $2$ triangles or $6$ tetrahedra, and on the unit disk rings $2/n$ apart, $n = 2/h$, a polygon inscribed in the circle; the method is in [`docs/methods/c0ip.md`](../docs/methods/c0ip.md).
