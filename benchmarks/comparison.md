@@ -36,7 +36,8 @@ README's section "Comparison" shows the tables; this file says how they were mad
 
 - Classical presets: one run on $n = 361$ cells per side, the largest $N$ the papers print in 2D (test-set specification, Section 2; ADR 0001), so $h = 1/361$ on the unit square and $h = 2/361$ on the disk of T8 and on the square $[-1, 1]^2$ in which `FDTransport` embeds the disk of T12.
   The error is taken at the preset's own nodes, the literature's practice.
-  Four pairs run on other grids, `GRIDS` in `comparison.py`: `FDMonotone` on T9 at $n = 31$, the largest $N$ of the 3D paper table (SIAM Table 4), with $h = 1/n$ and $27000$ unknowns, a minute on one thread; $n = 361$ would be $46656000$ unknowns for a scheme that factorises a 3D Laplacian at every Newton step.
+  Eight pairs run on other grids, `GRIDS` in `comparison.py`: `FDMonotone` on T9 at $n = 31$, the largest $N$ of the 3D paper table (SIAM Table 4), with $h = 1/n$ and $27000$ unknowns, a minute on one thread; $n = 361$ would be $46656000$ unknowns for a scheme that factorises a 3D Laplacian at every Newton step.
+  `SplineElement` on T1, T2 and T20 at $n = 16$ and on T9 at $n = 2$, the smallest $h$ of the paper's tables for its configuration (its docstring in `comparison.py`).
   And `FEVanishingMoment` on T1, T2 and T20 at $n = 111$, the paper's finest mesh ($h = 0.009$, `feng_neilan.md`), with $111109$ unknowns, $4413$ s to $4796$ s on one thread on a loaded server; the Argyris space on $n$ cells has $6 (n + 1)^2 + 3 n^2 + 2 n$ degrees of freedom, about $1.18 \times 10^6$ at $n = 361$, and each Newton step factorises its Jacobian.
 - Neural presets: seeds $0$ to $9$ with every other setting at the preset's default (ADR 0008); the error is taken on the shared evaluation grid ($201 \times 201$ in 2D, $51^3$ for T9, $21^4$ for T10).
   A cell gives the median and the $5$% to $95$% band of the max error over the seeds, then the number of successful seeds.

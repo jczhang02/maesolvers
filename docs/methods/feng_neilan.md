@@ -62,7 +62,7 @@ Then $u_h^\varepsilon$ differs from $u$ by a multiple of $\varepsilon$ in $L^\in
 
 - X. Feng, M. Neilan, "Analysis of Galerkin methods for the fully nonlinear Monge-Ampere equation", J. Sci. Comput. 47 (2011) 303-327, DOI 10.1007/s10915-010-9439-1: the regularised problem (eqs. (1.7) to (1.9)), the Galerkin form (2.5) and the error analysis of Section 4, and Section 5, Tables 1 to 3, on T1 (Test 1a and Test 4), T25 (Test 1b and Test 3a) and the manufactured Tests 2a and 2b.
 
-`benchmarks/sources.md`, section 14, transcribes the tables.
+`benchmarks/sources.md`, section 15, transcribes the tables.
 
 ## Parameters
 

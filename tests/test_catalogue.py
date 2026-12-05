@@ -70,6 +70,7 @@ def test_catalogue_is_keyed_by_t_id():
         "T28",
         "T32",
         "T33",
+        "T35",
         "T39",
         "T40",
         "T46",
@@ -120,7 +121,15 @@ def test_every_problem_has_an_exact_solution_or_observables(name):
 
 @pytest.mark.parametrize(
     ("name", "dim"),
-    [("T1", 2), ("T9", 3), ("T10", 4), ("T2", 2), ("T22", 3), ("T28", 3)],
+    [
+        ("T1", 2),
+        ("T9", 3),
+        ("T10", 4),
+        ("T2", 2),
+        ("T22", 3),
+        ("T28", 3),
+        ("T35", 3),
+    ],
 )
 def test_unit_box_problems_have_their_dimension(name, dim):
     assert CATALOGUE[name].domain == Box((0,) * dim, (1,) * dim)
@@ -264,6 +273,12 @@ HAND_VALUES = [
     # |x| = 1: u = 1, f = 50/27; at (1, 1), u = 2^(5/6), f = (50/27) 2^(-1/3).
     ("T33", (0.6, 0.8), 1.0, 50.0 / 27.0),
     ("T33", (1.0, 1.0), 2.0 ** (5.0 / 6.0), 50.0 / 27.0 * 2.0 ** (-1.0 / 3.0)),
+    # u = exp(|x|^2 / 3), f = (8/81) (3 + 2 |x|^2) exp(|x|^2): at the origin
+    # u = 1 and f = 24/81; at (1, 1, 1), |x|^2 = 3, u = e and f = (72/81) e^3;
+    # at (0.3, 0.4, 0), |x|^2 = 1/4, u = e^(1/12) and f = (28/81) e^(1/4).
+    ("T35", (0.0, 0.0, 0.0), 1.0, 24.0 / 81.0),
+    ("T35", (1.0, 1.0, 1.0), np.e, 72.0 / 81.0 * np.e**3),
+    ("T35", (0.3, 0.4, 0.0), np.exp(1.0 / 12.0), 28.0 / 81.0 * np.exp(0.25)),
     # u = |x|^4 and f = 48 |x|^4: on the unit circle, at the corner (1, 1)
     # of the square (|x|^2 = 2), and at (0.5, -0.5) (|x|^2 = 1/2); f vanishes
     # at the origin.

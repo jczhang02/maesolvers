@@ -1,6 +1,6 @@
 # Published finite-difference benchmarks for the Monge-Ampere equation
 
-This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, section 10 the curves of a paper that prints figures only, sections 11 and 12 the tables of the two-scale method on finite elements, section 13 the tables of a mixed finite-element method, and section 14 the finite-element tables of Feng-Neilan 2011.
+This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, section 10 the curves of a paper that prints figures only, sections 11 and 12 the tables of the two-scale method on finite elements, section 13 the tables of a mixed finite-element method, section 14 the tables of a spline element (finite-element) method, and section 15 the finite-element tables of Feng-Neilan 2011.
 Most of the 2D Dirichlet tables share two problems, $\det D^2 u = f$ on $(0,1)^2$ with Dirichlet data from the exact solution:
 solution (a), T1: $u = \exp(\lvert x \rvert^2 / 2)$, $f = (1 + \lvert x \rvert^2) \exp(\lvert x \rvert^2)$;
 solution (b), T2: $u = -\sqrt{2 - \lvert x \rvert^2}$, $f = 2 (2 - \lvert x \rvert^2)^{-2}$, gradient unbounded at the corner $(1,1)$.
@@ -1155,7 +1155,107 @@ Table 8, fourth least-squares test (T33, $\psi = \lvert x \rvert^{5/3}$, $f = \f
 | $1/64$ | $0.01$ | $477$ | $0.5778 \times 10^{-3}$ | $0.3399 \times 10^{-3}$ |
 | $1/64$ | $0.005$ | $1096$ | $0.3455 \times 10^{-3}$ | $0.8880 \times 10^{-4}$ |
 
-## 14. Feng, Neilan, J. Sci. Comput. (2011)
+## 14. Awanou, BIT Numer. Math. (2015)
+
+G. Awanou, "Spline element method for Monge-Ampere equations", BIT Numer. Math. 55 (2015) 625-646, doi 10.1007/s10543-014-0524-y; preprint arXiv:1012.1775v2.
+Read: local journal PDF (Zotero item RJ9NFR53, attachment UC6KFAD3) and the arXiv preprint (item VCCSB2BR, attachment J3F7DQ2E); the tables below were checked against rendered images of pp. 641-644.
+Our values next to these are in `awanou_splines.md`.
+
+Method (Sections 4.1 to 4.3): the spline element method, piecewise polynomials of degree $d$ in Bernstein-Bezier form whose continuity, smoothness and boundary conditions are linear constraints $R c = G$ on the coefficients, solved with the discrete equations by an augmented Lagrangian iteration with "$\mu$ in the order of $10^{-5}$" and an unstated matrix $M$.
+The load of $\int f v$ is printed as $M F$ with $F$ "the spline interpolant of $f$"; the boundary data $g_h$ is "the natural interpolant in $V_h$ of a smooth extension of $g$".
+Iterations: the vanishing moment problem $-\varepsilon \Delta^2 u + \det D^2 u = f$, $u = g$ and $\Delta u = \varepsilon^2$ on $\partial \Omega$, by Newton's method (3), $\varepsilon = 0$ giving Newton's method for (2); and the subharmonicity preserving iterations (21), $\Delta u^{k+1} = ((\Delta u^k)^n + a (f - \det D^2 u^k))^{1/n}$ with $a = n^n$ (the natural iteration (22)), $a = 2$ in 2D (BFO, (24)) and $a = 9$ in 3D ((26)).
+Start (Section 4.3): for (21), the solution of $\Delta u = n^n f^{1/n}$, as both the journal and the preprint print it; for the vanishing moment method, of $-\varepsilon \Delta^2 u + \Delta u = n f^{1/n}$.
+No stopping rule is printed.
+
+Meshes: in 2D the unit square is divided into squares of side $h$, "each square divided into two triangles by the diagonal with negative slope" (Section 4.4); in 3D the unit cube is divided into six tetrahedra (Domain 1) or twelve (Domain 2), a partition $T_1$, refined uniformly "following a strategy introduced in [2] similar to the one of [47]" (Ong 1994) into $T_k$.
+The paper does not say which six tetrahedra; Kuhn's six around a diagonal, refined by Ong's or Bey's red refinement, are the Kuhn mesh with $2^{k-1}$ cells per side, $h = 2^{1-k}$.
+Grid: $h$ is the side of the squares or cubes, $h = 1/n$ with $n$ cells per side (ADR 0001).
+Norms: the $L^2$, $H^1$ and $H^2$ norms of $u - u_h$ (Section 2 defines the $H^m$ norm as the full norm, the sum over the derivatives of order up to $m$); Tables 1 and 2 use "Lagrange finite elements", the $C^0$ splines, and Tables 3 to 7 $C^1$ splines.
+Iterations: "It" is the number of iterations.
+
+Problems:
+Test 1 is T1 on $(0,1)^2$;
+Test 2 is T2 on $(0,1)^2$;
+Test 3 is $u = e^{\lvert x \rvert^2/3}$, $f = \tfrac{8}{81} (3 + 2 \lvert x \rvert^2) e^{\lvert x \rvert^2}$ on $(0,1)^3$, T35 in the catalogue (not in the shared test set);
+Test 4 is $f = 0$, $g = \lvert x - (1/2, 1/2, 1/2) \rvert$ on $(0,1)^3$ (Domain 2, Figure 3 only).
+The survey's row T63 is a 2D cone, $u = \lvert x \rvert$ or $\lvert x - x_0 \rvert$ in the plane, while Test 4 is 3D, so the paper prints no table for T63.
+
+### Table 1, BFO iteration (24), Test 1, Lagrange elements, $d = 5$
+
+| $h$ | It | $L^2$ | rate | $H^1$ | rate |
+|---|---|---|---|---|---|
+| $1/2$ | $35$ | $1.3558 \times 10^{-5}$ | | $1.1212 \times 10^{-4}$ | |
+| $1/4$ | $36$ | $9.2704 \times 10^{-7}$ | $3.87$ | $5.5654 \times 10^{-6}$ | $4.33$ |
+| $1/8$ | $35$ | $5.8359 \times 10^{-8}$ | $3.99$ | $3.0329 \times 10^{-7}$ | $4.20$ |
+| $1/16$ | $35$ | $3.6861 \times 10^{-9}$ | $3.98$ | $1.8180 \times 10^{-8}$ | $4.06$ |
+
+### Table 2, natural iteration (22), Test 1, Lagrange elements, $d = 5$
+
+| $h$ | It | $L^2$ | rate | $H^1$ | rate |
+|---|---|---|---|---|---|
+| $1/2$ | $14$ | $3.4383 \times 10^{-6}$ | | $8.8363 \times 10^{-5}$ | |
+| $1/4$ | $17$ | $1.1022 \times 10^{-7}$ | $4.96$ | $3.1305 \times 10^{-6}$ | $4.82$ |
+| $1/8$ | $18$ | $7.5096 \times 10^{-9}$ | $3.87$ | $1.0762 \times 10^{-7}$ | $4.86$ |
+| $1/16$ | $18$ | $4.9561 \times 10^{-10}$ | $3.92$ | $4.1682 \times 10^{-9}$ | $4.69$ |
+
+### Table 3, vanishing moment methodology, Test 2, $d = 5$
+
+| $h$ | $L^2$, $\varepsilon = 10^{-3}$ | $H^1$, $\varepsilon = 10^{-3}$ | $L^2$, $\varepsilon = 10^{-2}$ | $H^1$, $\varepsilon = 10^{-2}$ |
+|---|---|---|---|---|
+| $1/2$ | $7.6680 \times 10^{-3}$ | $7.4491 \times 10^{-2}$ | $7.8254 \times 10^{-3}$ | $9.3184 \times 10^{-2}$ |
+| $1/4$ | $1.4536 \times 10^{-3}$ | $3.9244 \times 10^{-2}$ | $1.0646 \times 10^{-2}$ | $9.5201 \times 10^{-2}$ |
+| $1/8$ | $9.8727 \times 10^{-3}$ | $2.5112 \times 10^{-1}$ | $1.1306 \times 10^{-2}$ | $9.6154 \times 10^{-2}$ |
+| $1/16$ | $5.6819 \times 10^{-3}$ | $2.4927 \times 10^{-1}$ | $1.1500 \times 10^{-2}$ | $9.1336 \times 10^{-2}$ |
+| $1/32$ | $1.9830 \times 10^{4}$ | $1.1812 \times 10^{6}$ | $1.1625 \times 10^{-2}$ | $8.7785 \times 10^{-2}$ |
+| $1/64$ | | | $1.1681 \times 10^{-2}$ | $8.5632 \times 10^{-2}$ |
+
+The table prints no iteration counts; Figure 1 plots them against $d$ at $h = 1/2$.
+
+### Table 4, Newton's method (top) and the BFO iteration (24) (bottom), Test 2, $d = 3$
+
+| $h$ | It, Newton | $L^2$, Newton | $H^1$, Newton | It, BFO | $L^2$, BFO | $H^1$, BFO |
+|---|---|---|---|---|---|---|
+| $1/2$ | $6$ | $2.1954 \times 10^{-2}$ | $1.6409 \times 10^{-1}$ | $50$ | $2.3921 \times 10^{-1}$ | $1.1900$ |
+| $1/4$ | $5$ | $3.6097 \times 10^{-3}$ | $6.1405 \times 10^{-2}$ | $159$ | $1.2585 \times 10^{-1}$ | $7.1292 \times 10^{-1}$ |
+| $1/8$ | $6$ | $1.0685 \times 10^{-3}$ | $4.0978 \times 10^{-2}$ | $151$ | $1.0341 \times 10^{-1}$ | $6.4299 \times 10^{-1}$ |
+| $1/16$ | $3$ | $5.0838 \times 10^{-3}$ | $2.8048 \times 10^{-1}$ | $160$ | $9.6031 \times 10^{-2}$ | $6.2088 \times 10^{-1}$ |
+| $1/32$ | $2$ | $2.5797 \times 10^{3}$ | $2.2688 \times 10^{5}$ | $199$ | $9.4551 \times 10^{-2}$ | $6.2453 \times 10^{-1}$ |
+| $1/64$ | $1$ | $1.8452 \times 10^{4}$ | $3.5922 \times 10^{6}$ | $8$ | $1.6977 \times 10^{-2}$ | $2.2925 \times 10^{-1}$ |
+
+The table prints $h$ as $1/2^1$ to $1/2^6$; the $L^2$ entry of BFO at $h = 1/8$ is printed with a doubled "$\times$".
+
+### Tables 5 and 6, Newton's method, Test 3, Domain 1, on $T_1$ ($h = 1$) and $T_2$ ($h = 1/2$)
+
+| $h$ | $d$ | It | $L^2$ | $H^1$ | $H^2$ |
+|---|---|---|---|---|---|
+| $1$ | $3$ | $1$ | $1.2338 \times 10^{-2}$ | $7.6984 \times 10^{-2}$ | $4.4411 \times 10^{-1}$ |
+| $1$ | $4$ | $3$ | $1.6289 \times 10^{-3}$ | $1.4719 \times 10^{-2}$ | $1.3983 \times 10^{-1}$ |
+| $1$ | $5$ | $4$ | $1.5333 \times 10^{-3}$ | $8.7312 \times 10^{-3}$ | $6.0412 \times 10^{-2}$ |
+| $1$ | $6$ | $5$ | $1.2324 \times 10^{-4}$ | $9.7171 \times 10^{-4}$ | $1.0584 \times 10^{-2}$ |
+| $1/2$ | $3$ | $1$ | $3.1739 \times 10^{-3}$ | $2.3005 \times 10^{-2}$ | $2.4496 \times 10^{-1}$ |
+| $1/2$ | $4$ | $7$ | $3.2786 \times 10^{-4}$ | $3.5626 \times 10^{-3}$ | $5.2079 \times 10^{-2}$ |
+| $1/2$ | $5$ | $5$ | $2.4027 \times 10^{-5}$ | $3.9210 \times 10^{-4}$ | $8.8868 \times 10^{-3}$ |
+| $1/2$ | $6$ | $6$ | $1.3821 \times 10^{-6}$ | $2.2369 \times 10^{-5}$ | $6.0918 \times 10^{-4}$ |
+
+Each table ends with a fitted rate in $d$: on $T_1$, $0.18 \times 0.25^{d-1}$, $4.58 \times 0.25^{d}$ and $59.96 \times 0.3^{d+1}$; on $T_2$, $0.65 \times 0.075^{d-1}$, $28.96 \times 0.1^{d}$ and $849.85 \times 0.14^{d+1}$.
+
+### Table 7, robustness of the vanishing moment methodology, Test 3, Domain 1 on $T_2$, $h = 1/2$, $d = 5$
+
+| $\varepsilon$ | $L^2$ | $H^1$ | $H^2$ |
+|---|---|---|---|
+| $10^{-1}$ | $6.6870 \times 10^{-2}$ | $3.9292 \times 10^{-1}$ | $2.8852$ |
+| $10^{-2}$ | $1.8832 \times 10^{-2}$ | $1.3137 \times 10^{-1}$ | $1.5882$ |
+| $10^{-3}$ | $2.4237 \times 10^{-3}$ | $2.5273 \times 10^{-2}$ | $5.3206 \times 10^{-1}$ |
+| $10^{-4}$ | $2.5661 \times 10^{-4}$ | $3.2633 \times 10^{-3}$ | $7.9936 \times 10^{-2}$ |
+| $10^{-5}$ | $3.1058 \times 10^{-5}$ | $5.0367 \times 10^{-4}$ | $1.2543 \times 10^{-2}$ |
+| $10^{-6}$ | $2.3519 \times 10^{-5}$ | $3.9165 \times 10^{-4}$ | $8.9744 \times 10^{-3}$ |
+| $10^{-7}$ | $2.3964 \times 10^{-5}$ | $3.9193 \times 10^{-4}$ | $8.8921 \times 10^{-3}$ |
+| $10^{-10}$ | $2.4027 \times 10^{-5}$ | $3.9210 \times 10^{-4}$ | $8.8868 \times 10^{-3}$ |
+| $0$ | $2.4027 \times 10^{-5}$ | $3.9210 \times 10^{-4}$ | $8.8868 \times 10^{-3}$ |
+
+Figure 1 (iterations against $d$ for Test 2) and Figure 3 (Test 4 by iteration (26), Domain 2 on $T_3$, $h = 1/8$, $d = 5$, $r = 1$) print no numbers.
+
+## 15. Feng, Neilan, J. Sci. Comput. (2011)
 
 X. Feng, M. Neilan, "Analysis of Galerkin methods for the fully nonlinear Monge-Ampere equation", J. Sci. Comput. 47 (2011) 303-327, DOI 10.1007/s10915-010-9439-1.
 Read: local journal PDF (Zotero item SQME7R4K, attachment 642FT9UK); every value below was read from the text layer and checked against rendered images of pp. 321, 322 and 326 (PDF pages 19, 20 and 24).

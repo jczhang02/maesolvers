@@ -47,6 +47,10 @@ N = 361
 """The classical grid: the largest N the papers print in 2D."""
 GRIDS: dict[tuple[str, str], int] = {
     ("FDMonotone", "T9"): 31,
+    ("SplineElement", "T1"): 16,
+    ("SplineElement", "T2"): 16,
+    ("SplineElement", "T20"): 16,
+    ("SplineElement", "T9"): 2,
     ("FEVanishingMoment", "T1"): 111,
     ("FEVanishingMoment", "T2"): 111,
     ("FEVanishingMoment", "T20"): 111,
@@ -54,8 +58,11 @@ GRIDS: dict[tuple[str, str], int] = {
 """The classical pairs that run on another grid than :data:`N`: ``FDMonotone`` on
 T9, the 19-point scheme, at the largest N of the 3D paper table (31 cells,
 about a minute; 361 cells are 46 million unknowns, too many for its direct
-factorisations); ``FEVanishingMoment`` at the paper's finest mesh, ``h = 0.009``
-(111 cells, 112 thousand Argyris unknowns, each of its Newton steps a sparse LU
+factorisations); ``SplineElement``, quintic splines, at the smallest h of the
+paper's tables for its configuration, 1/16 in 2D (Table 2) and 1/2 in 3D
+(Tables 6 and 7): 361 cells would be 3.3 million unknowns in 2D;
+``FEVanishingMoment`` at the paper's finest mesh, ``h = 0.009`` (111 cells,
+112 thousand Argyris unknowns, each of its Newton steps a sparse LU
 factorisation of half a minute or more on one thread; 361 cells are 1.2
 million unknowns)."""
 SEEDS = tuple(range(10))
