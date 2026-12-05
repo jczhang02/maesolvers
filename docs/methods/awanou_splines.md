@@ -1,6 +1,6 @@
 # Spline element method
 
-The spline element method of Awanou (2015) discretises $\det D^2 u = f$ with piecewise polynomials of degree $d$ in Bernstein-Bezier form on a simplicial mesh, $C^0$ or $C^1$ across the facets, and solves the discrete equations by Newton's method for the vanishing moment problem or by the subharmonicity preserving iterations.
+The spline element method of Awanou (2015, [Source paper](#source-paper)) discretises $\det D^2 u = f$ with piecewise polynomials of degree $d$ in Bernstein-Bezier form on a simplicial mesh, $C^0$ or $C^1$ across the facets, and solves the discrete equations by Newton's method for the vanishing moment problem or by the subharmonicity preserving iterations.
 maesolvers ships the space as the scheme `SplineSpace`, the two iterations as `VanishingMomentNewton` and `SubharmonicIteration`, and the preset `SplineElement`, the natural iteration on $C^0$ quintics, the configuration of the paper's Table 2 (ADR 0004).
 They live in `maesolvers.fem.splines`, need numpy and scipy, and scikit-fem (the `fem` extra) to mesh; the classes import without it.
 Reproduction: [`benchmarks/awanou_splines.md`](../../benchmarks/awanou_splines.md).
@@ -75,6 +75,13 @@ Both iterations record why they stopped in `info["stop"]`: `"converged"`, `"max_
 
 The result's `u` is a `SplineFunction`: it evaluates the spline, its gradient and its Hessian at any points (outside the box with the polynomial of the nearest boundary cell) and its `errors(exact, gradient, hessian)` integrates the $L^2$, $H^1$ and $H^2$ errors cell by cell, the $H^m$ norms full norms as in the paper.
 `nodes` are the mesh vertices, `node_hessian` the cell Hessians averaged at each vertex, weighted by volume.
+
+## Source paper
+
+- G. Awanou, "Spline element method for Monge-Ampere equations", BIT Numer. Math. 55 (2015) 625-646, doi 10.1007/s10543-014-0524-y; arXiv 1012.1775 (v2, 2013): the discrete problem (2) and Newton's method in the vanishing moment methodology (3) (Section 1), the full $H^m$ norms (Section 2), the spline element method with its constraints and augmented Lagrangian iteration (Section 4.1), the subharmonicity preserving iterations (21), (22), (24) and (26) (Section 4.2), the starts (Section 4.3), Tables 1 to 4 on its Tests 1 and 2, the catalogue's T1 and T2 (Section 4.4), and Tables 5 to 7 on its Test 3, T35 (Section 4.5).
+- M.-J. Lai, L. L. Schumaker, *Spline Functions on Triangulations*, Cambridge University Press (2007): the $C^1$ conditions across a facet (Theorem 2.28).
+
+`benchmarks/sources.md`, section 11, transcribes Tables 1 to 7.
 
 ## Known limits
 
