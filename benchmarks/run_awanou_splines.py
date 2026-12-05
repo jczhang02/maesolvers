@@ -65,6 +65,7 @@ from maesolvers import (
     VanishingMomentNewton,
     tracking,
 )
+from maesolvers.core.problem import f_of_x
 from maesolvers.fem import bernstein
 from maesolvers.fem.splines import SplineGrid
 
@@ -207,7 +208,7 @@ class InterpolatedLoad(SplineSpace):
         lam = bernstein.domain_points(grid.dim, grid.degree)
         x = np.einsum("pk,ekd->epd", lam, grid.vertices[grid.cells])
         basis = bernstein.bernstein(lam, grid.degree)
-        values = np.asarray(problem.f(x), dtype=float)
+        values = np.asarray(f_of_x(problem)(x), dtype=float)
         coefficients = np.linalg.solve(basis, values.T).T
         grid.f = coefficients @ grid.value.T
         return grid

@@ -51,7 +51,7 @@ from maesolvers.core._params import integer, nonnegative, points, positive
 from maesolvers.core.boundary import Dirichlet
 from maesolvers.core.callbacks import Callback
 from maesolvers.core.domains import Box, Field
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import Problem, f_of_x
 from maesolvers.core.solver import Solution, Trace
 from maesolvers.fem import bernstein
 
@@ -509,7 +509,7 @@ class SplineSpace(Scheme):
         lam, weights = bernstein.simplex_quadrature(dim, order)
         table = bernstein.tables(lam, d)
         x = np.einsum("qk,ekd->eqd", lam, vertices[cells])
-        f = np.asarray(problem.f(x), dtype=float)
+        f = np.asarray(f_of_x(problem)(x), dtype=float)
         grid = SplineGrid(
             dim=dim,
             degree=d,
