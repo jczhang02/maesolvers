@@ -1,12 +1,12 @@
 # Comparison table: every preset on the shared test set
 
 The comparison table (GLOSSARY: 对比表) runs every preset of `maesolvers.SOLVERS` with its defaults on the shared test set T1, T2, T20, T8, T12, T9, T10, and measures each run with `evaluate` (ADR 0007).
-It carries no published numbers; those are in the reproduction tables (`standard_fd.md`, `monotone17.md`, `monotone19.md`, `hybrid.md`, `filtered.md`, `multigrid.md`, `bfo2014.md`, `chen_wan_lin2018.md`, `feng_jensen2017.md`, `ma_lbr.md`, `two_scale.md`, `kan.md`, `penalty_mlp.md`, `icnn.md`, `deep_ritz_splitting.md`, `dean_glowinski.md`).
+It carries no published numbers; those are in the reproduction tables (`standard_fd.md`, `monotone17.md`, `monotone19.md`, `hybrid.md`, `filtered.md`, `multigrid.md`, `bfo2014.md`, `chen_wan_lin2018.md`, `feng_jensen2017.md`, `ma_lbr.md`, `two_scale.md`, `kan.md`, `penalty_mlp.md`, `icnn.md`, `deep_ritz_splitting.md`, `dean_glowinski.md`, `c0ip.md`).
 README's section "Comparison" shows the tables; this file says how they were made and what they show.
 
 ## Receipt
 
-- `comparison.csv`, one row per run: one per classical preset and problem, one per neural preset, problem and seed, and one row with status `unsupported` and the reason for each pair a preset does not support ($213$ runs and $54$ unsupported pairs).
+- `comparison.csv`, one row per run: one per classical preset and problem, one per neural preset, problem and seed, and one row with status `unsupported` and the reason for each pair a preset does not support ($234$ runs and $68$ unsupported pairs).
   The columns are the fields of `evaluate`, the run's `converged`, `stop` (neural), `device`, `threads`, `cpu` (the CPU's model name), `commit` and `hparams` (the preset's `hparams` as JSON); `comparison.py` lists them and the statuses.
 - Written on a100server by `run_comparison.py` in one run of every preset at commit a717d42 on the branch of PR #76 (issue #34), clean checkout, in $5006$ s of wall time: `just remote-bg comparison-0-2 env CUDA_VISIBLE_DEVICES= python benchmarks/run_comparison.py --out /jczhang02/maesolvers-data/data/comparison-0.2.csv`, then copied here; its log is `/jczhang02/maesolvers-data/logs/comparison-0-2.log` on a100server. The rows of two presets removed since were dropped from the CSV; no run was repeated.
   The runs took $16$ worker processes, each with one CPU thread (`OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS` and torch's threads set to $1$), neural runs first, on a machine shared with other jobs.
@@ -26,6 +26,10 @@ README's section "Comparison" shows the tables; this file says how they were mad
 - The `FETwoScale` rows were added with the preset (issue #39), at commit 8b6fcc1 of the branch `feat/two-scale`, clean checkout: `just remote-bg two-scale-comparison python benchmarks/run_comparison.py --solvers FETwoScale --workers 8 --out /jczhang02/maesolvers-data/data/feat-two-scale-comparison.csv`, on a copy of this CSV, in about $5$ minutes of wall time, with the server's load average near $127$ on $128$ cores when it started; no other row was rerun, and every other row of the copy came back unchanged (Finding 12).
 - The `FEAugmentedLagrangian` and `FELeastSquares` rows were added with the presets (issue #40), at commit e4f660b of the branch `feat/dean-glowinski`, clean checkout: `just remote-bg dean-glowinski-comparison2 python benchmarks/run_comparison.py --solvers FEAugmentedLagrangian FELeastSquares --workers 8 --out /jczhang02/maesolvers-data/data/feat-dean-glowinski-comparison.csv`, on a copy of this CSV, in $2856$ s of wall time; no other row was rerun, and every other row of the copy came back unchanged (Finding 13).
   A first run at commit 66f01a3, when `FELeastSquares` stopped on $\lVert D^2_h u - p \rVert_h \le 10^{-6}$ instead of on the speed of its flow, finished T1 and T8 for both presets and was stopped; its runs are in the same experiments, the four unfinished ones marked `KILLED`.
+- The `FEC0IP` rows were added with the preset (issue #37), on the branch `feat/c0-interior-penalty`, clean checkouts: T1, T2, T20 and T8, with the unsupported T12 and T10, at commit b0bf668, and T9 at 025db41, after `GRIDS` moved it to $n = 16$; no commit between them changes `src/`, and the rows predate the branch's merge of main (e2a3c6c).
+  Each part ran in its own session on its own copy of this CSV, so that a part that ends does not wait for the others: `just remote-bg c0ip-cmp-a python benchmarks/run_comparison.py --solvers FEC0IP --problems T1 T8 T12 T10 --workers 4 --out /jczhang02/maesolvers-data/data/feat-c0-interior-penalty-comparison-a.csv`, and the sessions `c0ip-cmp-t2`, `c0ip-cmp-t20` and `c0ip-cmp-t9` with `--problems T2`, `T20` and `T9`, `--workers 1` and the copies `-t2`, `-t20` and `-t9`; the longest, <!-- T2 PART -->.
+  No other row was rerun, and every other row of the four copies came back unchanged (Finding 14).
+  Two first launches of all five problems in one session, at 6ca6501, with the old factorisation order of `c0ip.md` (Finding 6), and at b0bf668, with T9 at $n = 20$, were stopped; their runs are in the same experiments, marked `KILLED`.
 - Every run is one MLflow run in the experiment `maesolvers-<preset in lower case>-<problem>` (for example `maesolvers-fdnewton-T1`, `maesolvers-dirichleticnn-T9`), named `comparison n=361` or `comparison seed=<s>` and tagged `benchmark=comparison`; the neural runs carry their training curves.
   The runs of the earlier receipts are in the same experiments under the same names, told apart by their commit tag.
 - `comparison.py` writes README's tables from the CSV (`just comparison-table`), with notes derived from the rows (the grid steps, the seeds, the machine, the reasons), and `tests/test_comparison.py` checks that README is current and that the CSV covers every preset on every problem of the shared test set, with seeds $0$ to $9$ for a neural preset, $n = 361$ for a classical one, the reason `unsupported_reason` gives for an unsupported pair, and the `hparams` the preset has now.
@@ -35,7 +39,8 @@ README's section "Comparison" shows the tables; this file says how they were mad
 
 - Classical presets: one run on $n = 361$ cells per side, the largest $N$ the papers print in 2D (test-set specification, Section 2; ADR 0001), so $h = 1/361$ on the unit square and $h = 2/361$ on the disk of T8 and on the square $[-1, 1]^2$ in which `FDTransport` embeds the disk of T12.
   The error is taken at the preset's own nodes, the literature's practice.
-  One pair runs on another grid, `GRIDS` in `comparison.py`: `FDMonotone` on T9 at $n = 31$, the largest $N$ of the 3D paper table (SIAM Table 4), with $h = 1/n$ and $27000$ unknowns, a minute on one thread; $n = 361$ would be $46656000$ unknowns for a scheme that factorises a 3D Laplacian at every Newton step.
+  Some pairs run on another grid, `GRIDS` in `comparison.py`, which gives the reasons: `FDMonotone` on T9 at $n = 31$, the largest $N$ of the 3D paper table (SIAM Table 4), with $h = 1/n$ and $27000$ unknowns, a minute on one thread; $n = 361$ would be $46656000$ unknowns for a scheme that factorises a 3D Laplacian at every Newton step.
+  `FEC0IP` runs on T9 at $n = 16$, $35937$ unknowns: at $n = 20$, the largest $1/h$ of the 3D paper's Table 1, one Newton step took $684$ s, and on T9 its Newton's method does not converge from $n = 8$ on, so a run there would take its $85$ steps, about $16$ hours (`c0ip.md`).
 - Neural presets: seeds $0$ to $9$ with every other setting at the preset's default (ADR 0008); the error is taken on the shared evaluation grid ($201 \times 201$ in 2D, $51^3$ for T9, $21^4$ for T10).
   A cell gives the median and the $5$% to $95$% band of the max error over the seeds, then the number of successful seeds.
 - Success threshold: a seed succeeds when its max error is below $1$% of the exact solution's oscillation $\max u - \min u$ on the shared grid (`RELATIVE_THRESHOLD` in `comparison.py`): $1.72 \times 10^{-2}$ on T1, $1.41 \times 10^{-2}$ on T2, $1.29 \times 10^{-3}$ on T20, $5.00 \times 10^{-3}$ on T8, $6.93 \times 10^{-2}$ on T12, $3.48 \times 10^{-2}$ on T9, $6.39 \times 10^{-2}$ on T10.
@@ -76,6 +81,8 @@ Every value the reproduction receipts share with this one agrees to all digits, 
 - `FDFiltered` on T1 ($9.677519 \times 10^{-5}$, $14$ steps, `converged` False): `filtered.csv`, $N = 361$, $h = 1/N$, $17$ points, narrow; its T2 and T20 rows there are at $h = 1/(N - 1)$ only.
 - `PenaltyMLP` and `DirichletICNN` on T1, seeds $0$ to $9$: `penalty_mlp_t1.csv` and `icnn_t1.csv`, every seed's shared-grid max error.
 - `DirichletKAN` on T1, seeds $0$ to $9$: `kan_table4_2.csv` (the column `grid_max`), every seed's shared-grid max error, the runs of Table 4.2 on the CPU with the paper's errors added to the logged loss terms.
+
+`FEC0IP` has no value to agree with: its receipt, `c0ip.csv`, runs the papers' problems and T1 at $n \le 32$, none of them at the grids of this table.
 
 One receipt differs by design: `icnn_t12.csv` trained `TransportICNN` on T12 on a GPU, and this table on the CPU, the preset's default.
 The two devices round differently, and $1800$ L-BFGS steps carry the difference into the result: the CPU seeds' max error of $u$ is $0.79$ to $1.80$ times the GPU seeds' (median $1.7 \times 10^{-3}$ here, $2.0 \times 10^{-3}$ there), the same distribution, not the same numbers.
@@ -184,6 +191,15 @@ On T2 and T20 it stops at its $1000$ steps with `converged` False and the measur
 Before it stopped on that speed (commit 66f01a3, in MLflow) it stopped on the measure of the augmented Lagrangian, which the splitting meets far from its fixed point: on T8 after $382$ steps with $3.79 \times 10^{-4}$, a hundred times the error it reaches now (`dean_glowinski.md`, Finding 7).
 Both are convex at every vertex on T1, T8 and T20, and non-convex at $3$ and $4$ of the $129600$ vertices of T2.
 They took $119$ s to $2838$ s, $0.8$ s to $2.8$ s a step with the setup, on one thread of a shared server.
+
+### Finding 14: `FEC0IP` is accurate on T1 and T8 and does not converge on T2, T20 and T9
+
+`FEC0IP`, quadratic elements on the $n = 361$ mesh ($522729$ unknowns on the square, $394219$ on the disk), reaches $9.96 \times 10^{-8}$ on T1 in $48$ Newton steps, below every other preset but `SplineElement` ($1.40 \times 10^{-9}$ at $n = 16$), and $1.86 \times 10^{-6}$ on T8 in $34$.
+T8's solution is quadratic, so the elements hold it; the error is the polygon's: the data $g = 0$ of the circle are read on the inscribed polygon, and the error falls like $h^2$, from $4.07 \times 10^{-3}$ at $n = 8$ to $1.48 \times 10^{-5}$ at $n = 128$ (`c0ip-t8check.log` and its script in the logs dir, a scratch run of the code of b0bf668).
+On T20 it stops after $56$ steps with `converged` False, its last stage at the cap of $20$ steps, with an error of $1.22 \times 10^{-2}$ and a non-convex Hessian at $21$% of the vertices; <!-- T2 FINDING -->
+On T9 at $n = 16$ it runs all $85$ steps of its five stages, `converged` False, with an error of $12.8$, as the reproduction finds on T9 from $n = 8$ on (`c0ip.md`, 3D Table 1).
+Each Newton step factors a new Jacobian with SuperLU: at $n = 361$ a step took $235$ s to $307$ s on one thread of a shared server, so its rows are the slowest of the classical presets, $7975$ s on T8 to <!-- T2 TIME --> on T2.
+The papers' first iterate would not help: from $\lvert x \rvert^2$ the first stage converges at most on the coarsest meshes (`c0ip.md`, Finding 1).
 
 ## Rerun
 
