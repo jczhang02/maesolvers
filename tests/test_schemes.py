@@ -14,6 +14,7 @@ from maesolvers.classical.schemes import (
     monge_ampere,
     monge_ampere_jacobian,
 )
+from maesolvers.core import f_of_x
 
 
 def _quadratic(x):
@@ -109,7 +110,9 @@ def test_solve_laplace_keeps_the_dirichlet_data():
 def test_rhs_is_f_at_the_unknowns():
     scheme = Standard9(n=4)
     grid = scheme.discretize(T1)
-    np.testing.assert_array_equal(scheme.rhs(grid), T1.f(grid.nodes[grid.interior]))
+    np.testing.assert_array_equal(
+        scheme.rhs(grid), f_of_x(T1)(grid.nodes[grid.interior])
+    )
 
 
 def test_solution_fills_the_boundary_and_leaves_its_hessian_undefined():

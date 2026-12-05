@@ -18,7 +18,7 @@ torch = pytest.importorskip("torch")
 pytest.importorskip("lightning")
 
 from maesolvers import T12, HausdorffLoss, Transport, TransportICNN  # noqa: E402
-from maesolvers.core import target_density_gradient  # noqa: E402
+from maesolvers.core import f_of_x, target_density_gradient  # noqa: E402
 from maesolvers.neural import Batch  # noqa: E402
 from maesolvers.neural import functional as F  # noqa: E402
 
@@ -61,10 +61,10 @@ def _batch(gradient="exact", with_density=True):
     }[gradient]
     return Batch(
         interior=_tensor(interior),
-        f=_tensor(DENSITY.f(interior)),
+        f=_tensor(f_of_x(DENSITY)(interior)),
         boundary=_tensor(sides),
         g=None,
-        f_boundary=_tensor(DENSITY.f(sides)),
+        f_boundary=_tensor(f_of_x(DENSITY)(sides)),
         target=SQUARE,
         target_boundary=_tensor(sides[::2]),
         density=density if with_density else None,
