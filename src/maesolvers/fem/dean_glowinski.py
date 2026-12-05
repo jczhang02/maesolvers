@@ -906,10 +906,11 @@ class LeastSquaresSplitting(IterativeSolver[_Context, LeastSquaresState]):
     of the flow in pseudo-time, which vanishes at its fixed points whatever
     ``tau``. The paper's second column, ``||D^2_h psi^{n+1} - p^{n+1/2}||_h``,
     is ``info["gap"]``; it is no measure of convergence, as it can be small
-    far from a fixed point (on T8 the Poisson start's Hessian is a multiple
-    of the identity, and so is every step's, which a discrete Hessian then
-    matches), though the paper's Table 7 stops where it falls below
-    ``10^-3``. A root of (E-MAD)_h is a fixed point for every ``tau``.
+    far from a fixed point (stopped on it at ``10^-6``, the splitting ends on
+    T8 at ``n = 361`` with a hundred times the error it reaches on the
+    speed, benchmarks/dean_glowinski.md, Finding 7), though the paper's
+    Table 7 stops where it falls below ``10^-3``. A root of (E-MAD)_h is a
+    fixed point for every ``tau``.
 
     Parameters
     ----------

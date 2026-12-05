@@ -64,7 +64,7 @@ From $p^0 = D^2_h \psi^0$ (127), each step
 
 The paper prints no stopping rule for it.
 The measure, `rate`, is $\lVert \psi^{n + 1} - \psi^n \rVert_h / \tau$, the speed of the flow in pseudo-time, which vanishes at its fixed points whatever $\tau$; it stops when the measure is at most `tol`.
-The paper's second column, $\lVert D^2_h \psi^{n + 1} - p^{n + 1/2} \rVert_h$, is `info["gap"]`; it says how far the local step's field is from a discrete Hessian, not how far the iterate is from a fixed point, and can be small far from one: on T8 every step's field is a multiple of the identity, as the start's is, and a discrete Hessian matches it, so the gap is below $10^{-6}$ while the error is still above $10^{-4}$ (`benchmarks/dean_glowinski.md`).
+The paper's second column, $\lVert D^2_h \psi^{n + 1} - p^{n + 1/2} \rVert_h$, is `info["gap"]`; it says how far the local step's field is from a discrete Hessian, not how far the iterate is from a fixed point, and can be small far from one: stopped on it at $10^{-6}$, the splitting ends on T8 at $n = 361$ after $382$ steps with max error $3.79 \times 10^{-4}$, and on the speed after $719$ steps with $3.01 \times 10^{-6}$ (`benchmarks/dean_glowinski.md`, Finding 7).
 The paper's Table 7 nevertheless stops where it falls below $10^{-3}$.
 `info` holds `residual` and `gap`.
 
@@ -74,7 +74,7 @@ The paper's Table 7 nevertheless stops where it falls below $10^{-3}$.
 - `FELeastSquares(n=64, max_iter=2000, tau=0.01, tol=1e-6, start="convex")` is `LeastSquaresSplitting(mixed=MixedP1(n=n), ...)`: $\tau = 0.01$, the first step of the paper's Table 5, stopped when $\psi$ changes by at most $10^{-8}$ in a step.
 
 Both run on a 2D `Box` or `Disk` with Dirichlet data and refuse every other problem; `f` must be finite and non-negative at the interior vertices, so T3 and T33, infinite at a corner, run.
-The default start is `"convex"`, not the paper's: on a convex problem the augmented Lagrangian reaches the same solution from both, but the least-squares splitting, which no constraint keeps convex, settles from the paper's start at a stationary point that is not the convex solution, with errors up to a hundred times larger (`benchmarks/dean_glowinski.md`, Finding 2).
+The default start is `"convex"`, not the paper's: on a convex problem the augmented Lagrangian reaches the same solution from both, but the least-squares splitting, which no constraint keeps convex, settles from the paper's start at a stationary point that is not convex at $1$% to $8.5$% of the vertices, with errors $50$ to $400$ times those from the convex start (`benchmarks/dean_glowinski.md`, Finding 3).
 
 ## Parameters
 
@@ -87,8 +87,10 @@ The default start is `"convex"`, not the paper's: on a convex problem the augmen
 ## Known limits
 
 - 2D only: the operators and the local steps are $2 \times 2$.
-- The augmented Lagrangian needs $\psi \in H^2$: on T2, the sphere through the corner $(1, 1)$, it does not converge, as the paper reports for $R = \sqrt 2$ and $\sqrt 2 + 10^{-2}$.
-  On problems without a classical solution (T7, $\det D^2 u = 1$ on the square) $\psi$ settles while the gap falls slowly and the multiplier keeps growing, so (93) is not reached in `max_iter` steps; the paper reads the result as a solution in the least-squares sense of its Section 4.2.
-- The least-squares splitting has no convexity constraint and can settle at a non-convex stationary point; `evaluate`'s `nonconvex_fraction`, computed from $D^2_h \psi$ at the interior vertices, shows it.
+- The augmented Lagrangian needs $\psi \in H^2$: on T2, the sphere through the corner $(1, 1)$, it stops at $1000$ steps with the gap at $2.59$ (`benchmarks/comparison.md`, Finding 12), and the paper reports it divergent for $R = \sqrt 2$ and $\sqrt 2 + 10^{-2}$; on T20 it stops there too, with the gap at $0.149$.
+  On problems without a classical solution (T7, $\det D^2 u = 1$ on the square) $\psi$ settles while the gap falls slowly and the multiplier keeps growing, so (93) is not reached in `max_iter` steps; at $h = 1/128$ the gap turns back up after $4000$ steps (`benchmarks/dean_glowinski.md`, Finding 6).
+  The paper reads such a result as a solution in the least-squares sense of its Section 4.2.
+- The least-squares splitting has no convexity constraint and settles at a non-convex stationary point from the paper's start on T1, T3 and T33; `evaluate`'s `nonconvex_fraction`, computed from $D^2_h \psi$ at the interior vertices, shows it.
+  The augmented Lagrangian keeps $p$ positive semidefinite, but $D^2_h \psi$ can still be non-convex at a few vertices: $3$ of $129600$ on T2, and $2$% to $4.5$% on the fourth test at $h = 1/64$ and $1/128$.
 - The linear steps are factorised by SuperLU, not the paper's conjugate gradient with fast Poisson preconditioning; the solution of each step is the same.
 - The local least-squares step (132) is solved by Newton's method from $p^n$, as the paper says; where (132) has several roots it takes the one Newton reaches from there.
