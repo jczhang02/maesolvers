@@ -81,4 +81,4 @@ The result's `u` is a `SplineFunction`: it evaluates the spline, its gradient an
 - Dirichlet problems on 2D and 3D boxes only; the forms of ADR 0009 beyond $f(x)$ are refused.
 - Every linear solve is a sparse LU factorisation; $C^1$ quintics at $n = 64$ in 2D are about $10^5$ coefficients, and 3D beyond $n = 4$ is slow.
 - Newton's method ($\varepsilon = 0$) does not converge on T2 at $h = 1/16$ and $1/32$, one grid before it blows up in the paper's Table 4; the vanishing moment term with $\varepsilon = 10^{-2}$ converges at every $h$ to $1/64$, to an error of order $\varepsilon$, and with $\varepsilon = 10^{-3}$ it does not at $h = 1/8$ and $1/16$.
-- The paper's numbers depend on choices it does not state (the stopping rule, $\mu$ and $M$, the mesh in 3D) and on two it states that its tables contradict (the diagonal, the start); see the findings of the reproduction.
+- The paper's numbers depend on choices it does not state (the stopping rule, $\mu$ and $M$, the mesh in 3D) and on one it states that its tables contradict (the diagonal); its start $\Delta u = n^n f^{1/n}$ is kept as printed; see the findings of the reproduction.
