@@ -81,7 +81,7 @@ The default start is `"convex"`, not the paper's: on a convex problem the augmen
 - `MixedP1.n`: cells per side of the bounding box, at least $2$.
 - `r`: the augmentation parameter, positive; the paper takes $1$ and does not tune it.
 - `tau`: the pseudo-time step, positive.
-  Each step changes $\psi$ by an amount proportional to $\tau$, so a small $\tau$ needs many steps; the fixed point of the splitting solves the discrete equation only up to a splitting error that grows with $\tau$.
+  Each step changes $\psi$ by about $\tau$ times the speed of the flow, so a small $\tau$ needs many steps; a root of the discrete equation is a fixed point for every $\tau$.
 - `tol`, `max_iter`, `start`: as above.
 
 ## Known limits

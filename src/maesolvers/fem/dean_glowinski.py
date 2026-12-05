@@ -909,8 +909,7 @@ class LeastSquaresSplitting(IterativeSolver[_Context, LeastSquaresState]):
     far from a fixed point (on T8 the Poisson start's Hessian is a multiple
     of the identity, and so is every step's, which a discrete Hessian then
     matches), though the paper's Table 7 stops where it falls below
-    ``10^-3``. A fixed point solves (E-MAD)_h only up to the splitting
-    error, which grows with ``tau``.
+    ``10^-3``. A root of (E-MAD)_h is a fixed point for every ``tau``.
 
     Parameters
     ----------

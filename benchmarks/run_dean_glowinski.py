@@ -38,6 +38,13 @@ root::
 
     just remote-bg dean-glowinski env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \\
         python benchmarks/run_dean_glowinski.py --processes 24
+
+``--checks`` writes dean_glowinski_checks.csv instead, two checks of the
+findings, each solve an MLflow run named ``check <label>``: the fourth test
+on ``DG-fourth`` read at 2000 steps, with the subdomain norms over the open
+and the closed squares; and the least-squares splitting on Tables 5, 7 and 8
+from both starts under its own stopping rule (``rate``,
+``||psi^{n+1} - psi^n||_h / tau <= 10^-6``, at most ``RATE_CAP`` steps).
 """
 
 from __future__ import annotations
@@ -225,6 +232,9 @@ GAP = 1e-3
 CAP = 1000
 """The most steps of a ``tol`` or ``gap`` row; Table 7 stops at 1000 once."""
 
+RATE_CAP = 20000
+"""The most steps of a ``rate`` row of the checks."""
+
 FIELDS = (
     "table",
     "method",
@@ -255,6 +265,36 @@ FIELDS = (
 )
 """The columns of dean_glowinski.csv."""
 
+CHECK_FIELDS = (
+    "table",
+    "method",
+    "problem",
+    "n",
+    "parameter",
+    "start",
+    "rule",
+    "steps",
+    "paper_steps",
+    "l2",
+    "paper_l2",
+    "gap",
+    "paper_gap",
+    "gap_omega1",
+    "gap_omega1_closed",
+    "paper_gap_omega1",
+    "gap_omega2",
+    "gap_omega2_closed",
+    "paper_gap_omega2",
+    "residual",
+    "nonconvex_fraction",
+    "change",
+    "rate",
+    "centre",
+    "time",
+    "commit",
+)
+"""The columns of dean_glowinski_checks.csv."""
+
 
 @dataclass(frozen=True)
 class Case:
@@ -266,8 +306,9 @@ class Case:
     n: int
     parameter: float  # r or tau
     start: str
-    rule: str = "fixed"  # "fixed", "tol" or "gap"
+    rule: str = "fixed"  # "fixed", "tol", "gap" or "rate"
     checkpoints: tuple[int, ...] = ()
+    check: bool = False
 
 
 def cases() -> list[Case]:
@@ -295,7 +336,37 @@ def cases() -> list[Case]:
                 out.append(Case(table, "LS", problem, n, tau, start, "fixed", (steps,)))
             if table == "7":
                 out.append(Case(table, "LS", problem, n, tau, "concave", "gap"))
-    return sorted(out, key=lambda c: -c.n * c.n * max(c.checkpoints or (CAP,)))
+    return sorted(out, key=_cost)
+
+
+def checks() -> list[Case]:
+    """Every solve of the checks, the longest first."""
+    out = [
+        Case("fourth", "AL", "DG-fourth", n, 1.0, "convex", "fixed", (2000,), True)
+        for n in FOURTH_PAPER
+    ]
+    for table in ("5", "7", "8"):
+        for n, tau in PAPER[table]:
+            for start in ("concave", "convex"):
+                out.append(
+                    Case(
+                        table,
+                        "LS",
+                        TABLE_PROBLEMS[table],
+                        n,
+                        tau,
+                        start,
+                        "rate",
+                        (),
+                        True,
+                    )
+                )
+    return sorted(out, key=_cost)
+
+
+def _cost(case: Case) -> int:
+    cap = RATE_CAP if case.rule == "rate" else CAP
+    return -case.n * case.n * max(case.checkpoints or (cap,))
 
 
 def solver(case: Case) -> IterativeSolver:
@@ -306,6 +377,8 @@ def solver(case: Case) -> IterativeSolver:
     """
     if case.rule == "fixed":
         tol, max_iter = 0.0, max(case.checkpoints)
+    elif case.rule == "rate":
+        tol, max_iter = TOL, RATE_CAP
     else:
         tol, max_iter = (TOL if case.rule == "tol" else 0.0), CAP
     mixed = MixedP1(n=case.n)
@@ -336,12 +409,21 @@ def l2_quadrature(
     return float(np.sqrt(square.assemble(basis, uh=basis.interpolate(dofs))))
 
 
-def _inner_norm(grid: Any, values: np.ndarray, margin: float, box: Box) -> float:
-    """The lumped norm over the interior vertices ``margin`` of the side away from the boundary."""
+def _inner_norm(
+    grid: Any, values: np.ndarray, margin: float, box: Box, closed: bool = False
+) -> float:
+    """The lumped norm over the interior vertices ``margin`` of the side away from the boundary.
+
+    ``closed`` counts the vertices on the inner square's sides too, with
+    their full weights.
+    """
     lo, hi = np.asarray(box.lo), np.asarray(box.hi)
     side = hi - lo
     x = grid.vertices[grid.interior]
-    inside = np.all((x > lo + margin * side) & (x < hi - margin * side), axis=1)
+    slack = (1e-9 if closed else -1e-9) * side
+    inside = np.all(
+        (x > lo + margin * side - slack) & (x < hi - margin * side + slack), axis=1
+    )
     squares = np.sum(values[inside] ** 2, axis=(1, 2))
     return float(np.sqrt(np.sum(grid.weights[inside] * squares)))
 
@@ -371,6 +453,10 @@ def measure(case: Case, problem: Problem, grid: Any, state: Any) -> dict[str, fl
         out["gap"] *= scale
         out["gap_omega1"] = scale * _inner_norm(grid, gap, 1 / 8, domain)
         out["gap_omega2"] = scale * _inner_norm(grid, gap, 1 / 4, domain)
+        if case.check:
+            for name, margin in (("gap_omega1", 1 / 8), ("gap_omega2", 1 / 4)):
+                closed = _inner_norm(grid, gap, margin, domain, closed=True)
+                out[f"{name}_closed"] = scale * closed
         centre = np.mean([domain.lo, domain.hi], axis=0)
         k = int(np.argmin(np.sum((grid.vertices - centre) ** 2, axis=1)))
         out["centre"] = float(state.u[k])
@@ -388,7 +474,7 @@ def run(case: Case) -> list[dict[str, Any]]:
         commit += "+dirty"
     method = solver(case)
     label = (
-        f"table={case.table} {case.method} n={case.n} "
+        f"{'check ' if case.check else ''}table={case.table} {case.method} n={case.n} "
         f"param={case.parameter:g} start={case.start} rule={case.rule}"
     )
     paper = PAPER.get(case.table, {}).get((case.n, case.parameter))
@@ -416,6 +502,8 @@ def run(case: Case) -> list[dict[str, Any]]:
                 continue
             numbers = measure(case, problem, grid, state)
             numbers["change"] = grid.norm((state.u - previous)[grid.interior])
+            if case.method == "LS":
+                numbers["rate"] = numbers["change"] / case.parameter
             row: dict[str, Any] = {
                 "table": case.table,
                 "method": case.method,
@@ -461,11 +549,21 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--processes", type=int, default=16)
     parser.add_argument(
-        "--out", type=Path, default=HERE / "dean_glowinski.csv", help="the CSV to write"
+        "--checks", action="store_true", help="run the checks, not the tables"
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        help="the CSV to write (dean_glowinski.csv, or dean_glowinski_checks.csv)",
     )
     args = parser.parse_args(argv)
+    fields = CHECK_FIELDS if args.checks else FIELDS
+    out = args.out or HERE / (
+        "dean_glowinski_checks.csv" if args.checks else "dean_glowinski.csv"
+    )
+    todo = checks() if args.checks else cases()
     with ProcessPoolExecutor(args.processes, mp_context=get_context("spawn")) as pool:
-        table = [row for rows in pool.map(run, cases()) for row in rows]
+        table = [row for rows in pool.map(run, todo) for row in rows]
     table.sort(
         key=lambda r: (
             ORDER.index(r["table"]),
@@ -477,11 +575,11 @@ def main(argv: Sequence[str] | None = None) -> None:
             r["steps"],
         )
     )
-    with args.out.open("w", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=FIELDS)
+    with out.open("w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=fields)
         writer.writeheader()
         for row in table:
-            writer.writerow({k: row.get(k) for k in FIELDS})
+            writer.writerow({k: row.get(k) for k in fields})
 
 
 if __name__ == "__main__":
