@@ -1,6 +1,6 @@
 # Spline element method: published versus ours
 
-`SubharmonicIteration` and `VanishingMomentNewton` on `SplineSpace` against Awanou, BIT Numer. Math. 55 (2015), Tables 1 to 7, read from the journal PDF (`sources.md`, section 11).
+`SubharmonicIteration` and `VanishingMomentNewton` on `SplineSpace` against Awanou, BIT Numer. Math. 55 (2015), Tables 1 to 7, read from the journal PDF (`sources.md`, section 14).
 **Level (ADR 0002): mismatch** overall, with order-of-magnitude agreement where the paper's unstated choices are read as the tables suggest:
 
 - Table 1 (BFO, $C^0$ quintics, T1) is at the order-of-magnitude level on the positive diagonal ($L^2$ ratios $0.78$ to $0.85$, $H^1$ $0.82$ to $0.96$, orders within $0.10$), and a mismatch on the printed negative one ($0.35$ to $0.43$; Finding 1).
@@ -33,7 +33,7 @@ A mark `*` is an iteration stopped at its cap of $30$ Newton steps without conve
 
 ## Conventions
 
-- Grid: $h = 1/n$, $n$ cells per side (ADR 0001); in 3D Kuhn's six tetrahedra per cube, the paper's Domain 1 on $T_1$ at $n = 1$ and $T_2$ at $n = 2$ (`sources.md`, section 11).
+- Grid: $h = 1/n$, $n$ cells per side (ADR 0001); in 3D Kuhn's six tetrahedra per cube, the paper's Domain 1 on $T_1$ at $n = 1$ and $T_2$ at $n = 2$ (`sources.md`, section 14).
 - Norms: the full $L^2$, $H^1$ and $H^2$ norms of $u - u_h$, integrated on each cell by a collapsed Gauss-Jacobi rule exact to degree $2d + 6$, with the exact derivatives of T1, T2 and T35.
 - Space: Tables 1 and 2 on $C^0$ splines ($d = 5$), Tables 3 to 7 on $C^1$ splines, as the paper prints them.
 - Iterations: the paper's, from its starts (`docs/methods/awanou_splines.md`); its stopping rule is unstated, ours stops on the largest change of a coefficient, $10^{-10}$.

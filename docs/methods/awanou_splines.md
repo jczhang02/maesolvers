@@ -81,7 +81,7 @@ The result's `u` is a `SplineFunction`: it evaluates the spline, its gradient an
 - G. Awanou, "Spline element method for Monge-Ampere equations", BIT Numer. Math. 55 (2015) 625-646, doi 10.1007/s10543-014-0524-y; arXiv 1012.1775 (v2, 2013): the discrete problem (2) and Newton's method in the vanishing moment methodology (3) (Section 1), the full $H^m$ norms (Section 2), the spline element method with its constraints and augmented Lagrangian iteration (Section 4.1), the subharmonicity preserving iterations (21), (22), (24) and (26) (Section 4.2), the starts (Section 4.3), Tables 1 to 4 on its Tests 1 and 2, the catalogue's T1 and T2 (Section 4.4), and Tables 5 to 7 on its Test 3, T35 (Section 4.5).
 - M.-J. Lai, L. L. Schumaker, *Spline Functions on Triangulations*, Cambridge University Press (2007): the $C^1$ conditions across a facet (Theorem 2.28).
 
-`benchmarks/sources.md`, section 11, transcribes Tables 1 to 7.
+`benchmarks/sources.md`, section 14, transcribes Tables 1 to 7.
 
 ## Known limits
 

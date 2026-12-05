@@ -1,6 +1,6 @@
 """Regenerate awanou_splines.csv: the spline element method on Tables 1 to 7 of Awanou 2015.
 
-Runs the paper's configurations (sources.md, Section 11) with
+Runs the paper's configurations (sources.md, Section 14) with
 :class:`~maesolvers.fem.splines.SplineSpace` and the two iterations:
 
 - Tables 1 and 2: the BFO iteration (24) and the natural iteration (22) on
@@ -73,7 +73,7 @@ HERE = Path(__file__).parent
 
 H2D = (2, 4, 8, 16, 32, 64)
 
-# The paper's tables (sources.md, Section 11): per row (iterations, L2, H1, H2),
+# The paper's tables (sources.md, Section 14): per row (iterations, L2, H1, H2),
 # None where the table prints nothing.
 PAPER: dict[str, dict[int, tuple[Any, ...]]] = {
     "1": {
