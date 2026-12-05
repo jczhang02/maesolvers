@@ -402,8 +402,14 @@ def _smooth_interior_points(problem, rng, count=300, margin=0.05):
 def test_exact_solution_satisfies_the_equation(name):
     problem = CATALOGUE[name]
     p = _smooth_interior_points(problem, np.random.default_rng(0))
+    # The stencil's rounding error, about |u| eps / h^2 in each second
+    # difference, enters the determinant times the Hessian: it grows with |u|^2,
+    # which matters where f is small and u is not (T26 near x1 = 0, u ~ 60).
+    exact = problem.exact
+    assert exact is not None
+    scale = max(1.0, float(np.max(np.abs(exact(p)))))
     assert np.allclose(
-        _hessian_det(problem.exact, p), problem.f(p), rtol=1e-4, atol=1e-6
+        _hessian_det(problem.exact, p), problem.f(p), rtol=1e-4, atol=1e-6 * scale**2
     )
 
 

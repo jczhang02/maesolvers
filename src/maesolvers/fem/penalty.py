@@ -292,6 +292,24 @@ def _normal_flux(n: Any, matrix: np.ndarray, vector: Any) -> np.ndarray:
     return np.einsum("i...,ij...,j...->...", n, matrix, vector)
 
 
+def flux_derivative(h: np.ndarray, n: np.ndarray) -> np.ndarray:
+    """Return the derivative of ``n^T cof(h)`` in ``h``, shape ``(d, d, d, ...)``.
+
+    ``out[a, b, c]`` is the ``c`` component of ``n^T cof_derivative(h,
+    E_ab)``, with ``E_ab`` the matrix unit, so that ``n^T
+    cof_derivative(h, dh) = sum_ab dh_ab out[a, b]`` for every ``dh``: the
+    Jacobian forms contract it with a trial function's Hessian instead of
+    evaluating :func:`cof_derivative` for every pair of basis functions.
+    """
+    d = h.shape[0]
+    out = np.empty((d, d, d, *h.shape[2:]))
+    for a, b in product(range(d), repeat=2):
+        unit = np.zeros_like(h)
+        unit[a, b] = 1.0
+        out[a, b] = np.einsum("i...,ij...->j...", n, cof_derivative(h, unit))
+    return out
+
+
 # The forms. A field of the current iterate comes in through w, interpolated on
 # the same quadrature points: "u" on cells and boundary facets, "u0" and "u1"
 # on the two sides of the interior facets, whose normal w.n points out of
@@ -317,6 +335,14 @@ def _outer_residual(v: Any, w: Any) -> np.ndarray:
     return -flux * misfit + w["sigma"] / w["he"] * misfit * v
 
 
+# In the Jacobian forms the parts of the iterate that do not depend on the
+# basis functions come in precomputed: "cof" on the cells; on an interior facet
+# "flux", n^T {{cof}}, and "varied", the derivative of n^T cof . jump / 2 on the
+# trial function's side (flux_derivative contracted with the jump); on a
+# boundary facet "flux", n^T cof, and "varied", flux_derivative times the
+# misfit u - g.
+
+
 @skfem.BilinearForm
 def _cell_jacobian(du: Any, v: Any, w: Any) -> np.ndarray:
     return -np.einsum("ij...,ij...->...", w["cof"], du.hess) * v
@@ -325,14 +351,14 @@ def _cell_jacobian(du: Any, v: Any, w: Any) -> np.ndarray:
 def _inner_jacobian(sign: float) -> skfem.BilinearForm:
     """Return the interior-facet Jacobian for trial functions of one side.
 
-    ``sign`` is ``+1`` for side 0 and ``-1`` for side 1; ``w["hess"]`` is
-    the iterate's Hessian on that side.
+    ``sign`` is ``+1`` for side 0 and ``-1`` for side 1, the sign of the
+    side's gradient in the jump.
     """
 
     @skfem.BilinearForm
     def form(du: Any, v: Any, w: Any) -> np.ndarray:
-        first = sign * _normal_flux(w.n, w["mean"], du.grad)
-        second = 0.5 * _normal_flux(w.n, cof_derivative(w["hess"], du.hess), w["jump"])
+        first = sign * np.einsum("i...,i...->...", w["flux"], du.grad)
+        second = np.einsum("ij...,ij...->...", w["varied"], du.hess)
         return (first + second) * v
 
     return form
@@ -340,9 +366,9 @@ def _inner_jacobian(sign: float) -> skfem.BilinearForm:
 
 @skfem.BilinearForm
 def _outer_jacobian(du: Any, v: Any, w: Any) -> np.ndarray:
-    varied = _normal_flux(w.n, cof_derivative(w["hess"], du.hess), v.grad)
-    flux = _normal_flux(w.n, w["cof"], v.grad)
-    return -varied * w["misfit"] - flux * du + w["sigma"] / w["he"] * du * v
+    varied = np.einsum("ijk...,ij...,k...->...", w["varied"], du.hess, v.grad)
+    flux = np.einsum("i...,i...->...", w["flux"], v.grad)
+    return -varied - flux * du + w["sigma"] / w["he"] * du * v
 
 
 @skfem.BilinearForm
@@ -535,18 +561,24 @@ class Discretization:
         u = _trace(self.basis, x)
         out = _cell_jacobian.assemble(self.basis, cof=cof(u.hess))
         u0, u1 = (_trace(b, x) for b in self.inner)
+        n = np.asarray(self.inner[0].normals)
         mean = 0.5 * (cof(u0.hess) + cof(u1.hess))
-        jump = u0.grad - u1.grad
+        flux = np.einsum("i...,ij...->j...", n, mean)
+        jump = np.asarray(u0.grad - u1.grad)
         for side, sign, iterate in ((0, 1.0, u0), (1, -1.0, u1)):
+            varied = 0.5 * np.einsum(
+                "ijk...,k...->ij...", flux_derivative(iterate.hess, n), jump
+            )
             out = out + _inner_jacobian(sign).assemble(
-                self.inner[side], self.inner[0], mean=mean, jump=jump, hess=iterate.hess
+                self.inner[side], self.inner[0], flux=flux, varied=varied
             )
         ub = _trace(self.outer, x)
+        n = np.asarray(self.outer.normals)
+        misfit = np.asarray(ub) - self.g
         out = out + _outer_jacobian.assemble(
             self.outer,
-            hess=ub.hess,
-            cof=cof(ub.hess),
-            misfit=np.asarray(ub) - self.g,
+            flux=np.einsum("i...,ij...->j...", n, cof(ub.hess)),
+            varied=flux_derivative(ub.hess, n) * misfit,
             he=self.outer_he,
             sigma=self.penalty,
         )

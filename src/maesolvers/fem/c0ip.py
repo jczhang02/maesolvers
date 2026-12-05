@@ -42,6 +42,16 @@ DEGREES: dict[int, tuple[int, ...]] = {2: (2, 3, 4), 3: (2,)}
 """The element degrees of :class:`C0IP` in each dimension: scikit-fem 12 has
 Lagrange triangles up to degree 4 and tetrahedra up to degree 2."""
 
+PENALTIES: dict[int, float] = {2: 100.0, 3: 150.0}
+"""The papers' penalty ``sigma`` in each dimension: Brenner-Gudi-Neilan-Sung
+2011 in 2D, Brenner-Neilan 2012 in 3D."""
+
+SCHEDULES: dict[int, tuple[float, ...]] = {
+    2: (1e-2, 1e-4, 1e-6, 0.0),
+    3: (1e-1, 1e-3, 1e-5, 1e-7, 0.0),
+}
+"""The papers' schedule of the vanishing moment parameter in each dimension."""
+
 
 def _discretization_module() -> Any:
     """Import :mod:`maesolvers.fem.penalty`, or raise an ImportError naming the extra."""
@@ -85,8 +95,9 @@ class C0IP(Scheme):
         The degree ``k`` of the elements: 2, 3 or 4 in 2D, 2 in 3D. The
         paper's analysis needs ``k >= 3``; its tables also print ``k = 2``.
     penalty
-        The penalty ``sigma``, positive: ``100`` in the 2D paper, ``150`` in
-        the 3D one.
+        The penalty ``sigma``, positive, or None for the papers' value in
+        the problem's dimension (:data:`PENALTIES`: ``100`` in 2D, ``150`` in
+        3D).
 
     Raises
     ------
@@ -101,7 +112,7 @@ class C0IP(Scheme):
 
     n: int = 32
     degree: int = 2
-    penalty: float = 100.0
+    penalty: float | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "n", integer("n", self.n, 1))
@@ -109,7 +120,8 @@ class C0IP(Scheme):
         if degree > max(DEGREES[2]):
             raise ValueError(f"degree must be 2, 3 or 4, got {degree}")
         object.__setattr__(self, "degree", degree)
-        object.__setattr__(self, "penalty", positive("penalty", self.penalty))
+        if self.penalty is not None:
+            object.__setattr__(self, "penalty", positive("penalty", self.penalty))
 
     def supports(self, problem: Problem) -> bool:
         """Whether the problem is a Dirichlet problem on a box or disk the degree runs on.
@@ -154,9 +166,8 @@ class C0IP(Scheme):
 
         boundary = cast(Dirichlet, problem.boundary)
         mesh = domain_mesh(problem.domain, self.n)
-        return penalty.Discretization(
-            mesh, self.degree, self.penalty, problem.f, boundary.g
-        )
+        sigma = PENALTIES[problem.dim] if self.penalty is None else self.penalty
+        return penalty.Discretization(mesh, self.degree, sigma, problem.f, boundary.g)
 
     def rhs(self, grid: Any) -> np.ndarray:
         """Return ``f`` at the nodes of the elements.
@@ -341,9 +352,10 @@ class MomentNewton(SchemeIteration):
     tol
         Positive tolerance on the relative step.
     epsilons
-        The schedule of ``eps``, one or more numbers at least 0; the
-        paper's 2D one by default (its 3D one is ``(1e-1, 1e-3, 1e-5,
-        1e-7, 0)``).
+        The schedule of ``eps``, one or more numbers at least 0, or None
+        for the papers' schedule in the problem's dimension
+        (:data:`SCHEDULES`: ``1e-2, 1e-4, 1e-6, 0`` in 2D,
+        ``1e-1, 1e-3, 1e-5, 1e-7, 0`` in 3D).
     start
         The first iterate: ``"poisson"``, the scheme's Poisson solution, or
         ``"quadratic"``, the interpolant of ``|x|^2`` of the papers.
@@ -365,17 +377,18 @@ class MomentNewton(SchemeIteration):
 
     max_iter: int = 20
     tol: float = 1e-10
-    epsilons: tuple[float, ...] = (1e-2, 1e-4, 1e-6, 0.0)
+    epsilons: tuple[float, ...] | None = None
     start: Literal["poisson", "quadratic"] = "poisson"
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        epsilons = floats("epsilons", self.epsilons)
-        if not epsilons or min(epsilons) < 0.0:
-            raise ValueError(
-                f"epsilons must be one or more numbers >= 0, got {epsilons}"
-            )
-        object.__setattr__(self, "epsilons", epsilons)
+        if self.epsilons is not None:
+            epsilons = floats("epsilons", self.epsilons)
+            if not epsilons or min(epsilons) < 0.0:
+                raise ValueError(
+                    f"epsilons must be one or more numbers >= 0, got {epsilons}"
+                )
+            object.__setattr__(self, "epsilons", epsilons)
         if self.start not in ("poisson", "quadratic"):
             raise ValueError(
                 f"start must be 'poisson' or 'quadratic', got {self.start!r}"
@@ -385,6 +398,22 @@ class MomentNewton(SchemeIteration):
     def _scheme(self) -> _MomentScheme:
         """The scheme, typed by the methods :meth:`check` makes sure it has."""
         return cast(_MomentScheme, self.scheme)
+
+    def schedule(self, problem: Problem) -> tuple[float, ...]:
+        """Return ``epsilons``, or the papers' schedule in the problem's dimension.
+
+        Parameters
+        ----------
+        problem
+            The problem.
+
+        Returns
+        -------
+        tuple of float
+        """
+        if self.epsilons is not None:
+            return self.epsilons
+        return SCHEDULES.get(problem.dim, SCHEDULES[2])
 
     def initial_guess(self, problem: Problem, context: Any) -> np.ndarray:
         """Return the first iterate: the Poisson start or the interpolant of ``|x|^2``.
@@ -460,7 +489,7 @@ class MomentNewton(SchemeIteration):
         tuple or None
             As :meth:`newton_step`.
         """
-        return self.newton_step(context, iterate, self.epsilons[-1])
+        return self.newton_step(context, iterate, self.schedule(problem)[-1])
 
     def converged(self, problem: Problem, context: Any, measure: float) -> bool:
         """Whether the relative Newton step is at most ``tol``.
@@ -508,7 +537,7 @@ class MomentNewton(SchemeIteration):
         history: list[float] = []
         stages: list[dict[str, Any]] = []
         stop = "converged"
-        for epsilon in self.epsilons:
+        for epsilon in self.schedule(problem):
             done, steps = False, 0
             while steps < self.max_iter:
                 stepped = self.newton_step(context, iterate, epsilon)
@@ -560,7 +589,7 @@ class _C0IPPreset(_IterationBase):
     scheme: C0IP = field(init=False, repr=False)
     n: int = C0IP.n
     degree: int = C0IP.degree
-    penalty: float = C0IP.penalty
+    penalty: float | None = C0IP.penalty
 
     def __post_init__(self) -> None:
         scheme = C0IP(n=self.n, degree=self.degree, penalty=self.penalty)
@@ -578,11 +607,12 @@ class FEC0IP(_C0IPPreset, MomentNewton):
     ``FEC0IP(n=n, degree=k, penalty=sigma, ...)`` is
     ``MomentNewton(scheme=C0IP(n=n, degree=k, penalty=sigma), ...)``:
     Newton's method on the C0 interior penalty equations, through the
-    vanishing moment continuation ``eps = 1e-2, 1e-4, 1e-6, 0`` of the
-    paper's Section 4, started from the Poisson solution rather than the
-    paper's ``|x|^2`` (:class:`MomentNewton`). Quadratic elements by default,
-    which every table of the 2D and the 3D paper prints and which run in
-    both dimensions (``docs/methods/c0ip.md``).
+    vanishing moment continuation of the papers (``eps = 1e-2, 1e-4, 1e-6,
+    0`` in 2D, ``1e-1, 1e-3, 1e-5, 1e-7, 0`` in 3D) with their penalties
+    (``sigma = 100`` in 2D, ``150`` in 3D), started from the Poisson
+    solution rather than the papers' ``|x|^2`` (:class:`MomentNewton`).
+    Quadratic elements by default, which every table of the 2D and the 3D
+    paper prints and which run in both dimensions (``docs/methods/c0ip.md``).
 
     Parameters
     ----------
@@ -593,17 +623,19 @@ class FEC0IP(_C0IPPreset, MomentNewton):
         The degree of the Lagrange elements: 2, 3 or 4 in 2D, 2 in 3D.
     penalty
         The penalty ``sigma`` of Nitsche's boundary terms and of the
-        regularisation's interior facets.
+        regularisation's interior facets; None for the papers' value in the
+        problem's dimension.
     max_iter
         Most Newton steps in each stage of the continuation.
     tol
         Tolerance on the relative Newton step.
     epsilons
         The schedule of the vanishing moment parameter, ending at 0 for the
-        scheme's own equations.
+        scheme's own equations; None for the papers' schedule in the
+        problem's dimension.
     start
         The first iterate, ``"poisson"`` or the papers' ``"quadratic"``.
     """
 
 
-__all__ = ["C0IP", "DEGREES", "FEC0IP", "MomentNewton"]
+__all__ = ["C0IP", "DEGREES", "FEC0IP", "PENALTIES", "SCHEDULES", "MomentNewton"]

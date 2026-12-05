@@ -335,6 +335,13 @@ def test_a_run_reports_its_stages_and_converges_on_every_one():
     result = FEC0IP(n=6).solve(T3)
     stages = result.info["stages"]
     assert [s["epsilon"] for s in stages] == [1e-2, 1e-4, 1e-6, 0.0]
+    assert [s["epsilon"] for s in FEC0IP(n=2).solve(T9).info["stages"]] == [
+        1e-1,
+        1e-3,
+        1e-5,
+        1e-7,
+        0.0,
+    ]
     assert all(s["converged"] for s in stages)
     info = result.info
     assert info["iterations"] == sum(s["iterations"] for s in stages)
@@ -371,7 +378,10 @@ def test_the_preset_is_the_iteration_on_the_scheme():
     preset = FEC0IP(n=12, degree=3, penalty=50.0, tol=1e-9, max_iter=7)
     assert preset.scheme == C0IP(n=12, degree=3, penalty=50.0)
     assert (preset.tol, preset.max_iter, preset.start) == (1e-9, 7, "poisson")
-    assert preset.epsilons == (1e-2, 1e-4, 1e-6, 0.0)
+    assert preset.epsilons is None
+    assert preset.schedule(T1) == (1e-2, 1e-4, 1e-6, 0.0)
+    assert preset.schedule(T9) == (1e-1, 1e-3, 1e-5, 1e-7, 0.0)
+    assert FEC0IP(epsilons=(0.5, 0)).schedule(T9) == (0.5, 0.0)
     iteration = MomentNewton(scheme=preset.scheme, tol=1e-9, max_iter=7)
     assert {
         f.name: getattr(iteration, f.name) for f in dataclasses.fields(iteration)
@@ -380,7 +390,10 @@ def test_the_preset_is_the_iteration_on_the_scheme():
         for f in dataclasses.fields(preset)
         if f.name in {g.name for g in dataclasses.fields(iteration)}
     }
-    assert FEC0IP().scheme == C0IP(n=32, degree=2, penalty=100.0)
+    assert FEC0IP().scheme == C0IP(n=32, degree=2, penalty=None)
+    assert FEC0IP(n=2).setup(T1).penalty == 100.0
+    assert FEC0IP(n=2).setup(T9).penalty == 150.0
+    assert FEC0IP(n=2, penalty=40).setup(T9).penalty == 40.0
     assert SOLVERS["FEC0IP"] is FEC0IP
 
 
