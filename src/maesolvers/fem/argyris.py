@@ -245,12 +245,14 @@ def boundary_basis(basis: skfem.CellBasis, intorder: int = 12) -> skfem.FacetBas
 
 
 def dof_scale(basis: skfem.CellBasis, h: float) -> np.ndarray:
-    """Return ``h^k`` for each degree of freedom, ``k`` the order of its derivative.
+    """Return ``h^-k`` for each degree of freedom, ``k`` the order of its derivative.
 
-    A degree of freedom times this is of the size of the function's values,
-    so a system in the scaled degrees of freedom is equilibrated: the
-    biharmonic and Monge-Ampere matrices of the Argyris element otherwise
-    mix entries from 1 to ``h^-4``.
+    The basis function of a degree of freedom of order ``k`` is of size
+    ``h^k``, so the degree of freedom is this factor times an unknown of the
+    size of the function's values, the degree of freedom times ``h^k``. A
+    system in those unknowns, ``D A D`` for ``D`` the diagonal of these
+    factors, is equilibrated: the bi-Laplacian of the Argyris element
+    otherwise mixes entries of sizes from ``h^-2`` to ``h^6``.
 
     Parameters
     ----------
@@ -267,8 +269,8 @@ def dof_scale(basis: skfem.CellBasis, h: float) -> np.ndarray:
     scale = np.ones(basis.N)
     nodal = np.asarray(basis.nodal_dofs)
     for k, name in enumerate(NODAL):
-        scale[nodal[k]] = h ** ORDER[name]
-    scale[np.asarray(basis.facet_dofs)[0]] = h ** ORDER["u_n"]
+        scale[nodal[k]] = h ** -ORDER[name]
+    scale[np.asarray(basis.facet_dofs)[0]] = h ** -ORDER["u_n"]
     return scale
 
 

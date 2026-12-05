@@ -79,8 +79,9 @@ class MomentGrid:
     """What :meth:`ArgyrisMoment.discretize` returns: the space and the parts of the form.
 
     The unknowns of the scheme are the free degrees of freedom, those that
-    the Dirichlet data do not fix, each times :attr:`scale`, so that every
-    unknown is of the size of a value of the function.
+    the Dirichlet data do not fix, each divided by :attr:`scale`: a value as
+    it is, a derivative of order ``k`` times ``h^k``, so that every unknown
+    is of the size of a value of the function.
 
     Attributes
     ----------
@@ -95,8 +96,8 @@ class MomentGrid:
     boundary : numpy.ndarray
         The values of the fixed degrees of freedom, the projected data.
     scale : numpy.ndarray
-        ``h^k`` at the free degrees of freedom, ``k`` the order of the
-        derivative each one takes.
+        ``h^-k`` at the free degrees of freedom, ``k`` the order of the
+        derivative each one takes: the degree of freedom over its unknown.
     bilaplacian : scipy.sparse.csr_array
         ``(laplace phi_j, laplace phi_i)``, rows the free degrees of freedom.
     load : numpy.ndarray
@@ -299,7 +300,7 @@ class ArgyrisMoment(Scheme):
         basis, free, fixed = grid.basis, grid.free, grid.fixed
 
         def source(x: np.ndarray) -> np.ndarray:
-            return 2.0 * np.sqrt(grid.source(x))
+            return 2.0 * np.sqrt(np.maximum(grid.source(x), 0.0))
 
         stiffness = argyris.stiffness(basis)
         rhs = -argyris.load(basis, source)[free] - stiffness[free][:, fixed] @ (
@@ -314,7 +315,7 @@ class ArgyrisMoment(Scheme):
 
         ``-eps (laplace u, laplace phi_i) + (det D^2 u, phi_i) - (f, phi_i)
         + eps <phi, d phi_i / d nu>``, with ``phi = eps`` for the method,
-        times the scale of the degree of freedom ``i``.
+        times ``h^-k``, ``k`` the order of the degree of freedom ``i``.
 
         Parameters
         ----------
