@@ -19,3 +19,11 @@ It is not persisted; a sampler that reads a stored set can be added later withou
 "One shared training loop" in the v0.1 plan means shared code, not shared hyperparameters.
 Each method's settings are recorded in its `Result` and in MLflow (ADR 0005), and its documentation states where they come from.
 How failed seeds are counted is in ADR 0007 (`summarize`).
+
+## Addendum (December 2026)
+
+A solver may train in stages on the shared loop (#109, issue #47): `SplittingSolver` trains its start and then each splitting iteration, each training one call of `train` (`maesolvers.neural._training`), from the network the last one left.
+`train` takes keyword arguments for this, and with their defaults a solve of one training is unchanged: `loss`, `optimizer` and `max_steps` replace the solver's for one training; `offset` is added to the step number the callbacks see, so that the steps of the trainings count on as one solve; and `refresh`, a hook the loop calls at the start of every step, before the evaluation, with the network and the step number, returns a batch that replaces the data from that step on, or None to keep them.
+The rest is shared as above: float64, the stopping tests on the solver's `tol`, the accelerator; the loss terms that `Result.info` records are those of the last training's loss on its data (`NeuralSolver._final_terms`).
+Adaptive resampling runs through `refresh`, inside the shared loop.
+It draws from its own generator, seeded from the solver's seed, so `Result.info["collocation"]` still identifies the sampler's set, from which every iteration's training starts.

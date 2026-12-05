@@ -71,6 +71,7 @@ from maesolvers.classical import (
 )
 from maesolvers.config import from_config
 from maesolvers.core import (
+    RHS,
     Box,
     Callback,
     ConvexPolygon,
@@ -132,6 +133,7 @@ __all__ = [
     "LBFGS",
     "MALBR",
     "MLP",
+    "RHS",
     "SHARED_TEST_SET",
     "SOLVERS",
     "T1",

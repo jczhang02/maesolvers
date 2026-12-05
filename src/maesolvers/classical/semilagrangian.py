@@ -61,7 +61,7 @@ from maesolvers.core.domains import (
     Ellipse,
     Field,
 )
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import Problem, f_of_x
 from maesolvers.core.solver import Solution, UnsupportedProblemError
 
 
@@ -517,7 +517,7 @@ class SemiLagrangian(Scheme):
                 "stencil has no room; an unknown must lie strictly inside it"
             )
         reach = np.minimum(self.stencil_factor * max(h), inside)
-        f = problem.f(nodes[unknown])
+        f = f_of_x(problem)(nodes[unknown])
         if not np.all(np.isfinite(f)) or np.any(f < 0):
             raise ValueError(
                 f"SemiLagrangian needs a finite f >= 0 at the unknowns, and "

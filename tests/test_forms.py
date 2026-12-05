@@ -123,7 +123,7 @@ def test_the_density_problem_solves_its_equation():
 
 
 def test_the_forms_of_a_problem():
-    assert frozenset({"target_density"}) == EQUATION_FORMS
+    assert frozenset({"target_density", "rhs_u", "rhs_gradient"}) == EQUATION_FORMS
     assert equation_forms(DENSITY) == {"target_density"}
     assert equation_forms(DENSITY_WITH_GRADIENT) == {"target_density"}
     assert equation_forms(UNIFORM) == frozenset()
