@@ -35,6 +35,7 @@ $$
 with $C = 100$: the equation term is a sum, not a mean, and in Example 4.2 it runs over the boundary points too.
 The preset follows the print; a mean would be the sum with $C = 3.4 \times 10^5$, up to a factor $1/3400$, and our diagnostic runs with the mean meet the paper's stopping test but leave T6 a mismatch (Known limits, below).
 This is `PenaltyLoss(convexity_weight=0, boundary_weight=100, equation_at_boundary=True)`.
+For a right-hand side $F(x, u, \nabla u)$, an `RHS` (ADR 0009), $f$ is $F$ at the network's $u$ and $\nabla u$, at the interior and the boundary points, evaluated as in `docs/methods/penalty_mlp.md`.
 So the ICNN differs from the penalty MLP in its loss as well as in its network: no convexity penalty, a boundary penalty instead of the ansatz, and the equation at the boundary points.
 It differs in its optimizer too, below.
 
