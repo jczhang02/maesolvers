@@ -542,9 +542,13 @@ class Solver(DeclaresForms, ABC, Generic[ContextT, StateT]):
         return _config(self)
 
     def solve(self, problem: Problem, callbacks: Sequence[Callback] = ()) -> Result:
-        """Solve a problem: ``check -> setup -> run -> finalize``.
+        """Solve a problem: the forms gate, then ``check -> setup -> run -> finalize``.
 
-        Do not override; implement the hooks instead.
+        Do not override; implement the hooks instead. Ahead of ADR 0003's
+        ``check``, the solve refuses a problem with an equation form outside
+        :meth:`handled_forms` (ADR 0009), so that an override of
+        :meth:`check` that skips ``super().check(problem)`` cannot let the
+        form through.
 
         Parameters
         ----------
@@ -561,6 +565,17 @@ class Solver(DeclaresForms, ABC, Generic[ContextT, StateT]):
             and the method's own entries from ``Trace.info`` and
             ``Solution.info``. ``info["stop"]``, when present, says why the
             solve stopped, as :class:`~maesolvers.core.result.Result` defines.
+
+        Raises
+        ------
+        UnsupportedProblemError
+            Before :meth:`check` runs, if the problem has an equation form
+            outside :meth:`handled_forms`; the message names the form. Then
+            whatever :meth:`check` raises, among them this error if
+            :meth:`supports` is False.
+        ValueError
+            If ``Trace.info`` or ``Solution.info`` sets a key that the solve
+            sets itself, or both set one key.
         """
         config = self.hparams
         _refuse_forms(self, problem)  # also if an override of check skips super()

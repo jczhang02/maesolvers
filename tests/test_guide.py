@@ -7,8 +7,8 @@ other ``python`` block runs, in order, in one namespace; every line of an
 language, or in none, fails the test. Without jsonargparse (the ``cli``
 extra) the ``sh`` blocks are skipped and a Python block stops at the line
 that needs it, and so does a block without torch or lightning (the
-``neural`` extra); every other block still runs, the worked solver's among
-them.
+``neural`` extra) or without scikit-fem (the ``fem`` extra); every other
+block still runs, the worked solver's among them.
 """
 
 import importlib.util
@@ -35,14 +35,15 @@ def _blocks():
         yield match.group(1), match.group(2), line
 
 
-def _run_python(code, line, namespace, has_cli, has_neural):
+def _run_python(code, line, namespace, has_cli, has_neural, has_fem):
     padded = "\n" * (line - 1) + code  # tracebacks point at the guide's lines
     try:
         exec(compile(padded, str(GUIDE), "exec"), namespace)
     except ImportError as error:  # maesolvers names the missing extra
         missing_cli = not has_cli and "jsonargparse" in str(error)
         missing_neural = not has_neural and re.search(r"torch|neural", str(error))
-        if not (missing_cli or missing_neural):
+        missing_fem = not has_fem and "fem extra" in str(error)
+        if not (missing_cli or missing_neural or missing_fem):
             raise
 
 
@@ -62,6 +63,7 @@ def test_every_block_of_the_guide_runs(tmp_path, monkeypatch):
     has_neural = all(
         importlib.util.find_spec(name) is not None for name in ("torch", "lightning")
     )
+    has_fem = importlib.util.find_spec("skfem") is not None
     # exec fills it with the guide's names, whose types no checker can see.
     namespace: dict[str, Any] = {"__name__": "guide"}
     try:
@@ -74,7 +76,7 @@ def test_every_block_of_the_guide_runs(tmp_path, monkeypatch):
                 if has_cli:
                     _run_commands(code)
             elif language == "python":
-                _run_python(code, line, namespace, has_cli, has_neural)
+                _run_python(code, line, namespace, has_cli, has_neural, has_fem)
             else:
                 pytest.fail(
                     f"guide line {line}: a {language or 'bare'} block cannot run"

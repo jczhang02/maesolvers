@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 
 from maesolvers.classical import (
+    FDMALBR,
     FDFiltered,
     FDHybrid,
     FDMixed,
@@ -24,7 +25,9 @@ from maesolvers.classical import (
 from maesolvers.core.solver import Solver
 from maesolvers.neural import (
     CPINN,
+    DeepRitzSplitting,
     DirichletICNN,
+    DirichletKAN,
     PenaltyMLP,
     TransportICNN,
 )
@@ -42,9 +45,12 @@ SOLVERS: Mapping[str, type[Solver]] = MappingProxyType(
             FDMultigrid,
             FDTransport,
             FDSemiLagrangian,
+            FDMALBR,
             PenaltyMLP,
             DirichletICNN,
             TransportICNN,
+            DirichletKAN,
+            DeepRitzSplitting,
             CPINN,
         )
     }

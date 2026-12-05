@@ -2,9 +2,10 @@
 
 Points are arrays of shape ``(..., d)`` and predicates return boolean arrays of
 shape ``(...)``. Every domain is a frozen dataclass that satisfies the
-:class:`Domain` protocol. :class:`Box`, :class:`Disk` and
-:class:`CutQuarterDisk` also satisfy :class:`BoundarySampling` and
-:class:`BoundaryDistance`, the capabilities the neural solvers need;
+:class:`Domain` protocol. :class:`Box`, :class:`Disk`, :class:`CutQuarterDisk`
+and :class:`ConvexPolygon` also satisfy
+:class:`BoundarySampling` and :class:`BoundaryDistance`, the capabilities the
+neural solvers need;
 :class:`Ellipse`, a transport target, satisfies :class:`BoundarySampling`.
 """
 
@@ -20,6 +21,9 @@ from maesolvers.core._params import floats, integer, points
 
 Field = Callable[[np.ndarray], np.ndarray]
 """Maps points of shape ``(..., d)`` to values of shape ``(...)``."""
+
+GradientField = Callable[[np.ndarray], np.ndarray]
+"""Maps points of shape ``(..., d)`` to vectors of shape ``(..., d)``."""
 
 HessianField = Callable[[np.ndarray], np.ndarray]
 """Maps points of shape ``(..., d)`` to matrices of shape ``(..., d, d)``."""
@@ -535,3 +539,117 @@ class DiskUnionSquare:
         x = points(x, 2)
         square = np.all((x > 0.0) & (x < 1.0), axis=-1)
         return (np.sum(x**2, axis=-1) < 1.0) | square
+
+
+@dataclass(frozen=True)
+class ConvexPolygon:
+    """A convex polygon in the plane, given by its vertices in counterclockwise order.
+
+    The hexagon of T3c, the square ``(-1, 1)^2`` cut by ``-1 < x + y < 1``
+    (Hu-Jin-Li 2025, Example 4.2), is
+    ``ConvexPolygon(((1, -1), (1, 0), (0, 1), (-1, 1), (-1, 0), (0, -1)))``.
+
+    Parameters
+    ----------
+    vertices
+        Three or more points ``(x, y)``, counterclockwise, each a strictly
+        convex corner: no two consecutive vertices coincide and no three are
+        collinear.
+
+    Raises
+    ------
+    TypeError
+        If a vertex is not a sequence of finite real numbers.
+    ValueError
+        For fewer than three vertices, a vertex that is not a pair, or
+        vertices that are not counterclockwise and strictly convex.
+    """
+
+    vertices: tuple[tuple[float, float], ...]
+
+    def __post_init__(self) -> None:
+        vertices = tuple(
+            floats(f"ConvexPolygon.vertices[{i}]", v)
+            for i, v in enumerate(self.vertices)
+        )
+        if len(vertices) < 3 or any(len(v) != 2 for v in vertices):
+            raise ValueError(
+                f"ConvexPolygon needs three or more vertices (x, y), got {vertices}"
+            )
+        corners = np.asarray(vertices)
+        edges = np.roll(corners, -1, axis=0) - corners
+        turns = edges[:, 0] * np.roll(edges, -1, axis=0)[:, 1] - (
+            edges[:, 1] * np.roll(edges, -1, axis=0)[:, 0]
+        )
+        if not np.all(turns > 0.0):
+            raise ValueError(
+                "ConvexPolygon needs its vertices counterclockwise, with a strictly "
+                f"convex turn at each, got {vertices}"
+            )
+        object.__setattr__(self, "vertices", vertices)
+
+    @property
+    def dim(self) -> int:
+        """Space dimension, always 2."""
+        return 2
+
+    @property
+    def bbox(self) -> Box:
+        """The smallest box around the vertices."""
+        corners = np.asarray(self.vertices)
+        return Box(tuple(corners.min(axis=0)), tuple(corners.max(axis=0)))
+
+    def _edges(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Return the start, vector and length of each edge: ``(k, 2)``, ``(k, 2)``, ``(k,)``."""
+        start = np.asarray(self.vertices)
+        vector = np.roll(start, -1, axis=0) - start
+        return start, vector, np.linalg.norm(vector, axis=-1)
+
+    def _margins(self, x: np.ndarray) -> np.ndarray:
+        """Return the signed distance to each edge line, positive inside: ``(..., k)``."""
+        x = points(x, 2)
+        start, vector, length = self._edges()
+        offset = x[..., None, :] - start
+        cross = vector[:, 0] * offset[..., 1] - vector[:, 1] * offset[..., 0]
+        return cross / length
+
+    def contains(self, x: np.ndarray) -> np.ndarray:
+        """Whether each point lies in the closed polygon."""
+        return np.all(self._margins(x) >= 0.0, axis=-1)
+
+    def interior(self, x: np.ndarray) -> np.ndarray:
+        """Whether each point lies in the open polygon."""
+        return np.all(self._margins(x) > 0.0, axis=-1)
+
+    def sample_boundary(self, n: int, rng: np.random.Generator) -> np.ndarray:
+        """Draw ``n`` points on the edges, in proportion to their lengths.
+
+        The edges are taken in the order of the vertices, the first from the
+        first vertex to the second; the points on an edge are uniform on it.
+
+        Parameters
+        ----------
+        n
+            Number of points, at least 0.
+        rng
+            The random generator.
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape ``(n, 2)``.
+        """
+        start, vector, length = self._edges()
+        pieces = [
+            start[k] + rng.uniform(0.0, 1.0, size=(count, 1)) * vector[k]
+            for k, count in enumerate(_allocate(integer("n", n, 0), length))
+        ]
+        return np.concatenate(pieces)
+
+    def boundary_distance(self, x: np.ndarray) -> np.ndarray:
+        """Distance to the boundary, for points in the closed polygon.
+
+        For a point of a convex polygon the nearest boundary point lies on
+        the nearest edge line, so the distance is the least margin.
+        """
+        return np.min(self._margins(x), axis=-1)
