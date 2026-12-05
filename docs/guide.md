@@ -423,6 +423,9 @@ The mesh covers the inscribed polygon, and T8's data $g = 0$ holds on the circle
 The vertex Hessians next to the circle average it in, and `eigmin` stays near $2/3$ however fine the mesh (`benchmarks/fem_poisson.md`, Finding 2).
 Where $g$ is the exact solution continued inside, as for a quadratic in `tests/test_fem.py`, P2 is exact on the disk too, and the Poisson solve converges at order $2$ (P1) and $3$ (P2) on the box, the disk and the cube.
 
+The vanishing moment method of Feng and Neilan needs $C^1$ elements: `argyris_basis(mesh)` puts the Argyris quintics on a mesh of triangles, in scaled local coordinates, and `argyris_solution(basis, dofs)` turns an Argyris function into a `Solution` whose `node_hessian` is its Hessian degrees of freedom at the vertices.
+Its preset `FEVanishingMoment` solves a problem like any other solver, and `MomentContinuation.levels` yields its solution at each $\varepsilon$ of the continuation ([`docs/methods/feng_neilan.md`](methods/feng_neilan.md)).
+
 ## Neural solvers (needs the `neural` extra)
 
 A neural solver represents the solution by a network and trains it to satisfy the equation at collocation points.
