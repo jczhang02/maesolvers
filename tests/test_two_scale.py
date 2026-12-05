@@ -470,10 +470,17 @@ def test_the_preset_is_newton_on_the_scheme():
         "tol": 1e-9,
     }
     assert SOLVERS["FETwoScale"] is FETwoScale
-    assert from_config(preset.hparams) == preset
     a = preset.solve(T1)
     b = Newton(scheme=TwoScale(n=12, delta=0.3, theta=0.4), max_iter=200, tol=1e-9)
     np.testing.assert_array_equal(present(a.values), present(b.solve(T1).values))
+
+
+def test_the_preset_and_its_parts_come_back_from_their_configs():
+    pytest.importorskip("jsonargparse")  # the cli extra, absent in the fem-only job
+    preset = FETwoScale(n=12, delta=0.3, theta=0.4, tol=1e-9)
+    assert from_config(preset.hparams) == preset
+    parts = Newton(scheme=TwoScale(n=12, theta=0.4), max_iter=7)
+    assert from_config(parts.hparams) == parts
 
 
 def test_the_preset_refuses_a_start():

@@ -1,7 +1,7 @@
 # Two-scale method: published versus ours
 
 `FETwoScale` (`Newton` on `TwoScale`, P1 elements) against Nochetto, Ntogkas and Zhang, Math. Comp. 88 (2019), Section 6.2, Tables 1 and 2, read from the journal PDF (`sources.md`, section 11).
-**Levels (ADR 0002): exact on Table 1 (bottom), T20**, where all four errors agree with the printed digits; **order of magnitude on Table 1 (top), T1**, ratios $0.98$ to $1.30$, and **on Table 2, T2**, ratios $1.35$ to $1.70$.
+**Levels (ADR 0002): order of magnitude on Table 1 (top), T1**, ratios $0.98$ to $1.30$, and **on Table 2, T2**, ratios $1.35$ to $1.70$, both with one observed order at the $0.2$ threshold; **exact on Table 1 (bottom), T20**, where all four errors agree with the printed digits at the coarse scale read off the paper's Figure 2.
 The paper prints rates for the coarse scale $\delta$ and the angle step $\theta$, not constants; the constants below were fixed before the runs, from the printed number of points $P$ and from the paper's Figure 2, and the exact match on T20 holds only within about $1$% of the constant read off that figure (Finding 2).
 The filtered two-scale scheme of Nochetto and Ntogkas (SIAM J. Sci. Comput. 41 (2019) B295-B319), which the issue lists as optional, is not implemented.
 
@@ -36,7 +36,7 @@ The tables below are columns of the CSV, with the ratios ours over the published
 | ratio | $1.30$ | $1.13$ | $1.03$ | $0.98$ |
 | Newton steps (paper, ours) | $8$, $4$ | $7$, $5$ | $7$, $6$ | $8$, $6$ |
 
-Observed orders: ours $1.14$, $1.04$, $1.01$; the paper's $0.95$, $0.90$, $0.94$; they differ by $0.196$, $0.14$ and $0.07$, within the $0.2$ of ADR 0002, the first barely.
+Observed orders: ours $1.14$, $1.04$, $1.01$; the paper's $0.95$, $0.90$, $0.94$; they differ by $0.196$, $0.14$ and $0.07$, within the $0.2$ of ADR 0002, the first at the threshold: the paper's two printed digits alone leave its first order between $0.91$ and $0.99$, so the difference could be anywhere from $0.16$ to $0.24$.
 Ours approaches the paper's as $h$ falls and matches it to the printed digits at $h = 2^{-7}$ only.
 
 ## Table 1 (bottom), T20: exact
@@ -64,7 +64,7 @@ Every value rounds to the printed one; observed orders $1.10$, $1.04$, $0.68$ ag
 | over the shared grid | $9.08 \times 10^{-2}$ | $6.39 \times 10^{-2}$ | $3.15 \times 10^{-2}$ | $4.99 \times 10^{-3}$ |
 | Newton steps (paper, ours) | $8$, $7$ | $15$, $11$ | $18$, $12$ | $50$, $33$ |
 
-Observed orders: ours $0.61$, $0.58$, $0.53$; the paper's $0.73$, $0.60$, $0.72$; they differ by $0.12$, $0.02$ and $0.19$.
+Observed orders: ours $0.61$, $0.58$, $0.53$; the paper's $0.73$, $0.60$, $0.72$; they differ by $0.12$, $0.02$ and $0.19$, the last at the threshold: the paper's printed $3.3$ and $2.0$ leave its order between $0.66$ and $0.78$, so the difference could be anywhere from $0.13$ to $0.25$.
 The ratio grows as $h$ falls, from $1.35$ to $1.70$, so at a finer $h$ this table would likely leave the order-of-magnitude band.
 
 ## Findings
@@ -88,7 +88,8 @@ The variants of the CSV move only that constant (rows by `setting`, ratios to th
 | `radius=7.00` | $7$ | $1.12$ | $0.93$ | $0.97$ | $0.89$ | $0$ of $4$ |
 | `delta=h^(4/5)` | $2.64$ | $1.02$ | $1.43$ | $3.52$ | $3.29$ | $0$ of $4$ |
 
-So the exact level holds at the radius measured from the figure, and moving it by $0.05 h$, just past the spread of the measurement, moves one or two of the four values off the printed digits while every ratio stays within $0.97$ to $1.03$; the text's $\delta / h \approx 7$ gives an order-of-magnitude match.
+So the exact level holds at the radius measured from the figure, and moving it by $0.05 h$, just past the spread of the measurement, moves one or two of the four values off the printed digits while every ratio stays within $0.97$ to $1.03$.
+The text's $\delta / h \approx 7$, the only constant the paper states, is a mismatch by ADR 0002: its ratios, $0.89$ to $1.12$, are in the band, but its first observed order, $1.34$, differs from the paper's $1.07$ by $0.26$ (then $1.03$ and $0.77$ against $1.08$ and $0.66$).
 The error does not vary smoothly with $\delta$ at this precision (at $h = 2^{-8}$, $5.69 \times 10^{-4}$, $5.67 \times 10^{-4}$ and $5.89 \times 10^{-4}$ for the three radii), as the stencil ends move across the triangles.
 The rate with the constant $1$, $\delta = h^{4/5}$, is a mismatch: with $\delta / h$ of $2$ to $3$ the error rises between $h = 2^{-6}$ and $2^{-7}$ and ends $3.3$ times the printed one.
 The variants `radius=6.40`, `radius=6.50` and `radius=7.00` were added after the development run, as sensitivity checks; they change no setting of the main rows.
@@ -105,7 +106,7 @@ On T1 the same variant changes the errors by $-4$% to $9$% (ratios $1.02$ to $1.
 
 Ours takes $4$ to $6$ steps on T1, $5$ to $11$ on T20 and $7$ to $33$ on T2, against the paper's $7$ to $8$, $9$ to $10$ and $8$ to $50$.
 The paper starts the finer meshes of Table 1 from the previous mesh's solution and damps and stops on the $L^2$ residual; ours starts every mesh from $\Delta u_0 = 2 \sqrt f$ (where the paper's Galerkin start, used for Table 2 and the coarsest mesh, solves $\Delta u_0 = \sqrt{2 f}$), halves the step on the max residual and stops on an absolute max residual.
-Every row converged, so the errors are those of the unique discrete solution, up to a max residual of at most $1.3 \times 10^{-8}$ (T2 at $h = 2^{-7}$, where $f$ reaches about $2 \times 10^3$ next to the corner) and below $5 \times 10^{-10}$ elsewhere.
+Every row converged, so the errors are those of the unique discrete solution, up to a max residual of at most $1.3 \times 10^{-8}$ on T2 (at $h = 2^{-7}$, where $f$ reaches about $2 \times 10^3$ next to the corner; $1.6 \times 10^{-9}$ and $1.9 \times 10^{-9}$ at $2^{-8}$) and below $5 \times 10^{-10}$ on T1 and T20.
 Like the paper's, our count grows on T2 as $h$ falls ($7$ to $33$ against $8$ to $50$).
 
 ## Cost
