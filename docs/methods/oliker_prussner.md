@@ -77,7 +77,7 @@ It takes `Newton`'s damped steps (the step halved until the max residual decreas
 `Result.info["newton_rounds"]` lists the Newton steps of each round and `info["fallback_sweeps"]` the runs of each fallback.
 
 `OlikerPrussnerNewton(n=64)` is `SweepNewton(scheme=OlikerPrussner(n=64), max_iter=100, sweeps=500, fallbacks=1)`.
-With the defaults at $n = 361$, Newton converges from the Poisson start without a fallback on T1 ($12$ steps), T20 ($70$ steps) and T8 ($1$ step, the solution $\tfrac12 \lvert x \rvert^2$ being exact for the masses).
+With the defaults at $n = 361$, Newton converges from the Poisson start without a fallback on T1 ($12$ steps), T20 ($70$ steps) and T8 ($1$ step, the solution $(\lvert x \rvert^2 - 1) / 2$ being exact for the masses).
 Where the Poisson start lies well above the envelope it fails at the first step: on T2, where $f$ grows towards the corner $(1, 1)$ (from $n = 64$ on; at $n = 64$ the start lies above the envelope at $88$ nodes near the corner).
 The fallback runs then make every node strict, after which Newton converged in $5$ steps at $n = 256$ ($93$ runs), but at $n = 361$ ($142$ runs) its $100$ damped steps leave the max residual at $210$ ($359$ after the first), and the solve stops unconverged with an error of $6.33 \times 10^{-3}$ (`benchmarks/oliker_prussner.md`, the section on the shared test set).
 

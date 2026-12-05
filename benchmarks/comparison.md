@@ -167,10 +167,10 @@ The success threshold here is the comparison table's, $1$% of the oscillation in
 
 ### Finding 12: `OlikerPrussnerNewton` is the most accurate preset on T8 and T20, and stops unconverged on T2
 
-`OlikerPrussnerNewton` solves T8 to $2.22 \times 10^{-16}$ in one Newton step ($44$ s, $101780$ unknowns): the solution $\tfrac12 \lvert x \rvert^2$ is the one function on which the masses $f(x_i) \lvert V_i \rvert$ are exact at any nodes, the rim nodes of the disk included.
+`OlikerPrussnerNewton` solves T8 to $2.22 \times 10^{-16}$ in one Newton step ($44$ s, $101780$ unknowns): its solution $(\lvert x \rvert^2 - 1) / 2$ is a multiple of $\lvert x \rvert^2$ plus a constant, on which the masses $f(x_i) \lvert V_i \rvert$ are exact at any nodes, the rim nodes of the disk included.
 On T20 it reaches $1.18 \times 10^{-6}$, below `FDMALBR`'s $4.19 \times 10^{-6}$, in $70$ Newton steps from the Poisson start ($1032$ s), and on T1 $6.94 \times 10^{-7}$ in $12$ steps ($342$ s), next to the standard scheme's $5.28 \times 10^{-7}$; neither needed the fallback (MLflow runs `rounds n=361` in `maesolvers-oliker_prussner-T1` and `-T20`, logs `op-info-t1.log` and `op-info-t20.log`).
 Its discrete solution is the convex envelope of its values, so the centred Hessian of the other presets does not exist for it, and the non-convex fraction is n/a.
-On T2 the line search finds no decrease at the first Newton step from the Poisson start, the fallback takes $142$ runs until every node is strict, and the second round of $100$ Newton steps leaves the max residual at $210$ ($359$ after its first step), so the run stops unconverged after $3503$ s with an error of $6.33 \times 10^{-3}$ (`oliker_prussner.md`, the section on the shared test set).
+On T2 the line search finds no decrease at the first Newton step from the Poisson start, the fallback takes $142$ runs until every node is strict, and the second round of $100$ Newton steps leaves the max residual at $210$ ($359$ after its first step), so the run stops unconverged after $3503$ s with an error of $6.33 \times 10^{-3}$ (`oliker_prussner.md`, the section on the shared test set; MLflow run `rounds n=361` in `maesolvers-oliker_prussner-T2`).
 
 ## Rerun
 
