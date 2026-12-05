@@ -264,7 +264,7 @@ def test_the_run_script_has_the_points_of_table_1_bottom(n, points):
     delta, theta = run.scales("T20", "paper", n)
     assert 4 * (len(ts.two_scale_directions(theta)) // 2 - 1) == points
     assert run.PAPER["T20"][n][0] == points
-    assert delta * n == pytest.approx(6.45 * (128 / n) ** 0.2)
+    assert delta * n == pytest.approx(6.45 * (n / 128) ** 0.2)  # h^(4/5) / h
     assert run.scales("T1", "paper", n) == pytest.approx(
         (ts.default_delta(1 / n), ts.default_theta(1 / n))
     )
@@ -309,11 +309,21 @@ def test_the_solution_of_that_quadratic_is_its_interpolant():
     nodes, values = present(result.nodes), present(result.values)
     np.testing.assert_allclose(values, _quadratic(HESSIAN)(nodes), atol=1e-12)
     assert result.info["converged"]
+    assert evaluate(result)["max"] < 1e-12
     hess = present(result.node_hessian)[present(result.interior)]
     assert np.all(np.isnan(present(result.node_hessian)[~present(result.interior)]))
-    np.testing.assert_allclose(hess[:, 0, 0], 1.0, atol=1e-12)
-    np.testing.assert_allclose(hess[:, 1, 1], 3.0, atol=1e-12)
-    assert evaluate(result)["max"] < 1e-12
+    # The least-squares fit to the four directions 0, pi/4, pi/2, 3 pi/4 sets
+    # hxx - hyy to the axis frame's 1 - 3, exact here, and hxy to half the
+    # difference of the diagonal ones; the diagonal ends are not nodes, and P1
+    # overestimates a convex function between nodes, so hxx and hyy are too big.
+    np.testing.assert_allclose(hess[:, 0, 0] - hess[:, 1, 1], -2.0, atol=1e-12)
+    np.testing.assert_array_equal(hess[:, 0, 1], hess[:, 1, 0])
+    assert np.all(hess[:, 0, 0] >= 1.0 - 1e-12)
+    a = TwoScale(n=8, delta=0.25, theta=np.pi / 4).second_differences(
+        TwoScale(n=8, delta=0.25, theta=np.pi / 4).discretize(QUADRATIC),
+        values[present(result.interior)],
+    )
+    np.testing.assert_allclose(hess[:, 0, 1], (a[1] - a[3]) / 2, atol=1e-12)
 
 
 def test_the_jacobian_matches_finite_differences_of_the_residual():
@@ -432,7 +442,13 @@ def test_two_starts_reach_the_same_root():
     poisson = solver.run(T20, grid, ())
     other = solver.run_from(T20, grid, (), _unknowns(grid, present(T20.exact)) + 0.05)
     assert poisson.converged and other.converged
-    np.testing.assert_allclose(poisson.state, other.state, atol=1e-9)
+    # Both stop once max |residual| <= 1e-10 max(1, max f), which the inverse
+    # Jacobian amplifies by up to about (rho delta)^-2 times the domain's size.
+    assert np.max(np.abs(poisson.state - other.state)) < 1e-6
+    assert (
+        np.max(np.abs(_unknowns(grid, present(T20.exact)) + 0.05 - poisson.state))
+        > 0.04
+    )
 
 
 # The preset --------------------------------------------------------------------
