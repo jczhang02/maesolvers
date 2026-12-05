@@ -22,6 +22,23 @@ jobs:
       - run: uv run --exact python -c "import maesolvers"
       - run: uv run --exact pytest -q -m "not neural"
 
+  # The fem extra alone (ADR 0006 names the core and neural jobs; this third one
+  # is a CI change, not an amendment): maesolvers.fem works with scikit-fem and
+  # without torch, lightning or jsonargparse.
+  fem:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --group dev --extra fem
+      - run: uv run --exact --extra fem python -c "from maesolvers.fem import solution"
+      - run: uv run --exact --extra fem pytest -q -m fem
+
   test:
     runs-on: ubuntu-latest
     strategy:
@@ -34,12 +51,13 @@ jobs:
           python-version: ${{ matrix.python }}
       # Every extra, and the neural one on CPU (ADR 0006): the neural-cpu group
       # takes torch from the CPU index, so no CUDA wheel is downloaded.
-      - run: uv sync --group dev --extra cli --group experiments --group neural-cpu
+      - run: uv sync --group dev --extra cli --extra fem --group experiments --group neural-cpu
       - run: "! uv pip list | grep -i -E '^(nvidia|triton)'"
       - run: uv run ruff format --check .
       - run: uv run ruff check .
-      # mlflow and torch are installed so pyright and ty check maesolvers.tracking
-      # and maesolvers.neural; pyright checks src, ty the tests and benchmarks too.
+      # mlflow, torch and scikit-fem are installed so pyright and ty check
+      # maesolvers.tracking, maesolvers.neural and maesolvers.fem; pyright checks
+      # src, ty the tests and benchmarks too.
       - run: uv run pyright
       - run: uv run ty check
       - run: uv run pytest -q  # the neural tests among them, on CPU

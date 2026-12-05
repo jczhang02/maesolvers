@@ -1,4 +1,8 @@
-"""``import maesolvers`` needs numpy and scipy only (ADR 0006); the command needs the cli extra."""
+"""``import maesolvers`` needs numpy and scipy only (ADR 0006); the command needs the cli extra.
+
+``maesolvers.fem`` imports without scikit-fem too, and names the ``fem`` extra
+when one of its functions is first used without it.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +12,9 @@ import sys
 import pytest
 
 
-@pytest.mark.parametrize("extra", ["jsonargparse", "torch", "lightning", "mlflow"])
+@pytest.mark.parametrize(
+    "extra", ["jsonargparse", "torch", "lightning", "mlflow", "skfem"]
+)
 def test_import_maesolvers_does_not_import_an_extra(extra):
     code = f"import sys, maesolvers; sys.exit({extra!r} in sys.modules)"
     assert subprocess.run([sys.executable, "-c", code]).returncode == 0
@@ -25,3 +31,33 @@ def test_the_command_without_the_cli_extra_exits_with_a_hint(monkeypatch, capsys
     assert message.count("\n") == 1
     assert "jsonargparse" in message
     assert '"maesolvers[cli] @ git+https://github.com/jczhang02/maesolvers"' in message
+
+
+def test_maesolvers_fem_imports_without_scikit_fem_and_names_the_extra():
+    code = """
+import sys
+sys.modules["skfem"] = None  # import fails
+import maesolvers.fem as fem
+try:
+    fem.solution
+except ImportError as error:
+    assert '"maesolvers[fem] @ git+https://github.com/jczhang02/maesolvers"' in str(error)
+    assert error.__cause__ is not None
+else:
+    raise AssertionError("no ImportError")
+try:
+    from maesolvers.fem import domain_mesh  # noqa: F401
+except ImportError as error:
+    assert "fem extra" in str(error)
+else:
+    raise AssertionError("no ImportError")
+"""
+    run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+
+
+def test_maesolvers_fem_has_no_other_names():
+    import maesolvers.fem
+
+    with pytest.raises(AttributeError, match="has no attribute 'mesh'"):
+        maesolvers.fem.mesh  # noqa: B018

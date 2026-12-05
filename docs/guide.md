@@ -360,6 +360,69 @@ assert m["max"] == 0.0 and m["nonconvex_fraction"] == 0.0
 print(m["max_grid"])  # the spline's error on the 51^3 shared grid
 ```
 
+## Finite elements (needs the `fem` extra)
+
+`maesolvers.fem` holds what the finite-element methods share, on scikit-fem: meshes of the catalogue domains, the Lagrange elements on them, a Poisson solve, and the way from a finite-element function to a `Result`.
+It imports without scikit-fem; its functions need the `fem` extra (`pip install "maesolvers[fem] @ git+https://github.com/jczhang02/maesolvers"`) and raise `ImportError` naming the extra without it.
+
+- `domain_mesh(domain, n)` meshes a 2D or 3D `Box` (`box_mesh`) or a `Disk` (`disk_mesh`) with $n$ cells per side of the bounding box, as the grids count them (ADR 0001).
+  On a box the vertices are the nodes of `BoxGrid(box, n)`, each cell split into $2$ triangles or $6$ tetrahedra; on a disk, rings of vertices $2 R / n$ apart (for even $n$), the outer ring on the circle, so the mesh covers the inscribed polygon.
+- `lagrange_basis(mesh, degree)` puts P1 or P2 elements on it, a scikit-fem `Basis`.
+  It takes straight-edged (affine) cells only, and so do `interpolant` and `solution`: a curved mesh such as scikit-fem's `MeshTri2` raises `TypeError`.
+- `poisson(basis, source, boundary)` solves $\Delta u = $ `source` with $u = $ `boundary` at the boundary degrees of freedom, and returns the degrees of freedom.
+- `solution(basis, dofs)` returns the `Solution` of a solver's `finalize`: the mesh vertices as `nodes`, the function's values there, `interior` from the mesh (not from the domain's floating-point test), `u` through `interpolant(basis, dofs)`, and for P2 the Hessian, constant on each cell and averaged at each vertex over the cells around it, weighted by their volumes, as `node_hessian`.
+
+So `evaluate` takes the primary error at the vertices and reads `u` only on the shared grid for `max_grid` and `rms_grid` (ADR 0007).
+On a disk the shared grid reaches past the polygon into thin slivers along the circle; there `u` continues the polynomial of the nearest boundary cell, so a quadratic is still exact under P2.
+
+A finite-element solver is a `Solver` with these in its hooks; here the Poisson start of the iterations, $\Delta u = d f^{1/d}$ with the Dirichlet data, which on T8 ($f = 1$, $u = (\lvert x \rvert^2 - 1) / 2$) is the exact solution.
+
+```python
+from dataclasses import dataclass
+from typing import ClassVar
+
+from maesolvers import T8, Box, Dirichlet, Disk, Solver, Trace, fem
+from maesolvers.metrics import evaluate
+
+
+@dataclass(frozen=True, kw_only=True)
+class PoissonStart(Solver):
+    """Solve laplace u = d f^(1/d) with the Dirichlet data on Lagrange elements."""
+
+    domains: ClassVar = (Box, Disk)
+    boundaries: ClassVar = (Dirichlet,)
+
+    n: int = 16  # cells per side of the bounding box
+    degree: int = 2  # P1 or P2
+
+    def setup(self, problem):
+        return fem.lagrange_basis(fem.domain_mesh(problem.domain, self.n), self.degree)
+
+    def run(self, problem, basis, callbacks):
+        def source(x):
+            return problem.dim * problem.f(x) ** (1 / problem.dim)
+
+        dofs = fem.poisson(basis, source, problem.boundary.g)
+        return Trace(dofs, iterations=1, converged=True)
+
+    def finalize(self, problem, basis, dofs):
+        return fem.solution(basis, dofs)
+
+
+result = PoissonStart(n=16).solve(T8)
+assert result.nodes.shape == (217, 2)  # 1 + 3 m (m + 1) vertices, m = 8 rings
+assert result.interior.sum() == 217 - 48  # the 6 m vertices on the circle are not
+m = evaluate(result)
+print(m["max"], m["max_grid"], m["nonconvex_fraction"], m["eigmin"])
+# 0.00153 0.00214 0.0 0.6875; the exact solution's eigmin is 1
+assert 1e-3 < m["max"] < 2e-3 and abs(m["eigmin"] - 0.6875) < 2e-4
+```
+
+The error comes from the curved boundary, and it is a limit of straight-edged elements, not of the solve.
+The mesh covers the inscribed polygon, and T8's data $g = 0$ holds on the circle but not on the polygon's edges, where the solution dips to about $-c^2 / 8$ at the midpoint of an edge of length $c$: so the error is of order $h^2$ for P1 and P2 alike, and P2, which reads $g$ at the edges' midpoints, puts a quadratic bump of that height on each boundary cell, whose Hessian is of order $1$.
+The vertex Hessians next to the circle average it in, and `eigmin` stays near $2/3$ however fine the mesh (`benchmarks/fem_poisson.md`, Finding 2).
+Where $g$ is the exact solution continued inside, as for a quadratic in `tests/test_fem.py`, P2 is exact on the disk too, and the Poisson solve converges at order $2$ (P1) and $3$ (P2) on the box, the disk and the cube.
+
 ## Neural solvers (needs the `neural` extra)
 
 A neural solver represents the solution by a network and trains it to satisfy the equation at collocation points.
