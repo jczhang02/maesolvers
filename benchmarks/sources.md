@@ -1,6 +1,7 @@
-# Published finite-difference benchmarks for the Monge-Ampere equation
+# Published finite-difference and finite-element benchmarks for the Monge-Ampere equation
 
 This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, and section 10 the curves of a paper that prints figures only.
+Sections 11 and 12 transcribe the finite-element tables of the C0 interior penalty method.
 Most of the 2D Dirichlet tables share two problems, $\det D^2 u = f$ on $(0,1)^2$ with Dirichlet data from the exact solution:
 solution (a), T1: $u = \exp(\lvert x \rvert^2 / 2)$, $f = (1 + \lvert x \rvert^2) \exp(\lvert x \rvert^2)$;
 solution (b), T2: $u = -\sqrt{2 - \lvert x \rvert^2}$, $f = 2 (2 - \lvert x \rvert^2)^{-2}$, gradient unbounded at the corner $(1,1)$.
@@ -879,6 +880,153 @@ $L^\infty$ errors:
 Slopes between $n = 20$ and $200$: cone $-1.90$, flat $-1.63$, singular $-1.64$.
 
 Damped Newton iterations: cone $7$ up to $n = 10$, $8$ at $n = 20$ and $30$, then $9$, $10$, $11$, $12$, $13$ at $n = 50$, $70$, $100$, $150$, $200$; flat $13$ at $n = 6$, $12$ from $n = 10$ to $20$, then about $14.5$, $15.6$, $21$, $24$, $32$, $35$ at $n = 30$, $50$, $70$, $100$, $150$, $200$; singular below the plot's floor of $4$ up to $n = 50$, then $5$, and the text: "never needs more than $5$ iterations".
+
+## 11. Brenner, Gudi, Neilan, Sung, Math. Comp. (2011)
+
+S. C. Brenner, T. Gudi, M. Neilan, L.-Y. Sung, "$C^0$ penalty methods for the fully nonlinear Monge-Ampère equation", Math. Comp. 80(276) (2011) 1979-1995, doi 10.1090/S0025-5718-2011-02487-7.
+Read: local journal PDF (Zotero item U7QZ6BDY, whose record has no year or journal; the citation is the PDF's title page); the tables below were checked against rendered images of pp. 1992-1994.
+Our values next to these are in `c0ip.md`.
+
+Method: the $C^0$ interior penalty equations (2.7) with Lagrange elements of degree $k$ and the penalty $\sigma = 100$, solved "using the COMSOL Multiphysics software package" by Newton's method (4.1), started from the vanishing moment continuation (4.3)-(4.4) with $\varepsilon = 10^{-2}, 10^{-4}, 10^{-6}, 0$ from $u_0 = x_1^2 + x_2^2$ (Section 4.1).
+COMSOL's nonlinear solver settings (damping, tolerance) are not given.
+Grid: "$h$" only; the mesh is COMSOL's and neither its construction nor its number of cells is printed.
+Norms: $L^2$, the $H^1$ seminorm, and the piecewise $H^2$ seminorm $\lvert v \rvert_{H^2(\mathcal{T}_h)}^2 = \sum_T \lvert v \rvert_{H^2(T)}^2$ (footnote 1), the standard seminorm with each second derivative counted once.
+
+Problems:
+
+- Example 1 (T26): $u = 20 \exp(x_1^6/6 + x_2)$ on $(0,1)^2$; the survey prints $x_2^2$ for $x_2$, the paper's exponent is checked on the rendered p. 1992.
+  $f = 2000 x_1^4 \exp(x_1^6/3 + 2 x_2)$ vanishes on $x_1 = 0$.
+- Example 2 (T26b): the same $u$ on the unit disk, with isoparametric elements on the curved cells.
+- Example 3 (T3): $u = (4 (x_1^2 + x_2^2))^{3/4} / 3 = (2 \sqrt 2 / 3) \lvert x \rvert^{3/2}$ on $(0,1)^2$, $f = 1 / \lvert x \rvert$, $k = 2$.
+
+### Table 1, Example 1
+
+| $k$ | $h$ | $\lVert u - u_h \rVert_{L^2}$ | $\lvert u - u_h \rvert_{H^1}$ | $\lvert u - u_h \rvert_{H^2(\mathcal{T}_h)}$ |
+| --- | --- | --- | --- | --- |
+| $2$ | $1/8$ | $3.06 \times 10^{-3}$ | $7.69 \times 10^{-2}$ | $7.88 \times 10^{0}$ |
+| $2$ | $1/16$ | $1.62 \times 10^{-3}$ | $4.74 \times 10^{-2}$ | $6.33 \times 10^{0}$ |
+| $2$ | $1/32$ | $1.96 \times 10^{-4}$ | $1.13 \times 10^{-2}$ | $3.18 \times 10^{0}$ |
+| $2$ | $1/64$ | $2.79 \times 10^{-5}$ | $2.77 \times 10^{-3}$ | $1.59 \times 10^{0}$ |
+| $2$ | $1/128$ | $7.07 \times 10^{-6}$ | $6.88 \times 10^{-4}$ | $7.97 \times 10^{-1}$ |
+| $2$ | $1/256$ | $2.03 \times 10^{-6}$ | $1.72 \times 10^{-4}$ | $3.99 \times 10^{-1}$ |
+| $3$ | $1/8$ | $1.47 \times 10^{-4}$ | $1.87 \times 10^{-3}$ | $4.27 \times 10^{-1}$ |
+| $3$ | $1/16$ | $5.62 \times 10^{-5}$ | $9.45 \times 10^{-4}$ | $2.72 \times 10^{-1}$ |
+| $3$ | $1/32$ | $3.89 \times 10^{-6}$ | $9.51 \times 10^{-5}$ | $6.82 \times 10^{-2}$ |
+| $3$ | $1/64$ | $2.55 \times 10^{-7}$ | $1.00 \times 10^{-5}$ | $1.71 \times 10^{-2}$ |
+| $3$ | $1/128$ | $1.64 \times 10^{-8}$ | $1.13 \times 10^{-6}$ | $4.27 \times 10^{-3}$ |
+| $3$ | $1/256$ | $1.08 \times 10^{-9}$ | $1.35 \times 10^{-7}$ | $1.07 \times 10^{-3}$ |
+| $4$ | $1/8$ | $5.21 \times 10^{-6}$ | $7.99 \times 10^{-5}$ | $1.23 \times 10^{-2}$ |
+| $4$ | $1/16$ | $1.68 \times 10^{-6}$ | $3.09 \times 10^{-5}$ | $6.22 \times 10^{-3}$ |
+| $4$ | $1/32$ | $6.06 \times 10^{-8}$ | $1.79 \times 10^{-6}$ | $7.80 \times 10^{-4}$ |
+| $4$ | $1/64$ | $2.04 \times 10^{-9}$ | $1.06 \times 10^{-7}$ | $9.72 \times 10^{-5}$ |
+| $4$ | $1/128$ | $6.47 \times 10^{-11}$ | $6.52 \times 10^{-9}$ | $1.22 \times 10^{-5}$ |
+
+### Table 2, Example 2 (unit disk)
+
+| $k$ | $h$ | $\lVert u - u_h \rVert_{L^2}$ | $\lvert u - u_h \rvert_{H^1}$ | $\lvert u - u_h \rvert_{H^2(\mathcal{T}_h)}$ |
+| --- | --- | --- | --- | --- |
+| $2$ | $1/8$ | $3.30 \times 10^{-3}$ | $1.35 \times 10^{-1}$ | $9.73 \times 10^{0}$ |
+| $2$ | $1/16$ | $1.03 \times 10^{-3}$ | $3.50 \times 10^{-2}$ | $4.90 \times 10^{0}$ |
+| $2$ | $1/32$ | $1.66 \times 10^{-4}$ | $1.01 \times 10^{-2}$ | $2.41 \times 10^{0}$ |
+| $2$ | $1/64$ | $3.06 \times 10^{-5}$ | $1.89 \times 10^{-3}$ | $1.12 \times 10^{0}$ |
+| $2$ | $1/128$ | $1.11 \times 10^{-5}$ | $4.66 \times 10^{-4}$ | $5.54 \times 10^{-1}$ |
+| $3$ | $1/8$ | $9.40 \times 10^{-4}$ | $4.91 \times 10^{-3}$ | $8.73 \times 10^{-1}$ |
+| $3$ | $1/16$ | $7.85 \times 10^{-5}$ | $5.82 \times 10^{-4}$ | $2.24 \times 10^{-1}$ |
+| $3$ | $1/32$ | $4.63 \times 10^{-6}$ | $5.66 \times 10^{-5}$ | $4.89 \times 10^{-2}$ |
+| $3$ | $1/64$ | $2.99 \times 10^{-7}$ | $6.51 \times 10^{-6}$ | $1.16 \times 10^{-2}$ |
+| $3$ | $1/128$ | $1.89 \times 10^{-8}$ | $7.91 \times 10^{-7}$ | $2.84 \times 10^{-3}$ |
+
+### Table 3, Example 3
+
+| $k$ | $h$ | $\lVert u - u_h \rVert_{L^2}$ | $\lvert u - u_h \rvert_{H^1}$ | $\lvert u - u_h \rvert_{H^2(\mathcal{T}_h)}$ |
+| --- | --- | --- | --- | --- |
+| $2$ | $1/8$ | $2.96 \times 10^{-5}$ | $2.61 \times 10^{-3}$ | $2.52 \times 10^{-1}$ |
+| $2$ | $1/16$ | $6.33 \times 10^{-6}$ | $9.46 \times 10^{-4}$ | $1.79 \times 10^{-1}$ |
+| $2$ | $1/32$ | $1.48 \times 10^{-6}$ | $3.44 \times 10^{-4}$ | $1.27 \times 10^{-1}$ |
+| $2$ | $1/64$ | $3.73 \times 10^{-7}$ | $1.26 \times 10^{-4}$ | $9.03 \times 10^{-2}$ |
+| $2$ | $1/128$ | $9.74 \times 10^{-8}$ | $4.66 \times 10^{-5}$ | $6.41 \times 10^{-2}$ |
+
+## 12. Brenner, Neilan, ESAIM: M2AN (2012)
+
+S. C. Brenner, M. Neilan, "Finite element approximations of the three dimensional Monge-Ampère equation", ESAIM: M2AN 46 (2012) 979-1001, doi 10.1051/m2an/2011067.
+Read: local journal PDF (Zotero item ZTYLGU5H); the tables below were checked against rendered images of pp. 996-998.
+Our values next to these are in `c0ip.md`.
+
+Method: the 3D form (3.10) of section 11's equations with $\sigma = 150$, solved as there, with the schedule $\varepsilon = 10^{-1}, 10^{-3}, 10^{-5}, 10^{-7}, 0$ from $u = x_1^2 + x_2^2 + x_3^2$ "in all of our numerical tests" (Section 5.1).
+Grid: "$h$" again, but Table 2 prints the meshes: $943$ tetrahedra at $h = 1/4$, where $n = 4$ cells per side split into Kuhn tetrahedra give $6 n^3 = 384$.
+Norms: $L^2$, the $H^1$ seminorm, and $\lVert D_h^2 (u - u_h) \rVert_{L^2}$, the Frobenius norm of the piecewise Hessian, each mixed derivative counted twice; Table 2's "$L^\infty$" is not defined further.
+
+Problems:
+
+- Example 1 (T9): $u = \exp(\lvert x \rvert^2 / 2)$ on $(0,1)^3$.
+- Example 2 (T27): $u = \exp(x^6/6 + (y^2 + z^2)/2)$ on the ellipsoid $x^2 + 4 y^2 + 4 z^2 < 1$, isoparametric elements.
+- Example 3 (T28): $u = \lvert x \rvert^{3/2} / 3$ on $(0,1)^3$, $k = 2$.
+
+### Table 1, Example 1
+
+| $k$ | $h$ | $\lVert u - u_h \rVert_{L^2}$ | $\lvert u - u_h \rvert_{H^1}$ | $\lVert D_h^2 (u - u_h) \rVert_{L^2}$ |
+| --- | --- | --- | --- | --- |
+| $2$ | $1/4$ | $3.60 \times 10^{-4}$ | $1.32 \times 10^{-2}$ | $4.56 \times 10^{-1}$ |
+| $2$ | $1/8$ | $4.05 \times 10^{-5}$ | $3.23 \times 10^{-3}$ | $2.24 \times 10^{-1}$ |
+| $2$ | $1/12$ | $1.06 \times 10^{-5}$ | $1.29 \times 10^{-3}$ | $1.43 \times 10^{-1}$ |
+| $2$ | $1/16$ | $4.88 \times 10^{-6}$ | $7.26 \times 10^{-4}$ | $1.07 \times 10^{-1}$ |
+| $2$ | $1/20$ | $2.67 \times 10^{-6}$ | $4.50 \times 10^{-4}$ | $8.44 \times 10^{-2}$ |
+| $3$ | $1/4$ | $1.63 \times 10^{-5}$ | $3.85 \times 10^{-4}$ | $3.23 \times 10^{-2}$ |
+| $3$ | $1/8$ | $9.86 \times 10^{-7}$ | $4.89 \times 10^{-5}$ | $7.58 \times 10^{-3}$ |
+| $3$ | $1/12$ | $1.53 \times 10^{-7}$ | $1.15 \times 10^{-5}$ | $3.00 \times 10^{-3}$ |
+| $3$ | $1/16$ | $4.71 \times 10^{-8}$ | $4.88 \times 10^{-6}$ | $1.67 \times 10^{-3}$ |
+
+### Table 2, Example 1: cells, unknowns, max error and CPU time
+
+| $k$ | $h$ | cells | unknowns | $\lVert u - u_h \rVert_{L^\infty}$ | CPU (s) |
+| --- | --- | --- | --- | --- | --- |
+| $2$ | $1/4$ | $943$ | $1581$ | $9.12 \times 10^{-3}$ | $3.89$ |
+| $2$ | $1/8$ | $8434$ | $12611$ | $2.29 \times 10^{-3}$ | $38.55$ |
+| $2$ | $1/12$ | $29761$ | $42798$ | $4.49 \times 10^{-4}$ | $140.89$ |
+| $2$ | $1/16$ | $70418$ | $99436$ | $2.73 \times 10^{-4}$ | $355.78$ |
+| $2$ | $1/20$ | $139588$ | $195110$ | $1.21 \times 10^{-4}$ | $803.47$ |
+| $3$ | $1/4$ | $943$ | $4952$ | $4.14 \times 10^{-4}$ | $28.78$ |
+| $3$ | $1/8$ | $8434$ | $40985$ | $5.71 \times 10^{-5}$ | $140.52$ |
+| $3$ | $1/12$ | $29761$ | $140861$ | $7.52 \times 10^{-6}$ | $874.57$ |
+| $3$ | $1/16$ | $70418$ | $329244$ | $6.36 \times 10^{-6}$ | $2758.98$ |
+
+### Table 3, the wide-stencil scheme of Froese-Oberman on Example 1, as quoted
+
+The paper quotes these from reference [16] for comparison; `monotone19.md` reproduces that scheme, so this table is a cross-check of section 2's Table 4, not a target here.
+
+| $N$ | unknowns | $\lVert u - u_N \rVert_{L^\infty}$ | CPU (s) |
+| --- | --- | --- | --- |
+| $7$ | $343$ | $1.51 \times 10^{-2}$ | $0.1$ |
+| $11$ | $1331$ | $1.40 \times 10^{-2}$ | $0.1$ |
+| $15$ | $3375$ | $1.32 \times 10^{-2}$ | $0.5$ |
+| $21$ | $9261$ | $1.27 \times 10^{-2}$ | $3.6$ |
+| $31$ | $29791$ | $1.25 \times 10^{-2}$ | $34.7$ |
+
+### Table 4, Example 2 (ellipsoid)
+
+| $k$ | $h$ | $\lVert u - u_h \rVert_{L^2}$ | $\lvert u - u_h \rvert_{H^1}$ | $\lVert D_h^2 (u - u_h) \rVert_{L^2}$ |
+| --- | --- | --- | --- | --- |
+| $2$ | $1/2$ | $6.34 \times 10^{-2}$ | $3.60 \times 10^{-1}$ | $1.71 \times 10^{0}$ |
+| $2$ | $1/4$ | $5.17 \times 10^{-2}$ | $2.91 \times 10^{-1}$ | $1.43 \times 10^{0}$ |
+| $2$ | $1/8$ | $2.79 \times 10^{-3}$ | $2.89 \times 10^{-2}$ | $5.44 \times 10^{-1}$ |
+| $2$ | $1/12$ | $8.46 \times 10^{-4}$ | $1.26 \times 10^{-2}$ | $3.38 \times 10^{-1}$ |
+| $2$ | $1/16$ | $3.18 \times 10^{-4}$ | $5.70 \times 10^{-3}$ | $2.12 \times 10^{-1}$ |
+| $3$ | $1/2$ | $1.72 \times 10^{-3}$ | $2.44 \times 10^{-2}$ | $4.76 \times 10^{-1}$ |
+| $3$ | $1/4$ | $3.62 \times 10^{-4}$ | $7.30 \times 10^{-3}$ | $2.17 \times 10^{-1}$ |
+| $3$ | $1/8$ | $2.80 \times 10^{-5}$ | $1.14 \times 10^{-3}$ | $7.14 \times 10^{-2}$ |
+| $3$ | $1/12$ | $1.05 \times 10^{-5}$ | $5.69 \times 10^{-4}$ | $4.27 \times 10^{-2}$ |
+| $3$ | $1/14$ | $4.88 \times 10^{-6}$ | $3.01 \times 10^{-4}$ | $2.98 \times 10^{-2}$ |
+
+### Table 5, Example 3
+
+| $k$ | $h$ | $\lVert u - u_h \rVert_{L^2}$ | $\lvert u - u_h \rvert_{H^1}$ | $\lVert D_h^2 (u - u_h) \rVert_{L^2}$ |
+| --- | --- | --- | --- | --- |
+| $2$ | $1/2$ | $1.73 \times 10^{-4}$ | $3.55 \times 10^{-3}$ | $8.82 \times 10^{-2}$ |
+| $2$ | $1/4$ | $4.68 \times 10^{-5}$ | $1.59 \times 10^{-3}$ | $6.01 \times 10^{-2}$ |
+| $2$ | $1/8$ | $5.66 \times 10^{-6}$ | $3.80 \times 10^{-4}$ | $3.04 \times 10^{-2}$ |
+| $2$ | $1/12$ | $2.32 \times 10^{-6}$ | $1.84 \times 10^{-4}$ | $2.21 \times 10^{-2}$ |
+| $2$ | $1/16$ | $1.15 \times 10^{-6}$ | $1.04 \times 10^{-4}$ | $1.67 \times 10^{-2}$ |
+| $2$ | $1/20$ | $7.12 \times 10^{-7}$ | $6.63 \times 10^{-5}$ | $1.32 \times 10^{-2}$ |
 
 ## What a reproduction must match
 

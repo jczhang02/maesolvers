@@ -6,6 +6,15 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ### Added
 
+- `FEC0IP`, the $C^0$ interior penalty method of Brenner-Gudi-Neilan-Sung 2011 (Math. Comp. 80) in 2D and Brenner-Neilan 2012 (ESAIM: M2AN 46) in 3D, a preset in `SOLVERS` after `FDMALBR`, so the comparison table gains a column (#37); it needs the `fem` extra.
+  It is `MomentNewton(scheme=C0IP(n, degree, penalty))`, both parts exported from `maesolvers` and `maesolvers.fem`.
+  `C0IP` puts continuous Lagrange elements of degree $2$ to $4$ in 2D and $2$ in 3D on the mesh of `domain_mesh` (a `Box` or a `Disk`, Dirichlet data, no equation form beyond $f(x)$) and assembles the residual of the papers' eq. (2.7) and (3.10), its Jacobian and the $C^0$ interior penalty biharmonic form $A_h$, with the exact Hessians of the elements; `penalty=None` is the papers' $\sigma$, $100$ in 2D and $150$ in 3D.
+  `MomentNewton(max_iter=20, tol=1e-10, epsilons=None, start="poisson")` runs Newton's method on $\varepsilon A_h u + F_h(u) = 0$ for each $\varepsilon$ of the vanishing moment schedule, by default the papers' ($10^{-2}, 10^{-4}, 10^{-6}, 0$ in 2D, $10^{-1}, 10^{-3}, 10^{-5}, 10^{-7}, 0$ in 3D), from the Poisson start; `start="quadratic"` is the papers' $\lvert x \rvert^2$.
+  `result.info["stages"]` lists each stage's $\varepsilon$, steps and convergence.
+  `benchmarks/c0ip.md` compares it with the papers' tables, with the receipt `c0ip.csv` written by `run_c0ip.py`.
+- `Ellipsoid(center, semi_axes)`, a 3D domain in `maesolvers.core` and `maesolvers`.
+- T26, T26b and T27 in the catalogue, from the survey and the two papers: $u = 20 \exp(x_1^6 / 6 + x_2)$ on $(0, 1)^2$ (T26; the survey prints $x_2^2$ for the paper's $x_2$) and on the unit disk (T26b), and $u = \exp(x^6 / 6 + (y^2 + z^2) / 2)$ on the ellipsoid $x^2 + 4 y^2 + 4 z^2 < 1$ (T27); none is in the shared test-set specification yet, and no solver meshes the ellipsoid yet.
+
 - `maesolvers.fem`, the finite-element infrastructure on scikit-fem, behind the new `fem` extra (`pip install "maesolvers[fem] @ git+https://github.com/jczhang02/maesolvers"`, ADR 0006; issue #35).
   The package imports without scikit-fem, and `import maesolvers` does not import it; its functions raise `ImportError` naming the extra without it.
   `domain_mesh(domain, n)` meshes a 2D or 3D `Box` (`box_mesh`: the nodes of `BoxGrid(box, n)`, each cell split into $2$ triangles or $6$ tetrahedra) or a `Disk` (`disk_mesh`: the centre and $\lceil n / 2 \rceil$ rings of $6 k$ vertices, $2 R / n$ apart for even $n$, the outer ring on the circle), with $n$ cells per side of the bounding box as in ADR 0001; `lagrange_basis(mesh, degree)` puts P1 or P2 elements on it; `poisson(basis, source, boundary)` solves $\Delta u = $ `source` with the Dirichlet data at the boundary degrees of freedom.

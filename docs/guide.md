@@ -375,6 +375,18 @@ It imports without scikit-fem; its functions need the `fem` extra (`pip install 
 So `evaluate` takes the primary error at the vertices and reads `u` only on the shared grid for `max_grid` and `rms_grid` (ADR 0007).
 On a disk the shared grid reaches past the polygon into thin slivers along the circle; there `u` continues the polynomial of the nearest boundary cell, so a quadratic is still exact under P2.
 
+The first finite-element method on them is the $C^0$ interior penalty method of Brenner-Gudi-Neilan-Sung, `FEC0IP`, the scheme `C0IP` under the iteration `MomentNewton` (ADR 0004), in 2D with elements of degree $2$ to $4$ and in 3D of degree $2$:
+
+```python
+from maesolvers import T1, FEC0IP
+from maesolvers.metrics import evaluate
+
+result = FEC0IP(n=16).solve(T1)  # quadratic elements, sigma = 100, the papers' schedule
+print(evaluate(result)["max"], result.info["stages"])
+```
+
+`docs/methods/c0ip.md` gives its mathematics and parameters, and `benchmarks/c0ip.md` its reproduction.
+
 A finite-element solver is a `Solver` with these in its hooks; here the Poisson start of the iterations, $\Delta u = d f^{1/d}$ with the Dirichlet data, which on T8 ($f = 1$, $u = (\lvert x \rvert^2 - 1) / 2$) is the exact solution.
 
 ```python

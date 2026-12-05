@@ -1,0 +1,88 @@
+# C0 interior penalty method
+
+The $C^0$ interior penalty method of Brenner, Gudi, Neilan and Sung (2011) discretises $\det D^2 u = f$, $u = g$ on $\partial \Omega$, with continuous Lagrange finite elements, so that the discrete linearisation at the solution is Nitsche's method for the linearised operator $-\nabla \cdot (\operatorname{cof}(D^2 u) \nabla \cdot)$; Brenner and Neilan (2012) carry it over to 3D.
+maesolvers ships it as the scheme `C0IP`, solved by the iteration `MomentNewton`, and as the preset `FEC0IP` for that pair (ADR 0004), behind the `fem` extra (scikit-fem, ADR 0006).
+Reproduction: [`benchmarks/c0ip.md`](../../benchmarks/c0ip.md).
+
+```python
+from maesolvers import T1, T3, C0IP, FEC0IP, MomentNewton
+from maesolvers.metrics import evaluate
+
+result = FEC0IP(n=32).solve(T1)  # the preset: quadratic elements, sigma = 100
+parts = MomentNewton(scheme=C0IP(n=32, degree=2)).solve(T1)  # its parts
+cubic = FEC0IP(n=16, degree=3).solve(T3)  # cubic elements, 2D only
+print(evaluate(result)["max"], result.info["stages"])
+```
+
+## The scheme
+
+The mesh is the one `maesolvers.fem.domain_mesh` makes: $n$ cells per side of the domain's bounding box ($h = 1/n$ on the unit square or cube, ADR 0001), each square split into $2$ triangles or each cube into $6$ tetrahedra, and on a disk rings $2R/n$ apart, a polygon inscribed in the circle.
+The space $V_h$ is the continuous Lagrange elements of degree $k$ on it, $k = 2, 3, 4$ in 2D and $k = 2$ in 3D (scikit-fem 12 has no tetrahedron of higher degree); every degree of freedom is an unknown, and the Dirichlet data enter weakly.
+
+With $D_h^2$ the Hessian on each cell, $\{\!\{\cdot\}\!\}$ the average over an interior facet $e$ and $[\![ \cdot ]\!]$ the jump of the normal component, $[\![ w ]\!] = w^+ \cdot n^+ + w^- \cdot n^-$, the discrete equations are, for every $v \in V_h$ (eq. (2.7) of the 2D paper, (3.10) of the 3D one),
+
+$$
+F_h(u_h)[v] = \int_\Omega (f - \det D_h^2 u_h) v + \sum_{e \in \mathcal{E}_h^i} \int_e [\![ \{\!\{ \operatorname{cof} D_h^2 u_h \}\!\} \nabla u_h ]\!] v - \sum_{e \in \mathcal{E}_h^b} \int_e (\operatorname{cof}(D_h^2 u_h) \nabla v \cdot n) (u_h - g) + \sum_{e \in \mathcal{E}_h^b} \frac{\sigma}{h_e} \int_e (u_h - g) v = 0,
+$$
+
+with $h_e$ the facet's diameter and the penalty $\sigma$.
+The jump term makes the method consistent: for the exact solution $\nabla u$ is continuous and it vanishes.
+Since $\det$ is a polynomial of degree $d$, the linearisation at $u$ is $-\int \operatorname{cof}(D^2 u) : D^2 w \, v$ plus the facet terms, and after integration by parts on every cell it is the symmetric Nitsche form $\int \operatorname{cof}(D^2 u) \nabla w \cdot \nabla v - \int_{\partial \Omega} (\operatorname{cof} \nabla w \cdot n) v + (\operatorname{cof} \nabla v \cdot n) w + \sigma/h_e \int_{\partial \Omega} w v$ (Remark 2.2), which a test checks at quadratic solutions.
+
+The Hessians come from the elements themselves: scikit-fem's Lagrange elements give values and gradients only, so `maesolvers.fem.penalty` adds the exact second derivatives of each reference basis function, from the inverse of the element's Vandermonde matrix at its nodes in rational arithmetic, pulled back by the affine map of each cell.
+
+`C0IP(n=32, degree=2, penalty=None)`: `penalty=None` takes the papers' $\sigma$, $100$ in 2D and $150$ in 3D.
+It supports Dirichlet problems on a 2D or 3D `Box` and on a `Disk`, in a dimension that has the degree, and declares no equation form beyond $f(x)$ (ADR 0009).
+On a disk the cells are straight and the data are read on the inscribed polygon; the papers use isoparametric elements there (#112).
+$f$ is read at the cells' quadrature points only, so a right-hand side that is infinite at a vertex (T3, T28) is no obstacle.
+
+## The iteration
+
+`MomentNewton` follows Section 4 of the 2D paper.
+The vanishing moment method approximates $\det D^2 u = f$ by $-\varepsilon \Delta^2 u^\varepsilon + \det D^2 u^\varepsilon = f$; with the $C^0$ interior penalty form of the biharmonic operator,
+
+$$
+A_h(v, w) = \int_\Omega D_h^2 v : D_h^2 w - \sum_{e \in \mathcal{E}_h^i} \int_e \{\!\{ \partial_{nn} v \}\!\} [\![ \nabla w ]\!] + [\![ \nabla v ]\!] \{\!\{ \partial_{nn} w \}\!\} - \frac{\sigma}{h_e} [\![ \nabla v ]\!] [\![ \nabla w ]\!],
+$$
+
+it solves $\varepsilon A_h u + F_h(u) = 0$ (eq. (4.3)) by full Newton steps (eq. (4.4)) for each $\varepsilon$ of a schedule, each stage from the last iterate of the one before.
+The schedule is the papers': $10^{-2}, 10^{-4}, 10^{-6}, 0$ in 2D and $10^{-1}, 10^{-3}, 10^{-5}, 10^{-7}, 0$ in 3D; the last stage, at $\varepsilon = 0$, solves the scheme's own equations.
+$A_h$ is symmetric and positive semidefinite with the affine functions as its kernel, and $A_h(u, v) = \int \Delta^2 u \, v$ for smooth $u$ and $v$ away from the boundary; tests check both.
+
+The first iterate is the one deviation from the papers.
+They start from the interpolant of $\lvert x \rvert^2$; `MomentNewton` starts from the solution of $\Delta u = d f^{1/d}$ with $u = g$ at the boundary nodes, the Poisson start of the finite-difference Newton solvers, which meets the data.
+From $\lvert x \rvert^2$ the full Newton steps of the first stage converge only on the coarsest mesh run: not on T1 from $n = 16$, the 2D paper's Example 3 (T3) from $h = 1/16$, or the 3D paper's Examples 1 and 5 (T9, T28) from $h = 1/4$, where the Poisson start converges on every mesh run of T1, T3 and T28 and on T9 at $h = 1/4$ ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 1).
+`start="quadratic"` restores the papers' start.
+
+A stage stops when the relative step $\max \lvert \delta \rvert / \max(1, \max \lvert u \rvert)$ is at most `tol` or after `max_iter` steps, and hands its iterate on either way; the run stops as diverged when a linear solve is singular or not finite.
+The linear systems are solved by SciPy's SuperLU in COLAMD order, its default ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 6); `result.info["stages"]` lists each stage's $\varepsilon$, steps and convergence, and `result.info["stop"]` says why the run ended.
+
+## Parameters
+
+`FEC0IP` takes the flat parameters of both parts:
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `n` | $32$ | cells per side of the bounding box |
+| `degree` | $2$ | the degree $k$ of the elements: $2$ to $4$ in 2D, $2$ in 3D |
+| `penalty` | None | $\sigma$; None for $100$ in 2D and $150$ in 3D |
+| `epsilons` | None | the schedule of $\varepsilon$; None for the papers' in each dimension |
+| `start` | `"poisson"` | the first iterate, `"poisson"` or the papers' `"quadratic"` |
+| `max_iter` | $20$ | Newton steps per stage, at most |
+| `tol` | $10^{-10}$ | tolerance on the relative step |
+
+The default degree is $2$, the one degree every table of both papers prints and the only one that runs in both dimensions; the papers' analysis needs $k \ge 3$.
+For $k = 2$ the result carries the Hessian, constant on each cell and averaged at the vertices (`maesolvers.fem.solution`), so `evaluate` reports the convexity measures; for $k > 2$ it does not.
+
+## Known limits
+
+- Newton's method does not converge on every problem the papers solve.
+  On the 2D paper's Examples 1 and 2 (T26, T26b), whose Hessian has eigenvalues up to about $400$, at $(1, 1)$, it converges at $\sigma = 100$ from neither start on any mesh run; started from the interpolant of the exact solution it converges for $k = 3$ and $4$ on fine enough meshes, and for $k = 2$ only with $\sigma = 1000$ ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 2).
+  Nor does it converge on the 3D paper's Example 1 (T9) from $h = 1/8$, where the stage at $\varepsilon = 10^{-3}$ diverges from either start, on T2, whose Hessian is unbounded at the corner $(1, 1)$, or on T23, the anisotropic quadratic with condition number $100$; a test pins T2.
+  The papers used COMSOL's Newton solver, whose damping and tolerance they do not state.
+- One tolerance serves every stage, and on fine meshes the stages with $\varepsilon > 0$, fourth-order problems, can stop at `max_iter` without meeting it (on T3 the first stage takes $20$ steps at $h = 1/128$); the run still converges if the last stage does, but the cost grows ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 7).
+- The mesh is not the papers': they used COMSOL's unstructured meshes, which at the same $h$ have more cells (in 3D, $943$ tetrahedra at $h = 1/4$ against our $384$), so errors at equal $h$ are larger here: on our meshes the interpolant of the exact solution already has larger $H^1$ and $H^2$ errors than the papers' discrete solutions ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 3).
+- Curved boundaries are polygons (#112); T27, on an ellipsoid, is refused, and no domain but a box or a disk is meshed.
+- No cubic or quartic tetrahedra, so the 3D paper's $k = 3$ rows are not computed.
+- The direct solver bounds the size: each Newton step factors the Jacobian anew, and on the shared server a step took about $406$ s in 2D at $n = 361$ ($522{,}729$ unknowns, T2) and $684$ s in 3D at $n = 20$ ($68{,}921$ unknowns, T9), the largest meshes run here; a run of $20$ or more steps there takes hours ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 6).
+  An iterative solver is #113.
