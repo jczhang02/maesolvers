@@ -329,6 +329,37 @@ def test_the_solution_carries_the_vertex_values_and_hessians():
     assert solution.info["constraints"] > 0
 
 
+def test_the_node_hessians_are_the_hessians_at_the_vertices():
+    # A reproduced quartic: every cell's Hessian at a vertex is the exact one,
+    # so each corner must be read at its own vertex.
+    rng = np.random.default_rng(1)
+    coefficients = rng.normal(size=3)
+    w = np.array([0.5, 1.0])
+
+    def u(x):
+        s = x @ w
+        return coefficients[0] + s**4 + np.sum(coefficients[1:] * x, axis=-1) * s
+
+    def hessian(x):
+        s = x @ w
+        c = coefficients[1:]
+        return (
+            12 * s[..., None, None] ** 2 * np.outer(w, w)
+            + np.outer(c, w)
+            + np.outer(w, c)
+        )
+
+    def laplacian(x):
+        return np.trace(hessian(x), axis1=-2, axis2=-1)
+
+    problem = Problem("p", _unit(2), lambda x: np.ones(x.shape[:-1]), Dirichlet(u))
+    space = SplineSpace(n=3, degree=4, smoothness=0)
+    grid = space.discretize(problem)
+    solution = space.solution(grid, space.solve_linear(grid, laplacian(grid.points)))
+    assert solution.node_hessian is not None
+    assert np.allclose(solution.node_hessian, hessian(grid.vertices), atol=1e-8)
+
+
 def test_the_interpolant_boundary_meets_the_conditions_in_the_least_squares_sense():
     fit = SplineSpace(n=1, degree=3, boundary="fit").discretize(T35)
     interpolant = SplineSpace(n=1, degree=3, boundary="interpolant").discretize(T35)
@@ -402,6 +433,40 @@ def test_the_spline_function_errors_vanish_for_its_own_polynomial():
     assert np.isclose(shifted["l2"], 1.0) and set(shifted) == {"l2"}
     # Outside the box: the polynomial of the nearest cell, continued.
     assert np.isclose(function(np.array([[1.2, 0.5]]))[0], u(np.array([1.2, 0.5])))
+
+
+def test_the_h2_error_is_the_full_norm():
+    # The harmonic x1 x2 against x1 x2 + x1^2 / 2 on the unit square: the error
+    # is x1^2 / 2, so L2^2 = 1/20, |.|_H1^2 = 1/3 and |.|_H2^2 = 1, and the
+    # H^m norms are the full norms of the paper's Section 2.
+    def u(x):
+        return x[..., 0] * x[..., 1]
+
+    problem = Problem("q", _unit(2), lambda x: np.ones(x.shape[:-1]), Dirichlet(u))
+    space = SplineSpace(n=2, degree=3, smoothness=0)
+    grid = space.discretize(problem)
+    function = _spline(
+        space.solution(grid, space.solve_linear(grid, np.zeros(grid.f.shape))).u
+    )
+
+    def exact(x):
+        return u(x) + 0.5 * x[..., 0] ** 2
+
+    def gradient(x):
+        return np.stack([x[..., 1] + x[..., 0], x[..., 0]], axis=-1)
+
+    def hessian(x):
+        out = np.zeros((*x.shape[:-1], 2, 2))
+        out[..., 0, 0] = 1.0
+        out[..., 0, 1] = out[..., 1, 0] = 1.0
+        return out
+
+    errors = function.errors(exact, gradient, hessian)
+    assert errors["l2"] == pytest.approx(np.sqrt(1 / 20))
+    assert errors["h1_semi"] == pytest.approx(np.sqrt(1 / 3))
+    assert errors["h1"] == pytest.approx(np.sqrt(1 / 20 + 1 / 3))
+    assert errors["h2_semi"] == pytest.approx(1.0)
+    assert errors["h2"] == pytest.approx(np.sqrt(1 / 20 + 1 / 3 + 1))
 
 
 # The iterations
@@ -490,6 +555,55 @@ def test_newton_on_t35():
     errors = _spline(result.u).errors(_exact(T35))
     assert result.info["stop"] == "converged" and result.info["iterations"] > 2
     assert errors["l2"] == pytest.approx(8.2388e-5, rel=1e-3)
+
+
+@pytest.mark.parametrize("eps", [0.5, 0.2])
+def test_vanishing_moment_newton_reproduces_its_exact_quadratic(eps):
+    # u = eps^2 |x|^2 / (2 n) has det D^2 u = (eps^2 / n)^n = f, laplace^2 u = 0
+    # and laplace u = eps^2 on the boundary: it solves the vanishing moment
+    # problem itself, with every term of (3) (the eps^3 boundary term against
+    # eps int laplace u laplace v), and lies in the space.
+    dim = 2
+    c = eps**2 / dim
+
+    def u(x):
+        return 0.5 * c * np.sum(x**2, axis=-1)
+
+    problem = Problem(
+        "vanishing moment quadratic",
+        _unit(dim),
+        lambda x: np.full(x.shape[:-1], c**dim),
+        Dirichlet(u),
+        exact=u,
+    )
+    result = VanishingMomentNewton(
+        scheme=SplineSpace(n=2, degree=3), epsilon=eps, tol=1e-12
+    ).solve(problem)
+    assert result.info["stop"] == "converged"
+    x = np.random.default_rng(0).random((40, dim))
+    assert np.allclose(result.u(x), u(x), atol=1e-10)
+
+
+def test_table_7_first_row():
+    # Awanou 2015, Table 7, eps = 1e-1: L2 6.6870e-2, H1 3.9292e-1, H2 2.8852;
+    # ours with the C^1 fit (benchmarks/awanou_splines.csv).
+    alpha = 2.0 / 3.0  # T35: u = exp(alpha |x|^2 / 2)
+
+    def gradient(x):
+        return alpha * x * _exact(T35)(x)[..., None]
+
+    def hessian(x):
+        outer = x[..., :, None] * x[..., None, :]
+        return alpha * (np.eye(3) + alpha * outer) * _exact(T35)(x)[..., None, None]
+
+    result = VanishingMomentNewton(
+        scheme=SplineSpace(n=2, degree=5), epsilon=0.1, tol=1e-10
+    ).solve(T35)
+    errors = _spline(result.u).errors(_exact(T35), gradient, hessian)
+    assert result.info["stop"] == "converged" and result.info["iterations"] == 4
+    assert errors["l2"] == pytest.approx(6.6867e-2, rel=1e-3)
+    assert errors["h1"] == pytest.approx(3.9290e-1, rel=1e-3)
+    assert errors["h2"] == pytest.approx(2.8858, rel=1e-3)
 
 
 def test_the_vanishing_moment_term_moves_the_solution():
