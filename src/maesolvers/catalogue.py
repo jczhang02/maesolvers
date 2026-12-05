@@ -418,8 +418,9 @@ T1b = _exp_alpha_solution(
     4.0,
     "T1 with sharper gradients: u = exp(2 |x|^2), the case alpha = 4 of "
     "exp(alpha |x|^2 / 2) on (0, 1)^2, f = 16 (1 + 4 |x|^2) exp(4 |x|^2) "
-    "(Caboussat-Leclercq-Peruso 2026, Section 6.1, Table 2). From the survey; "
-    "the shared test-set specification does not define it yet.",
+    "(Caboussat-Leclercq-Peruso 2026, Section 6.1, Table 2). Row S2 of the "
+    "shared test-set specification, which gives it the survey id T1b; not in "
+    "SHARED_TEST_SET.",
 )
 
 T2 = _sphere_solution(

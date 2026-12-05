@@ -143,7 +143,7 @@ Every Dirichlet problem with an exact solution takes its boundary data from it; 
 | Id | Domain | $f$ | Boundary | Exact solution | Tests |
 |---|---|---|---|---|---|
 | T1 | $(0, 1)^2$ | $(1 + \lvert x \rvert^2) \exp(\lvert x \rvert^2)$ | Dirichlet | $\exp(\lvert x \rvert^2 / 2)$ | smooth, the standard finite-difference example |
-| T1b | $(0, 1)^2$ | $16 (1 + 4 \lvert x \rvert^2) \exp(4 \lvert x \rvert^2)$ | Dirichlet | $\exp(2 \lvert x \rvert^2)$ | T1 with sharper gradients, the case $\alpha = 4$ of $\exp(\alpha \lvert x \rvert^2 / 2)$ (Caboussat-Leclercq-Peruso 2026, Table 2); not in the shared specification yet |
+| T1b | $(0, 1)^2$ | $16 (1 + 4 \lvert x \rvert^2) \exp(4 \lvert x \rvert^2)$ | Dirichlet | $\exp(2 \lvert x \rvert^2)$ | T1 with sharper gradients, the case $\alpha = 4$ of $\exp(\alpha \lvert x \rvert^2 / 2)$ (Caboussat-Leclercq-Peruso 2026, Table 2); row S2 of the shared specification |
 | T2 | $(0, 1)^2$ | $2 (2 - \lvert x \rvert^2)^{-2}$ | Dirichlet | $-\sqrt{2 - \lvert x \rvert^2}$ | gradient blow-up at the corner $(1, 1)$ |
 | T2b | $(0, 1)^2$ | $R^2 (R^2 - \lvert x \rvert^2)^{-2}$, $R = \sqrt 2 + 0.01$ | Dirichlet | $-\sqrt{R^2 - \lvert x \rvert^2}$ | T2 made smooth, a steep gradient near $(1, 1)$ (Caboussat-Leclercq-Peruso 2026, Section 6.2); not in the shared specification yet |
 | T3 | $(0, 1)^2$ | $\lvert x \rvert^{-1}$ | Dirichlet | $(2 \sqrt{2} / 3) \lvert x \rvert^{3/2}$ | $f$ blows up at $(0, 0)$ but is integrable |
