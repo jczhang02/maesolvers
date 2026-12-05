@@ -247,8 +247,9 @@ def test_fdmixed_and_fdsemilagrangian_refuse_both_forms(cls, problem):
     solver = cls(n=8)
     assert solver.handled_forms() == frozenset()
     assert not solver.supports(problem)
-    with pytest.raises(UnsupportedProblemError, match="rhs_"):
-        solver.check(problem)
+    for refuse in (solver.check, solver.solve):
+        with pytest.raises(UnsupportedProblemError, match=r"form rhs_\w+, which"):
+            refuse(problem)
 
 
 def test_newton_handles_the_forms_of_its_scheme_and_its_start():

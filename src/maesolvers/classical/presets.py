@@ -32,7 +32,7 @@ from maesolvers.classical.semilagrangian import SemiLagrangian
 from maesolvers.classical.standard_box import StandardBox
 from maesolvers.core._params import integer
 from maesolvers.core.domains import Box
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import Problem, equation_forms
 from maesolvers.core.solver import UnsupportedProblemError
 from maesolvers.core.transport import can_check_mass_balance, check_mass_balance
 
@@ -168,9 +168,14 @@ class _SquareBoxCheck(_IterationBase, Generic[_SquareSchemeT]):
         UnsupportedProblemError
             If the scheme does not support the problem; the message names the
             equal sides when the preset declares the problem's domain,
-            boundary and dimension.
+            boundary and dimension and handles its equation forms, and the
+            forms it does not handle otherwise (ADR 0009).
         """
-        if self._declares(problem) and not self.scheme.supports(problem):
+        if (
+            self._declares(problem)
+            and equation_forms(problem) <= self.handled_forms()
+            and not self.scheme.supports(problem)
+        ):
             raise UnsupportedProblemError(
                 f"{type(self).__name__} does not support {problem.name}: "
                 f"{type(self.scheme).__name__} needs a Box with equal sides"

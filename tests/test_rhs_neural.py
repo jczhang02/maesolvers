@@ -259,14 +259,21 @@ def test_f_is_evaluated_at_every_evaluation_of_the_loss_and_not_in_setup():
     assert float(first) != float(second)  # F at the new parameters
 
 
+@pytest.mark.parametrize("problem", [CURVATURE, CAP], ids=lambda p: p.name)
 @pytest.mark.parametrize(
-    ("cls", "problem"),
-    [(PenaltyMLP, CURVATURE), (DirichletICNN, CURVATURE), (DirichletICNN, CAP)],
-    ids=["penalty_mlp-rhs2", "dirichlet_icnn-rhs2", "dirichlet_icnn-rhs3"],
+    "make",
+    [
+        lambda: PenaltyMLP(interior_points=60, boundary_points=24, max_steps=15),
+        # The default init_std = 1 starts with |grad u| near 5e4, where F of
+        # test problem 2 is near 1e18 (benchmarks/equation_forms_rhs.md).
+        lambda: DirichletICNN(
+            interior_points=60, boundary_points=24, max_steps=15, init_std=0.3
+        ),
+    ],
+    ids=["penalty_mlp", "dirichlet_icnn"],
 )
-def test_the_penalty_loss_presets_train_on_an_rhs(cls, problem):
-    solver = cls(interior_points=60, boundary_points=24, max_steps=15)
-    result = solver.solve(problem)
+def test_the_penalty_loss_presets_train_on_an_rhs(make, problem):
+    result = make().solve(problem)
     history = result.info["history"]
     assert len(history) > 1 and np.all(np.isfinite(history))
     assert history[-1] < history[0]
