@@ -25,8 +25,10 @@ errors, which then measure the last iterate.
 
 ``--table`` picks one table, ``--degree`` and ``--sizes`` part of it, so the
 tables run in parallel sessions; ``--penalty`` overrides the papers'
-``sigma`` and ``--start quadratic`` takes the papers' first iterate, for
-diagnostic runs, which are named apart from the receipts.
+``sigma``, ``--start quadratic`` takes the papers' first iterate and
+``--start exact`` the interpolant of the exact solution, then Newton's
+method at ``eps = 0`` alone, for diagnostic runs, which are named apart from
+the receipts.
 Each row is one MLflow run in maesolvers-c0ip-<problem>, named
 <table>-k=<k>-n=<n>, unless --no-mlflow is given. The CSV is written after the
 last run, so no run sees a dirty checkout. Run it on a100server from the
@@ -44,6 +46,7 @@ import argparse
 import csv
 import time
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 from typing import Any, Literal
@@ -114,6 +117,21 @@ def _quadratic(problem: Problem) -> Derivatives:
         return x @ m.T + b, np.broadcast_to(m, (*x.shape[:-1], d, d))
 
     return derivatives
+
+
+@dataclass(frozen=True, kw_only=True)
+class FromExact(FEC0IP):
+    """`FEC0IP` started from the interpolant of the exact solution: a diagnostic.
+
+    It finds the discrete solution of the scheme near the exact one, when
+    Newton's method converges from there, apart from the question of the
+    start (c0ip.md, Finding 2).
+    """
+
+    def initial_guess(self, problem: Problem, context: Any) -> np.ndarray:
+        """Return the interpolant of the exact solution."""
+        assert problem.exact is not None
+        return self.scheme.interpolate(context, problem.exact)
 
 
 TWO_D = (8, 16, 32, 64, 128, 256)
@@ -193,7 +211,7 @@ def rows(
     degrees: tuple[int, ...] | None,
     sizes: tuple[int, ...] | None,
     penalty: float | None,
-    start: Literal["poisson", "quadratic"],
+    start: Literal["poisson", "quadratic", "exact"],
     log: bool,
 ) -> Iterator[dict[str, int | float | str]]:
     """One row of c0ip.csv per degree and ``1/h`` of the table."""
@@ -206,7 +224,10 @@ def rows(
             if sizes is not None and big_n not in sizes:
                 continue
             n = scale * big_n
-            solver = FEC0IP(n=n, degree=degree, penalty=penalty, start=start)
+            if start == "exact":
+                solver = FromExact(n=n, degree=degree, penalty=penalty, epsilons=(0.0,))
+            else:
+                solver = FEC0IP(n=n, degree=degree, penalty=penalty, start=start)
             begin = time.perf_counter()
             grid = solver.setup(problem)
             setup = time.perf_counter() - begin
@@ -300,9 +321,9 @@ def main() -> None:
     parser.add_argument("--penalty", type=float, help="a diagnostic sigma")
     parser.add_argument(
         "--start",
-        choices=("poisson", "quadratic"),
+        choices=("poisson", "quadratic", "exact"),
         default="poisson",
-        help="first iterate",
+        help="first iterate; exact: the interpolant of u, then Newton at eps = 0",
     )
     parser.add_argument("--no-mlflow", action="store_true", help="do not log runs")
     parser.add_argument("--merge", type=Path, nargs="+", help="CSVs to concatenate")
