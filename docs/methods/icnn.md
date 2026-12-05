@@ -35,6 +35,7 @@ $$
 with $C = 100$: the equation term is a sum, not a mean, and in Example 4.2 it runs over the boundary points too.
 The preset follows the print; a mean would be the sum with $C = 3.4 \times 10^5$, up to a factor $1/3400$, and our diagnostic runs with the mean meet the paper's stopping test but leave T6 a mismatch (Known limits, below).
 This is `PenaltyLoss(convexity_weight=0, boundary_weight=100, equation_at_boundary=True)`.
+For a right-hand side $F(x, u, \nabla u)$, an `RHS` (ADR 0009), $f$ is $F$ at the network's $u$ and $\nabla u$, at the interior and the boundary points, evaluated as in `docs/methods/penalty_mlp.md`.
 So the ICNN differs from the penalty MLP in its loss as well as in its network: no convexity penalty, a boundary penalty instead of the ansatz, and the equation at the boundary points.
 It differs in its optimizer too, below.
 
@@ -90,6 +91,7 @@ The preset takes the parameters of its parts flat: `DirichletICNN(width=20, seed
 - Convexity holds by construction, but the class of functions is narrower than that of a plain network of the same size: every hidden unit is convex, so a solution that is nearly affine in some direction, or whose Hessian degenerates, as for $f = 0$ on a set (T4, T5, T20), is harder to represent.
 - With the standard normal start, the squared roots have mean $1$, so the activations grow from layer to layer and the first loss is very large (about $6 \times 10^{19}$ on T1 for seed $0$); BFGS brings it down within a few hundred steps, but the start is far from the solution.
   The first loss grows with the dimension, since every layer reads all $d$ inputs: at the defaults and seeds $0$ to $2$ it is $6 \times 10^{19}$ to $10^{21}$ on T1 and T6 (2D), $2 \times 10^{26}$ to $3 \times 10^{28}$ on T9 (3D) and $2 \times 10^{33}$ to $3 \times 10^{36}$ on T10 (4D).
+- On a right-hand side $F(x, u, \nabla u)$ the default start can fail where $f(x)$ trains: on test problem 2 of #97, $F = (1 + \lvert p \rvert^2)^2 / 4$, the first loss is $3.4 \times 10^{39}$ and BFGS stalls at its first step, and `init_std=0.3` converges; on test problem 3, $F = (-u)^{-4}$, the network stays on the branch $u \gt 0$, where numpy's $F$ is $u^{-4}$ and convex solutions such as $\sqrt{1 + \lvert x \rvert^2}$ exist, and only the boundary penalty pulls against it (`benchmarks/equation_forms_rhs.md`, Findings 3 and 4).
 - `DirichletICNN` runs on T9 and T10 (3D and 4D Dirichlet problems), but its accuracy there is not measured: the paper's Tables 2 and 3 are not reproduced (`benchmarks/icnn.md`, Not compared), and the tests train only a few steps in 3D.
 - `BFGS` stores a dense $n \times n$ matrix and multiplies by it at every step, so it suits networks of a few thousand parameters at most; for a larger `ICNN`, pass `LBFGS()` and expect slower training.
 - The training is deterministic only on one machine with one torch thread count; `result.info` records `device` and `threads`, and the receipts use one thread per seed.

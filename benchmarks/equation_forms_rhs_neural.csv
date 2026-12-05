@@ -1,0 +1,11 @@
+preset,problem,rhs,seed,max,rms,nonconvex_fraction,eigmin,loss,equation,iterations,stop,time,device
+PenaltyMLP,rhs2,"F(x, u, grad u)",0,3.321405e-03,4.939092e-04,0.000000e+00,2.190664e-01,1.366858e+00,1.366858e+00,5000,max_steps,2.746929e+03,cuda
+PenaltyMLP,rhs2-fx,f(x),0,3.326667e-03,4.579587e-04,0.000000e+00,1.818573e-01,5.179881e-01,5.179881e-01,5000,max_steps,2.662346e+03,cuda
+PenaltyMLP,rhs3,"F(x, u, grad u)",0,3.401372e-03,8.332609e-04,0.000000e+00,7.540781e-01,1.301159e-01,1.301159e-01,5000,max_steps,2.757533e+03,cuda
+PenaltyMLP,rhs3-fx,f(x),0,3.410342e-03,9.119374e-04,0.000000e+00,7.567655e-01,1.798136e-01,1.798136e-01,5000,max_steps,2.662252e+03,cuda
+DirichletICNN,rhs2,"F(x, u, grad u)",0,4.454432e+04,3.781561e+04,0.000000e+00,1.578554e+03,1.636046e+34,1.636046e+34,1,stalled,6.569792e+00,cuda
+DirichletICNN,rhs2-fx,f(x),0,3.277976e-05,4.792502e-06,0.000000e+00,4.990896e-01,2.296989e-07,2.173550e-07,10000,max_steps,2.178447e+03,cuda
+DirichletICNN,rhs3,"F(x, u, grad u)",0,1.782835e+00,1.636817e+00,0.000000e+00,6.166038e-01,2.993462e+02,7.041720e-03,10000,max_steps,2.604864e+03,cuda
+DirichletICNN,rhs3-fx,f(x),0,4.251279e-05,7.448379e-06,0.000000e+00,9.999830e-01,2.136345e-07,1.798175e-07,10000,max_steps,2.269562e+03,cuda
+DirichletICNN-std0.3,rhs2,"F(x, u, grad u)",0,1.572681e-05,3.312798e-06,0.000000e+00,4.990649e-01,1.886977e-08,1.379975e-08,4241,converged,1.187417e+03,cuda
+DirichletICNN-std0.3,rhs2-fx,f(x),0,1.087056e-05,2.110921e-06,0.000000e+00,4.992927e-01,1.872550e-08,1.673093e-08,4799,converged,1.114847e+03,cuda

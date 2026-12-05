@@ -63,7 +63,7 @@ from maesolvers.classical.schemes import Scheme, monge_ampere, monge_ampere_jaco
 from maesolvers.core._params import integer, positive
 from maesolvers.core.boundary import Transport
 from maesolvers.core.domains import Box, Domain
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import Problem, f_of_x
 from maesolvers.core.solver import Solution, UnsupportedProblemError
 from maesolvers.core.transport import knows_support_function, support_function
 
@@ -523,7 +523,7 @@ class SecondBoundary(Scheme):
         inside = problem.domain.contains(nodes)
         f = np.zeros(int(np.sum(interior)))
         mask = inside[interior]
-        f[mask] = problem.f(nodes[interior][mask])
+        f[mask] = f_of_x(problem)(nodes[interior][mask])
         if not np.all(np.isfinite(f)) or np.any(f < 0):
             raise ValueError(
                 f"SecondBoundary needs a finite f >= 0 in the domain, and "

@@ -34,7 +34,7 @@ from maesolvers import (  # noqa: E402
     TransportSampler,
     UnsupportedProblemError,
 )
-from maesolvers.core import Ellipse, integrate, volume  # noqa: E402
+from maesolvers.core import Ellipse, f_of_x, integrate, volume  # noqa: E402
 from maesolvers.metrics import gradient_fd, gradient_map_error  # noqa: E402
 from maesolvers.neural import Batch, NeuralSolver  # noqa: E402
 from maesolvers.neural import functional as F  # noqa: E402
@@ -87,10 +87,10 @@ def _batch(boundary_angles, target_angles, interior=None, target=True):
     inside = np.array([[0.1, 0.2], [-0.3, 0.4]]) if interior is None else interior
     return Batch(
         interior=_tensor(inside),
-        f=_tensor(T12.f(inside)),
+        f=_tensor(f_of_x(T12)(inside)),
         boundary=_tensor(circle),
         g=None,
-        f_boundary=_tensor(T12.f(circle)),
+        f_boundary=_tensor(f_of_x(T12)(circle)),
         target=transport_of(T12).target,
         target_boundary=_tensor(ellipse) if target else None,
     )
