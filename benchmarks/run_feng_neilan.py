@@ -22,6 +22,12 @@ square with ``h = 1/n`` (ADR 0001; feng_neilan.md maps the paper's ``h``):
 ``table3``
     T1 with ``h = sqrt(eps)``, ``n = round(eps^(-1/2))``: the maximum error
     against ``u0``.
+``diagnostics``
+    Table 1's ``eps = 0`` from other starts than the ``5e-4`` level
+    (feng_neilan.md, Finding 3): Newton at ``eps = 0`` from the L2
+    projection of ``u0`` (path ``projection``), and for T1 the levels of
+    ``TAIL`` after a continuation to ``5e-4`` (path ``tail``), which
+    ``table1`` runs for T25.
 ``element``
     Not the paper's: the L2 projection of a quintic onto our Argyris
     elements and onto scikit-fem's ``ElementTriArgyris``, which builds its
@@ -258,6 +264,56 @@ def table1(name: str) -> Iterator[dict[str, Any]]:
         iterate = trace.state
 
 
+def _projection(grid: Any, exact: Derivatives) -> np.ndarray:
+    """The scaled unknowns of the L2 projection of ``exact``'s value on the grid's space."""
+    import scipy.sparse as sp
+    import skfem
+    from scipy.sparse.linalg import spsolve
+
+    from maesolvers.fem.argyris import dof_scale, load
+
+    @skfem.BilinearForm
+    def mass(u: Any, v: Any, w: Any) -> Any:
+        return u * v
+
+    basis = grid.basis
+    d = dof_scale(basis, grid.h)
+    matrix = sp.diags_array(d) @ sp.csr_array(mass.assemble(basis))
+    matrix = sp.csc_array(matrix @ sp.diags_array(d))
+    dofs = d * spsolve(matrix, d * load(basis, exact[0]))
+    return dofs[grid.free] / grid.scale
+
+
+def diagnostics(name: str) -> Iterator[dict[str, Any]]:
+    """Table 1's ``eps = 0`` on ``name`` from the projection of ``u0``, and T1's tail."""
+    problem, exact = TABLE1[name]
+    solver = FEVanishingMoment(n=TABLE1_N, epsilon=0.0)
+    grid = solver.setup(problem)
+    start = time.perf_counter()
+    trace = solver.run_from(problem, Level(grid, 0.0), [], _projection(grid, exact))
+    seconds = time.perf_counter() - start
+    measured = errors(grid.basis, grid.dofs(trace.state), exact)
+    yield _row("table1", "projection", name, TABLE1_N, 0.0, trace, seconds, measured)
+    if name != "T1":
+        return
+    # The grid carries its target eps, so the continuation to 5e-4 needs its own.
+    solver = FEVanishingMoment(n=TABLE1_N, epsilon=PAPER_SCHEDULE[-1])
+    grid = solver.setup(problem)
+    *_, (epsilon, trace, _) = _levels(solver, problem, grid)
+    if epsilon != PAPER_SCHEDULE[-1] or not trace.converged:
+        return
+    iterate = trace.state
+    for epsilon in TAIL:
+        start = time.perf_counter()
+        trace = solver.run_from(problem, Level(grid, epsilon), [], iterate)
+        seconds = time.perf_counter() - start
+        measured = errors(grid.basis, grid.dofs(trace.state), exact)
+        yield _row("table1", "tail", name, TABLE1_N, epsilon, trace, seconds, measured)
+        if not trace.converged:
+            return
+        iterate = trace.state
+
+
 def table2_one(name: str, n: int) -> list[dict[str, Any]]:
     """Table 2 on test ``name`` at ``n``: the level ``eps = 0.001``."""
     build, exact = TABLE2[name]
@@ -394,8 +450,11 @@ def _logged(
 def _rows(args: argparse.Namespace) -> Iterator[dict[str, Any]]:
     """The rows of the table ``args`` names, logged, as they come."""
     log = not args.no_mlflow
-    if args.table in ("table1", "element"):
-        rows = table1(args.problem) if args.table == "table1" else element_rows()
+    if args.table in ("table1", "diagnostics", "element"):
+        if args.table == "element":
+            rows = element_rows()
+        else:
+            rows = (table1 if args.table == "table1" else diagnostics)(args.problem)
         for row in rows:
             if log:
                 _log(row)
@@ -415,14 +474,18 @@ def _rows(args: argparse.Namespace) -> Iterator[dict[str, Any]]:
 def main() -> None:
     """Parse the command line and append the table's rows to ``--out``."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("table", choices=("table1", "table2", "table3", "element"))
-    parser.add_argument("--problem", choices=tuple(TABLE1), help="for table1")
+    parser.add_argument(
+        "table", choices=("table1", "table2", "table3", "diagnostics", "element")
+    )
+    parser.add_argument(
+        "--problem", choices=tuple(TABLE1), help="for table1 and diagnostics"
+    )
     parser.add_argument("--workers", type=int, default=1, help="for tables 2 and 3")
     parser.add_argument("--no-mlflow", action="store_true", help="do not log runs")
     parser.add_argument("--out", type=Path, required=True, help="the CSV to append to")
     args = parser.parse_args()
-    if args.table == "table1" and args.problem is None:
-        parser.error("table1 needs --problem")
+    if args.table in ("table1", "diagnostics") and args.problem is None:
+        parser.error(f"{args.table} needs --problem")
     new = not args.out.exists()
     with args.out.open("a", newline="") as fh:
         writer: csv.DictWriter[str] | None = None
