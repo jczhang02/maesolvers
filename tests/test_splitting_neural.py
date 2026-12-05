@@ -184,13 +184,15 @@ def test_the_poisson_ritz_energy_takes_the_root_of_a_varying_f(dim):
 # Short solves
 
 
-def _small(*, seed: int = 0, cells: int = 5) -> DeepRitzSplitting:
+def _small(
+    *, seed: int = 0, cells: int = 5, epochs: int | tuple[int, ...] = 6
+) -> DeepRitzSplitting:
     """The preset on a schedule of a few epochs and a few points."""
     return DeepRitzSplitting(
         interior_points=80,
         boundary_points=24,
         iterations=2,
-        epochs=6,
+        epochs=epochs,
         refine_epochs=(2, 2, 1),
         epoch_steps=2,
         pool=2000,
@@ -284,6 +286,45 @@ def test_the_points_are_redrawn_when_the_resampler_is_due(monkeypatch):
     calls.clear()
     _small(cells=0).solve(T1)
     assert not calls
+
+
+def test_each_training_runs_on_its_own_split_of_the_schedule(monkeypatch):
+    from maesolvers.neural import _training
+
+    trainings = []  # the keyword arguments of each training, the start's first
+    original_train = _training.train
+
+    def train(*args, **kwargs):
+        trainings.append(kwargs)
+        return original_train(*args, **kwargs)
+
+    recorder = Recorder()
+    draws = []  # (training, its step) before which the resampler draws
+    original_resample = VoronoiResampler.resample
+
+    def resample(self, *args, **kwargs):
+        # The refresh runs before its step: the recorder has seen the steps of
+        # the earlier trainings (the offset) and the earlier steps of this one.
+        step = len(recorder.steps) - trainings[-1]["offset"] + 1
+        draws.append((len(trainings) - 1, step))
+        return original_resample(self, *args, **kwargs)
+
+    monkeypatch.setattr(_training, "train", train)
+    monkeypatch.setattr(VoronoiResampler, "resample", resample)
+    solver = _small(epochs=(6, 6, 8))
+    result = solver.solve(T1, callbacks=[recorder])
+    # Adam epochs 4, 4 and 7, then 2, 2 and 1 L-BFGS epochs of 2 steps: the
+    # trainings split differently, and each gets its own budget and switch.
+    budgets = [t["max_steps"] for t in trainings]
+    assert budgets == list(solver.budgets()) == [8, 8, 9]
+    switches = [t["optimizer"] for t in trainings]
+    assert switches == [solver._stage_optimizer(k) for k in range(3)]
+    assert [switch.after for switch in switches] == [4, 4, 7]
+    assert [r["stop"] for r in result.info["splitting"]] == ["max_steps"] * 3
+    # With every = 2 the points change before epochs 3, 5 and 7: steps 3 and 5
+    # of iteration 1 (its 8 steps end in epoch 6), steps 3, 5 and 7 of
+    # iteration 2. On iteration 1's split, epoch 7 would start at step 9.
+    assert draws == [(1, 3), (1, 5), (2, 3), (2, 5), (2, 7)]
 
 
 def test_a_transport_problem_runs_from_the_identity_start():
