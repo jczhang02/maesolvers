@@ -11,9 +11,15 @@ function into the :class:`~maesolvers.core.solver.Solution` a solver's
 ``finalize`` returns, with the mesh vertices as the result's nodes and
 :func:`interpolant` as its ``u``.
 
+The methods built on it: :mod:`maesolvers.fem.dean_glowinski`, the mixed
+P1 approximation of Dean-Glowinski 2006 (:class:`MixedP1`) with its two
+iterations, :class:`AugmentedLagrangian` and :class:`LeastSquaresSplitting`,
+and their presets :class:`FEAugmentedLagrangian` and :class:`FELeastSquares`.
+
 Importing this package needs no scikit-fem: scikit-fem, in the ``fem`` extra,
-is imported when one of these names is first used, which raises an
-ImportError that names the extra without it.
+is imported when one of the infrastructure's names is first used, which
+raises an ImportError that names the extra without it, and when a solve of
+one of the methods starts, which raises the same error.
 """
 
 from __future__ import annotations
@@ -21,12 +27,25 @@ from __future__ import annotations
 import importlib
 from typing import TYPE_CHECKING, Any
 
+from maesolvers.fem.dean_glowinski import (
+    AugmentedLagrangian,
+    FEAugmentedLagrangian,
+    FELeastSquares,
+    LeastSquaresSplitting,
+    MixedP1,
+)
+
 if TYPE_CHECKING:
     from maesolvers.fem.functions import interpolant, solution
     from maesolvers.fem.linear import poisson
     from maesolvers.fem.meshes import box_mesh, disk_mesh, domain_mesh, lagrange_basis
 
 __all__ = [
+    "AugmentedLagrangian",
+    "FEAugmentedLagrangian",
+    "FELeastSquares",
+    "LeastSquaresSplitting",
+    "MixedP1",
     "box_mesh",
     "disk_mesh",
     "domain_mesh",
