@@ -307,10 +307,15 @@ def _squared_norm(x: np.ndarray) -> np.ndarray:
 
 
 def _sparse_solve(matrix: sp.spmatrix, rhs: np.ndarray) -> np.ndarray:
-    """Solve with SuperLU in the minimum degree order of ``A^T + A``."""
+    """Solve with SuperLU in its default column order, COLAMD.
+
+    The minimum degree order of ``A^T + A`` suits the symmetric pattern but
+    not SuperLU's partial pivoting: on T2 at ``n = 64`` it took 18 times as
+    long to factor, with six times the fill (benchmarks/c0ip.md).
+    """
     from scipy.sparse.linalg import splu
 
-    return splu(sp.csc_matrix(matrix), permc_spec="MMD_AT_PLUS_A").solve(rhs)
+    return splu(sp.csc_matrix(matrix), permc_spec="COLAMD").solve(rhs)
 
 
 @dataclass(frozen=True, kw_only=True)
