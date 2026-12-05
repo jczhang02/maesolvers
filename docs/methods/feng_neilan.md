@@ -62,7 +62,7 @@ Then $u_h^\varepsilon$ differs from $u$ by a multiple of $\varepsilon$ in $L^\in
 
 - X. Feng, M. Neilan, "Analysis of Galerkin methods for the fully nonlinear Monge-Ampere equation", J. Sci. Comput. 47 (2011) 303-327, DOI 10.1007/s10915-010-9439-1: the regularised problem (eqs. (1.7) to (1.9)), the Galerkin form (2.5) and the error analysis of Section 4, and Section 5, Tables 1 to 3, on T1 (Test 1a and Test 4), T25 (Test 1b and Test 3a) and the manufactured Tests 2a and 2b.
 
-`benchmarks/sources.md`, section 11, transcribes the tables.
+`benchmarks/sources.md`, section 13, transcribes the tables.
 
 ## Parameters
 
@@ -81,7 +81,7 @@ The preset takes the scheme's parameters flat: `FEVanishingMoment(n=64, epsilon=
 - Only a 2D box with a `Dirichlet` boundary whose sides are parallel to the axes: `solve` raises `UnsupportedProblemError` for a disk (T8), a transport boundary (T12) or a box in 3D (T9, T10); no equation form beyond $f(x)$ (ADR 0009).
 - $u_h^\varepsilon$ solves the regularised equation, not $\det D^2 u = f$: at $\varepsilon > 0$ its error against $u$ is of order $\varepsilon$ in $L^\infty$ (the paper's Table 3), so the default $\varepsilon = h^2$ bounds the accuracy by a multiple of $h^2$ even for a smooth $u$, which the quintic elements alone would approximate far better.
 - The continuation can fail at its last step: at $n = 111$ Newton at $\varepsilon = 0$ does not converge from the level $\varepsilon = 5 \times 10^{-4}$, on T1 as on T25, where the paper's Table 1 prints $\varepsilon = 0$ errors of $3.66 \times 10^{-9}$ and $1.69 \times 10^{-15}$ in $L^2$; from the $L^2$ projection of the exact solution it converges in one step, and on T1, not on T25, after three more levels, `schedule=PAPER_SCHEDULE + (1e-4, 1e-5, 1e-6)` with `PAPER_SCHEDULE` from `maesolvers.fem.moment` (`benchmarks/feng_neilan.md`, Finding 3).
-- The continuation can fail before the target: on T2, whose $f$ blows up at a corner, Newton diverges at $\varepsilon = 1.25 \times 10^{-3}$ on $n = 111$ (`benchmarks/comparison.md`, Finding 12).
+- The continuation can fail before the target: on T2, whose $f$ blows up at a corner, Newton diverges at $\varepsilon = 1.25 \times 10^{-3}$ on $n = 111$ (`benchmarks/comparison.md`, Finding 13).
   The paper takes $f > 0$ and smooth data (its abstract: $\det D^2 u^0 = f\ (> 0)$), so neither T2 nor T25, whose $f = 24 x^2$ vanishes on the side $x = 0$, is covered by its analysis.
 - Cost: on $n$ cells per side the system has about $9 n^2$ unknowns ($111109$ at $n = 111$), and each Newton step factorises the Jacobian afresh; the comparison table runs the preset at $n = 111$, not $361$ (`benchmarks/comparison.py`, `GRIDS`).
 - $f$ is evaluated at the quadrature points, inside the cells: a right-hand side that blows up on the boundary (T2) enters through its values there, unbounded as $h \to 0$.

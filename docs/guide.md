@@ -325,6 +325,7 @@ A new iteration that calls other scheme methods lists them in its own `requires`
 A scheme subclasses `Scheme`, carries its own `@dataclass(frozen=True, kw_only=True)` decorator, so its fields are its parameters (an iteration checks this as the base class checks a solver), and implements `supports`, `discretize`, `rhs` and `solution`, plus the methods the iterations it serves require.
 `Standard9` in `maesolvers/classical/schemes.py` is the model to follow; `docs/methods/standard9.md` describes its mathematics.
 A scheme in HJB form, a maximum over policies of linear operators, runs under `PolicyIteration` if it provides `policy_system(grid, v)`, which returns the sparse matrix $A$ and the vector $F$ of the optimal policy at $v$ (so that $A v - F$ is the residual), and `solve_laplace(grid, rhs)`; `MixedHJB` in `maesolvers/classical/mixed.py` is the model (`docs/methods/chen_wan_lin2018.md`).
+Under `Newton` a scheme may also provide `solve_linear(grid, matrix, rhs)`, which then solves each step's linear system in place of `spsolve`; `TwoScale` does, since its Jacobian is an M-matrix with wide rows, where a sparse LU factorisation fills in (`docs/methods/two_scale.md`).
 
 ### Grids in any dimension
 
@@ -423,6 +424,8 @@ The error comes from the curved boundary, and it is a limit of straight-edged el
 The mesh covers the inscribed polygon, and T8's data $g = 0$ holds on the circle but not on the polygon's edges, where the solution dips to about $-c^2 / 8$ at the midpoint of an edge of length $c$: so the error is of order $h^2$ for P1 and P2 alike, and P2, which reads $g$ at the edges' midpoints, puts a quadratic bump of that height on each boundary cell, whose Hessian is of order $1$.
 The vertex Hessians next to the circle average it in, and `eigmin` stays near $2/3$ however fine the mesh (`benchmarks/fem_poisson.md`, Finding 2).
 Where $g$ is the exact solution continued inside, as for a quadratic in `tests/test_fem.py`, P2 is exact on the disk too, and the Poisson solve converges at order $2$ (P1) and $3$ (P2) on the box, the disk and the cube.
+
+The two-scale method is a finite-element solver built this way: `TwoScale` is a `Scheme` part on these meshes with P1 elements, which `Newton` solves, and `FETwoScale` is the preset (`docs/methods/two_scale.md`).
 
 The vanishing moment method of Feng and Neilan needs $C^1$ elements: `argyris_basis(mesh)` puts the Argyris quintics on a mesh of triangles, in scaled local coordinates, and `argyris_solution(basis, dofs)` turns an Argyris function into a `Solution` whose `node_hessian` is its Hessian degrees of freedom at the vertices.
 Its preset `FEVanishingMoment` solves a problem like any other solver, and `MomentContinuation.levels` yields its solution at each $\varepsilon$ of the continuation ([`docs/methods/feng_neilan.md`](methods/feng_neilan.md)).

@@ -89,7 +89,13 @@ from maesolvers.core import (
     Transport,
     UnsupportedProblemError,
 )
-from maesolvers.fem import ArgyrisMoment, FEVanishingMoment, MomentContinuation
+from maesolvers.fem import (
+    ArgyrisMoment,
+    FETwoScale,
+    FEVanishingMoment,
+    MomentContinuation,
+    TwoScale,
+)
 from maesolvers.neural import (
     BFGS,
     ICNN,
@@ -175,6 +181,7 @@ __all__ = [
     "FDPoisson",
     "FDSemiLagrangian",
     "FDTransport",
+    "FETwoScale",
     "FEVanishingMoment",
     "Filtered",
     "GridSampler",
@@ -220,6 +227,7 @@ __all__ = [
     "Transport",
     "TransportICNN",
     "TransportSampler",
+    "TwoScale",
     "UniformSampler",
     "UnsupportedProblemError",
     "VoronoiResampler",

@@ -51,6 +51,7 @@ from maesolvers import (
     FDNewton,
     FDPoisson,
     FDTransport,
+    FETwoScale,
     Newton,
     Problem,
     T20c,
@@ -386,6 +387,30 @@ def test_mixed_scheme_matches_chen_wan_lin_2018(case):
         if published is not None:
             mantissa, power = published
             assert f"{value / 10.0**power:.3f}" == mantissa
+
+
+# Nochetto-Ntogkas-Zhang, Math. Comp. 88 (2019), Table 1 (bottom), the
+# discontinuous Hessian T20: the L-infinity error at the vertices of the P1
+# mesh with h = 1/N, with the coarse scale delta of the paper's Figure 2 and
+# the angle step (sqrt(2) h)^(2/5) that gives its number of points
+# (benchmarks/two_scale.md). Graded order of magnitude: every printed N agrees
+# to the printed digits only at the radius 6.45 h_7, not across the spread
+# 6.42 h_7 to 6.47 h_7 measured from the figure (Finding 2). N = 32 and 64
+# agree across that spread, so they are pinned. Needs the fem extra.
+NNZ2019_T20 = {32: 4.0e-3, 64: 1.9e-3}
+
+
+@pytest.mark.fem
+@pytest.mark.parametrize("n,printed", sorted(NNZ2019_T20.items()))
+def test_two_scale_degenerate_example_matches_nochetto_ntogkas_zhang(n, printed):
+    pytest.importorskip("skfem")
+    h, h7 = 1.0 / n, 2.0**-7
+    delta = 6.45 * h7 * (h / h7) ** 0.8
+    theta = (math.sqrt(2.0) * h) ** 0.4
+    result = FETwoScale(n=n, delta=delta, theta=theta).solve(T20)
+    assert result.info["converged"]
+    assert result.info["points"] - 4 == {32: 20, 64: 28}[n]  # the paper's P
+    assert float(f"{evaluate(result)['max']:.1e}") == printed
 
 
 # Feng-Neilan, J. Sci. Comput. 47 (2011), Table 1, Test 1a: FEVanishingMoment's
