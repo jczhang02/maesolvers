@@ -98,6 +98,7 @@ Test 1b, T25:
 
 $L^2$ and $H^2$ agree with the printed digits but for $L^2$ at $5 \times 10^{-4}$, $1.05 \times 10^{-3}$ against $1.06 \times 10^{-3}$ (ours $1.0546 \times 10^{-3}$).
 $H^1$ agrees at the two largest $\varepsilon$ and is $1.03$ to $1.17$ times the paper's from $\varepsilon = 0.1$ on, the ratio growing as $\varepsilon$ falls; our seminorm $\lvert \cdot \rvert_1$ (in the CSV) is $1.01$ to $1.17$ times the paper's $H^1$ there, so the paper's is neither of ours; the cause is open.
+In seven of the nine rows ours and the printed value share the first and the last digit and differ in the middle one ($4.73$ against $4.43$, $3.75$ against $3.65$, $2.45$ against $2.35$, $1.58$ against $1.48$, $8.74$ against $8.14$, $5.54$ against $5.04$, $3.49$ against $3.09$); the page (p. 321) prints the values as transcribed, and the printed rates follow from them.
 The printed $H^1$ rates jump, $0.65$ then $0.48$ at $\varepsilon = 0.075$ and $0.05$, where ours are $0.53$ and $0.57$; that pair is the largest difference, $0.12$:
 
 | $\varepsilon$ | $L^2$ rate | paper | $H^1$ rate | paper | $H^2$ rate | paper |
