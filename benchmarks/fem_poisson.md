@@ -87,7 +87,7 @@ T9, $(0, 1)^3$, $51^3$ shared points:
 | P2 | $16$ | $4913$ | $35937$ | $1.93 \times 10^{-5}$ | $3.56$ | $3.31 \times 10^{-4}$ | $3.06$ | $1.009$ | $95$ | $8.6$ |
 
 The CSV also has `rms`, `rms_grid`, the number of cells and unknowns, `nonconvex_fraction` (zero in every P2 row) and the times to build the mesh and the `Solution`.
-The machine was shared with other runs (load average up to $125$ on $128$ cores), so the times are indicative only: the first run, stopped in Finding 4, took $9$ to $15$ s for the P2 solves at $n = 256$ in 2D, $16$ s for P2 at $n = 16$ in 3D, and about $0.2$ s and $1.7$ to $2.1$ s for `evaluate` in 2D and 3D, on a quieter machine.
+The machine was shared with other runs, so the times are indicative only: the first run, stopped in Finding 4, took $9$ to $15$ s for the P2 solves at $n = 256$ in 2D, $16$ s for P2 at $n = 16$ in 3D, and $0.11$ to $0.22$ s and $1.7$ to $2.1$ s for `evaluate` in 2D and 3D, on a quieter machine.
 Its rows agree with this receipt's to the digits it printed; the commits between the two changed only how the points are searched in blocks, the tests and the documentation.
 The commits after 754012e change no number here: besides types, tests and documentation, they make `lagrange_basis`, `interpolant` and `solution` refuse a mesh that is not affine, which `domain_mesh` never makes.
 
