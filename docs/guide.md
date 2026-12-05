@@ -427,6 +427,8 @@ Where $g$ is the exact solution continued inside, as for a quadratic in `tests/t
 
 The two-scale method is a finite-element solver built this way: `TwoScale` is a `Scheme` part on these meshes with P1 elements, which `Newton` solves, and `FETwoScale` is the preset (`docs/methods/two_scale.md`).
 The presets `FEAugmentedLagrangian` and `FELeastSquares` (Dean-Glowinski 2006) are built this way from the part `MixedP1`, which puts P1 elements and a discrete Hessian at the vertices on `domain_mesh`, and an iteration, `AugmentedLagrangian` or `LeastSquaresSplitting`: `FEAugmentedLagrangian(n=64)` is `AugmentedLagrangian(mixed=MixedP1(n=64))` ([`docs/methods/dean_glowinski.md`](methods/dean_glowinski.md)).
+The spline element method of Awanou 2015 is a scheme and two iterations on the same pattern, with its own Bernstein-Bezier splines of any degree instead of scikit-fem's elements: `SplineSpace(n, degree, smoothness)` on a 2D or 3D box, `SubharmonicIteration` and `VanishingMomentNewton` on it, and the preset `SplineElement` ([`docs/methods/awanou_splines.md`](methods/awanou_splines.md)).
+`SubharmonicIteration(scheme=SplineSpace(n=8, smoothness=1), a=2.0)` is the BFO iteration on $C^1$ quintics; a scheme of your own runs under either iteration if it has the methods the iteration's `requires` names.
 
 ## Neural solvers (needs the `neural` extra)
 
