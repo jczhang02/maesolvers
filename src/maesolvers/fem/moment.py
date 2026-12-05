@@ -6,9 +6,9 @@ fourth-order problem
     -eps laplace^2 u + det D^2 u = f,    u = g  and  laplace u = eps  on the boundary,
 
 eqs. (1.7) to (1.9) of X. Feng and M. Neilan, J. Sci. Comput. 47 (2011)
-303-327, whose solution is convex and tends to the convex solution as ``eps``
-tends to 0. Its Galerkin form, eq. (2.5), tests with every ``v_h`` of the
-space that vanishes on the boundary:
+303-327, which the paper assumes to have a unique convex solution that tends
+to the convex solution as ``eps`` tends to 0. Its Galerkin form, eq. (2.5),
+tests with every ``v_h`` of the space that vanishes on the boundary:
 
     -eps (laplace u_h, laplace v_h) + (det D^2 u_h, v_h)
         = (f, v_h) - <eps^2, d v_h / d nu>.

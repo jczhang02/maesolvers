@@ -386,3 +386,11 @@ def test_mixed_scheme_matches_chen_wan_lin_2018(case):
         if published is not None:
             mantissa, power = published
             assert f"{value / 10.0**power:.3f}" == mantissa
+
+
+# Feng-Neilan, J. Sci. Comput. 47 (2011), Table 1, Test 1a: FEVanishingMoment's
+# L2, H1 and H2 errors on T1 agree to the printed digits at every eps > 0
+# (benchmarks/feng_neilan.md), but at the paper's h = 0.009 (n = 111, 111109
+# unknowns) one level of the continuation takes minutes, so none is pinned.
+# Its eps = 0 row, Test 1b and Tables 2 and 3 are order of magnitude or a
+# mismatch.
