@@ -370,6 +370,14 @@ def test_the_papers_start_converges_on_a_coarse_mesh():
     assert evaluate(result)["max"] == pytest.approx(evaluate(poisson)["max"], rel=1e-6)
 
 
+def test_the_papers_start_is_the_squared_norm_at_the_nodes():
+    solver = FEC0IP(n=4, start="quadratic")
+    grid = solver.setup(T3)
+    squared = np.sum(np.asarray(grid.basis.doflocs).T ** 2, axis=-1)
+    assert np.allclose(solver.initial_guess(T3, grid), squared)
+    assert not np.allclose(FEC0IP(n=4).initial_guess(T3, grid), squared)
+
+
 def test_a_stage_that_runs_out_of_steps_hands_on_and_the_run_says_so():
     result = FEC0IP(n=6, max_iter=1).solve(T1)
     assert [s["iterations"] for s in result.info["stages"]] == [1, 1, 1, 1]
