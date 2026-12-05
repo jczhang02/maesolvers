@@ -182,9 +182,8 @@ def _factor(matrix: Any, pivot: bool = False) -> Any:
     """Factorise a sparse matrix that is symmetric in pattern.
 
     Minimum degree on ``A + A^T`` without pivoting keeps the fill of the
-    symmetric systems here low (30 times faster at ``n = 32``, ``d = 5``,
-    than with partial pivoting); ``pivot=True``, or a zero pivot, uses
-    partial pivoting.
+    symmetric systems here far below that of partial pivoting;
+    ``pivot=True``, or a zero pivot, uses partial pivoting.
     """
     matrix = sp.csc_matrix(matrix)
     if not pivot:
@@ -359,20 +358,24 @@ class SplineSpace(Scheme):
     The space of Awanou 2015: piecewise polynomials of degree ``d`` in
     Bernstein-Bezier form on a mesh of the box with ``n`` cells per side
     (``h = 1/n`` on the unit box, ADR 0001), each square split into two
-    triangles by its diagonal of negative slope (Section 4.4), each cube
-    into six tetrahedra around its main diagonal (the paper's Domain 1 at
-    ``n = 1``). Coefficients at the same domain point are one coefficient,
-    which makes the space ``C^0`` (``smoothness=0``, the Lagrange elements of
-    the paper's Tables 1 and 2); ``smoothness=1`` adds the ``C^1``
-    conditions across every interior facet as linear constraints (Lai-
-    Schumaker 2007, Theorem 2.28), solved with the boundary condition by the
-    augmented Lagrangian iteration of the paper's Section 4.1.
+    triangles by a diagonal, each cube into six tetrahedra around its main
+    diagonal (the paper's Domain 1 at ``n = 1``). Coefficients at the same
+    domain point are one coefficient, which makes the space ``C^0``
+    (``smoothness=0``, the Lagrange elements of the paper's Tables 1 and 2);
+    ``smoothness=1`` adds the ``C^1`` conditions across every interior
+    facet as linear constraints (Lai-Schumaker 2007, Theorem 2.28), solved
+    with the boundary condition by the augmented Lagrangian iteration of the
+    paper's Section 4.1.
 
-    The boundary condition is ``u_h = g_h`` on the boundary, ``g_h`` the
-    spline of the space nearest to ``g`` at the domain points of every cell
-    in the least-squares sense: ``g`` itself, evaluated inside the domain,
-    is the smooth extension the paper's ``g_h`` interpolates. For ``r = 0``
-    that is the Lagrange interpolant of ``g``.
+    The boundary condition is ``u_h = g_h`` on the boundary. With
+    ``boundary="fit"``, ``g_h`` is the spline of the space nearest to ``g``
+    at the domain points of every cell in the least-squares sense, ``g``
+    evaluated inside the box as its own smooth extension; for ``r = 0`` that
+    is the Lagrange interpolant of ``g``. With ``boundary="interpolant"``
+    the boundary coefficients of the Lagrange interpolant are imposed with
+    the ``C^1`` conditions as one inconsistent system, met in the
+    least-squares sense as the paper's augmented Lagrangian iteration meets
+    it; the solutions are then ``C^1`` only up to that residual.
 
     Parameters
     ----------
@@ -382,6 +385,13 @@ class SplineSpace(Scheme):
         Polynomial degree ``d``, at least 2 (at least 3 for ``r = 1``).
     smoothness
         ``0`` (``C^0``) or ``1`` (``C^1``).
+    diagonal
+        ``"positive"`` splits each square from its lowest to its highest
+        corner, as :func:`~maesolvers.fem.box_mesh` does and as the paper's
+        Tables 1 and 2 fit; ``"negative"`` by the other diagonal, as its
+        Section 4.4 prints (2D only; 3D meshes are always Kuhn's).
+    boundary
+        ``"fit"`` or ``"interpolant"``, the boundary data ``g_h`` above.
     penalty
         The augmented Lagrangian parameter ``mu`` relative to the largest
         diagonal entry of the matrix, positive. The solution does not depend
@@ -1473,21 +1483,23 @@ class SplineElement(_SplinePreset, SubharmonicIteration):
 
     ``SplineElement(n=n, degree=d, smoothness=r, ...)`` is
     ``SubharmonicIteration(scheme=SplineSpace(n=n, degree=d, smoothness=r),
-    ...)``: by default the natural iteration (22) on ``C^1`` quintic
-    splines, the iteration the paper finds better than the BFO iteration
-    (its Tables 1 and 2) and that needs no parameter, unlike Newton's
-    method in the vanishing moment methodology, which diverges on T2 (its
-    Tables 3 and 4). Requires the ``fem`` extra to solve.
+    ...)``: by default the natural iteration (22) on ``C^0`` quintic
+    splines, the configuration of the paper's Table 2, where it needs about
+    half the iterations of the BFO iteration (its Table 1) and no parameter.
+    Newton's method in the vanishing moment methodology, the paper's main
+    method, needs ``C^1`` splines and fails on T2 on fine grids for small
+    ``epsilon`` (its Tables 3 and 4); it is :class:`VanishingMomentNewton`.
+    Requires the ``fem`` extra to solve.
 
     Parameters
     ----------
     n
         Cells per side of the box, at least 1 (``h = 1/n`` on the unit box).
     degree
-        Polynomial degree, at least 3 for ``C^1``.
+        Polynomial degree, at least 2 (3 for ``C^1``).
     smoothness
-        ``1`` (``C^1`` splines) or ``0`` (``C^0``, the paper's Lagrange
-        elements).
+        ``0`` (``C^0``, the paper's Lagrange elements) or ``1`` (``C^1``
+        splines, degree at least 3).
     a
         The weight of ``f - det D^2 u``; None for ``n^n``, the natural
         iteration, ``2`` for the BFO iteration in 2D.
