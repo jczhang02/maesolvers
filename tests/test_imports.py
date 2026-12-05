@@ -56,6 +56,30 @@ else:
     assert run.returncode == 0, run.stderr
 
 
+def test_the_c0ip_preset_is_configured_without_scikit_fem_and_names_it_to_solve():
+    code = """
+import sys
+sys.modules["skfem"] = None  # import fails
+from maesolvers import SOLVERS, T1, T9, T12, UnsupportedProblemError
+solver = SOLVERS["FEC0IP"](n=4)
+assert solver.supports(T1) and solver.supports(T9) and not solver.supports(T12)
+try:
+    solver.solve(T1)
+except ImportError as error:
+    assert '"maesolvers[fem] @ git+https://github.com/jczhang02/maesolvers"' in str(error)
+else:
+    raise AssertionError("no ImportError")
+try:
+    solver.solve(T12)
+except UnsupportedProblemError:
+    pass
+else:
+    raise AssertionError("T12 not refused")
+"""
+    run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+
+
 def test_maesolvers_fem_has_no_other_names():
     import maesolvers.fem
 

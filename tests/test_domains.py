@@ -13,6 +13,7 @@ from maesolvers.core import (
     DiskUnionSquare,
     Domain,
     Ellipse,
+    Ellipsoid,
 )
 from maesolvers.core.domains import _allocate
 
@@ -27,6 +28,7 @@ HEXAGON = ConvexPolygon(((1, -1), (1, 0), (0, 1), (-1, 1), (-1, 0), (0, -1)))
         Box((0,) * 3, (1,) * 3),
         Disk((0, 0), 1),
         Ellipse((0, 0), (2, 1)),
+        Ellipsoid((0, 0, 0), (1, 0.5, 0.5)),
         CutQuarterDisk(),
         DiskUnionSquare(),
         HEXAGON,
@@ -105,6 +107,35 @@ def test_ellipse_membership_and_bbox():
     assert ellipse.contains(np.array([5.5, 0.0])) and not ellipse.interior(
         np.array([5.5, 0.0])
     )
+
+
+def test_ellipsoid_membership_and_bbox():
+    # T27's domain, x^2 + 4 y^2 + 4 z^2 <= 1, moved off the origin.
+    ellipsoid = Ellipsoid((1, 0, -1), (1, 0.5, 0.25))
+    assert ellipsoid.dim == 3
+    assert ellipsoid.bbox == Box((0.0, -0.5, -1.25), (2.0, 0.5, -0.75))
+    on = np.array([[2.0, 0.0, -1.0], [1.0, -0.5, -1.0], [1.0, 0.0, -0.75]])
+    assert np.all(ellipsoid.contains(on)) and not np.any(ellipsoid.interior(on))
+    inside = np.array([1.5, 0.3, -1.1])  # level 0.25 + 0.36 + 0.16 = 0.77
+    assert ellipsoid.contains(inside) and ellipsoid.interior(inside)
+    outside = np.array([1.5, 0.4, -1.15])  # level 0.25 + 0.64 + 0.36 = 1.25
+    assert not ellipsoid.contains(outside)
+    assert ellipsoid.contains(np.full((4, 5, 3), (1.0, 0.0, -1.0))).shape == (4, 5)
+    with pytest.raises(ValueError, match="shape"):
+        ellipsoid.contains(np.zeros((2, 2)))
+
+
+@pytest.mark.parametrize(
+    ("center", "axes", "message"),
+    [
+        ((0, 0, 0), (1, 1, 0), "positive"),
+        ((0, 0, 0), (1, 1), "3D"),
+        ((0, 0), (1, 1, 1), "3D"),
+    ],
+)
+def test_ellipsoid_rejects_bad_parameters(center, axes, message):
+    with pytest.raises(ValueError, match=message):
+        Ellipsoid(center, axes)
 
 
 def test_cut_quarter_disk_bbox_touches_the_domain_on_every_side():

@@ -11,9 +11,16 @@ function into the :class:`~maesolvers.core.solver.Solution` a solver's
 ``finalize`` returns, with the mesh vertices as the result's nodes and
 :func:`interpolant` as its ``u``.
 
-Importing this package needs no scikit-fem: scikit-fem, in the ``fem`` extra,
-is imported when one of these names is first used, which raises an
-ImportError that names the extra without it.
+The C0 interior penalty method of Brenner-Gudi-Neilan-Sung 2011 is the
+first finite-element solver on it (:mod:`maesolvers.fem.c0ip`): the scheme
+:class:`C0IP`, the iteration :class:`MomentNewton` and the preset
+:class:`FEC0IP`.
+
+Importing this package needs no scikit-fem: the solver classes import with
+numpy and scipy, so they can be configured and listed anywhere, and
+scikit-fem, in the ``fem`` extra, is imported when one of the functions
+above is first used or a solve starts, which raises an ImportError that names
+the extra without it.
 """
 
 from __future__ import annotations
@@ -21,12 +28,17 @@ from __future__ import annotations
 import importlib
 from typing import TYPE_CHECKING, Any
 
+from maesolvers.fem.c0ip import C0IP, FEC0IP, MomentNewton
+
 if TYPE_CHECKING:
     from maesolvers.fem.functions import interpolant, solution
     from maesolvers.fem.linear import poisson
     from maesolvers.fem.meshes import box_mesh, disk_mesh, domain_mesh, lagrange_basis
 
 __all__ = [
+    "C0IP",
+    "FEC0IP",
+    "MomentNewton",
     "box_mesh",
     "disk_mesh",
     "domain_mesh",

@@ -12,6 +12,7 @@ from narrow import present
 
 from maesolvers import (
     FDMALBR,
+    FEC0IP,
     SOLVERS,
     T1,
     T2,
@@ -265,6 +266,7 @@ def test_the_registry_lists_the_presets_read_only():
         "FDTransport": FDTransport,
         "FDSemiLagrangian": FDSemiLagrangian,
         "FDMALBR": FDMALBR,
+        "FEC0IP": FEC0IP,
         "PenaltyMLP": PenaltyMLP,
         "DirichletICNN": DirichletICNN,
         "DeepRitzSplitting": DeepRitzSplitting,

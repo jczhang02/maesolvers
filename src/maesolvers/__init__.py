@@ -29,6 +29,8 @@ from maesolvers.catalogue import (
     T22,
     T23,
     T24,
+    T26,
+    T27,
     T28,
     T39,
     T40,
@@ -38,6 +40,7 @@ from maesolvers.catalogue import (
     T3b,
     T3c,
     T20c,
+    T26b,
 )
 from maesolvers.classical import (
     FDMALBR,
@@ -78,6 +81,7 @@ from maesolvers.core import (
     Disk,
     DiskUnionSquare,
     Ellipse,
+    Ellipsoid,
     IterativeSolver,
     Problem,
     Result,
@@ -87,6 +91,7 @@ from maesolvers.core import (
     Transport,
     UnsupportedProblemError,
 )
+from maesolvers.fem import C0IP, FEC0IP, MomentNewton
 from maesolvers.neural import (
     BFGS,
     ICNN,
@@ -119,8 +124,10 @@ from maesolvers.registry import SOLVERS
 
 __all__ = [
     "BFGS",
+    "C0IP",
     "CATALOGUE",
     "FDMALBR",
+    "FEC0IP",
     "ICNN",
     "LBFGS",
     "MALBR",
@@ -143,6 +150,8 @@ __all__ = [
     "T22",
     "T23",
     "T24",
+    "T26",
+    "T27",
     "T28",
     "T39",
     "T40",
@@ -160,6 +169,7 @@ __all__ = [
     "Disk",
     "DiskUnionSquare",
     "Ellipse",
+    "Ellipsoid",
     "FDFiltered",
     "FDHybrid",
     "FDMixed",
@@ -179,6 +189,7 @@ __all__ = [
     "IterativeSolver",
     "LegendreKAN",
     "MixedHJB",
+    "MomentNewton",
     "MongeAmpereProjection",
     "Monotone17",
     "Multigrid",
@@ -208,6 +219,7 @@ __all__ = [
     "T3b",
     "T3c",
     "T20c",
+    "T26b",
     "Trace",
     "Transport",
     "TransportICNN",
