@@ -4,7 +4,7 @@ Runs FETwoScale, the P1 two-scale scheme under the paper's semi-smooth
 Newton method, on the three tests of the paper's Section 6.2 at its
 h = 2^-5 to 2^-8 (n = 32 to 256 cells per side, h = 1/n, ADR 0001), with the
 coarse scale delta and the angle step theta of each table (sources.md,
-Section 13):
+Section 11):
 
 - Table 1 (top), the smooth Hessian, T1: delta = h^(1/2) and
   theta = (pi/2) (sqrt(2) h)^(1/2), FETwoScale's defaults;
@@ -15,11 +15,12 @@ Section 13):
 
 Each row asserts that the number of points the paper prints, P = 4 (D - 1)
 for the D frames of the angle step, is the table's. With --variants it also
-writes the pre-declared variants of the unprinted constants (two_scale.md),
-each row marked by its ``setting``: T20 with delta = h^(4/5), the stated rate
-with the constant 1, and with the radius of Figure 2 at 6.40 h_7 and 6.50 h_7,
-about four times the scatter of its measurement on either side; and T1 and T2
-with delta = (sqrt(2) h)^(1/2), the rate of the triangles' diameter.
+writes variants of the unprinted constants (two_scale.md), each row marked
+by its ``setting``: T20 with delta = h^(4/5), the stated rate with the
+constant 1; with the radius of Figure 2 at 6.40 h_7 and 6.50 h_7, just past
+the spread of its measured ends (6.42 h_7 to 6.47 h_7); and at 7 h_7, the
+text's "delta / h ~ 7"; T1 and T2 with delta = (sqrt(2) h)^(1/2), the rate of
+the triangles' diameter.
 
 Every solve is one MLflow run in maesolvers-two_scale-<problem> unless
 --no-mlflow is given. The solves run in --processes worker processes
@@ -49,7 +50,7 @@ NS = (32, 64, 128, 256)
 PROBLEMS: dict[str, Problem] = {"T1": T1, "T20": T20, "T2": T2}
 TABLE = {"T1": "1 (top)", "T20": "1 (bottom)", "T2": "2"}
 
-# The paper's tables (sources.md, Section 13): per n, the number of points P,
+# The paper's tables (sources.md, Section 11): per n, the number of points P,
 # the L-infinity error and the Newton steps.
 PAPER: dict[str, dict[int, tuple[int, float, int]]] = {
     "T1": {
@@ -75,7 +76,7 @@ PAPER: dict[str, dict[int, tuple[int, float, int]]] = {
 H7 = 2.0**-7
 FIGURE_RADIUS = 6.45
 """The radius of the stencil ends of the paper's Figure 2 (T20, h = 2^-7), in h,
-measured from the figure's pixels (sources.md, Section 13)."""
+measured from the figure's pixels (sources.md, Section 11)."""
 
 
 def scales(problem: str, setting: str, n: int) -> tuple[float, float]:
@@ -100,7 +101,7 @@ def scales(problem: str, setting: str, n: int) -> tuple[float, float]:
 
 SETTINGS = {
     "T1": ("paper", "delta=(sqrt2 h)^(1/2)"),
-    "T20": ("paper", "delta=h^(4/5)", "radius=6.40", "radius=6.50"),
+    "T20": ("paper", "delta=h^(4/5)", "radius=6.40", "radius=6.50", "radius=7.00"),
     "T2": ("paper", "delta=(sqrt2 h)^(1/2)"),
 }
 
