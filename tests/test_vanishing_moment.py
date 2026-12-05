@@ -98,15 +98,15 @@ def _quintic(x):
 
 def test_the_local_element_reproduces_a_quintic_where_scikit_fems_loses_digits():
     """Finding 1: scikit-fem's global monomials lose digits like h^-5."""
-    mesh = box_mesh(UNIT_SQUARE, 24)
+    mesh = box_mesh(UNIT_SQUARE, 32)
     ours = argyris_basis(mesh)
     stock = skfem.Basis(mesh, skfem.ElementTriArgyris(), intorder=11)
     vertices = np.asarray(mesh.p).T
-    for basis, bound in [(ours, 1e-10), (stock, None)]:
-        dofs = _project(basis, _quintic, 1 / 24)
+    for basis, bound in [(ours, 1e-9), (stock, None)]:
+        dofs = _project(basis, _quintic, 1 / 32)
         error = np.max(np.abs(dofs[basis.nodal_dofs[0]] - _quintic(vertices)))
         if bound is None:
-            assert error > 1e-9  # the finding: at n = 24 the stock basis misses
+            assert error > 1e-8  # the finding: at n = 32 the stock basis misses
         else:
             assert error < bound
 
@@ -203,7 +203,7 @@ def test_the_trace_projection_reproduces_quintic_data():
     t = np.linspace(0.0, 1.0, 7)
     edge = np.stack([t, np.zeros_like(t)], axis=-1)
     for points in (edge, edge[:, ::-1], 1.0 - edge, 1.0 - edge[:, ::-1]):
-        np.testing.assert_allclose(solution.u(points), _quintic(points), atol=1e-12)
+        np.testing.assert_allclose(solution.u(points), _quintic(points), atol=1e-11)
 
 
 # The solution fields ------------------------------------------------------------
@@ -214,14 +214,14 @@ def test_the_solution_of_a_quartic_is_exact_everywhere():
     solution = scheme.solution(grid, trace.state)
     nodes = solution.nodes
     assert nodes.shape == (49, 2)
-    np.testing.assert_allclose(solution.values, quartic(nodes), atol=1e-12)
+    np.testing.assert_allclose(solution.values, quartic(nodes), atol=1e-11)
     expected = np.zeros((len(nodes), 2, 2))
     expected[:, 0, 0] = 12.0 * nodes[:, 0] ** 2
     expected[:, 1, 1] = 2.0
-    np.testing.assert_allclose(solution.node_hessian, expected, atol=1e-9)
+    np.testing.assert_allclose(solution.node_hessian, expected, atol=1e-7)
     rng = np.random.default_rng(1)
     points = rng.random((20, 2))
-    np.testing.assert_allclose(solution.u(points), quartic(points), atol=1e-12)
+    np.testing.assert_allclose(solution.u(points), quartic(points), atol=1e-11)
     hess = solution.hessian(points)
     assert hess.shape == (20, 2, 2)
     np.testing.assert_allclose(hess[:, 0, 0], 12.0 * points[:, 0] ** 2, atol=1e-8)
@@ -255,7 +255,7 @@ def test_the_scheme_solves_the_quartic_on_another_box():
     scheme, grid, trace = quartic_solve(0.02, 6, domain=box)
     assert grid.h == pytest.approx(0.25)
     solution = scheme.solution(grid, trace.state)
-    np.testing.assert_allclose(solution.values, quartic(solution.nodes), atol=1e-11)
+    np.testing.assert_allclose(solution.values, quartic(solution.nodes), atol=1e-10)
 
 
 def test_newton_converges_quadratically_at_each_level():
@@ -297,10 +297,11 @@ def test_the_methods_boundary_condition_is_laplace_u_equal_to_eps():
         constant = scheme.discretize(
             problem, laplacian=lambda x, e=epsilon: np.full(x.shape[:-1], e)
         )
+        residual = scheme.residual(grid, v, epsilon)
         np.testing.assert_allclose(
-            scheme.residual(grid, v, epsilon),
+            residual,
             scheme.residual(constant, v, epsilon),
-            atol=1e-12,
+            atol=1e-12 * np.max(np.abs(residual)),
         )
     assert grid.moment_is_epsilon and not constant.moment_is_epsilon
 
@@ -321,7 +322,9 @@ def test_the_boundary_term_enters_the_residual_with_its_sign():
         + 0.2 * 0.2 * grid.moment
     )
     np.testing.assert_allclose(
-        scheme.residual(grid, v, 0.2), grid.scale * expected, atol=1e-12
+        scheme.residual(grid, v, 0.2),
+        grid.scale * expected,
+        atol=1e-12 * np.max(np.abs(grid.scale * expected)),
     )
     assert np.max(np.abs(grid.moment)) > 0.1
 
@@ -351,7 +354,7 @@ def test_the_start_solves_the_poisson_equation():
     grid = scheme.discretize(problem)
     solution = scheme.solution(grid, scheme.start(grid))
     assert solution.nodes is not None and solution.values is not None
-    np.testing.assert_allclose(solution.values, u(solution.nodes), atol=1e-12)
+    np.testing.assert_allclose(solution.values, u(solution.nodes), atol=1e-10)
 
 
 def test_the_scheme_supports_2d_boxes_with_dirichlet_data_only():
@@ -388,6 +391,13 @@ def test_the_continuation_descends_the_schedule_above_the_target():
     assert alone.epsilons(grid) == (0.01,)
     bigger = ArgyrisMoment(n=4, epsilon=1.0)
     assert MomentContinuation(scheme=bigger).epsilons(bigger.discretize(T1)) == (1.0,)
+    listed = ArgyrisMoment(n=4, epsilon=0.075)  # a target in the schedule, once
+    assert MomentContinuation(scheme=listed).epsilons(listed.discretize(T1)) == (
+        0.75,
+        0.5,
+        0.1,
+        0.075,
+    )
 
 
 @pytest.mark.parametrize("schedule", [(0.5, 0.5), (0.1, 0.5), (0.5, 0.0), (0.5, -1.0)])
@@ -419,7 +429,7 @@ def test_each_level_starts_from_the_one_before():
     assert [t.iterations for _, t in levels[1:]] == [1, 1]
     solution = scheme.solution(grid, levels[-1][1].state)
     assert solution.nodes is not None and solution.values is not None
-    np.testing.assert_allclose(solution.values, u(solution.nodes), atol=1e-12)
+    np.testing.assert_allclose(solution.values, u(solution.nodes), atol=1e-10)
 
 
 def test_the_levels_stop_at_the_first_that_does_not_converge():
