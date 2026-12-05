@@ -384,9 +384,14 @@ class SplineSpace(Scheme):
         ``0`` (``C^0``) or ``1`` (``C^1``).
     penalty
         The augmented Lagrangian parameter ``mu`` relative to the largest
-        diagonal entry of the matrix, positive; the paper takes ``mu`` of
-        order ``1e-5``. The solution does not depend on it, only the number
-        of correction steps.
+        diagonal entry of the matrix, positive. The solution does not depend
+        on it, only the number of correction steps: each step shrinks the
+        constraint residual by about ``mu / (mu + s)``, ``s`` the smallest
+        eigenvalue of ``C K^-1 C^T`` relative to the same entry, while the
+        factorisation's rounding grows like ``1 / mu`` and the corrections
+        remove it. The paper takes ``mu`` "in the order of ``1e-5``" in its own
+        scaling; relative ``1e-5`` needs 60 steps at ``n = 32``, ``d = 5``
+        (and the vanishing moment matrix), ``1e-9`` three.
     """
 
     domains: ClassVar[tuple[type, ...]] = (Box,)
@@ -398,7 +403,7 @@ class SplineSpace(Scheme):
     smoothness: int = 1
     diagonal: Literal["positive", "negative"] = "positive"
     boundary: Literal["fit", "interpolant"] = "fit"
-    penalty: float = 1e-5
+    penalty: float = 1e-9
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "n", integer("n", self.n, 1))
@@ -1240,7 +1245,7 @@ class SubharmonicIteration(_SplineIteration):
     a: float | None = None
     start_weight: float | None = None
     max_iter: int = 1000
-    tol: float = 1e-12
+    tol: float = 1e-10
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -1338,7 +1343,7 @@ class VanishingMomentNewton(_SplineIteration):
 
     epsilon: float = 0.0
     max_iter: int = 100
-    tol: float = 1e-12
+    tol: float = 1e-10
 
     def __post_init__(self) -> None:
         super().__post_init__()
