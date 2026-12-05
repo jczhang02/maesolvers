@@ -9,18 +9,22 @@ nodes, the reading under which the exact nodal values solve the discrete
 problem; oliker_prussner.md, Finding 2), started from the scheme's
 ``initial`` unknowns, the convex envelope of the boundary data.
 
-Table 1 rows: the runs of the first algorithm (the scheme's ``sweep``) up to
-m = 200, every fifth in the CSV and every one in MLflow, each with
-|z_m - z_(m-1)| and |z_m - u| at the interior nodes, max norm, for the
-neighbours of Section 2.4 (adjacency "edges", the default) and of a
-triangulation ("triangulation", a diagnostic), and, on T34b, for the
-masses f(x_i) |V_i| of the scheme's default ("f"; on T34 they equal the
-exact masses). Table 2 rows: the second algorithm, runs until every node is
-a strict corner (the scheme's ``strict``; the paper's p), then plain Newton
-steps v - J^(-1) r with the Jacobian of Lemma 4.1 (``jacobian_floor=0``)
-until a step changes no value by 5e-6 or more, the paper's rule for its
-Table 1 (our K); and m, the first run of the first algorithm with
-|z_m - z_(m-1)| < 5e-6. Next to every value, the paper's (sources.md,
+Table 1 rows: the paper's z_m, the values of the m-th run of the first
+algorithm as its ``main`` stores them (``local_solves``, before they are
+lowered onto their envelope), for m = 1 to 10 and every fifth up to 300 in
+the CSV and every one in MLflow, each with |z_m - z_(m-1)| and |z_m - u| at
+the interior nodes, max norm, whether every value lies on the envelope of
+the values (the paper's surface S) and whether every node is a strict
+corner, for the neighbours of Section 2.4 (adjacency "edges", the default)
+and of a triangulation ("triangulation", a diagnostic), and, on T34b, for
+the masses f(x_i) |V_i| of the scheme's default ("f"; on T34 they equal the
+exact masses). Table 2 rows: m, the first run with |z_m - z_(m-1)| < 5e-6;
+p, the first run whose values all lie on S, where the paper's second
+algorithm attempts Newton (Appendix A); then plain Newton steps
+v - J^(-1) r with the Jacobian of Lemma 4.1 (``jacobian_floor=0``) until a
+step changes no value by 5e-6 or more (our K; the paper does not print its
+rule); and the same from the first run whose nodes are all strict corners,
+the preset's hand-over. Next to every value, the paper's (sources.md,
 Section 11).
 
 Every configuration is one MLflow run in maesolvers-oliker_prussner-<problem>
@@ -36,6 +40,7 @@ from __future__ import annotations
 import argparse
 import csv
 import warnings
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, Literal
 
@@ -43,7 +48,11 @@ import numpy as np
 from scipy.sparse.linalg import MatrixRankWarning, spsolve
 
 from maesolvers import T34, OlikerPrussner, Problem, T34b, tracking
-from maesolvers.classical.oliker_prussner import subgradient_measure
+from maesolvers.classical.oliker_prussner import (
+    OPGrid,
+    local_solves,
+    subgradient_measure,
+)
 
 HERE = Path(__file__).resolve().parent
 
@@ -98,8 +107,8 @@ TABLE2: dict[str, tuple[int, int, int, float, float]] = {
 STOP = 5e-6
 """The paper's stopping rule: successive values differ by less than this."""
 
-RUNS = 200
-"""Runs of the first algorithm in each Table 1 configuration."""
+RUNS = 300
+"""Runs of the first algorithm in each configuration."""
 
 NEWTON_STEPS = 50
 """Most Newton steps in a Table 2 configuration."""
@@ -126,6 +135,30 @@ def scheme_for(
     return scheme, exact[~boundary]
 
 
+def first_algorithm(
+    scheme: OlikerPrussner, grid: OPGrid, count: int
+) -> list[np.ndarray]:
+    """The paper's z_1, ..., z_count at the unknowns: the values of ``local_solves``.
+
+    Its ``main`` stores the new values as they are (S3), so a run's values
+    can lie above their envelope, off the surface S; the next run starts
+    from the envelope, as ``local_solves`` does.
+    """
+    masses = np.zeros(len(grid.nodes))
+    masses[grid.unknown] = grid.masses
+    z = grid.full(scheme.initial(grid))
+    out = []
+    for _ in range(count):
+        z = local_solves(grid.nodes, z, grid.boundary, masses, grid.adjacency)
+        out.append(z[grid.unknown].copy())
+    return out
+
+
+def on_surface(scheme: OlikerPrussner, grid: OPGrid, v: np.ndarray) -> bool:
+    """Whether every value lies on the envelope of the values, the paper's S."""
+    return bool(np.allclose(scheme.envelope(grid, v), v, rtol=0.0, atol=1e-12))
+
+
 def table1(
     example: str, adjacency: Adjacency, masses: str, log: bool
 ) -> list[dict[str, Any]]:
@@ -133,16 +166,21 @@ def table1(
     problem, _ = EXAMPLES[example]
     scheme, exact = scheme_for(example, adjacency, masses)
     grid = scheme.discretize(problem)
-    v = scheme.initial(grid)
+    previous = scheme.initial(grid)
     rows = []
-    history: list[tuple[float, float]] = []
-    for _ in range(RUNS):
-        new = scheme.sweep(grid, v)
-        update = float(np.max(np.abs(new - v)))
-        v = new
-        history.append((update, float(np.max(np.abs(v - exact)))))
-    for m, (update, error) in enumerate(history, start=1):
-        if m % 5:
+    history: list[tuple[float, float, bool, bool]] = []
+    for z in first_algorithm(scheme, grid, RUNS):
+        history.append(
+            (
+                float(np.max(np.abs(z - previous))),
+                float(np.max(np.abs(z - exact))),
+                on_surface(scheme, grid, z),
+                bool(np.all(scheme.strict(grid, z))),
+            )
+        )
+        previous = z
+    for m, (update, error, surface, strict) in enumerate(history, start=1):
+        if m > 10 and m % 5:
             continue
         paper = (
             TABLE1[example].get(m, (None, None)) if masses == "exact" else (None, None)
@@ -157,6 +195,8 @@ def table1(
                 "m": m,
                 "update": f"{update:.6e}",
                 "error": f"{error:.6e}",
+                "on_surface": surface,
+                "strict": strict,
                 "paper_update": "" if paper[0] is None else paper[0],
                 "paper_error": "" if paper[1] is None else paper[1],
             }
@@ -175,8 +215,16 @@ def table1(
             },
             run_name=f"table1 {example} adjacency={adjacency} masses={masses}",
         ):
-            for m, (update, error) in enumerate(history, start=1):
-                mlflow.log_metrics({"update": update, "error": error}, step=m)
+            for m, (update, error, surface, strict) in enumerate(history, start=1):
+                mlflow.log_metrics(
+                    {
+                        "update": update,
+                        "error": error,
+                        "on_surface": float(surface),
+                        "strict": float(strict),
+                    },
+                    step=m,
+                )
     print(
         f"table1 {example} {adjacency} {masses}: m=5 {history[4]} final {history[-1]}",
         flush=True,
@@ -184,44 +232,40 @@ def table1(
     return rows
 
 
-def table2(example: str, adjacency: Adjacency, log: bool) -> dict[str, Any]:
-    """The second algorithm: runs until every node is strict, then plain Newton."""
-    problem, _ = EXAMPLES[example]
-    scheme, exact = scheme_for(example, adjacency, "exact")
-    grid = scheme.discretize(problem)
-    # m: first run of the first algorithm whose update is below STOP
-    v = scheme.initial(grid)
-    m = 0
-    while True:
-        new = scheme.sweep(grid, v)
-        m += 1
-        done = float(np.max(np.abs(new - v))) < STOP
-        v = new
-        if done or m >= 10 * RUNS:
-            break
-    # p: runs until every node is a strict corner
-    v = scheme.initial(grid)
-    p, update = 0, float("nan")
-    while not np.all(scheme.strict(grid, v)) and p < RUNS:
-        new = scheme.sweep(grid, v)
-        update = float(np.max(np.abs(new - v)))
-        v = new
-        p += 1
-    error_p = float(np.max(np.abs(v - exact)))
-    # K: plain Newton steps until a step changes no value by STOP or more
+def newton(
+    scheme: OlikerPrussner, grid: OPGrid, v: np.ndarray, exact: np.ndarray
+) -> tuple[list[tuple[float, float, float]], bool]:
+    """Plain Newton steps until a step changes no value by STOP or more."""
     steps: list[tuple[float, float, float]] = []
-    converged = False
     for _ in range(NEWTON_STEPS):
         r = scheme.residual(grid, v)
         step = -np.asarray(_solve(scheme.jacobian(grid, v), r))
-        v = v + step
         size = float(np.max(np.abs(step)))
-        steps.append((size, float(np.max(np.abs(v - exact))), float(np.max(np.abs(r)))))
         if not np.isfinite(size):
-            break
+            steps.append((size, float("nan"), float(np.max(np.abs(r)))))
+            return steps, False
+        v = v + step
+        steps.append((size, float(np.max(np.abs(v - exact))), float(np.max(np.abs(r)))))
         if size < STOP:
-            converged = True
-            break
+            return steps, True
+    return steps, False
+
+
+def table2(example: str, adjacency: Adjacency, log: bool) -> dict[str, Any]:
+    """The second algorithm: runs until the values lie on S, then plain Newton."""
+    problem, _ = EXAMPLES[example]
+    scheme, exact = scheme_for(example, adjacency, "exact")
+    grid = scheme.discretize(problem)
+    runs = [scheme.initial(grid), *first_algorithm(scheme, grid, RUNS)]
+    updates = [float(np.max(np.abs(b - a))) for a, b in pairwise(runs)]
+    # m: the first run whose values differ from the last by less than STOP
+    m = next((k for k, u in enumerate(updates, start=1) if u < STOP), 0)
+    # p: the first run whose values all lie on S (the paper's hand-over), and
+    # the first whose nodes are all strict corners (the preset's)
+    p = next(k for k in range(1, len(runs)) if on_surface(scheme, grid, runs[k]))
+    q = next(k for k in range(1, len(runs)) if np.all(scheme.strict(grid, runs[k])))
+    steps, converged = newton(scheme, grid, runs[p], exact)
+    steps_q, converged_q = newton(scheme, grid, runs[q], exact)
     paper = TABLE2[example]
     row = {
         "example": example,
@@ -235,12 +279,17 @@ def table2(example: str, adjacency: Adjacency, log: bool) -> dict[str, Any]:
         "K": len(steps),
         "paper_K": paper[2],
         "newton_converged": converged,
-        "update_p": f"{update:.6e}",
+        "update_p": f"{updates[p - 1]:.6e}",
         "paper_update_p": paper[3],
-        "error_p": f"{error_p:.6e}",
+        "error_p": f"{float(np.max(np.abs(runs[p] - exact))):.6e}",
         "paper_error_p": paper[4],
-        "error_final": f"{steps[-1][1]:.6e}" if steps else "",
+        "error_final": f"{steps[-1][1]:.6e}",
         "newton_steps": " ".join(f"{s[0]:.2e}" for s in steps),
+        "p_strict": q,
+        "K_strict": len(steps_q),
+        "newton_converged_strict": converged_q,
+        "update_p_strict": f"{updates[q - 1]:.6e}",
+        "error_p_strict": f"{float(np.max(np.abs(runs[q] - exact))):.6e}",
     }
     if log:
         import mlflow
@@ -261,8 +310,10 @@ def table2(example: str, adjacency: Adjacency, log: bool) -> dict[str, Any]:
                     "m": m,
                     "p": p,
                     "K": len(steps),
-                    "update_p": update,
-                    "error_p": error_p,
+                    "p_strict": q,
+                    "K_strict": len(steps_q),
+                    "update_p": updates[p - 1],
+                    "error_p": float(np.max(np.abs(runs[p] - exact))),
                 }
             )
             for k, (size, error, residual) in enumerate(steps, start=1):

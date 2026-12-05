@@ -15,10 +15,11 @@ given mass ``mu_i``, the integral of ``f`` over a cell around the node.
 The kernels are module-level pure functions: :func:`lower_hull`, the
 faces of ``Gamma(z)``; :func:`convex_envelope`, ``Gamma(z)`` at points;
 :func:`subgradient_measure`, the measure at the nodes;
-:func:`measure_jacobian`, its derivative (Lemma 4.1); :func:`sweep`, one
-run of the paper's first algorithm (Theorem 3.4, Appendix A), which lowers
-every interior node at once until its measure, with its neighbours held,
-is its mass. The node sets are :func:`lattice_nodes` and
+:func:`measure_jacobian`, its derivative (Lemma 4.1); :func:`local_solves`,
+which lowers every interior node at once until its measure, with its
+neighbours held, is its mass, and :func:`sweep`, those values lowered onto
+their envelope: one run of the paper's first algorithm (Theorem 3.4,
+Appendix A). The node sets are :func:`lattice_nodes` and
 :func:`ring_nodes`. :class:`OlikerPrussner` composes them into a
 :class:`~maesolvers.classical.schemes.Scheme`; the iterations
 :class:`~maesolvers.classical.iterations.Newton`,
@@ -652,24 +653,23 @@ def _local_depths(
     return depth
 
 
-def sweep(
+def local_solves(
     nodes: ArrayLike,
     values: ArrayLike,
     boundary: ArrayLike,
     masses: ArrayLike,
     adjacency: Adjacency = "edges",
 ) -> np.ndarray:
-    """One run of the paper's first algorithm: every interior node lowered at once.
+    """Lower every interior node at once until its local measure is its mass.
 
-    From the envelope ``Gamma(z)``, each interior node is lowered, with every
-    other node held at its value, until the measure of the lower hull of the
-    node and its neighbours is its mass (the paper's Theorem 3.4 and its
-    ``newz``); the new values, all computed from the old ones, are then
-    taken together and lowered onto their own envelope. A node whose
-    measure already reaches its mass stays. From a nodal function whose
-    measures are at most the masses, such as the envelope of the boundary
-    data, the runs decrease monotonically to the solution of the discrete
-    problem (Theorem 3.5), at least linearly (Theorem 3.6).
+    The values of one run of the paper's first algorithm before they are
+    lowered onto their envelope, the ``z2`` of its ``main`` (Appendix A,
+    S2 and S3): from the envelope ``Gamma(z)``, each interior node is
+    lowered, with every other node held, until the measure of the lower
+    hull of the node and its neighbours is its mass (Theorem 3.4 and its
+    ``newz``); a node whose measure already reaches its mass stays. A new
+    value can lie above the envelope of the new values, off the paper's
+    surface ``S``; :func:`sweep` lowers it.
 
     The neighbours (Section 2.4) of a node that is a corner of the hull with
     a positive measure are those joined to it by a true edge, between two
@@ -692,8 +692,7 @@ def sweep(
     Returns
     -------
     numpy.ndarray
-        Shape ``(M,)``: the new envelope at the nodes; the boundary values
-        unchanged.
+        Shape ``(M,)``: the new values; the boundary values unchanged.
     """
     x, z, b = _check_nodal(nodes, values, boundary)
     mu = np.asarray(masses, dtype=float)
@@ -719,7 +718,37 @@ def sweep(
                 x[node], z[node], x[safe], z[safe], count[lo : lo + size], mu[node]
             )
             new[node] = z[node] - depth
-    return convex_envelope(x, new, b)
+    return new
+
+
+def sweep(
+    nodes: ArrayLike,
+    values: ArrayLike,
+    boundary: ArrayLike,
+    masses: ArrayLike,
+    adjacency: Adjacency = "edges",
+) -> np.ndarray:
+    """One run of the paper's first algorithm, lowered onto its envelope.
+
+    :func:`local_solves`, then :func:`convex_envelope` of its values. From a
+    nodal function whose measures are at most the masses, such as the
+    envelope of the boundary data, the runs decrease monotonically to the
+    solution of the discrete problem (Theorem 3.5), at least linearly
+    (Theorem 3.6).
+
+    Parameters
+    ----------
+    nodes, values, boundary, masses, adjacency
+        As in :func:`local_solves`.
+
+    Returns
+    -------
+    numpy.ndarray
+        Shape ``(M,)``: the new envelope at the nodes; the boundary values
+        unchanged.
+    """
+    x, _, b = _check_nodal(nodes, values, boundary)
+    return convex_envelope(x, local_solves(x, values, b, masses, adjacency), b)
 
 
 def lattice_nodes(
