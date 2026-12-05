@@ -64,7 +64,8 @@ On a disk of radius $0.5$, $h = 1/n$:
 - `FDNewton` converges at second order on both test problems, the order it shows on T1 on the box and on the disk: the observed orders on `rhs2` agree with T1's to $0.01$, and on `rhs3` they rise from $1.95$ to $2.00$, where on `t1_exact_on_disk` they lie between $1.98$ and $2.01$ from the start.
   The right-hand side in both $u$ and $\nabla u$ converges at the same rate on both domains.
 - Every solve took $4$ or $5$ Newton steps, as on T1 ($3$ to $5$), every discrete solution is convex at every node (`nonconvex_fraction` $0$, smallest Hessian eigenvalue $0.5$ on the square, where $u$'s is $1/R = 0.5$ at the origin, and $1$ on the disk), and Newton reached its tolerance at every $n$ but the three of Finding 2.
-- `tests/test_rhs.py` checks the orders at $n = 16$, $32$ and $64$ on all four problems, and that the order on `rhs2` is T1's within $0.15$.
+- `tests/test_rhs.py` checks the orders at $n = 16$, $32$ and $64$ on all four problems and on the right-hand side in both on the ellipse with centre $(0.1, 0)$ and semi-axes $0.6$ and $0.25$, and that the order on `rhs2` is T1's within $0.15$.
+  The ellipse's bounding box is not square, so its grid has $h_x = 2.4 h_y$; there and on T6's domain the test of the first differences on a quadratic tells $1 / h_x$ from $1 / h_y$, which the disks, with $h_x = h_y$, cannot.
 
 ## Finding 1: at $R = \sqrt 2$, T2's solution, `FDNewton` fails as on T2, a little worse
 

@@ -15,7 +15,9 @@ from rhs import (
     CAP_DISK,
     CURVATURE,
     CURVATURE_T2,
+    ELLIPSE,
     MIXED_DISK,
+    MIXED_ELLIPSE,
     MIXED_SQUARE,
     SQUARE,
     cap_rhs,
@@ -32,6 +34,7 @@ from maesolvers import (
     SOLVERS,
     T1,
     T12,
+    CutQuarterDisk,
     Dirichlet,
     Disk,
     FDMixed,
@@ -53,13 +56,14 @@ from maesolvers.classical.schemes import (
 from maesolvers.core import EQUATION_FORMS, equation_forms, f_of_x
 from maesolvers.metrics import evaluate, gradient_fd
 
-FIXTURES = [CURVATURE, CURVATURE_T2, CAP, MIXED_SQUARE, MIXED_DISK]
+FIXTURES = [CURVATURE, CURVATURE_T2, CAP, MIXED_SQUARE, MIXED_DISK, MIXED_ELLIPSE]
 RADIUS = {
     "rhs2": 2.0,
     "rhs2-T2": np.sqrt(2.0),
     "rhs3": 1.0,
     "rhs-mixed-square": 2.0,
     "rhs-mixed-disk": 1.0,
+    "rhs-mixed-ellipse": 1.0,
 }
 
 # The test problems
@@ -324,7 +328,16 @@ def test_the_centred_first_differences_are_exact_on_quadratics():
 
 
 @pytest.mark.parametrize(
-    "domain", [Disk((0.5, 0.5), 0.5), CAP_DISK, Disk((0.02, 0.51), 0.23)], ids=str
+    "domain",
+    [
+        Disk((0.5, 0.5), 0.5),
+        CAP_DISK,
+        Disk((0.02, 0.51), 0.23),
+        # boxes that are not square, hx != hy: a quadratic tells 1/hx from 1/hy
+        pytest.param(ELLIPSE, id="ellipse"),
+        pytest.param(CutQuarterDisk(), id="cut-quarter-disk"),
+    ],
+    ids=str,
 )
 def test_the_shortley_weller_first_differences_are_exact_on_quadratics(domain):
     n = 13
@@ -405,7 +418,9 @@ def _order(problem, sizes):
 
 
 @pytest.mark.parametrize(
-    "problem", [CURVATURE, CAP, MIXED_SQUARE, MIXED_DISK], ids=lambda p: p.name
+    "problem",
+    [CURVATURE, CAP, MIXED_SQUARE, MIXED_DISK, MIXED_ELLIPSE],
+    ids=lambda p: p.name,
 )
 def test_fdnewton_converges_at_second_order(problem):
     errors, orders = _order(problem, (16, 32, 64))

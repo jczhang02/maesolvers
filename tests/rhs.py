@@ -10,8 +10,9 @@ Both have the solution ``u = -sqrt(R^2 - |x|^2)`` of a sphere of radius
 - test problem 3, a right-hand side in ``u``: ``F = (-u)^(-4)`` with
   ``R = 1`` on the disk of radius ``0.5`` about the origin, ``F_u > 0``;
 - a right-hand side in both, ``F = (1 + |p|^2) / u^2``, for the tests that
-  need ``F_u`` and ``F_p`` both nonzero, on the square with ``R = 2`` and on
-  the disk with ``R = 1``.
+  need ``F_u`` and ``F_p`` both nonzero, on the square with ``R = 2``, and on
+  the disk and on an ellipse with unequal semi-axes with ``R = 1``; the
+  ellipse's bounding box is not square, so ``hx != hy`` on its grid.
 
 They have no T ids yet (``docs/test-set.md`` in the research repository),
 so they are not in the catalogue; ``benchmarks/run_equation_forms_rhs.py``
@@ -20,10 +21,11 @@ builds the same problems.
 
 import numpy as np
 
-from maesolvers import RHS, Box, Dirichlet, Disk, Problem
+from maesolvers import RHS, Box, Dirichlet, Disk, Ellipse, Problem
 
 SQUARE = Box((0.0, 0.0), (1.0, 1.0))
 CAP_DISK = Disk((0.0, 0.0), 0.5)
+ELLIPSE = Ellipse((0.1, 0.0), (0.6, 0.25))
 
 
 def sphere(radius):
@@ -169,3 +171,12 @@ MIXED_DISK = _problem(
     "F = (1 + |p|^2) / u^2 on the disk of radius 0.5, R = 1.",
 )
 """``F`` in ``u`` and ``grad u`` on test problem 3's disk."""
+
+MIXED_ELLIPSE = _problem(
+    "rhs-mixed-ellipse",
+    ELLIPSE,
+    mixed_rhs(),
+    1.0,
+    "F = (1 + |p|^2) / u^2 on an ellipse with semi-axes 0.6 and 0.25, R = 1.",
+)
+"""``F`` in ``u`` and ``grad u`` on an ellipse, where ``hx = 2.4 hy``."""
