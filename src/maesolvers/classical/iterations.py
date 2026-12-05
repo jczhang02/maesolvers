@@ -1042,12 +1042,6 @@ class _Offset(Callback):
             callback.on_step_end(solver, step + self.offset, metrics)
 
 
-class _EnvelopeScheme(Protocol):
-    """The scheme method :class:`SweepNewton` calls besides :class:`Newton`'s."""
-
-    def envelope(self, grid: Any, v: np.ndarray) -> np.ndarray: ...
-
-
 @dataclass(frozen=True, kw_only=True)
 class SweepNewton(Newton):
     """Newton's method with runs of local solves where it fails, after Oliker and Prussner (1988).
@@ -1058,19 +1052,19 @@ class SweepNewton(Newton):
     before it attempts Newton again. This iteration takes :class:`Newton`'s
     steps from its start (the Poisson start, or ``start``), whose envelope
     is on that surface at once; if they stop unconverged, after
-    ``max_iter`` steps or where the line search finds no decrease, it
-    lowers the last iterate onto its envelope (the scheme's ``envelope``),
-    runs :class:`NodalSweep` from there until every unknown is strict (the
-    scheme's ``strict``, where the measure's Jacobian is invertible, Lemma
-    4.3) or for ``sweeps`` runs, and takes Newton's steps again, at most
-    ``fallbacks`` times.
+    ``max_iter`` steps or where the line search finds no decrease, it runs
+    :class:`NodalSweep` from the last iterate (each run first lowers the
+    values onto their envelope, as the paper's runs start from it) until
+    every unknown is strict (the scheme's ``strict``, where the measure's
+    Jacobian is invertible, Lemma 4.3) or for ``sweeps`` runs, and takes
+    Newton's steps again, at most ``fallbacks`` times.
 
     Parameters
     ----------
     scheme
         A scheme with Newton's ``residual``, ``jacobian`` and
-        ``solve_laplace``, and ``initial``, ``envelope``, ``sweep`` and
-        ``strict``, such as
+        ``solve_laplace``, and ``initial``, ``sweep`` and ``strict``, such
+        as
         :class:`~maesolvers.classical.oliker_prussner.OlikerPrussner`.
     max_iter
         Most Newton steps in each round.
@@ -1095,7 +1089,6 @@ class SweepNewton(Newton):
         "jacobian",
         "solve_laplace",
         "initial",
-        "envelope",
         "sweep",
         "strict",
     )
@@ -1143,8 +1136,7 @@ class SweepNewton(Newton):
             runs = NodalSweep(
                 scheme=self.scheme, max_iter=self.sweeps, until_strict=True
             )
-            lowered = cast(_EnvelopeScheme, self.scheme).envelope(context, trace.state)
-            begun = runs.run_from(problem, context, (), lowered)
+            begun = runs.run_from(problem, context, (), trace.state)
             swept.append(begun.iterations)
             offset = (_Offset(callbacks, len(history)),) if callbacks else ()
             trace = super().run_from(problem, context, offset, begun.state)

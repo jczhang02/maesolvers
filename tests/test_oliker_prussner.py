@@ -173,7 +173,10 @@ def test_slivers_take_their_plane_and_their_neighbours_orientation():
     exact = np.maximum(0.0, nodes[:, 0] + nodes[:, 1] - 1.0)
     values = exact + 1e-13 * np.random.default_rng(126).standard_normal(len(nodes))
     hull = lower_hull(nodes, values, boundary)
-    assert np.all(np.isfinite(hull.gradients))
+    # every face, the sliver too, lies in one of the two planes
+    flat = np.linalg.norm(hull.gradients, axis=1) < 1e-9
+    tilted = np.linalg.norm(hull.gradients - 1.0, axis=1) < 1e-9
+    assert np.all(flat | tilted)
     assert _consistent(hull)
     np.testing.assert_allclose(
         subgradient_measure(nodes, values, boundary),
@@ -534,7 +537,7 @@ def test_sweep_newton_falls_back_on_runs_where_newton_stops():
     assert not alone.info["converged"]
 
 
-def test_sweep_newton_starts_the_fallback_from_the_envelope_of_the_last_iterate():
+def test_sweep_newton_runs_from_the_last_iterate_lowered_onto_its_envelope():
     scheme = OlikerPrussner(n=8)
     grid = scheme.discretize(T2)
     iterate = scheme.solve_laplace(grid, 2.0 * np.sqrt(grid.f))
