@@ -22,6 +22,11 @@ square with ``h = 1/n`` (ADR 0001; feng_neilan.md maps the paper's ``h``):
 ``table3``
     T1 with ``h = sqrt(eps)``, ``n = round(eps^(-1/2))``: the maximum error
     against ``u0``.
+``element``
+    Not the paper's: the L2 projection of a quintic onto our Argyris
+    elements and onto scikit-fem's ``ElementTriArgyris``, which builds its
+    basis from global monomials (feng_neilan.md, Finding 1); one row per
+    element and ``n``, to its own CSV.
 
 Each row holds the L2 error, the H1 and H2 errors (full norms, and the
 seminorms ``|.|_1`` and ``|.|_2``), integrated on the solution's mesh with a
@@ -282,6 +287,83 @@ def table3_one(epsilon: float) -> list[dict[str, Any]]:
     raise AssertionError("the target is always a level")
 
 
+QUINTIC_N = (8, 16, 24, 32, 48, 64)
+
+
+def _quintic(x: np.ndarray) -> np.ndarray:
+    return x[..., 0] ** 5 - 2 * x[..., 0] ** 2 * x[..., 1] ** 3 + x[..., 1] + 0.5
+
+
+QUINTIC: Derivatives = (
+    _quintic,
+    lambda x: np.stack(
+        [
+            5 * x[..., 0] ** 4 - 4 * x[..., 0] * x[..., 1] ** 3,
+            1 - 6 * x[..., 0] ** 2 * x[..., 1] ** 2,
+        ],
+        axis=-1,
+    ),
+    lambda x: np.stack(
+        [
+            np.stack(
+                [
+                    20 * x[..., 0] ** 3 - 4 * x[..., 1] ** 3,
+                    -12 * x[..., 0] * x[..., 1] ** 2,
+                ],
+                axis=-1,
+            ),
+            np.stack(
+                [-12 * x[..., 0] * x[..., 1] ** 2, -12 * x[..., 0] ** 2 * x[..., 1]],
+                axis=-1,
+            ),
+        ],
+        axis=-2,
+    ),
+)
+
+
+def element_rows() -> Iterator[dict[str, Any]]:
+    """The L2 projection of :data:`QUINTIC` on each element and ``n``.
+
+    The mass matrix is solved in the equilibrated unknowns of the scheme
+    (:func:`~maesolvers.fem.argyris.dof_scale`), so only the basis differs.
+    """
+    import scipy.sparse as sp
+    import skfem
+    from scipy.sparse.linalg import spsolve
+
+    from maesolvers.fem import argyris_basis, box_mesh
+    from maesolvers.fem.argyris import dof_scale, load
+
+    @skfem.BilinearForm
+    def mass(u: Any, v: Any, w: Any) -> Any:
+        return u * v
+
+    for n in QUINTIC_N:
+        mesh = box_mesh(UNIT_SQUARE, n)
+        stock = skfem.Basis(mesh, skfem.ElementTriArgyris(), intorder=11)
+        for name, basis in (("local", argyris_basis(mesh)), ("scikit-fem", stock)):
+            start = time.perf_counter()
+            d = dof_scale(basis, 1.0 / n)
+            matrix = sp.diags_array(d) @ sp.csr_array(mass.assemble(basis))
+            matrix = sp.csc_array(matrix @ sp.diags_array(d))
+            dofs = d * spsolve(matrix, d * load(basis, QUINTIC[0]))
+            seconds = time.perf_counter() - start
+            measured = errors(basis, dofs, QUINTIC)
+            yield {
+                "table": "element",
+                "path": name,
+                "problem": "quintic",
+                "n": n,
+                "h": 1.0 / n,
+                "epsilon": 0.0,
+                "iterations": 0,
+                "converged": True,
+                **measured,
+                "time": seconds,
+            }
+
+
 def _log(row: dict[str, Any]) -> None:
     """Log one row as an MLflow run."""
     import mlflow
@@ -312,8 +394,9 @@ def _logged(
 def _rows(args: argparse.Namespace) -> Iterator[dict[str, Any]]:
     """The rows of the table ``args`` names, logged, as they come."""
     log = not args.no_mlflow
-    if args.table == "table1":
-        for row in table1(args.problem):
+    if args.table in ("table1", "element"):
+        rows = table1(args.problem) if args.table == "table1" else element_rows()
+        for row in rows:
             if log:
                 _log(row)
             yield row
@@ -332,7 +415,7 @@ def _rows(args: argparse.Namespace) -> Iterator[dict[str, Any]]:
 def main() -> None:
     """Parse the command line and append the table's rows to ``--out``."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("table", choices=("table1", "table2", "table3"))
+    parser.add_argument("table", choices=("table1", "table2", "table3", "element"))
     parser.add_argument("--problem", choices=tuple(TABLE1), help="for table1")
     parser.add_argument("--workers", type=int, default=1, help="for tables 2 and 3")
     parser.add_argument("--no-mlflow", action="store_true", help="do not log runs")
