@@ -45,11 +45,19 @@ README = HERE.parent / "README.md"
 
 N = 361
 """The classical grid: the largest N the papers print in 2D."""
-GRIDS: dict[tuple[str, str], int] = {("FDMonotone", "T9"): 31}
+GRIDS: dict[tuple[str, str], int] = {
+    ("FDMonotone", "T9"): 31,
+    ("FEVanishingMoment", "T1"): 111,
+    ("FEVanishingMoment", "T2"): 111,
+    ("FEVanishingMoment", "T20"): 111,
+}
 """The classical pairs that run on another grid than :data:`N`: ``FDMonotone`` on
 T9, the 19-point scheme, at the largest N of the 3D paper table (31 cells,
 about a minute; 361 cells are 46 million unknowns, too many for its direct
-factorisations)."""
+factorisations); ``FEVanishingMoment`` at the paper's finest mesh, ``h = 0.009``
+(111 cells, 112 thousand Argyris unknowns, each of its Newton steps a sparse LU
+factorisation of half a minute or more on one thread; 361 cells are 1.2
+million unknowns)."""
 SEEDS = tuple(range(10))
 """The neural seeds (ADR 0008)."""
 
