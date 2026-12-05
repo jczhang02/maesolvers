@@ -31,13 +31,13 @@ own --out (outside the checkout, as above; the first invocation also writes
 the preset's unsupported pairs). ``--merge`` then takes the rows of --solvers
 from those CSVs into --out, by default comparison.csv::
 
-    just remote-bg cpinn-t1 env CUDA_VISIBLE_DEVICES=0 python \\
+    just remote-bg cpinn-comparison-t1 env CUDA_VISIBLE_DEVICES=0 python \\
         benchmarks/run_comparison.py --solvers CPINN --workers 10 \\
         --problems T1 T8 T9 T10 T12 --out /jczhang02/maesolvers-data/data/cpinn-T1.csv
-    just remote-bg cpinn-t2 env CUDA_VISIBLE_DEVICES=1 python \\
+    just remote-bg cpinn-comparison-t2 env CUDA_VISIBLE_DEVICES=1 python \\
         benchmarks/run_comparison.py --solvers CPINN --workers 10 \\
         --problems T2 --out /jczhang02/maesolvers-data/data/cpinn-T2.csv
-    just remote-bg cpinn-t20 env CUDA_VISIBLE_DEVICES=2 python \\
+    just remote-bg cpinn-comparison-t20 env CUDA_VISIBLE_DEVICES=2 python \\
         benchmarks/run_comparison.py --solvers CPINN --workers 10 \\
         --problems T20 --out /jczhang02/maesolvers-data/data/cpinn-T20.csv
     python benchmarks/run_comparison.py --solvers CPINN \\
