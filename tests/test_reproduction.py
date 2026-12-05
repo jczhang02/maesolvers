@@ -42,6 +42,7 @@ from maesolvers import (
     T9,
     T16,
     T20,
+    T34,
     Box,
     FDFiltered,
     FDHybrid,
@@ -52,9 +53,12 @@ from maesolvers import (
     FDPoisson,
     FDTransport,
     Newton,
+    OlikerPrussner,
     Problem,
     T20c,
+    T34b,
 )
+from maesolvers.classical.oliker_prussner import local_solves, subgradient_measure
 from maesolvers.metrics import evaluate, gradient_fd, gradient_map_error
 
 PUBLISHED_T1 = {31: 7.14e-5, 63: 1.73e-5}
@@ -386,3 +390,29 @@ def test_mixed_scheme_matches_chen_wan_lin_2018(case):
         if published is not None:
             mantissa, power = published
             assert f"{value / 10.0**power:.3f}" == mantissa
+
+
+# Oliker-Prussner, Numer. Math. 54 (1988), Table 2, column m: the runs of the
+# first algorithm until successive values differ by less than 5e-6, from the
+# envelope of the boundary data, on the 25 nodes of Fig. 2 (Examples 3 and 4),
+# with the masses of the exact nodal values and the neighbours of Section 2.4
+# (benchmarks/oliker_prussner.md, Finding 2). They agree to the printed digits;
+# Examples 1 and 2 (29 and 30 against 31) and Table 1 are order of magnitude and
+# not pinned.
+OLIKER_PRUSSNER_TABLE2_M = [(T34, 82), (T34b, 68)]
+
+
+@pytest.mark.parametrize(("problem", "expected"), OLIKER_PRUSSNER_TABLE2_M)
+def test_the_first_algorithm_matches_oliker_prussner_table_2_m(problem, expected):
+    nodes, boundary = OlikerPrussner(n=8, layout="rings").nodes(problem)
+    assert len(nodes) == 25 and problem.exact is not None
+    masses = subgradient_measure(nodes, problem.exact(nodes), boundary)
+    scheme = OlikerPrussner(n=8, layout="rings", masses=tuple(masses[~boundary]))
+    grid = scheme.discretize(problem)
+    z = grid.full(scheme.initial(grid))
+    updates: list[float] = []
+    while not updates or (updates[-1] >= 5e-6 and len(updates) < 200):
+        new = local_solves(nodes, z, boundary, masses)
+        updates.append(float(np.max(np.abs(new - z))))
+        z = new
+    assert len(updates) == expected
