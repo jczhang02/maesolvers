@@ -274,6 +274,19 @@ def test_the_run_script_has_the_points_of_table_1_bottom(n, points):
     )
 
 
+def test_the_run_script_has_the_sisc_rows_and_the_literal_constants():
+    run = _load("run_two_scale")
+    assert run.PAPER["T1"][512] == (None, 6.4e-4, None)
+    assert run.PAPER["T20"][512] == (None, 3.83e-4, None)
+    delta, _ = run.scales("T20", "delta=2.44h^(4/5)", 128)
+    assert 6.42 < delta * 128 < 6.47  # inside the spread of Figure 2's radius
+    assert run.scales("T20", "delta=2.44h", 128)[0] * 128 == pytest.approx(2.44)
+    assert run.scales("T20", "delta=h^(4/5) theta=h^(2/5)", 128) == pytest.approx(
+        (2**-5.6, 2**-2.8)
+    )
+    assert run.scales("T1", "delta=theta=h^(1/2)", 64) == pytest.approx((1 / 8, 1 / 8))
+
+
 def test_the_reach_is_delta_or_the_distance_to_the_boundary_for_every_direction():
     grid = TwoScale(n=16, delta=0.2).discretize(T1)
     x = grid.nodes[grid.interior]

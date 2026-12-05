@@ -13,14 +13,23 @@ Section 11):
   through the radius of its Figure 2, and theta = (sqrt(2) h)^(2/5);
 - Table 2, the unbounded f, T2: as T1.
 
-Each row asserts that the number of points the paper prints, P = 4 (D - 1)
-for the D frames of the angle step, is the table's. With --variants it also
-writes variants of the unprinted constants (two_scale.md), each row marked
-by its ``setting``: T20 with delta = h^(4/5), the stated rate with the
-constant 1; with the radius of Figure 2 at 6.40 h_7 and 6.50 h_7, just past
-the spread of its measured ends (6.42 h_7 to 6.47 h_7); and at 7 h_7, the
-text's "delta / h ~ 7"; T1 and T2 with delta = (sqrt(2) h)^(1/2), the rate of
-the triangles' diameter.
+T1 and T20 also run at h = 2^-9 (n = 512), the last row of the T_{eps,m}
+column of Nochetto-Ntogkas, SIAM J. Sci. Comput. 41 (2019), Table 1, which
+repeats Math. Comp. Table 1 at h = 2^-6 to 2^-8; the same rules give delta
+and theta there, since that paper prints no P for T_{eps,m}.
+
+Each row at h = 2^-5 to 2^-8 asserts that the number of points the paper
+prints, P = 4 (D - 1) for the D frames of the angle step, is the table's.
+With --variants it also writes variants of the constants (two_scale.md),
+each row marked by its ``setting``: T20 with delta = h^(4/5), the literal
+"delta = h^alpha" of Section 6.2, alone and with theta = h^(2/5); with
+delta = 2.44 h^(4/5) and 2.44 h, the two readings of the SISC paper's
+"delta_m = 2.44 h"; with the radius of Figure 2 at 6.40 h_7 to 6.50 h_7,
+across and just past the spread of its measured ends (6.42 h_7 to
+6.47 h_7), the measured spread also at h = 2^-9; and at 7 h_7, the text's
+"delta / h ~ 7"; T1 with delta = theta = h^(1/2), the literal statement;
+T1 and T2 with delta = (sqrt(2) h)^(1/2), the rate of the triangles'
+diameter.
 
 Every solve is one MLflow run in maesolvers-two_scale-<problem> unless
 --no-mlflow is given. The solves run in --processes worker processes
@@ -47,23 +56,30 @@ HERE = Path(__file__).parent
 NS = (32, 64, 128, 256)
 """The paper's h = 2^-5 to 2^-8, as cells per side."""
 
+N_SISC = 512
+"""h = 2^-9, the last row of the SISC paper's Table 1, as cells per side."""
+
 PROBLEMS: dict[str, Problem] = {"T1": T1, "T20": T20, "T2": T2}
 TABLE = {"T1": "1 (top)", "T20": "1 (bottom)", "T2": "2"}
+"""The Math. Comp. table of a problem; the rows at h = 2^-9 are SISC's."""
 
 # The paper's tables (sources.md, Section 11): per n, the number of points P,
-# the L-infinity error and the Newton steps.
-PAPER: dict[str, dict[int, tuple[int, float, int]]] = {
+# the L-infinity error and the Newton steps; at n = 512 the T_{eps,m} column
+# of the SISC paper's Table 1, which prints neither P nor Newton steps for it.
+PAPER: dict[str, dict[int, tuple[int | None, float, int | None]]] = {
     "T1": {
         32: (16, 5.4e-3, 8),
         64: (24, 2.8e-3, 7),
         128: (36, 1.5e-3, 7),
         256: (52, 7.8e-4, 8),
+        512: (None, 6.4e-4, None),
     },
     "T20": {
         32: (20, 4.0e-3, 10),
         64: (28, 1.9e-3, 9),
         128: (36, 9.0e-4, 9),
         256: (48, 5.7e-4, 9),
+        512: (None, 3.83e-4, None),
     },
     "T2": {
         32: (16, 8.3e-3, 8),
@@ -88,6 +104,12 @@ def scales(problem: str, setting: str, n: int) -> tuple[float, float]:
             return FIGURE_RADIUS * H7 * (h / H7) ** 0.8, theta
         if setting == "delta=h^(4/5)":
             return h**0.8, theta
+        if setting == "delta=h^(4/5) theta=h^(2/5)":
+            return h**0.8, h**0.4
+        if setting == "delta=2.44h^(4/5)":
+            return 2.44 * h**0.8, theta
+        if setting == "delta=2.44h":
+            return 2.44 * h, theta
         if setting.startswith("radius="):
             return float(setting[len("radius=") :]) * H7 * (h / H7) ** 0.8, theta
     else:
@@ -96,14 +118,44 @@ def scales(problem: str, setting: str, n: int) -> tuple[float, float]:
             return math.sqrt(h), theta
         if setting == "delta=(sqrt2 h)^(1/2)":
             return math.sqrt(math.sqrt(2.0) * h), theta
+        if problem == "T1" and setting == "delta=theta=h^(1/2)":
+            return math.sqrt(h), math.sqrt(h)
     raise ValueError(f"no setting {setting!r} for {problem}")
 
 
 SETTINGS = {
-    "T1": ("paper", "delta=(sqrt2 h)^(1/2)"),
-    "T20": ("paper", "delta=h^(4/5)", "radius=6.40", "radius=6.50", "radius=7.00"),
+    "T1": ("paper", "delta=(sqrt2 h)^(1/2)", "delta=theta=h^(1/2)"),
+    "T20": (
+        "paper",
+        "delta=h^(4/5)",
+        "delta=h^(4/5) theta=h^(2/5)",
+        "delta=2.44h^(4/5)",
+        "delta=2.44h",
+        "radius=6.40",
+        "radius=6.42",
+        "radius=6.44",
+        "radius=6.46",
+        "radius=6.47",
+        "radius=6.50",
+        "radius=7.00",
+    ),
     "T2": ("paper", "delta=(sqrt2 h)^(1/2)"),
 }
+
+SISC_SETTINGS = {
+    "T1": ("paper",),
+    "T20": (
+        "paper",
+        "delta=2.44h^(4/5)",
+        "radius=6.42",
+        "radius=6.44",
+        "radius=6.46",
+        "radius=6.47",
+    ),
+}
+"""The settings run at h = 2^-9 too: the main rows, and with --variants the
+SISC paper's constant and the spread of Figure 2's radius."""
+
 
 FIELDS = (
     "problem",
@@ -152,7 +204,7 @@ def run(task: Task) -> dict[str, Any]:
         m = {**evaluate(result), **result.info}
     points, error, newton = PAPER[name][n]
     points_paper = 4 * (m["frames"] - 1)
-    if setting == "paper" and points_paper != points:
+    if setting == "paper" and points is not None and points_paper != points:
         raise AssertionError(f"{name} n={n}: P = {points_paper}, the paper's {points}")
     print(
         f"{name} n={n} {setting}: max {m['max']:.4g} (paper {error:.2g}) "
@@ -161,7 +213,7 @@ def run(task: Task) -> dict[str, Any]:
     )
     return {
         "problem": name,
-        "table": TABLE[name],
+        "table": f"SISC {TABLE[name]}" if n == N_SISC else TABLE[name],
         "setting": setting,
         "n": n,
         "h": 1.0 / n,
@@ -171,14 +223,14 @@ def run(task: Task) -> dict[str, Any]:
         "frames": m["frames"],
         "points": m["points"],
         "points_paper": points_paper,
-        "paper_points": points,
+        "paper_points": "" if points is None else points,
         "max_err_nodes": f"{m['max']:.6e}",
         "paper_error": error,
         "ratio": f"{m['max'] / error:.4g}",
         "max_err_grid": f"{m['max_grid']:.6e}",
         "rms_err_nodes": f"{m['rms']:.6e}",
         "iterations": m["iterations"],
-        "paper_newton": newton,
+        "paper_newton": "" if newton is None else newton,
         "converged": m["converged"],
         "residual_max": f"{m['residual_max']:.3e}",
         "min_reach": f"{m['min_reach']:.4g}",
@@ -204,6 +256,10 @@ def main() -> None:
         for name in PROBLEMS
         for setting in SETTINGS[name][: None if args.variants else 1]
         for n in NS
+    ] + [
+        (name, setting, N_SISC, log)
+        for name, settings in SISC_SETTINGS.items()
+        for setting in settings[: None if args.variants else 1]
     ]
     tasks.sort(key=lambda task: -task[2])  # the largest grids first
     with Pool(args.processes) as pool:
