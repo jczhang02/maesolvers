@@ -68,7 +68,11 @@ def _constant(value):
 
 
 QUADRATIC = Problem(
-    "quadratic", UNIT, _constant(np.linalg.det(HESSIAN)), Dirichlet(_quadratic(HESSIAN))
+    "quadratic",
+    UNIT,
+    _constant(np.linalg.det(HESSIAN)),
+    Dirichlet(_quadratic(HESSIAN)),
+    exact=_quadratic(HESSIAN),
 )
 """A quadratic with a diagonal Hessian, which the axis frame differentiates
 exactly when its ends are nodes."""
