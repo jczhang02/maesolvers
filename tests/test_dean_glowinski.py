@@ -560,7 +560,7 @@ def test_the_method_parameters_are_checked():
 def test_t3_and_t33_need_no_value_of_f_at_the_corner():
     for problem in (T3, T33):
         result = FEAugmentedLagrangian(n=8).solve(problem)
-        assert np.all(np.isfinite(result.values))
+        assert np.all(np.isfinite(present(result.values)))
 
 
 def test_a_solve_without_scikit_fem_or_torch_names_the_extra():
