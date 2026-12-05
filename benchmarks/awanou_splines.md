@@ -21,8 +21,10 @@ The preset `SplineElement` is Table 2's configuration; its comparison runs are i
 - A first run at commit 4988b3a, the same numerics with at most $100$ Newton steps, was stopped after $88$ solves, when the unconverged Newton runs on the finest grids had run for minutes each; its finished solves are MLflow runs of the same names.
   They equal the rows of `awanou_splines.csv` in iterations and errors but for the $4$ Newton runs that did not converge (Table 3 with $\varepsilon = 10^{-3}$ at $h = 1/8$, Table 4 Newton at $h = 1/16$), which stopped at another iterate.
 - The comparison rows of `SplineElement` in `comparison.csv`, from `run_comparison.py` for this preset alone at commit 4988b3a (their `commit` column; log `spline-comparison.log`).
+- `awanou_splines_variants.csv`: the $48$ solves of `run_awanou_splines.py --variants`, run on a100server at commit f817dae, clean checkout (`just remote-bg awanou-splines-variants env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python benchmarks/run_awanou_splines.py --variants --processes 16`, log `awanou-splines-variants.log`), each an MLflow run named `variants: table <table> n=<n> d=<d> r=<r> <diagonal> <boundary> p=<eps or a> load=<load>` in `maesolvers-awanou_splines-T1` or `-T2`.
+  They are Tables 1 and 2 with $f$ replaced by its spline interpolant (`load` `interpolant`) and with $f$ itself (`quadrature`), the latter equal to the rows of `awanou_splines.csv` in iterations and errors (Finding 1), and Tables 3 and 4 on T2 with the boundary data `"interpolant"` at $h = 1/2$ to $1/16$ on the positive diagonal (Finding 3).
+  The log also holds a first launch at commit e7183da, which stopped on a `TypeError` before any solve.
 - `spline-penalty.log` in `/jczhang02/maesolvers-data/logs/` on a100server: the augmented Lagrangian corrections at three penalties, at commit 4988b3a (implementation notes).
-  `spline-dev-load-interpolation.log` and `spline-dev-interpolant-2d.log` there are scratch runs of uncommitted code with the same numerics, for Findings 1 and 3; they are diagnostics, not receipts.
 - Mutants of the code, each on a fresh `git archive` of 4988b3a under `/tmp`, deleted afterwards (`spline-mutants.log`): all $8$ fail `tests/test_splines.py`.
 
 The tables below are columns of the CSV, with the ratios ours over the paper's.
@@ -155,7 +157,9 @@ On that mesh our errors in Tables 1 and 2 are $0.15$ to $0.43$ times the printed
 On the other diagonal, from the lowest to the highest corner (`box_mesh`'s), the first row of Table 2 agrees to $1.3$% in $L^2$ ($3.4815 \times 10^{-6}$ against $3.4383 \times 10^{-6}$) and to $0.1$% in $H^1$ ($8.8278 \times 10^{-5}$ against $8.8363 \times 10^{-5}$), and every row of Tables 1 and 2 lies within $0.78$ to $1.37$.
 T1 is symmetric under $x_1 \leftrightarrow x_2$, which maps each mesh to itself, so the two meshes differ in how their diagonals meet the growth of $u$ towards $(1, 1)$: along it on the positive one, across it on the negative one.
 We read the printed slope as a slip, or as an axis convention with $x_2$ pointing down, and make the positive diagonal the default; `diagonal="negative"` keeps the printed mesh.
-Replacing $f$ by its spline interpolant in the load, as Section 4.1 prints the load ($L^T d = d^T M F$), does not move the ratios towards $1$: on the positive diagonal the $L^2$ ratios of Table 2 become $1.61$, $0.83$, $1.25$, $1.33$ (log `spline-dev-load-interpolation.log`, a scratch run of uncommitted code with the same numerics).
+Replacing $f$ by its spline interpolant, as Section 4.1 prints the load ($L^T d = d^T M F$), does not bring the tables closer overall (`awanou_splines_variants.csv`, `load` `interpolant`).
+On the positive diagonal the $L^2$ ratios of Table 2 go from $1.01$, $1.33$, $1.37$, $1.36$ to $1.61$, $0.83$, $1.25$, $1.33$, the first row moving furthest from $1$, and those of Table 1 from $0.78$ to $0.85$ down to $0.53$ to $0.78$.
+On the negative diagonal they stay between $0.12$ and $0.44$, so the load does not account for the diagonal.
 
 ## Finding 2: the printed start, the iteration counts and the stopping rule
 
@@ -172,7 +176,18 @@ With it, Tables 5 and 6 are $0.08$ to $0.77$ times the printed errors, and Table
 `boundary="interpolant"` takes the Lagrange interpolant of $g$ at the boundary domain points, which is only $C^0$ along the boundary, and imposes it with the $C^1$ conditions: the system is inconsistent, and the paper's iteration with $M = I$ converges to the solution with $G$ projected on the range of $R$.
 With it every row of Tables 5 to 7 lies within $0.59$ to $1.10$ of the printed one in all three norms, Table 7 within $0.92$ to $1.10$, the $\varepsilon \to 0$ limit included, and the $C^1$ conditions keep a residual of $1.6 \times 10^{-6}$ to $3.1 \times 10^{-3}$ of the largest coefficient.
 So the paper's 3D code most likely imposed the interpolated boundary values, and its "smoothness enforced exactly" holds only up to that residual; the projection depends on the scaling of the rows of $R$ and on $M$, which the paper does not give, so the agreement is to about $10$%, not to the digits.
-In 2D, on T2, the same boundary data make Newton's method diverge at every $h$ we tried, $\varepsilon = 10^{-2}$ included, and the BFO errors grow with $n$ (log `spline-dev-interpolant-2d.log`, a scratch run of uncommitted code with the same numerics): the interpolant of $g = -\sqrt{2 - \lvert x \rvert^2}$, whose gradient is unbounded at $(1, 1)$, is far from $C^1$ there.
+In 2D, on T2, the same boundary data keep Newton's method from converging (`awanou_splines_variants.csv`, positive diagonal): in $30$ steps it converges at no $h$ from $1/2$ to $1/16$, with $\varepsilon = 10^{-3}$, $10^{-2}$ or $0$, where the fit converges at every $h$ with $\varepsilon = 10^{-2}$ and up to $h = 1/8$ with $\varepsilon = 0$.
+The BFO iteration converges, but its $L^2$ error grows with $n$, from $0.28$ at $h = 1/2$ to $0.56$ at $h = 1/16$, where the fit's falls from $4.3 \times 10^{-2}$ to $1.2 \times 10^{-2}$ and the paper's from $0.24$ to $0.096$.
+The interpolant of $g = -\sqrt{2 - \lvert x \rvert^2}$, whose gradient is unbounded at $(1, 1)$, is far from $C^1$ there.
+$L^2$ errors with `"interpolant"`, `*` marking the iterate after $30$ Newton steps without convergence:
+
+| $h$ | Table 3, $\varepsilon = 10^{-3}$ | Table 3, $\varepsilon = 10^{-2}$ | Table 4, Newton | Table 4, BFO (It) | Table 4, BFO, fit |
+|---|---|---|---|---|---|
+| $1/2$ | $1.2800 \times 10^{-1}$* | $1.8874 \times 10^{-1}$* | $3.3419 \times 10^{-1}$* | $2.8336 \times 10^{-1}$ ($70$) | $4.3395 \times 10^{-2}$ |
+| $1/4$ | $3.2402 \times 10^{-1}$* | $6.7473 \times 10^{-1}$* | $1.7291 \times 10^{-1}$* | $3.9242 \times 10^{-1}$ ($88$) | $2.5041 \times 10^{-2}$ |
+| $1/8$ | $2.1665 \times 10^{3}$* | $4.5874 \times 10^{2}$* | $2.1686 \times 10^{-1}$* | $4.9638 \times 10^{-1}$ ($222$) | $1.5730 \times 10^{-2}$ |
+| $1/16$ | $7.8841 \times 10^{2}$* | $1.7309 \times 10^{-2}$* | $4.3014 \times 10^{4}$* | $5.5519 \times 10^{-1}$ ($658$) | $1.1647 \times 10^{-2}$ |
+
 So the 2D tables run with the fit, which converges where the paper's runs do; the paper's 2D and 3D codes may well differ.
 
 ## Finding 4: the vanishing moment method on T2

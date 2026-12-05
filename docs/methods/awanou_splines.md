@@ -38,7 +38,7 @@ The paper imposes $u_h = g_h$ on the boundary with $g_h$ "the natural interpolan
 `boundary="fit"`, the default, takes for $g_h$ the spline of the space nearest to $g$ in the least-squares sense at the domain points of every cell, $g$ evaluated inside the box as its own smooth extension; for $C^0$ that is the Lagrange interpolant.
 `boundary="interpolant"` takes the Lagrange interpolant of $g$ at the boundary domain points and imposes it with the $C^1$ conditions as one system $R c = G$, which is inconsistent for $C^1$ (the interpolant is only $C^0$ along the boundary); the augmented Lagrangian iteration with $M = I$ then converges to the solution with $G$ replaced by its projection on the range of $R$, which `SplineSpace` computes once.
 Its solutions are not quite $C^1$: `info["smoothness_residual"]` reports the largest residual of the conditions.
-It matches the paper's 3D tables where the fit does not, and on T2 in 2D it makes Newton's method diverge ([`benchmarks/awanou_splines.md`](../../benchmarks/awanou_splines.md), Finding 3).
+It matches the paper's 3D tables where the fit does not, and on T2 in 2D Newton's method does not converge with it at any $h$ from $1/2$ to $1/16$ ([`benchmarks/awanou_splines.md`](../../benchmarks/awanou_splines.md), Finding 3).
 
 ## The iterations
 
