@@ -16,7 +16,7 @@ These runs take the masses of the exact nodal values, which the paper does not p
   Table 2 rows: $m$, the first run with $\lvert z_m - z_{m-1} \rvert_\infty < 5 \times 10^{-6}$; $p$, the first run whose values all lie on $S$, and the plain Newton steps $z - J^{-1} r$ with Lemma 4.1's matrix (`jacobian_floor=0`) from there, until a step changes no value by $5 \times 10^{-6}$ or more (`K`, `newton_steps`, `newton_converged`), or a matrix is singular; `p_strict`, the first run whose nodes are all strict corners; and the paper's retry loop with one run between attempts, `p_newton`, the first run from which Newton converges, with its steps `K_newton` and the errors there.
   Every configuration is one MLflow run in `maesolvers-oliker_prussner-T34` or `maesolvers-oliker_prussner-T34b`, named `table1 <example> adjacency=<rule> masses=<masses>` or `table2 <example> adjacency=<rule>`, with the run's numbers as metrics at every step $m$.
 - Two earlier runs of the runner, without the retry loop (logs `op-tables-first.log`, where each run was lowered onto its envelope, and `op-tables-second.log`), give the same update and error at $m = 5$ on Example 1 with `edges`, to all $16$ digits, and the same $m$ there.
-- `comparison.csv`, the rows of `OlikerPrussnerNewton` (the comparison section).
+- `comparison.csv`, the rows of `OlikerPrussnerNewton` (the section on the shared test set).
 
 ## Conventions
 
@@ -133,5 +133,28 @@ With `edges` the last step on Examples 1 and 2 changes the values by $2.12 \time
 
 T20 has $f = 0$ on the disk $\lvert x - x_0 \rvert \le 0.2$, where the masses vanish and every node counts as strict.
 Just outside it the masses are small and positive, and a run, which lowers every node with its neighbours held at their old values, can leave such a node in a flat face again, with measure $0$: on the lattices of $n = 32$ and $64$ cells, $8$ and $16$ to $32$ nodes at distances $0.200$ to $0.206$ from $x_0$, with $f$ from $4.9 \times 10^{-4}$ to $2.7 \times 10^{-2}$, had measure $0$ after every run (log `op-check6.log`, a diagnostic outside the library).
-So the runs with `until_strict` do not stop there, and a fallback of `SweepNewton` on T20 takes all its `sweeps` runs.
-Newton from the Poisson start, with the floor of the Jacobian, needs no fallback there: it converged on T20 in $22$ steps at $n = 64$ and $35$ at $n = 128$ (log `op-check2b.log`).
+So the runs with `until_strict` would not stop there, and a fallback of `SweepNewton` on T20 would take all its `sweeps` runs.
+Newton from the Poisson start, with the floor of the Jacobian, needs no fallback there: it converged on T20 in $9$, $22$ and $35$ steps at $n = 32$, $64$ and $128$ (log `op-check2b.log`), and in $70$ at $n = 361$ (the section on the shared test set).
+
+## Finding 7: Qhull leaves faces of zero area in nearly flat polygons
+
+`scipy.spatial.ConvexHull` always triangulates (Qhull's option `Qt`), and where it merges nearly coplanar facets into one polygon whose corners include collinear nodes, the triangulation can hold a face of zero area.
+On T2 at $n = 361$ the envelope of the Poisson start, where Newton's first step finds no decrease and the fallback begins, has one: three nodes on the line $x_1 + x_2 = 1.800554$ (log `op-degen2.log`); the gradient from its corners divided by zero, and the first comparison run failed there (`comparison.md`, Receipt; log `op-t2dbg-first.log`).
+Values flat up to noise of $10^{-13}$ on lattices of $n = 4$ to $16$ cells give such a face in $91$ of $3000$ cases (log `op-degen6.log`, at commit 1b153ca).
+`lower_hull` now gives such a face the gradient of its plane, which Qhull keeps from the merged polygon, and the order of corners that its neighbours' shared edges give; `tests/test_oliker_prussner.py` checks both on one of those cases, and the Table 1 and 2 receipts did not change.
+
+## The preset on the shared test set
+
+`OlikerPrussnerNewton` with its defaults, on the lattice of $n = 361$ cells per side, in `comparison.csv` (commit 1b153ca; `comparison.md`, Finding 12):
+
+| Problem | max error | Newton steps | converged | seconds |
+|---|---|---|---|---|
+| T1 | $6.94 \times 10^{-7}$ | $12$ | yes | $342$ |
+| T2 | $6.33 \times 10^{-3}$ | $100$ after $142$ runs | no | $3503$ |
+| T20 | $1.18 \times 10^{-6}$ | $70$ | yes | $1032$ |
+| T8 | $2.22 \times 10^{-16}$ | $1$ | yes | $44$ |
+
+On T1 and T20 Newton converges from the Poisson start without a fallback (`info["newton_rounds"]` $(12)$ and $(70)$, MLflow runs `rounds n=361`, logs `op-info-t1.log` and `op-info-t20.log`).
+On T2 the Poisson start lies above the envelope near the corner $(1, 1)$, where $f$ grows like $(2 - \lvert x \rvert^2)^{-2}$, and the line search finds no decrease at the first step; the fallback's runs make every node strict after $142$ runs, $2700$ s into the solve with every thread of a loaded server, and in the second round of Newton steps the max residual is $359$ after the first damped step and $210$ after the $100$th, where the round stops (log `op-t2dbg.log`, the same solve outside the comparison, with `info["newton_rounds"]` $(0, 100)$ and `info["fallback_sweeps"]` $(142)$).
+At $n = 256$ the same path converged: $93$ runs ($897$ s) made every node strict, and Newton then took $5$ steps (log `op-check5b.log`, a diagnostic before `SweepNewton` existed).
+Why Newton crawls at $n = 361$ is open; the preset is not tuned for it, and T2 is a known limit of the default (`docs/methods/oliker_prussner.md`).

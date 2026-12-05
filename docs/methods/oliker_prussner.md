@@ -77,9 +77,9 @@ It takes `Newton`'s damped steps (the step halved until the max residual decreas
 `Result.info["newton_rounds"]` lists the Newton steps of each round and `info["fallback_sweeps"]` the runs of each fallback.
 
 `OlikerPrussnerNewton(n=64)` is `SweepNewton(scheme=OlikerPrussner(n=64), max_iter=100, sweeps=500, fallbacks=1)`.
-On smooth data Newton converges from the Poisson start in a few steps (T1: $4$ at $n = 32$, $5$ at $n = 128$), and on $\tfrac12 \lvert x \rvert^2$-like data in one (T8).
-Where the Poisson start lies well above the envelope it fails at the first step: on T2 from $n = 64$ on, where $f$ grows towards the corner $(1, 1)$ and the start lies above the envelope at $88$ nodes near it.
-The fallback runs then make every node strict (T2: $93$ runs at $n = 256$), after which Newton converges in about $5$ steps (`benchmarks/oliker_prussner.md`, the section on the shared test set).
+With the defaults at $n = 361$, Newton converges from the Poisson start without a fallback on T1 ($12$ steps), T20 ($70$ steps) and T8 ($1$ step, the solution $\tfrac12 \lvert x \rvert^2$ being exact for the masses).
+Where the Poisson start lies well above the envelope it fails at the first step: on T2, where $f$ grows towards the corner $(1, 1)$ (from $n = 64$ on; at $n = 64$ the start lies above the envelope at $88$ nodes near the corner).
+The fallback runs then make every node strict, after which Newton converged in $5$ steps at $n = 256$ ($93$ runs), but at $n = 361$ ($142$ runs) its $100$ damped steps leave the max residual at $210$ ($359$ after the first), and the solve stops unconverged with an error of $6.33 \times 10^{-3}$ (`benchmarks/oliker_prussner.md`, the section on the shared test set).
 
 ## Source paper
 
@@ -114,7 +114,8 @@ The preset takes the scheme's parameters flat, all but `masses`: `OlikerPrussner
   `solve` raises `UnsupportedProblemError` for a transport boundary (T12), a box in 3D (T9) or a non-convex domain; the scheme declares no equation form beyond $f(x)$ (ADR 0009).
 - The masses $f(x_i) \lvert V_i \rvert$ make the scheme exact only on $c \lvert x \rvert^2$ and, at the lattice nodes away from the boundary, on quadratics; elsewhere they carry a consistency error, and the comparison table in the README gives the errors at $n = 361$.
 - The paper's masses for its examples are not printed: its errors fall to $5 \times 10^{-5}$ and on, so its discrete solutions are the exact nodal values, which they are only with the masses of the exact nodal values, `subgradient_measure(nodes, u(nodes), boundary)`; with the default masses on T34b the runs stop at an error of $0.43$ ($13$ nodes) and $0.20$ ($25$ nodes) (`benchmarks/oliker_prussner.md`, Finding 2).
-- Where $f$ vanishes on a region (T20), the nodes there have mass $0$ and a singular row of Lemma 4.1's matrix; the floor keeps Newton going, and from the Poisson start it converges on T20 in $22$ steps at $n = 64$ and $35$ at $n = 128$.
+- Where $f$ vanishes on a region (T20), the nodes there have mass $0$ and a singular row of Lemma 4.1's matrix; the floor keeps Newton going, and from the Poisson start it converges on T20 in $22$ steps at $n = 64$, $35$ at $n = 128$ and $70$ at $n = 361$.
   The runs alone do not make every node strict there: the nodes just outside the flat disk, at $r \approx 0.2$ with $f \approx 4.9 \times 10^{-4}$, have a positive mass and measure $0$ after each run, since the Jacobi runs flatten them again (`benchmarks/oliker_prussner.md`, Finding 6).
-- The cost is the 3D convex hull of the lifted nodes at every residual and every run, $O(M \log M)$ but with a large constant, and the runs need many sweeps on fine grids: on T2 at $n = 256$ ($65025$ unknowns) a run takes about $10$ s and the fallback $93$ runs (`benchmarks/oliker_prussner.md`, the section on the shared test set).
+- The cost is the 3D convex hull of the lifted nodes at every residual and every run, $O(M \log M)$ but with a large constant, and the runs need many sweeps on fine grids: at $n = 361$ ($129600$ unknowns) the preset takes $342$ s on T1, $1032$ s on T20 and $3503$ s on T2, where the fallback takes $142$ runs, on one thread (`benchmarks/oliker_prussner.md`, the section on the shared test set).
+- On T2 at $n = 361$ the preset stops unconverged, at an error of $6.33 \times 10^{-3}$ (above).
 - No GPU path: the scheme is numpy and scipy (`scipy.spatial.ConvexHull`, `scipy.sparse`).
