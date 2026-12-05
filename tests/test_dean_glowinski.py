@@ -408,7 +408,9 @@ def test_a_least_squares_step_is_130_and_131(solver):
     )
     assert np.abs(gradient[grid.interior]).max() < 1e-8 * np.abs(gradient).max()
     np.testing.assert_allclose(new.u[grid.boundary], grid.g)
-    assert measure == pytest.approx(grid.norm(gap))
+    # The measure: the speed of the flow in pseudo-time.
+    change = grid.norm((new.u - state.u)[grid.interior])
+    assert measure == pytest.approx(change / solver.tau)
 
 
 def test_the_least_squares_splitting_starts_from_the_poisson_start():
@@ -426,7 +428,23 @@ def test_the_least_squares_splitting_converges_on_the_sphere():
     assert result.info["converged"] and history[-1] <= 1e-6 < history[-2]
     error = result.values - present(T32.exact)(present(result.nodes))
     assert np.abs(error).max() < 1e-4
-    assert result.info["gap"] == history[-1] and result.info["residual"] < 1e-5
+    assert result.info["gap"] < 1e-6 and result.info["residual"] < 1e-5
+
+
+def test_the_least_squares_rate_does_not_depend_on_tau_at_a_fixed_point():
+    # Near a fixed point, for small tau, the change in a step is tau times
+    # the speed of the flow.
+    rates = []
+    for tau in (1e-3, 2e-3):
+        solver = LeastSquaresSplitting(mixed=MixedP1(n=8), tau=tau, tol=0.0, max_iter=1)
+        context = solver.setup(QUADRATIC)
+        grid = context.grid
+        exact = present(QUADRATIC.exact)(grid.vertices)
+        u = exact.copy()
+        u[grid.interior] += 1e-6 * np.sin(np.pi * grid.vertices[grid.interior, 0])
+        state = solver.initial_guess(QUADRATIC, context)._replace(u=u)
+        rates.append(solver.step(QUADRATIC, context, state)[1])
+    assert rates[0] == pytest.approx(rates[1], rel=0.02)
 
 
 def test_the_least_squares_splitting_runs_max_iter_steps_without_a_tolerance():

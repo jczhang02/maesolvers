@@ -423,6 +423,8 @@ The mesh covers the inscribed polygon, and T8's data $g = 0$ holds on the circle
 The vertex Hessians next to the circle average it in, and `eigmin` stays near $2/3$ however fine the mesh (`benchmarks/fem_poisson.md`, Finding 2).
 Where $g$ is the exact solution continued inside, as for a quadratic in `tests/test_fem.py`, P2 is exact on the disk too, and the Poisson solve converges at order $2$ (P1) and $3$ (P2) on the box, the disk and the cube.
 
+The finite-element presets, `FEAugmentedLagrangian` and `FELeastSquares` (Dean-Glowinski 2006), are built this way from the part `MixedP1`, which puts P1 elements and a discrete Hessian at the vertices on `domain_mesh`, and an iteration, `AugmentedLagrangian` or `LeastSquaresSplitting`: `FEAugmentedLagrangian(n=64)` is `AugmentedLagrangian(mixed=MixedP1(n=64))` ([`docs/methods/dean_glowinski.md`](methods/dean_glowinski.md)).
+
 ## Neural solvers (needs the `neural` extra)
 
 A neural solver represents the solution by a network and trains it to satisfy the equation at collocation points.

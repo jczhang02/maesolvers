@@ -38,11 +38,16 @@ from maesolvers import (
     CATALOGUE,
     T1,
     T2,
+    T3,
     T7,
     T9,
     T16,
     T20,
+    T32,
+    T33,
+    AugmentedLagrangian,
     Box,
+    Dirichlet,
     FDFiltered,
     FDHybrid,
     FDMixed,
@@ -51,6 +56,8 @@ from maesolvers import (
     FDNewton,
     FDPoisson,
     FDTransport,
+    LeastSquaresSplitting,
+    MixedP1,
     Newton,
     Problem,
     T20c,
@@ -386,3 +393,75 @@ def test_mixed_scheme_matches_chen_wan_lin_2018(case):
         if published is not None:
             mantissa, power = published
             assert f"{value / 10.0**power:.3f}" == mantissa
+
+
+# Dean-Glowinski, Comput. Methods Appl. Mech. Engrg. 195 (2006), Tables 1 to 5,
+# 7 and 8 at h = 1/32: the lumped norm (70) over the interior vertices of the
+# error and of D^2_h psi - p, on the uniform triangulation of Fig. 2. The
+# paper starts from -laplace psi = sqrt f: on the convex T1, T3 and T33 that
+# is start="concave"; its sphere is concave, so on T32 it is start="convex".
+# Table 2's error and Tables 7 and 8's second column miss the printed digits
+# by 1% or less, and Table 6 is order of magnitude: findings in
+# benchmarks/dean_glowinski.md, not pinned.
+_DG_RADIUS2 = (np.sqrt(2.0) + 0.1) ** 2
+
+
+def _dg_sphere(x):
+    return -np.sqrt(_DG_RADIUS2 - np.sum(x**2, axis=-1))
+
+
+DG2006_SPHERE = Problem(
+    "T32-R1.514",
+    Box((0.0, 0.0), (1.0, 1.0)),
+    lambda x: _DG_RADIUS2 / (_DG_RADIUS2 - np.sum(x**2, axis=-1)) ** 2,
+    Dirichlet(_dg_sphere),
+    exact=_dg_sphere,
+)
+DG2006 = {  # (table, problem, r or tau, start, rule): (steps, error, gap) as printed
+    ("1", "T1", 1.0, "concave", 100): (100, "2.6e-05", "2.8e-05"),
+    ("2", "T32", 1.0, "convex", "tol"): (78, None, "9.48e-07"),
+    ("3", "T32-R1.514", 1.0, "convex", "tol"): (117, "2.20e-05", "9.68e-07"),
+    ("4", "T3", 1.0, "concave", 160): (160, "5.56e-05", "9.91e-07"),
+    ("5", "T1", 0.01, "concave", 286): (286, "5.704e-03", "1.217e-03"),
+    ("7", "T3", 0.025, "concave", 306): (306, "4.862e-03", None),
+    ("8", "T33", 0.02, "concave", 265): (265, "3.991e-03", None),
+}
+
+
+def _printed(value, printed):
+    """Whether ``value`` rounds to the printed ``printed``, such as ``"2.6e-05"``."""
+    digits = len(printed.split("e")[0]) - 2
+    return f"{value:.{digits}e}" == printed
+
+
+@pytest.mark.fem
+@pytest.mark.parametrize("case", sorted(DG2006), ids=lambda case: f"table-{case[0]}")
+def test_dean_glowinski_2006_tables_at_h_1_32(case):
+    pytest.importorskip("skfem")
+    table, name, parameter, start, rule = case
+    problem = {"T1": T1, "T3": T3, "T32": T32, "T33": T33}.get(name, DG2006_SPHERE)
+    if rule == "tol":
+        tol, max_iter = 1e-6, 1000  # (93), Remark 6.1
+    else:
+        tol, max_iter = 0.0, rule
+    common: dict[str, Any] = {
+        "mixed": MixedP1(n=32),
+        "tol": tol,
+        "max_iter": max_iter,
+        "start": start,
+    }
+    if table in ("1", "2", "3", "4"):
+        solver = AugmentedLagrangian(r=parameter, **common)
+    else:
+        solver = LeastSquaresSplitting(tau=parameter, **common)
+    result = solver.solve(problem)
+    steps, error, gap = DG2006[case]
+    assert result.info["iterations"] == steps
+    assert problem.exact is not None and result.values is not None
+    assert result.nodes is not None and result.interior is not None
+    difference = (result.values - problem.exact(result.nodes))[result.interior]
+    lumped = np.sqrt(np.sum((1 / 32) ** 2 * difference**2))  # A_k / 3 = h^2
+    if error is not None:
+        assert _printed(lumped, error), lumped
+    if gap is not None:
+        assert _printed(result.info["gap"], gap), result.info["gap"]

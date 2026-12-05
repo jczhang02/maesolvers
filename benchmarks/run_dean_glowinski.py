@@ -175,7 +175,7 @@ PAPER: dict[str, dict[tuple[int, float], tuple[int, float, float]]] = {
         (32, 0.01): (368, 0.2527e-2, 0.3035e-2),
         (32, 0.005): (821, 0.2062e-2, 0.6453e-3),
         (64, 0.02): (337, 0.1720e-2, 0.2840e-2),
-        (64, 0.01): (477, 0.5778e-3, 0.3399e-2),
+        (64, 0.01): (477, 0.5778e-3, 0.3399e-3),
         (64, 0.005): (1096, 0.3455e-3, 0.8880e-4),
     },
 }
@@ -299,11 +299,15 @@ def cases() -> list[Case]:
 
 
 def solver(case: Case) -> IterativeSolver:
-    """The solver of one case: ``tol`` and ``max_iter`` from its rule."""
+    """The solver of one case: ``tol`` and ``max_iter`` from its rule.
+
+    The ``gap`` rule is not the least-squares splitting's measure; :func:`run`
+    checks it after each step.
+    """
     if case.rule == "fixed":
         tol, max_iter = 0.0, max(case.checkpoints)
     else:
-        tol, max_iter = (TOL if case.rule == "tol" else GAP), CAP
+        tol, max_iter = (TOL if case.rule == "tol" else 0.0), CAP
     mixed = MixedP1(n=case.n)
     start: Any = case.start
     if case.method == "AL":
@@ -404,7 +408,10 @@ def run(case: Case) -> list[dict[str, Any]]:
             stepped = method.step(problem, context, state)
             assert stepped is not None
             state, value = stepped
-            stop = method.converged(problem, context, value)
+            if case.rule == "gap":
+                stop = grid.norm(grid.hessian(state.u) - state.half) <= GAP
+            else:
+                stop = method.converged(problem, context, value)
             if not (steps in reads or stop or steps == method.max_iter):
                 continue
             numbers = measure(case, problem, grid, state)

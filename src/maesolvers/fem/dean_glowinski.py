@@ -681,9 +681,11 @@ class AugmentedLagrangian(IterativeSolver[_Context, AugmentedLagrangianState]):
     3. updates ``lambda^{n+1} = lambda^n + r (D^2_h psi^n - p^n)`` (75).
 
     The measure is the paper's ``||D^2_h psi^n - p^n||_h`` (93), the
-    distance of the iterate from (E-MAD)_h. Where the discrete equation has
-    no solution, ``lambda`` grows without bound while ``psi`` settles, the
-    least-squares behaviour of the paper's Section 4.2.
+    distance of the iterate from (E-MAD)_h. On a problem without a classical
+    solution (``det D^2 u = 1`` on a square, T7) it falls slowly while
+    ``psi`` settles and ``lambda`` keeps growing; the paper reads its
+    numbers there as a solution in the least-squares sense of its
+    Section 4.2.
 
     Parameters
     ----------
@@ -899,15 +901,16 @@ class LeastSquaresSplitting(IterativeSolver[_Context, LeastSquaresState]):
        with the Dirichlet data, by a direct factorisation of its fixed
        matrix, and ``p^{n+1} = D^2_h psi^{n+1}``.
 
-    The measure is ``||D^2_h psi^{n+1} - p^{n+1/2}||_h``, how far the local
-    step's field is from a discrete Hessian, the second column of the
-    paper's Tables 5 to 8 and the analogue of the augmented Lagrangian's
-    (93). The paper states no stopping rule for this method; its Table 7
-    stops at the first step where this is below ``10^-3``. Like the change
-    of ``psi`` in a step, it is proportional to ``tau`` near a fixed point,
-    so a smaller ``tau`` stops earlier at the same ``tol``. A fixed point is
-    a solution of (E-MAD)_h only up to the splitting error, which grows
-    with ``tau``.
+    The paper states no stopping rule for this method (it prints the number
+    of steps). The measure is ``||psi^{n+1} - psi^n||_h / tau``, the speed
+    of the flow in pseudo-time, which vanishes at its fixed points whatever
+    ``tau``. The paper's second column, ``||D^2_h psi^{n+1} - p^{n+1/2}||_h``,
+    is ``info["gap"]``; it is no measure of convergence, as it can be small
+    far from a fixed point (on T8 the Poisson start's Hessian is a multiple
+    of the identity, and so is every step's, which a discrete Hessian then
+    matches), though the paper's Table 7 stops where it falls below
+    ``10^-3``. A fixed point solves (E-MAD)_h only up to the splitting
+    error, which grows with ``tau``.
 
     Parameters
     ----------
@@ -927,10 +930,10 @@ class LeastSquaresSplitting(IterativeSolver[_Context, LeastSquaresState]):
     Attributes
     ----------
     measure : str
-        ``"gap"``, ``||D^2_h psi^{n+1} - p^{n+1/2}||_h``.
+        ``"rate"``, ``||psi^{n+1} - psi^n||_h / tau``.
     """
 
-    measure: ClassVar[str] = "gap"
+    measure: ClassVar[str] = "rate"
 
     mixed: MixedP1 = field(default_factory=MixedP1)
     max_iter: int = 2000
@@ -1017,16 +1020,17 @@ class LeastSquaresSplitting(IterativeSolver[_Context, LeastSquaresState]):
         -------
         tuple
             ``psi^{n+1}`` with ``p^{n+1/2}``, and
-            ``||D^2_h psi^{n+1} - p^{n+1/2}||_h``.
+            ``||psi^{n+1} - psi^n||_h / tau``.
         """
         grid = context.grid
         half = least_squares_step(grid.hessian(iterate.u), grid.f, self.tau)
         rhs = context.fixed + context.operator.T @ (context.weights * _stack(half))
         u = grid.full(context.solve(rhs))
-        return LeastSquaresState(u, half), grid.norm(grid.hessian(u) - half)
+        rate = grid.norm((u - iterate.u)[grid.interior]) / self.tau
+        return LeastSquaresState(u, half), rate
 
     def converged(self, problem: Problem, context: _Context, measure: float) -> bool:
-        """Whether ``||D^2_h psi^{n+1} - p^{n+1/2}||_h <= tol``; never for ``tol = 0``.
+        """Whether ``||psi^{n+1} - psi^n||_h / tau <= tol``; never for ``tol = 0``.
 
         Parameters
         ----------

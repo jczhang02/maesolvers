@@ -1,6 +1,6 @@
 # Published finite-difference benchmarks for the Monge-Ampere equation
 
-This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, and section 10 the curves of a paper that prints figures only.
+This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, section 10 the curves of a paper that prints figures only, and section 11 the tables of a mixed finite-element method.
 Most of the 2D Dirichlet tables share two problems, $\det D^2 u = f$ on $(0,1)^2$ with Dirichlet data from the exact solution:
 solution (a), T1: $u = \exp(\lvert x \rvert^2 / 2)$, $f = (1 + \lvert x \rvert^2) \exp(\lvert x \rvert^2)$;
 solution (b), T2: $u = -\sqrt{2 - \lvert x \rvert^2}$, $f = 2 (2 - \lvert x \rvert^2)^{-2}$, gradient unbounded at the corner $(1,1)$.
@@ -879,6 +879,128 @@ $L^\infty$ errors:
 Slopes between $n = 20$ and $200$: cone $-1.90$, flat $-1.63$, singular $-1.64$.
 
 Damped Newton iterations: cone $7$ up to $n = 10$, $8$ at $n = 20$ and $30$, then $9$, $10$, $11$, $12$, $13$ at $n = 50$, $70$, $100$, $150$, $200$; flat $13$ at $n = 6$, $12$ from $n = 10$ to $20$, then about $14.5$, $15.6$, $21$, $24$, $32$, $35$ at $n = 30$, $50$, $70$, $100$, $150$, $200$; singular below the plot's floor of $4$ up to $n = 50$, then $5$, and the text: "never needs more than $5$ iterations".
+
+## 11. Dean, Glowinski, Comput. Methods Appl. Mech. Engrg. (2006)
+
+E. J. Dean, R. Glowinski, "Numerical methods for fully nonlinear elliptic equations of the Monge-Ampere type", Comput. Methods Appl. Mech. Engrg. 195 (2006) 1344-1386, doi 10.1016/j.cma.2005.05.023.
+Read: local journal PDF (Zotero item KVWDYFQP, attachment NB5ZMIE3); every number below was checked against rendered images of pp. 1360-1365 and 1371-1374.
+The ETNA paper of the same authors (2006) prints other numbers for related tests; none of them is used here.
+Our values next to these are in `dean_glowinski.md`.
+
+Discretisation (Section 5.2): continuous piecewise linear elements on the uniform triangulation of $\Omega = (0, 1)^2$ in Fig. 2, each square of side $h$ cut by its diagonal from the lower left to the upper right corner, with $h$ "the length of the edges adjacent to the right angles", so $h = 1/N$ for $N$ cells per side, as ADR 0001 reads it.
+The discrete Hessian $D^2_h \psi$ lives at the interior vertices $P_k$ (eqs. (55)-(56)); on this triangulation it is the finite differences (59)-(61).
+Norms: $\lVert \cdot \rVert_{0, \Omega}$, written $L^2(\Omega)$ or $(L^2(\Omega))^4$, is the lumped norm $(\sum_k (A_k / 3) \lvert v(P_k) \rvert^2)^{1/2}$ of (68)-(70) over the interior vertices, with the Frobenius norm for a matrix field; $A_k / 3 = h^2$ on this triangulation.
+Columns: $\lVert \psi^c_h - \psi \rVert_{0, \Omega}$, the error, and $\lVert D^2_h \psi^c_h - p^c_h \rVert_{0, \Omega}$, the distance between the discrete Hessian and the auxiliary field $p$ with $\det p = f$.
+Start: the discrete Poisson-Dirichlet problem $-\Delta \varphi = \sqrt f$ in $\Omega$, $\varphi = g$ on $\Gamma$, with the lumped load, for the augmented Lagrangian (eq. (76), and in the text of the first test) and for the least squares (eqs. (127)-(128)).
+
+### Augmented Lagrangian, Section 6, $r = 1$
+
+Algorithm (72)-(75), with the step (74) solved by a conjugate gradient method preconditioned by fast Poisson solvers (Remark 6.2).
+
+Table 1, first test (T1), "after 100 iterations":
+
+| $h$ | $\lVert \psi^c_h - \psi \rVert_{0, \Omega}$ | $\lVert D^2_h \psi^c_h - p^c_h \rVert_{0, \Omega}$ |
+|---|---|---|
+| $1/32$ | $2.6 \times 10^{-5}$ | $2.8 \times 10^{-5}$ |
+| $1/64$ | $6.7 \times 10^{-6}$ | $4.1 \times 10^{-5}$ |
+| $1/128$ | $1.8 \times 10^{-6}$ | $4.8 \times 10^{-5}$ |
+
+Second test: $\det D^2 \psi = R^2 / (R^2 - \lvert x \rvert^2)^2$ with $\psi = \sqrt{R^2 - \lvert x \rvert^2}$ on $\Gamma$, the concave solution $\psi = \sqrt{R^2 - \lvert x \rvert^2}$; our T32 is its negative for $R = 2$.
+For $R = \sqrt 2$ (T2 negated), where $\psi$ is not in $H^2$, and for $R = \sqrt 2 + 10^{-2}$ the text reports algorithm (72)-(75) "divergent for any value of $r$".
+Remark 6.1: at $h = 1/32$ the iterations stop on (93), $\lVert D^2_h \psi^n_h - p^n_h \rVert_{0, \Omega} \le 10^{-6}$, after $78$ steps for $R = 2$ and $117$ for $R = \sqrt 2 + 10^{-1}$, and at $h = 1/64$ and $1/128$ after the same numbers of steps.
+
+Table 2, $R = 2$, $78$ iterations:
+
+| $h$ | $\lVert \psi^c_h - \psi \rVert_{0, \Omega}$ | $\lVert D^2_h \psi^c_h - p^c_h \rVert_{0, \Omega}$ |
+|---|---|---|
+| $1/32$ | $4.45 \times 10^{-6}$ | $9.48 \times 10^{-7}$ |
+| $1/64$ | $1.14 \times 10^{-6}$ | $1.35 \times 10^{-6}$ |
+| $1/128$ | $2.97 \times 10^{-7}$ | $1.58 \times 10^{-6}$ |
+
+Table 3, $R = \sqrt 2 + 10^{-1}$, $117$ iterations:
+
+| $h$ | $\lVert \psi^c_h - \psi \rVert_{0, \Omega}$ | $\lVert D^2_h \psi^c_h - p^c_h \rVert_{0, \Omega}$ |
+|---|---|---|
+| $1/32$ | $2.20 \times 10^{-5}$ | $9.68 \times 10^{-7}$ |
+| $1/64$ | $5.51 \times 10^{-6}$ | $1.54 \times 10^{-6}$ |
+| $1/128$ | $1.37 \times 10^{-6}$ | $2.04 \times 10^{-6}$ |
+
+Table 4, third test (T3, $\psi = \frac{2 \sqrt 2}{3} \lvert x \rvert^{3/2}$, $f = 1 / \lvert x \rvert$), "after 160 iterations":
+
+| $h$ | $\lVert \psi^c_h - \psi \rVert_{0, \Omega}$ | $\lVert D^2_h \psi^c_h - p^c_h \rVert_{0, \Omega}$ |
+|---|---|---|
+| $1/32$ | $5.56 \times 10^{-5}$ | $9.91 \times 10^{-7}$ |
+| $1/64$ | $1.50 \times 10^{-5}$ | $1.60 \times 10^{-6}$ |
+| $1/128$ | $3.94 \times 10^{-6}$ | $2.02 \times 10^{-6}$ |
+
+Fourth test, problem (1): $\det D^2 \psi = 1$ in $\Omega$, $\psi = 0$ on $\Gamma$, which has no classical solution; its concave generalised solution is the negative of the affine image $(u(2 y - 1) - 1) / 4$ of T7's.
+No table: the text says that $\lbrace \psi^n_h, p^n_h \rbrace$ "converges geometrically (albeit slowly)" while $\lbrace \lambda^n_h \rbrace$ "diverges arithmetically", and gives, for $h = 1/32$, $1/64$ and $1/128$, without a number of iterations,
+
+| $h$ | on $\Omega$ | on $\Omega_1 = (1/8, 7/8)^2$ | on $\Omega_2 = (1/4, 3/4)^2$ |
+|---|---|---|---|
+| $1/32$ | $1.8 \times 10^{-2}$ | $2.7 \times 10^{-4}$ | $4.4 \times 10^{-5}$ |
+| $1/64$ | $3.3 \times 10^{-2}$ | $4.1 \times 10^{-4}$ | $4.9 \times 10^{-5}$ |
+| $1/128$ | $4.2 \times 10^{-2}$ | $4.9 \times 10^{-4}$ | $5.1 \times 10^{-5}$ |
+
+of $\lVert D^2_h \psi^c_h - p^c_h \rVert$ on each set; Figs. 11 and 12 plot $\psi^c_h$ along $x_1 = 1/2$ and $x_1 = x_2$, with a maximum near $0.18$.
+
+### Least squares, Section 7
+
+The Marchuk-Yanenko splitting (129)-(131) of the flow (125) with time step $\tau$, the local step (132) solved by Newton's method at each interior vertex; $n_{\text{stop}}$ is "the number of time steps which have been performed", and no stopping rule is printed.
+Values keep the printed scaling.
+
+Table 5, first test (T1):
+
+| $h$ | $\tau$ | $n_{\text{stop}}$ | $\lVert \psi^c_h - \psi \rVert_{0, \Omega}$ | $\lVert D^2_h \psi^c_h - p^c_h \rVert_{0, \Omega}$ |
+|---|---|---|---|---|
+| $1/32$ | $0.01$ | $286$ | $0.5704 \times 10^{-2}$ | $0.1217 \times 10^{-2}$ |
+| $1/32$ | $0.005$ | $540$ | $0.2705 \times 10^{-2}$ | $0.2553 \times 10^{-2}$ |
+| $1/32$ | $0.0025$ | $1373$ | $0.3110 \times 10^{-2}$ | $0.1917 \times 10^{-3}$ |
+| $1/64$ | $0.01$ | $357$ | $0.2720 \times 10^{-2}$ | $0.1212 \times 10^{-2}$ |
+| $1/64$ | $0.005$ | $983$ | $0.7775 \times 10^{-3}$ | $0.1059 \times 10^{-3}$ |
+| $1/64$ | $0.0025$ | $1272$ | $0.6096 \times 10^{-3}$ | $0.9992 \times 10^{-4}$ |
+
+Table 6, second test, $R = 2$ (T32 negated):
+
+| $h$ | $\tau$ | $n_{\text{stop}}$ | $\lVert \psi^c_h - \psi \rVert_{0, \Omega}$ | $\lVert D^2_h \psi^c_h - p^c_h \rVert_{0, \Omega}$ |
+|---|---|---|---|---|
+| $1/32$ | $0.5$ | $76$ | $0.5556 \times 10^{-5}$ | $0.1535 \times 10^{-6}$ |
+| $1/32$ | $1$ | $54$ | $0.4993 \times 10^{-5}$ | $0.6684 \times 10^{-7}$ |
+| $1/32$ | $2$ | $41$ | $0.4735 \times 10^{-5}$ | $0.5820 \times 10^{-7}$ |
+| $1/32$ | $4$ | $36$ | $0.4531 \times 10^{-5}$ | $0.5174 \times 10^{-7}$ |
+| $1/32$ | $16$ | $34$ | $0.4472 \times 10^{-5}$ | $0.6276 \times 10^{-8}$ |
+| $1/64$ | $0.5$ | $82$ | $0.2243 \times 10^{-5}$ | $0.7264 \times 10^{-7}$ |
+| $1/64$ | $1$ | $59$ | $0.1649 \times 10^{-5}$ | $0.3679 \times 10^{-7}$ |
+| $1/64$ | $2$ | $44$ | $0.1379 \times 10^{-5}$ | $0.4430 \times 10^{-7}$ |
+| $1/64$ | $4$ | $42$ | $0.1185 \times 10^{-5}$ | $0.1099 \times 10^{-7}$ |
+| $1/64$ | $16$ | $39$ | $0.1109 \times 10^{-5}$ | $0.9690 \times 10^{-8}$ |
+| $1/128$ | $0.5$ | $90$ | $0.1420 \times 10^{-5}$ | $0.5980 \times 10^{-7}$ |
+| $1/128$ | $1$ | $51$ | $0.8171 \times 10^{-6}$ | $0.7564 \times 10^{-6}$ |
+| $1/128$ | $2$ | $52$ | $0.5404 \times 10^{-6}$ | $0.1580 \times 10^{-7}$ |
+| $1/128$ | $4$ | $49$ | $0.3582 \times 10^{-6}$ | $0.1506 \times 10^{-7}$ |
+| $1/128$ | $16$ | $41$ | $0.2664 \times 10^{-6}$ | $0.8856 \times 10^{-8}$ |
+
+Table 7, third test (T3):
+
+| $h$ | $\tau$ | $n_{\text{stop}}$ | $\lVert \psi^c_h - \psi \rVert_{0, \Omega}$ | $\lVert D^2_h \psi^c_h - p^c_h \rVert_{0, \Omega}$ |
+|---|---|---|---|---|
+| $1/32$ | $0.05$ | $291$ | $0.8956 \times 10^{-2}$ | $0.9965 \times 10^{-3}$ |
+| $1/32$ | $0.025$ | $306$ | $0.4862 \times 10^{-2}$ | $0.9970 \times 10^{-3}$ |
+| $1/32$ | $0.0125$ | $570$ | $0.3064 \times 10^{-2}$ | $0.9957 \times 10^{-3}$ |
+| $1/64$ | $0.05$ | $1000$ | $0.6048 \times 10^{-2}$ | $0.2093 \times 10^{-2}$ |
+| $1/64$ | $0.025$ | $470$ | $0.2710 \times 10^{-2}$ | $0.9939 \times 10^{-3}$ |
+| $1/64$ | $0.0125$ | $350$ | $0.1363 \times 10^{-2}$ | $0.9981 \times 10^{-3}$ |
+
+Table 8, fourth least-squares test (T33, $\psi = \lvert x \rvert^{5/3}$, $f = \frac{50}{27} \lvert x \rvert^{-2/3}$):
+
+| $h$ | $\tau$ | $n_{\text{stop}}$ | $\lVert \psi^c_h - \psi \rVert_{0, \Omega}$ | $\lVert D^2_h \psi^c_h - p^c_h \rVert_{0, \Omega}$ |
+|---|---|---|---|---|
+| $1/32$ | $0.02$ | $265$ | $0.3991 \times 10^{-2}$ | $0.1857 \times 10^{-2}$ |
+| $1/32$ | $0.01$ | $368$ | $0.2527 \times 10^{-2}$ | $0.3035 \times 10^{-2}$ |
+| $1/32$ | $0.005$ | $821$ | $0.2062 \times 10^{-2}$ | $0.6453 \times 10^{-3}$ |
+| $1/64$ | $0.02$ | $337$ | $0.1720 \times 10^{-2}$ | $0.2840 \times 10^{-2}$ |
+| $1/64$ | $0.01$ | $477$ | $0.5778 \times 10^{-3}$ | $0.3399 \times 10^{-3}$ |
+| $1/64$ | $0.005$ | $1096$ | $0.3455 \times 10^{-3}$ | $0.8880 \times 10^{-4}$ |
 
 ## What a reproduction must match
 
