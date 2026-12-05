@@ -1,6 +1,6 @@
 # Published finite-difference benchmarks for the Monge-Ampere equation
 
-This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, section 10 the curves of a paper that prints figures only, sections 11 and 12 the tables of the two-scale method on finite elements, section 13 the tables of a mixed finite-element method, section 14 the tables of a spline element (finite-element) method, and section 15 the finite-element tables of Feng-Neilan 2011.
+This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, section 10 the curves of a paper that prints figures only, sections 11 and 12 the tables of the two-scale method on finite elements, section 13 the tables of a mixed finite-element method, section 14 the tables of a spline element (finite-element) method, section 15 the finite-element tables of Feng-Neilan 2011, and section 16 the tables of the first discretisation of the Monge-Ampere measure, on hexagonal nodes.
 Most of the 2D Dirichlet tables share two problems, $\det D^2 u = f$ on $(0,1)^2$ with Dirichlet data from the exact solution:
 solution (a), T1: $u = \exp(\lvert x \rvert^2 / 2)$, $f = (1 + \lvert x \rvert^2) \exp(\lvert x \rvert^2)$;
 solution (b), T2: $u = -\sqrt{2 - \lvert x \rvert^2}$, $f = 2 (2 - \lvert x \rvert^2)^{-2}$, gradient unbounded at the corner $(1,1)$.
@@ -1350,6 +1350,65 @@ Test 2b:
 | $2.50 \times 10^{-4}$ | $1.60 \times 10^{-2}$ | $6.36 \times 10^{-4}$ | $0.95$ |
 
 The printed $h$ is $\sqrt{\varepsilon}$ rounded to two or three digits ($\sqrt{1.25 \times 10^{-3}} = 0.0354$ prints as $3.50 \times 10^{-2}$).
+
+## 16. Oliker, Prussner, Numer. Math. (1988)
+
+V. I. Oliker, L. D. Prussner, "On the numerical solution of the equation $\frac{\partial^2 z}{\partial x^2} \frac{\partial^2 z}{\partial y^2} - \left(\frac{\partial^2 z}{\partial x \partial y}\right)^2 = f$ and its discretizations, I", Numer. Math. 54 (1988) 271-293, the title from the PDF header (the Zotero title is truncated).
+Read: local PDF, a scan (Zotero item HHWECHN6, attachment 4VZ8KXVP); every value below was read from rendered images of pp. 289-292, not from the OCR layer.
+Our values next to these are in `oliker_prussner.md`.
+
+Domain and grids (Appendix B, pp. 289-290): the text says "the initial domain $\Omega$ is a unit disk", but the nodes of every example lie on regular hexagons inscribed in the unit circle, and the boundary nodes are the six corners of the outer one; we solve on that hexagon (T34).
+Fig. 1: $13$ nodes, the corners $1$ to $6$ on the unit circle, $7$ to $12$ on the circle of radius $\tfrac12$, and the origin, $13$; "the two hexagons are homothetic and the angle between two consecutive rays on which the vertices lie is $\pi/3$".
+Fig. 2: $25$ nodes, "four homothetic hexagons whose vertices are correspondingly at distance $\tfrac14$, $\tfrac12$, $\tfrac34$ and $1$ from the origin", and the origin, numbered $1$ to $25$ from the outside in; the survey's $37$ nodes for this grid are not in the paper.
+So a node is a corner of one of the hexagons; there are no nodes on their sides.
+The examples: $z = x^2 + y^2$ on Fig. 1 (Example 1) and Fig. 2 (Example 3), and $z = \tan(x^2 + y^2)$ on Fig. 1 (Example 2) and Fig. 2 (Example 4), with the boundary data of $z$; $f$ is not printed, and neither are the masses $\mu_i$ of the interior nodes (for the example of Fig. 3, the quarter disk, which prints no table, they are "$h(u_i)$", the Hessian determinant at the node, times the area of a polygon $\omega_i \ni u_i$ of a partition of $\Omega$).
+The survey files both solutions under T34; we add the first as T34 and the second as T34b, neither in the shared specification yet.
+
+The first algorithm (Section 3, Appendix A `main`, p. 289): a run is "a complete sweep through all nodes one time"; at each interior node a new value is computed by `newz()` from the old values of its neighbours and stored apart (`z2`), and at the end of the run every value is replaced by its `z2` (step S3).
+The run does not lower the values onto their convex envelope; the next run's neighbours (`build_triangulation()`, `find_adj()`, step S1) are those of the envelope of the stored values.
+"In all examples the initial approximation was constructed using only the data on the boundary."
+Errors: $\lvert z_m - z_{m-1} \rvert_\infty$ and $\lvert z_m - \bar z \rvert_\infty$, with $z_m$ the approximation after $m$ runs and $\bar z$ "the true solution"; the max is over the nodes (the interior ones, since the boundary values are fixed).
+
+The second algorithm (Appendix A, p. 289, and Appendix B, p. 290): runs of the first algorithm "until $(u_{N+1}, (z_m)_{N+1}), \dots, (u_n, (z_m)_n)$ lie on $S_{z_m}$", the convex surface of $z_m$, then the Newton algorithm, which "returns $0$ when: 1. $A$ is not invertible, 2. the error between successive approximations increases, 3. a predetermined number of iterations are completed"; then "the first process is repeated a predetermined number of times to get a better approximation" before Newton is attempted again.
+Neither predetermined number is printed, nor the rule that stops Newton on success ("when the error between successive solutions is sufficiently small").
+
+### Table 1 (p. 291)
+
+| Example | $m$ | $\lvert z_m - z_{m-1} \rvert_\infty$ | $\lvert z_m - \bar z \rvert_\infty$ |
+|---|---|---|---|
+| 1 | $5$ | $5.3 \times 10^{-2}$ | $1.1 \times 10^{-1}$ |
+| 1 | $10$ | $7.4 \times 10^{-3}$ | $1.6 \times 10^{-2}$ |
+| 1 | $15$ | $1.1 \times 10^{-3}$ | $2.4 \times 10^{-3}$ |
+| 1 | $20$ | $1.6 \times 10^{-4}$ | $3.5 \times 10^{-4}$ |
+| 1 | $25$ | $2.4 \times 10^{-5}$ | $5.2 \times 10^{-5}$ |
+| 2 | $5$ | $8.3 \times 10^{-2}$ | $1.7 \times 10^{-1}$ |
+| 2 | $10$ | $1.1 \times 10^{-2}$ | $2.3 \times 10^{-2}$ |
+| 2 | $15$ | $1.6 \times 10^{-3}$ | $3.3 \times 10^{-3}$ |
+| 2 | $20$ | $2.2 \times 10^{-4}$ | $4.7 \times 10^{-4}$ |
+| 2 | $25$ | $3.2 \times 10^{-5}$ | $6.8 \times 10^{-5}$ |
+| 3 | $10$ | $2.7 \times 10^{-2}$ | $1.8 \times 10^{-1}$ |
+| 3 | $20$ | $6.6 \times 10^{-3}$ | $5.2 \times 10^{-2}$ |
+| 3 | $30$ | $2.0 \times 10^{-3}$ | $1.6 \times 10^{-2}$ |
+| 3 | $40$ | $6.0 \times 10^{-4}$ | $4.8 \times 10^{-3}$ |
+| 3 | $50$ | $1.9 \times 10^{-4}$ | $1.5 \times 10^{-3}$ |
+| 4 | $10$ | $2.9 \times 10^{-2}$ | $1.6 \times 10^{-1}$ |
+| 4 | $20$ | $5.4 \times 10^{-3}$ | $3.2 \times 10^{-2}$ |
+| 4 | $30$ | $1.2 \times 10^{-3}$ | $7.2 \times 10^{-3}$ |
+| 4 | $40$ | $2.6 \times 10^{-4}$ | $1.6 \times 10^{-3}$ |
+| 4 | $50$ | $5.9 \times 10^{-5}$ | $3.7 \times 10^{-4}$ |
+
+### Table 2 (p. 291)
+
+$m$: "the number of times the first algorithm must be iterated so that successive errors are smaller than $5 \times 10^{-6}$"; $p$: "the number of runs of the first algorithm before the Newton scheme is attempted"; $K$: "the number of times the Newton step is repeated to find a solution"; the last two columns: "the approximation errors at the time when the Newton scheme begins".
+
+| Example | $m$ | $p$ | $K$ | $\lvert z_p - z_{p-1} \rvert_\infty$ | $\lvert z_p - \bar z \rvert_\infty$ |
+|---|---|---|---|---|---|
+| 1 | $31$ | $2$ | $5$ | $1.9 \times 10^{-1}$ | $3.8 \times 10^{-1}$ |
+| 2 | $31$ | $3$ | $5$ | $2.2 \times 10^{-1}$ | $3.7 \times 10^{-1}$ |
+| 3 | $82$ | $5$ | $7$ | $6.4 \times 10^{-2}$ | $3.8 \times 10^{-1}$ |
+| 4 | $68$ | $8$ | $5$ | $4.5 \times 10^{-2}$ | $2.3 \times 10^{-1}$ |
+
+On the quarter disk of Fig. 3 (p. 292, no table) Newton "began to diverge" after $27$ runs and $4$ repetitions, and converged in $6$ steps after $5$ more runs.
 
 ## What a reproduction must match
 

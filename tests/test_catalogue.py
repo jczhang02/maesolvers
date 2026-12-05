@@ -70,6 +70,8 @@ def test_catalogue_is_keyed_by_t_id():
         "T28",
         "T32",
         "T33",
+        "T34",
+        "T34b",
         "T35",
         "T39",
         "T40",
@@ -273,6 +275,13 @@ HAND_VALUES = [
     # |x| = 1: u = 1, f = 50/27; at (1, 1), u = 2^(5/6), f = (50/27) 2^(-1/3).
     ("T33", (0.6, 0.8), 1.0, 50.0 / 27.0),
     ("T33", (1.0, 1.0), 2.0 ** (5.0 / 6.0), 50.0 / 27.0 * 2.0 ** (-1.0 / 3.0)),
+    # u = |x|^2, f = 4, at a corner of the hexagon and inside it.
+    ("T34", (1.0, 0.0), 1.0, 4.0),
+    ("T34", (0.5, 0.25), 0.3125, 4.0),
+    # u = tan(r^2): at the origin u = 0 and f = 4 sec^0 = 4; at (1/2, 0),
+    # r^2 = 1/4, so f = 4 sec^4(1/4) (1 + 4 (1/4) tan(1/4)).
+    ("T34b", (0.0, 0.0), 0.0, 4.0),
+    ("T34b", (0.5, 0.0), np.tan(0.25), 4.0 * (1.0 + np.tan(0.25)) / np.cos(0.25) ** 4),
     # u = exp(|x|^2 / 3), f = (8/81) (3 + 2 |x|^2) exp(|x|^2): at the origin
     # u = 1 and f = 24/81; at (1, 1, 1), |x|^2 = 3, u = e and f = (72/81) e^3;
     # at (0.3, 0.4, 0), |x|^2 = 1/4, u = e^(1/12) and f = (28/81) e^(1/4).
@@ -308,6 +317,16 @@ def test_hand_computed_values(name, point, u, f):
     assert problem.exact is not None
     assert problem.exact(x) == pytest.approx(u, rel=1e-12, abs=1e-15)
     assert f_of_x(problem)(x) == pytest.approx(f, rel=1e-12, abs=1e-15)
+
+
+@pytest.mark.parametrize("name", ["T34", "T34b"])
+def test_t34_is_the_hexagon_with_corners_on_the_unit_circle(name):
+    domain = CATALOGUE[name].domain
+    assert isinstance(domain, ConvexPolygon)
+    corners = np.array(domain.vertices)
+    angles = np.arange(6) * np.pi / 3.0
+    expected = np.column_stack([np.cos(angles), np.sin(angles)])
+    np.testing.assert_allclose(corners, expected, atol=1e-15)
 
 
 @pytest.mark.parametrize(

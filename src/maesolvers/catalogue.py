@@ -63,6 +63,7 @@ __all__ = [
     "T28",
     "T32",
     "T33",
+    "T34",
     "T35",
     "T39",
     "T40",
@@ -72,6 +73,7 @@ __all__ = [
     "T3b",
     "T3c",
     "T20c",
+    "T34b",
 ]
 
 # Pure numerical kernels on float points of shape (..., d), values of shape (...).
@@ -391,6 +393,32 @@ def _t28_f(x: np.ndarray) -> np.ndarray:
         return _r2(x) ** -0.75 / 16.0
 
 
+# T34, T34b: Oliker-Prussner 1988, Appendix B, on the regular hexagon with its
+# corners on the unit circle at the angles k pi / 3.
+
+_HEXAGON = ConvexPolygon(
+    tuple(
+        (float(np.cos(k * np.pi / 3.0)), float(np.sin(k * np.pi / 3.0)))
+        for k in range(6)
+    )
+)
+
+
+def _t34_exact(x: np.ndarray) -> np.ndarray:
+    return _r2(x)
+
+
+def _t34b_exact(x: np.ndarray) -> np.ndarray:
+    return np.tan(_r2(x))
+
+
+def _t34b_f(x: np.ndarray) -> np.ndarray:
+    # u = tan s, s = r^2: u_r / r = 2 sec^2 s and u_rr = 2 sec^2 s (1 + 4 s tan s).
+    s = _r2(x)
+    secant2 = 1.0 / np.cos(s) ** 2
+    return 4.0 * secant2**2 * (1.0 + 4.0 * s * np.tan(s))
+
+
 # T35: Awanou 2015, Test 3, u = exp(|x|^2 / 3) on (0, 1)^3. The Hessian
 # u (2/3 I + 4/9 x x^T) has the eigenvalues 2/3 u (twice) and 2/3 u (1 + 2/3 |x|^2),
 # so f = (8/81) (3 + 2 |x|^2) u^3.
@@ -701,6 +729,29 @@ T33 = _power_solution(
     "test-set specification does not define it yet.",
 )
 
+T34 = _dirichlet(
+    "T34",
+    _HEXAGON,
+    _const(4.0, 2),
+    _t34_exact,
+    "u = x^2 + y^2, f = 4, on the regular hexagon with its corners on the unit "
+    "circle at the angles k pi / 3 (Oliker-Prussner 1988, Appendix B, Examples "
+    "1 and 3, on the hexagonal meshes of its Figs. 1 and 2). Not in the shared "
+    "test-set specification yet: the id is the survey's, which gives T34 "
+    "both this u and tan(x^2 + y^2), here T34b.",
+)
+
+T34b = _dirichlet(
+    "T34b",
+    _HEXAGON,
+    _t34b_f,
+    _t34b_exact,
+    "u = tan(x^2 + y^2), f = 4 sec^4(r^2) (1 + 4 r^2 tan r^2), r^2 = x^2 + y^2, "
+    "on the hexagon of T34 (Oliker-Prussner 1988, Appendix B, Examples 2 "
+    "and 4). The second solution the survey files under T34; not in the "
+    "shared test-set specification yet.",
+)
+
 T35 = _dirichlet(
     "T35",
     _unit_box(3),
@@ -774,6 +825,8 @@ CATALOGUE: Mapping[str, Problem] = MappingProxyType(
             T28,
             T32,
             T33,
+            T34,
+            T34b,
             T35,
             T39,
             T40,

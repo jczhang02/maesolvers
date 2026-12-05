@@ -21,6 +21,7 @@ from maesolvers.classical import (
     FDPoisson,
     FDSemiLagrangian,
     FDTransport,
+    OlikerPrussnerNewton,
 )
 from maesolvers.core.solver import Solver
 from maesolvers.fem import (
@@ -57,6 +58,7 @@ SOLVERS: Mapping[str, type[Solver]] = MappingProxyType(
             FELeastSquares,
             SplineElement,
             FEVanishingMoment,
+            OlikerPrussnerNewton,
             PenaltyMLP,
             DirichletICNN,
             TransportICNN,
