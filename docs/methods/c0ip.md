@@ -51,7 +51,7 @@ $A_h$ is symmetric and positive semidefinite with the affine functions as its ke
 
 The first iterate is the one deviation from the papers.
 They start from the interpolant of $\lvert x \rvert^2$; `MomentNewton` starts from the solution of $\Delta u = d f^{1/d}$ with $u = g$ at the boundary nodes, the Poisson start of the finite-difference Newton solvers, which meets the data.
-From $\lvert x \rvert^2$ the full Newton steps of the first stage converge only on the coarsest mesh run: not on T1 from $n = 16$, the 2D paper's Example 3 (T3) from $h = 1/16$, or the 3D paper's Examples 1 and 5 (T9, T28) from $h = 1/4$, where the Poisson start converges on every mesh run of T1, T3 and T28 and on T9 at $h = 1/4$ ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 1).
+From $\lvert x \rvert^2$ the full Newton steps of the first stage converge at most on the coarsest mesh run: not on T1 from $n = 16$, the 2D paper's Example 3 (T3) from $h = 1/16$, the 3D paper's Example 5 (T28) from $h = 1/4$, or its Example 1 (T9) on any mesh run, where the Poisson start converges on every mesh run of T1, T3 and T28 and on T9 at $h = 1/4$ ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 1).
 `start="quadratic"` restores the papers' start.
 
 A stage stops when the relative step $\max \lvert \delta \rvert / \max(1, \max \lvert u \rvert)$ is at most `tol` or after `max_iter` steps, and hands its iterate on either way; the run stops as diverged when a linear solve is singular or not finite.

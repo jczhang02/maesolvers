@@ -29,7 +29,7 @@ The levels follow ADR 0002: order of magnitude needs the ratio ours / published 
 
 Where Newton's method converges, on T3, T28 and on T26 from the interpolant of the exact solution, our discrete solution is the papers' up to the mesh: at the same $h$ our structured meshes have fewer cells than the papers' unstructured ones, and the interpolant of the exact solution already has errors of the size of ours (Finding 3).
 Where it does not, the scheme still has a discrete solution next to the exact one on T26: started from the interpolant of the exact solution, Newton's method at $\varepsilon = 0$ converges there for $k = 3$ and $4$, and for $k = 2$ with $\sigma = 1000$, though not for $k = 2$ at the papers' $\sigma = 100$ (Finding 2); on T9 the stage at $\varepsilon = 10^{-3}$ diverges from $h = 1/8$, and from the interpolant of the exact solution Newton's method at $\varepsilon = 0$ does not converge even at $h = 1/4$, where the continuation does.
-The papers' first iterate, the interpolant of $\lvert x \rvert^2$, converges only on the coarsest meshes; the preset's Poisson start converges on T1, T3 and T28 at every $h$ run (Finding 1).
+The papers' first iterate, the interpolant of $\lvert x \rvert^2$, converges at most on the coarsest mesh of a table; the preset's Poisson start converges on T1, T3 and T28 at every $h$ run (Finding 1).
 
 ## 2D Table 3: T3, $u = (2 \sqrt 2 / 3) \lvert x \rvert^{3/2}$, $k = 2$
 
@@ -143,7 +143,7 @@ At $h = 1/20$ the run took $8807$ s to solve, on $68{,}921$ unknowns.
 ## Finding 1: from the papers' start Newton's method does not converge on our meshes
 
 Both papers start every test from the interpolant of $\lvert x \rvert^2$ (Section 4.1 of the 2D paper, 5.1 of the 3D one) and take full Newton steps through the schedule.
-On our meshes the first stage from there converges only on the coarsest mesh, on the papers' own T3 and T28 as on T1; from the Poisson start the runs converge on T1, T3 and T28 at every $h$ run, and on T9 at $h = 1/4$.
+On our meshes the first stage from there converges at most on the coarsest mesh run: there on T1 and on the papers' own T3 and T28, on T9 and T26 nowhere; from the Poisson start the runs converge on T1, T3 and T28 at every $h$ run, and on T9 at $h = 1/4$.
 Steps per stage, rows `start-t1`, the papers' tables and `quadratic` of `c0ip.csv` ($20$ is the cap, and a stage that reaches it hands its iterate on):
 
 | Problem | $k$ | $h$ | $n$ | Poisson start (ours) | $\lvert x \rvert^2$ (the papers') |
