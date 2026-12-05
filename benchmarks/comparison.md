@@ -197,7 +197,7 @@ Its vertex Hessians are convex, but their smallest eigenvalue is $0.080$, agains
 On T20 its error is $1.50 \times 10^{-3}$ in $45$ steps ($4603$ s), with $4$ non-convex interior vertices (Finding 3).
 On T2 the levels converge down to $\varepsilon = 2.5 \times 10^{-3}$ in $3$ to $5$ steps each, and Newton diverges at $1.25 \times 10^{-3}$: its update grows to $2.71 \times 10^{3}$ by the $20$th step, so the run stops at `max_iter` (`converged` False, `\*`) on an iterate whose error is $1.33 \times 10^{2}$, $83$% of its interior vertices non-convex.
 T2's $f$ blows up at the corner $(1, 1)$, which the paper's analysis, for smooth data, does not cover; the preset's Newton step is undamped.
-It is the slowest classical or finite-element preset per problem, though at a third of the others' $n$: each of its Newton steps assembles and factorises a sparse Jacobian in $111109$ unknowns.
+It is the slowest classical or finite-element preset per problem, though at $n = 111$ where most presets run at $n = 361$: each of its Newton steps assembles and factorises a sparse Jacobian in $111109$ unknowns.
 
 ## Rerun
 
