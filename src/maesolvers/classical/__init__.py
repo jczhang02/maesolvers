@@ -18,8 +18,9 @@ of Benamou-Collino-Mirebeau 2016 under :class:`Newton`, its stencil refined
 by lattice basis reduction, and :class:`OlikerPrussnerNewton` for the
 geometric discretisation :class:`OlikerPrussner` of Oliker-Prussner 1988,
 the measure of the subdifferential at unstructured nodes, under the runs of
-local solves :class:`NodalSweep` and :class:`Newton`. A new scheme subclasses :class:`Scheme`, a new iteration
-:class:`SchemeIteration`; :class:`BoxGrid` is the grid of ``n`` cells per
+local solves :class:`NodalSweep` and :class:`Newton`. A new scheme
+subclasses :class:`Scheme`, a new iteration :class:`SchemeIteration`;
+:class:`BoxGrid` is the grid of ``n`` cells per
 side over a box in any dimension, with its operators in
 :mod:`maesolvers.classical.grid`.
 Everything here needs numpy and scipy only.

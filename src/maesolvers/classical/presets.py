@@ -16,9 +16,9 @@ from typing import TYPE_CHECKING, ClassVar, Generic, Literal, TypedDict, TypeVar
 from maesolvers.classical.filtered import Filtered
 from maesolvers.classical.hybrid import Hybrid
 from maesolvers.classical.iterations import (
-    NodalSweep,
     Howard,
     Newton,
+    NodalSweep,
     PoissonIteration,
     PolicyIteration,
     SchemeIteration,

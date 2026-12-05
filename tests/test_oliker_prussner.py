@@ -106,7 +106,8 @@ def test_lattice_nodes_on_a_box_are_the_box_grid():
 def test_lattice_nodes_keep_half_a_cell_from_the_boundary(domain):
     n = 16
     nodes, boundary = lattice_nodes(domain, n)
-    h = 2.0 / n
+    box = domain.bbox
+    h = min(np.subtract(box.hi, box.lo)) / n
     assert np.all(domain.boundary_distance(nodes[~boundary]) > 0.5 * h)
     np.testing.assert_allclose(
         domain.boundary_distance(nodes[boundary]), 0.0, atol=1e-12
