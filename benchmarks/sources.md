@@ -1,6 +1,6 @@
 # Published finite-difference and finite-element benchmarks for the Monge-Ampere equation
 
-This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, section 10 the curves of a paper that prints figures only, sections 11 and 12 the tables of the two-scale method on finite elements, section 13 the tables of a mixed finite-element method, section 14 the tables of a spline element (finite-element) method, and sections 15 and 16 the tables of the C0 interior penalty method.
+This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, section 10 the curves of a paper that prints figures only, sections 11 and 12 the tables of the two-scale method on finite elements, section 13 the tables of a mixed finite-element method, section 14 the tables of a spline element (finite-element) method, section 15 the finite-element tables of Feng-Neilan 2011, section 16 the tables of the first discretisation of the Monge-Ampere measure, on hexagonal nodes, and sections 17 and 18 the tables of the C0 interior penalty method.
 Most of the 2D Dirichlet tables share two problems, $\det D^2 u = f$ on $(0,1)^2$ with Dirichlet data from the exact solution:
 solution (a), T1: $u = \exp(\lvert x \rvert^2 / 2)$, $f = (1 + \lvert x \rvert^2) \exp(\lvert x \rvert^2)$;
 solution (b), T2: $u = -\sqrt{2 - \lvert x \rvert^2}$, $f = 2 (2 - \lvert x \rvert^2)^{-2}$, gradient unbounded at the corner $(1,1)$.
@@ -1255,7 +1255,162 @@ Each table ends with a fitted rate in $d$: on $T_1$, $0.18 \times 0.25^{d-1}$, $
 
 Figure 1 (iterations against $d$ for Test 2) and Figure 3 (Test 4 by iteration (26), Domain 2 on $T_3$, $h = 1/8$, $d = 5$, $r = 1$) print no numbers.
 
-## 15. Brenner, Gudi, Neilan, Sung, Math. Comp. (2011)
+## 15. Feng, Neilan, J. Sci. Comput. (2011)
+
+X. Feng, M. Neilan, "Analysis of Galerkin methods for the fully nonlinear Monge-Ampere equation", J. Sci. Comput. 47 (2011) 303-327, DOI 10.1007/s10915-010-9439-1.
+Read: local journal PDF (Zotero item SQME7R4K, attachment 642FT9UK); every value below was read from the text layer and checked against rendered images of pp. 321, 322 and 326 (PDF pages 19, 20 and 24).
+Our values next to these are in `feng_neilan.md`.
+
+The method: the vanishing moment regularisation $-\varepsilon \Delta^2 u^\varepsilon + \det D^2 u^\varepsilon = f$ with $u^\varepsilon = g$ and $\Delta u^\varepsilon = \varepsilon$ on $\partial\Omega$, in the Galerkin form (2.5) on Argyris elements, solved by Newton's method from the solution at the next larger $\varepsilon$ ("1-3 Newton iterations at the finer level", p. 321).
+Domain: "All tests given below are done on the domain $\Omega = (0, 1)^2$" (p. 320).
+Grid: the paper prints $h$, never $N$, and never says how its mesh is built beyond "uniform meshes" (p. 322); four of the six $h$ of Table 2 are $1/N$ to three digits ($N = 12$, $20$, $42$, $78$), two are not ($3.07 \times 10^{-2}$ lies between $1/33$ and $1/32$, $1.60 \times 10^{-2}$ between $1/63$ and $1/62$), and Table 1's $h = 0.009$ is $1/111.1$.
+Norms: $L^2$, $H^1$ and $H^2$, not defined further (full norms or seminorms); Table 3's $L^\infty$ is not said to be at the vertices or everywhere.
+The rate is printed against the finer row: $\log$ of the ratio of the errors over $\log$ of the ratio of the $\varepsilon$ (Tables 1 and 3) or of the $h$ (Table 2).
+Text-layer problems: the Laplacians of the boundary conditions drop out ("$u^\varepsilon = \varepsilon$ on $\partial$" for $\Delta u^\varepsilon = \varepsilon$ on $\partial\Omega$), and the minus signs of the exponents print as the Unicode minus.
+
+Problems (p. 321-323):
+Test 1a: $u_0 = e^{(x^2 + y^2)/2}$, $f = (1 + x^2 + y^2) e^{x^2 + y^2}$ (printed with the exponent $(x^2 + y^2)/2$, a typo: $\det D^2 u_0$ has $e^{x^2 + y^2}$), $g = u_0$; T1.
+Test 1b: $u_0 = x^4 + y^2$, $f = 24 x^2$, $g = u_0$; T25 in the catalogue, from the survey (not in the shared specification yet).
+Test 2a: $u^\varepsilon = 20 x^6 + y^6$, $f^\varepsilon = 18000 x^4 y^4 - \varepsilon (7200 x^2 + 360 y^2)$, $g^\varepsilon = u^\varepsilon$ and $\Delta u^\varepsilon = \phi^\varepsilon = 600 x^4 + 30 y^4$ on $\partial\Omega$ in place of $\Delta u^\varepsilon = \varepsilon$: $u^\varepsilon$ solves the regularised problem exactly.
+Test 2b: $u^\varepsilon = x \sin x + y \sin y$, $f^\varepsilon = (2 \cos x - x \sin x)(2 \cos y - y \sin y) - \varepsilon (x \sin x - 4 \cos x + y \sin y - 4 \cos y)$, $g^\varepsilon = u^\varepsilon$, $\phi^\varepsilon = 2 \cos x - x \sin x + 2 \cos y - y \sin y$.
+Test 3a: Test 1b's data; Test 3b: $u_0 = 20 x^6 + y^6$, $f = 18000 x^4 y^4$; both with $h$ tied to $\varepsilon$, in Figures 1 to 6 only.
+Test 4: Test 1a's data with $h = \sqrt{\varepsilon}$, Table 3.
+
+### Table 1, Test 1: $u_0 - u_h^\varepsilon$ against $\varepsilon$ at $h = 0.009$
+
+Test 1a:
+
+| $\varepsilon$ | $\lVert \cdot \rVert_{L^2}$ | rate | $\lVert \cdot \rVert_{H^1}$ | rate | $\lVert \cdot \rVert_{H^2}$ | rate |
+|---|---|---|---|---|---|---|
+| $7.50 \times 10^{-1}$ | $1.09 \times 10^{-1}$ |  | $5.29 \times 10^{-1}$ |  | $3.40 \times 10^{0}$ |  |
+| $5.00 \times 10^{-1}$ | $1.13 \times 10^{-1}$ | $-0.10$ | $5.48 \times 10^{-1}$ | $-0.09$ | $3.52 \times 10^{0}$ | $-0.09$ |
+| $1.00 \times 10^{-1}$ | $8.04 \times 10^{-2}$ | $0.21$ | $4.02 \times 10^{-1}$ | $0.19$ | $3.07 \times 10^{0}$ | $0.09$ |
+| $7.50 \times 10^{-2}$ | $6.93 \times 10^{-2}$ | $0.52$ | $3.52 \times 10^{-1}$ | $0.46$ | $2.90 \times 10^{0}$ | $0.20$ |
+| $5.00 \times 10^{-2}$ | $5.39 \times 10^{-2}$ | $0.62$ | $2.84 \times 10^{-1}$ | $0.53$ | $2.66 \times 10^{0}$ | $0.22$ |
+| $2.50 \times 10^{-2}$ | $3.22 \times 10^{-2}$ | $0.74$ | $1.86 \times 10^{-1}$ | $0.61$ | $2.27 \times 10^{0}$ | $0.23$ |
+| $1.25 \times 10^{-2}$ | $1.80 \times 10^{-2}$ | $0.84$ | $1.18 \times 10^{-1}$ | $0.66$ | $1.93 \times 10^{0}$ | $0.23$ |
+| $5.00 \times 10^{-3}$ | $7.87 \times 10^{-3}$ | $0.90$ | $6.27 \times 10^{-2}$ | $0.69$ | $1.54 \times 10^{0}$ | $0.24$ |
+| $2.50 \times 10^{-3}$ | $4.12 \times 10^{-3}$ | $0.94$ | $3.85 \times 10^{-2}$ | $0.70$ | $1.30 \times 10^{0}$ | $0.25$ |
+| $1.25 \times 10^{-3}$ | $2.12 \times 10^{-3}$ | $0.95$ | $2.35 \times 10^{-2}$ | $0.72$ | $1.10 \times 10^{0}$ | $0.25$ |
+| $5.00 \times 10^{-4}$ | $8.75 \times 10^{-4}$ | $0.97$ | $1.21 \times 10^{-2}$ | $0.73$ | $8.71 \times 10^{-1}$ | $0.25$ |
+| $0$ | $3.66 \times 10^{-9}$ |  | $4.05 \times 10^{-6}$ |  | $4.07 \times 10^{-3}$ |  |
+
+Test 1b:
+
+| $\varepsilon$ | $\lVert \cdot \rVert_{L^2}$ | rate | $\lVert \cdot \rVert_{H^1}$ | rate | $\lVert \cdot \rVert_{H^2}$ | rate |
+|---|---|---|---|---|---|---|
+| $7.50 \times 10^{-1}$ | $1.80 \times 10^{-1}$ |  | $8.96 \times 10^{-1}$ |  | $5.99 \times 10^{0}$ |  |
+| $5.00 \times 10^{-1}$ | $1.77 \times 10^{-1}$ | $0.04$ | $8.84 \times 10^{-1}$ | $0.03$ | $5.98 \times 10^{0}$ | $0.00$ |
+| $1.00 \times 10^{-1}$ | $1.03 \times 10^{-1}$ | $0.34$ | $5.33 \times 10^{-1}$ | $0.31$ | $4.82 \times 10^{0}$ | $0.13$ |
+| $7.50 \times 10^{-2}$ | $8.55 \times 10^{-2}$ | $0.64$ | $4.43 \times 10^{-1}$ | $0.65$ | $4.54 \times 10^{0}$ | $0.21$ |
+| $5.00 \times 10^{-2}$ | $6.40 \times 10^{-2}$ | $0.71$ | $3.65 \times 10^{-1}$ | $0.48$ | $4.15 \times 10^{0}$ | $0.22$ |
+| $2.50 \times 10^{-2}$ | $3.68 \times 10^{-2}$ | $0.80$ | $2.35 \times 10^{-1}$ | $0.64$ | $3.55 \times 10^{0}$ | $0.22$ |
+| $1.25 \times 10^{-2}$ | $2.03 \times 10^{-2}$ | $0.86$ | $1.48 \times 10^{-1}$ | $0.67$ | $3.03 \times 10^{0}$ | $0.23$ |
+| $5.00 \times 10^{-3}$ | $8.97 \times 10^{-3}$ | $0.89$ | $8.14 \times 10^{-2}$ | $0.65$ | $2.45 \times 10^{0}$ | $0.23$ |
+| $2.50 \times 10^{-3}$ | $4.76 \times 10^{-3}$ | $0.91$ | $5.04 \times 10^{-2}$ | $0.69$ | $2.08 \times 10^{0}$ | $0.24$ |
+| $1.25 \times 10^{-3}$ | $2.50 \times 10^{-3}$ | $0.93$ | $3.09 \times 10^{-2}$ | $0.71$ | $1.76 \times 10^{0}$ | $0.24$ |
+| $5.00 \times 10^{-4}$ | $1.06 \times 10^{-3}$ | $0.94$ | $1.60 \times 10^{-2}$ | $0.72$ | $1.41 \times 10^{0}$ | $0.24$ |
+| $0$ | $1.69 \times 10^{-15}$ |  | $6.48 \times 10^{-14}$ |  | $5.84 \times 10^{-12}$ |  |
+
+### Table 2, Test 2: $u^\varepsilon - u_h^\varepsilon$ against $h$ at $\varepsilon = 0.001$
+
+Test 2a:
+
+| $h$ | $\lVert \cdot \rVert_{L^2}$ | rate | $\lVert \cdot \rVert_{H^1}$ | rate | $\lVert \cdot \rVert_{H^2}$ | rate |
+|---|---|---|---|---|---|---|
+| $8.33 \times 10^{-2}$ | $4.10 \times 10^{-5}$ |  | $2.69 \times 10^{-3}$ |  | $1.70 \times 10^{-1}$ |  |
+| $5.00 \times 10^{-2}$ | $1.08 \times 10^{-6}$ | $7.11$ | $9.92 \times 10^{-5}$ | $6.46$ | $1.17 \times 10^{-2}$ | $5.24$ |
+| $3.07 \times 10^{-2}$ | $3.65 \times 10^{-8}$ | $6.93$ | $5.43 \times 10^{-6}$ | $5.94$ | $9.86 \times 10^{-4}$ | $5.05$ |
+| $2.38 \times 10^{-2}$ | $7.67 \times 10^{-9}$ | $6.21$ | $1.29 \times 10^{-6}$ | $5.71$ | $3.13 \times 10^{-4}$ | $4.57$ |
+| $1.60 \times 10^{-2}$ | $4.51 \times 10^{-10}$ | $7.09$ | $1.09 \times 10^{-7}$ | $6.19$ | $4.04 \times 10^{-5}$ | $5.13$ |
+| $1.28 \times 10^{-2}$ | $8.88 \times 10^{-11}$ | $7.38$ | $2.44 \times 10^{-8}$ | $6.80$ | $1.19 \times 10^{-5}$ | $5.56$ |
+
+Test 2b:
+
+| $h$ | $\lVert \cdot \rVert_{L^2}$ | rate | $\lVert \cdot \rVert_{H^1}$ | rate | $\lVert \cdot \rVert_{H^2}$ | rate |
+|---|---|---|---|---|---|---|
+| $8.33 \times 10^{-2}$ | $2.11 \times 10^{-8}$ |  | $4.92 \times 10^{-7}$ |  | $4.17 \times 10^{-5}$ |  |
+| $5.00 \times 10^{-2}$ | $5.17 \times 10^{-10}$ | $7.26$ | $1.90 \times 10^{-8}$ | $6.37$ | $2.72 \times 10^{-6}$ | $5.34$ |
+| $3.07 \times 10^{-2}$ | $1.77 \times 10^{-11}$ | $6.90$ | $1.05 \times 10^{-9}$ | $5.93$ | $2.40 \times 10^{-7}$ | $4.96$ |
+| $2.38 \times 10^{-2}$ | $3.60 \times 10^{-12}$ | $6.34$ | $2.62 \times 10^{-10}$ | $5.50$ | $7.51 \times 10^{-8}$ | $4.62$ |
+| $1.60 \times 10^{-2}$ | $2.03 \times 10^{-13}$ | $7.19$ | $2.24 \times 10^{-11}$ | $6.16$ | $9.52 \times 10^{-9}$ | $5.17$ |
+| $1.28 \times 10^{-2}$ | $3.64 \times 10^{-14}$ | $7.81$ | $4.96 \times 10^{-12}$ | $6.85$ | $2.70 \times 10^{-9}$ | $5.73$ |
+
+### Table 3, Test 4: $u_0 - u_h^\varepsilon$ against $\varepsilon$ with $h = \sqrt{\varepsilon}$, Test 1a's data
+
+| $\varepsilon$ | $h$ | $\lVert u_0 - u_h^\varepsilon \rVert_{L^\infty}$ | rate |
+|---|---|---|---|
+| $5.00 \times 10^{-2}$ | $2.24 \times 10^{-1}$ | $8.46 \times 10^{-1}$ |  |
+| $2.50 \times 10^{-2}$ | $1.58 \times 10^{-1}$ | $4.71 \times 10^{-2}$ | $4.17$ |
+| $1.25 \times 10^{-2}$ | $1.12 \times 10^{-1}$ | $2.49 \times 10^{-2}$ | $0.92$ |
+| $5.00 \times 10^{-3}$ | $7.10 \times 10^{-2}$ | $1.04 \times 10^{-2}$ | $0.95$ |
+| $2.50 \times 10^{-3}$ | $5.00 \times 10^{-2}$ | $5.46 \times 10^{-3}$ | $0.93$ |
+| $1.25 \times 10^{-3}$ | $3.50 \times 10^{-2}$ | $2.88 \times 10^{-3}$ | $0.92$ |
+| $5.00 \times 10^{-4}$ | $2.20 \times 10^{-2}$ | $1.23 \times 10^{-3}$ | $0.93$ |
+| $2.50 \times 10^{-4}$ | $1.60 \times 10^{-2}$ | $6.36 \times 10^{-4}$ | $0.95$ |
+
+The printed $h$ is $\sqrt{\varepsilon}$ rounded to two or three digits ($\sqrt{1.25 \times 10^{-3}} = 0.0354$ prints as $3.50 \times 10^{-2}$).
+
+## 16. Oliker, Prussner, Numer. Math. (1988)
+
+V. I. Oliker, L. D. Prussner, "On the numerical solution of the equation $\frac{\partial^2 z}{\partial x^2} \frac{\partial^2 z}{\partial y^2} - \left(\frac{\partial^2 z}{\partial x \partial y}\right)^2 = f$ and its discretizations, I", Numer. Math. 54 (1988) 271-293, the title from the PDF header (the Zotero title is truncated).
+Read: local PDF, a scan (Zotero item HHWECHN6, attachment 4VZ8KXVP); every value below was read from rendered images of pp. 289-292, not from the OCR layer.
+Our values next to these are in `oliker_prussner.md`.
+
+Domain and grids (Appendix B, pp. 289-290): the text says "the initial domain $\Omega$ is a unit disk", but the nodes of every example lie on regular hexagons inscribed in the unit circle, and the boundary nodes are the six corners of the outer one; we solve on that hexagon (T34).
+Fig. 1: $13$ nodes, the corners $1$ to $6$ on the unit circle, $7$ to $12$ on the circle of radius $\tfrac12$, and the origin, $13$; "the two hexagons are homothetic and the angle between two consecutive rays on which the vertices lie is $\pi/3$".
+Fig. 2: $25$ nodes, "four homothetic hexagons whose vertices are correspondingly at distance $\tfrac14$, $\tfrac12$, $\tfrac34$ and $1$ from the origin", and the origin, numbered $1$ to $25$ from the outside in; the survey's $37$ nodes for this grid are not in the paper.
+So a node is a corner of one of the hexagons; there are no nodes on their sides.
+The examples: $z = x^2 + y^2$ on Fig. 1 (Example 1) and Fig. 2 (Example 3), and $z = \tan(x^2 + y^2)$ on Fig. 1 (Example 2) and Fig. 2 (Example 4), with the boundary data of $z$; $f$ is not printed, and neither are the masses $\mu_i$ of the interior nodes (for the example of Fig. 3, the quarter disk, which prints no table, they are "$h(u_i)$", the Hessian determinant at the node, times the area of a polygon $\omega_i \ni u_i$ of a partition of $\Omega$).
+The survey files both solutions under T34; we add the first as T34 and the second as T34b, neither in the shared specification yet.
+
+The first algorithm (Section 3, Appendix A `main`, p. 289): a run is "a complete sweep through all nodes one time"; at each interior node a new value is computed by `newz()` from the old values of its neighbours and stored apart (`z2`), and at the end of the run every value is replaced by its `z2` (step S3).
+The run does not lower the values onto their convex envelope; the next run's neighbours (`build_triangulation()`, `find_adj()`, step S1) are those of the envelope of the stored values.
+"In all examples the initial approximation was constructed using only the data on the boundary."
+Errors: $\lvert z_m - z_{m-1} \rvert_\infty$ and $\lvert z_m - \bar z \rvert_\infty$, with $z_m$ the approximation after $m$ runs and $\bar z$ "the true solution"; the max is over the nodes (the interior ones, since the boundary values are fixed).
+
+The second algorithm (Appendix A, p. 289, and Appendix B, p. 290): runs of the first algorithm "until $(u_{N+1}, (z_m)_{N+1}), \dots, (u_n, (z_m)_n)$ lie on $S_{z_m}$", the convex surface of $z_m$, then the Newton algorithm, which "returns $0$ when: 1. $A$ is not invertible, 2. the error between successive approximations increases, 3. a predetermined number of iterations are completed"; then "the first process is repeated a predetermined number of times to get a better approximation" before Newton is attempted again.
+Neither predetermined number is printed, nor the rule that stops Newton on success ("when the error between successive solutions is sufficiently small").
+
+### Table 1 (p. 291)
+
+| Example | $m$ | $\lvert z_m - z_{m-1} \rvert_\infty$ | $\lvert z_m - \bar z \rvert_\infty$ |
+|---|---|---|---|
+| 1 | $5$ | $5.3 \times 10^{-2}$ | $1.1 \times 10^{-1}$ |
+| 1 | $10$ | $7.4 \times 10^{-3}$ | $1.6 \times 10^{-2}$ |
+| 1 | $15$ | $1.1 \times 10^{-3}$ | $2.4 \times 10^{-3}$ |
+| 1 | $20$ | $1.6 \times 10^{-4}$ | $3.5 \times 10^{-4}$ |
+| 1 | $25$ | $2.4 \times 10^{-5}$ | $5.2 \times 10^{-5}$ |
+| 2 | $5$ | $8.3 \times 10^{-2}$ | $1.7 \times 10^{-1}$ |
+| 2 | $10$ | $1.1 \times 10^{-2}$ | $2.3 \times 10^{-2}$ |
+| 2 | $15$ | $1.6 \times 10^{-3}$ | $3.3 \times 10^{-3}$ |
+| 2 | $20$ | $2.2 \times 10^{-4}$ | $4.7 \times 10^{-4}$ |
+| 2 | $25$ | $3.2 \times 10^{-5}$ | $6.8 \times 10^{-5}$ |
+| 3 | $10$ | $2.7 \times 10^{-2}$ | $1.8 \times 10^{-1}$ |
+| 3 | $20$ | $6.6 \times 10^{-3}$ | $5.2 \times 10^{-2}$ |
+| 3 | $30$ | $2.0 \times 10^{-3}$ | $1.6 \times 10^{-2}$ |
+| 3 | $40$ | $6.0 \times 10^{-4}$ | $4.8 \times 10^{-3}$ |
+| 3 | $50$ | $1.9 \times 10^{-4}$ | $1.5 \times 10^{-3}$ |
+| 4 | $10$ | $2.9 \times 10^{-2}$ | $1.6 \times 10^{-1}$ |
+| 4 | $20$ | $5.4 \times 10^{-3}$ | $3.2 \times 10^{-2}$ |
+| 4 | $30$ | $1.2 \times 10^{-3}$ | $7.2 \times 10^{-3}$ |
+| 4 | $40$ | $2.6 \times 10^{-4}$ | $1.6 \times 10^{-3}$ |
+| 4 | $50$ | $5.9 \times 10^{-5}$ | $3.7 \times 10^{-4}$ |
+
+### Table 2 (p. 291)
+
+$m$: "the number of times the first algorithm must be iterated so that successive errors are smaller than $5 \times 10^{-6}$"; $p$: "the number of runs of the first algorithm before the Newton scheme is attempted"; $K$: "the number of times the Newton step is repeated to find a solution"; the last two columns: "the approximation errors at the time when the Newton scheme begins".
+
+| Example | $m$ | $p$ | $K$ | $\lvert z_p - z_{p-1} \rvert_\infty$ | $\lvert z_p - \bar z \rvert_\infty$ |
+|---|---|---|---|---|---|
+| 1 | $31$ | $2$ | $5$ | $1.9 \times 10^{-1}$ | $3.8 \times 10^{-1}$ |
+| 2 | $31$ | $3$ | $5$ | $2.2 \times 10^{-1}$ | $3.7 \times 10^{-1}$ |
+| 3 | $82$ | $5$ | $7$ | $6.4 \times 10^{-2}$ | $3.8 \times 10^{-1}$ |
+| 4 | $68$ | $8$ | $5$ | $4.5 \times 10^{-2}$ | $2.3 \times 10^{-1}$ |
+
+On the quarter disk of Fig. 3 (p. 292, no table) Newton "began to diverge" after $27$ runs and $4$ repetitions, and converged in $6$ steps after $5$ more runs.
+
+## 17. Brenner, Gudi, Neilan, Sung, Math. Comp. (2011)
 
 S. C. Brenner, T. Gudi, M. Neilan, L.-Y. Sung, "$C^0$ penalty methods for the fully nonlinear Monge-Ampère equation", Math. Comp. 80(276) (2011) 1979-1995, doi 10.1090/S0025-5718-2011-02487-7.
 Read: local journal PDF (Zotero item U7QZ6BDY, whose record has no year or journal; the citation is the PDF's title page); the tables below were checked against rendered images of pp. 1992-1994.
@@ -1320,13 +1475,13 @@ Problems:
 | $2$ | $1/64$ | $3.73 \times 10^{-7}$ | $1.26 \times 10^{-4}$ | $9.03 \times 10^{-2}$ |
 | $2$ | $1/128$ | $9.74 \times 10^{-8}$ | $4.66 \times 10^{-5}$ | $6.41 \times 10^{-2}$ |
 
-## 16. Brenner, Neilan, ESAIM: M2AN (2012)
+## 18. Brenner, Neilan, ESAIM: M2AN (2012)
 
 S. C. Brenner, M. Neilan, "Finite element approximations of the three dimensional Monge-Ampère equation", ESAIM: M2AN 46 (2012) 979-1001, doi 10.1051/m2an/2011067.
 Read: local journal PDF (Zotero item ZTYLGU5H); the tables below were checked against rendered images of pp. 996-998.
 Our values next to these are in `c0ip.md`.
 
-Method: the 3D form (3.10) of section 15's equations with $\sigma = 150$, solved as there, with the schedule $\varepsilon = 10^{-1}, 10^{-3}, 10^{-5}, 10^{-7}, 0$ from $u = x_1^2 + x_2^2 + x_3^2$ "in all of our numerical tests" (Section 5.1).
+Method: the 3D form (3.10) of section 17's equations with $\sigma = 150$, solved as there, with the schedule $\varepsilon = 10^{-1}, 10^{-3}, 10^{-5}, 10^{-7}, 0$ from $u = x_1^2 + x_2^2 + x_3^2$ "in all of our numerical tests" (Section 5.1).
 Grid: "$h$" again, but Table 2 prints the meshes: $943$ tetrahedra at $h = 1/4$, where $n = 4$ cells per side split into Kuhn tetrahedra give $6 n^3 = 384$.
 Norms: $L^2$, the $H^1$ seminorm, and $\lVert D_h^2 (u - u_h) \rVert_{L^2}$, the Frobenius norm of the piecewise Hessian, each mixed derivative counted twice; Table 2's "$L^\infty$" is not defined further.
 

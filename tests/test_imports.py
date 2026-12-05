@@ -80,6 +80,24 @@ else:
     assert run.returncode == 0, run.stderr
 
 
+def test_the_finite_element_presets_need_the_fem_extra_to_solve_only():
+    code = """
+import sys
+sys.modules["skfem"] = None  # import fails
+from maesolvers import SOLVERS, T1, FEVanishingMoment
+solver = SOLVERS["FEVanishingMoment"](n=4)
+assert solver.supports(T1)
+try:
+    solver.solve(T1)
+except ImportError as error:
+    assert '"maesolvers[fem] @ git+https://github.com/jczhang02/maesolvers"' in str(error)
+else:
+    raise AssertionError("no ImportError")
+"""
+    run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+
+
 def test_maesolvers_fem_has_no_other_names():
     import maesolvers.fem
 

@@ -9,7 +9,9 @@ degree 1 or 2 on it; :func:`poisson` solves the Poisson equation, the start
 of a Monge-Ampere iteration; and :func:`solution` turns a finite-element
 function into the :class:`~maesolvers.core.solver.Solution` a solver's
 ``finalize`` returns, with the mesh vertices as the result's nodes and
-:func:`interpolant` as its ``u``.
+:func:`interpolant` as its ``u``. :func:`argyris_basis` puts the Argyris
+elements, ``C^1`` and of degree 5, on a mesh of triangles, and
+:func:`argyris_solution` turns an Argyris function into a ``Solution``.
 
 The methods built on it: :class:`TwoScale`, the two-scale scheme of Nochetto,
 Ntogkas and Zhang (2019) on P1 elements, and :class:`FETwoScale`, its preset
@@ -17,8 +19,11 @@ under Newton (:mod:`maesolvers.fem.two_scale`);
 :mod:`maesolvers.fem.dean_glowinski`, the mixed P1 approximation of
 Dean-Glowinski 2006 (:class:`MixedP1`) with its two iterations,
 :class:`AugmentedLagrangian` and :class:`LeastSquaresSplitting`, and their
-presets :class:`FEAugmentedLagrangian` and :class:`FELeastSquares`; and the
-C0 interior penalty method of Brenner-Gudi-Neilan-Sung 2011
+presets :class:`FEAugmentedLagrangian` and :class:`FELeastSquares`;
+:class:`FEVanishingMoment`, the vanishing moment method of Feng-Neilan 2011,
+the scheme :class:`ArgyrisMoment` under the iteration
+:class:`MomentContinuation` (:mod:`maesolvers.fem.moment`); and the C0
+interior penalty method of Brenner-Gudi-Neilan-Sung 2011
 (:mod:`maesolvers.fem.c0ip`): the scheme :class:`C0IP`, the iteration
 :class:`MomentNewton` and the preset :class:`FEC0IP`.
 
@@ -44,6 +49,7 @@ from maesolvers.fem.dean_glowinski import (
 from maesolvers.fem.two_scale import FETwoScale, TwoScale
 
 if TYPE_CHECKING:
+    from maesolvers.fem.argyris import argyris_basis, argyris_solution
     from maesolvers.fem.functions import interpolant, solution
     from maesolvers.fem.linear import poisson
     from maesolvers.fem.meshes import box_mesh, disk_mesh, domain_mesh, lagrange_basis
@@ -51,14 +57,19 @@ if TYPE_CHECKING:
 __all__ = [
     "C0IP",
     "FEC0IP",
+    "ArgyrisMoment",
     "AugmentedLagrangian",
     "FEAugmentedLagrangian",
     "FELeastSquares",
     "FETwoScale",
+    "FEVanishingMoment",
     "LeastSquaresSplitting",
     "MixedP1",
+    "MomentContinuation",
     "MomentNewton",
     "TwoScale",
+    "argyris_basis",
+    "argyris_solution",
     "box_mesh",
     "disk_mesh",
     "domain_mesh",
@@ -76,6 +87,8 @@ _MODULES = {
     "interpolant": "functions",
     "solution": "functions",
     "poisson": "linear",
+    "argyris_basis": "argyris",
+    "argyris_solution": "argyris",
 }
 """The module of each public name, imported on first use."""
 
@@ -84,6 +97,13 @@ HINT = (
     '"maesolvers[fem] @ git+https://github.com/jczhang02/maesolvers"'
 )
 """The message of the ImportError raised without the ``fem`` extra."""
+
+# The methods import without scikit-fem; HINT is defined before them, which use it.
+from maesolvers.fem.moment import (  # noqa: E402
+    ArgyrisMoment,
+    FEVanishingMoment,
+    MomentContinuation,
+)
 
 
 def __getattr__(name: str) -> Any:

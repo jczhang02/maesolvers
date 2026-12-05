@@ -60,11 +60,13 @@ __all__ = [
     "T22",
     "T23",
     "T24",
+    "T25",
     "T26",
     "T27",
     "T28",
     "T32",
     "T33",
+    "T34",
     "T35",
     "T39",
     "T40",
@@ -75,6 +77,7 @@ __all__ = [
     "T3c",
     "T20c",
     "T26b",
+    "T34b",
 ]
 
 # Pure numerical kernels on float points of shape (..., d), values of shape (...).
@@ -371,6 +374,17 @@ def _t24_f(x: np.ndarray) -> np.ndarray:
     return _T24_DELTA**2 / (_T24_DELTA**2 + _r2(x, (0.5, 0.5))) ** 2
 
 
+# T25: u = x^4 + y^2, a quartic, so in the Argyris space; f = 24 x^2 vanishes on x = 0.
+
+
+def _t25_exact(x: np.ndarray) -> np.ndarray:
+    return x[..., 0] ** 4 + x[..., 1] ** 2
+
+
+def _t25_f(x: np.ndarray) -> np.ndarray:
+    return 24.0 * x[..., 0] ** 2
+
+
 # T26, T26b: u = 20 exp(x^6/6 + y), so with phi = x^6/6 + y, D^2 u =
 # u (grad phi grad phi^T + D^2 phi), grad phi = (x^5, 1), D^2 phi = diag(5 x^4, 0),
 # and det D^2 u = u^2 5 x^4 = 2000 x^4 exp(x^6/3 + 2 y), which vanishes on x = 0.
@@ -413,6 +427,32 @@ def _t28_exact(x: np.ndarray) -> np.ndarray:
 def _t28_f(x: np.ndarray) -> np.ndarray:
     with np.errstate(divide="ignore"):
         return _r2(x) ** -0.75 / 16.0
+
+
+# T34, T34b: Oliker-Prussner 1988, Appendix B, on the regular hexagon with its
+# corners on the unit circle at the angles k pi / 3.
+
+_HEXAGON = ConvexPolygon(
+    tuple(
+        (float(np.cos(k * np.pi / 3.0)), float(np.sin(k * np.pi / 3.0)))
+        for k in range(6)
+    )
+)
+
+
+def _t34_exact(x: np.ndarray) -> np.ndarray:
+    return _r2(x)
+
+
+def _t34b_exact(x: np.ndarray) -> np.ndarray:
+    return np.tan(_r2(x))
+
+
+def _t34b_f(x: np.ndarray) -> np.ndarray:
+    # u = tan s, s = r^2: u_r / r = 2 sec^2 s and u_rr = 2 sec^2 s (1 + 4 s tan s).
+    s = _r2(x)
+    secant2 = 1.0 / np.cos(s) ** 2
+    return 4.0 * secant2**2 * (1.0 + 4.0 * s * np.tan(s))
 
 
 # T35: Awanou 2015, Test 3, u = exp(|x|^2 / 3) on (0, 1)^3. The Hessian
@@ -681,6 +721,17 @@ T24 = _dirichlet(
     "the shared test-set specification does not define it yet.",
 )
 
+T25 = _dirichlet(
+    "T25",
+    _unit_box(2),
+    _t25_f,
+    _t25_exact,
+    "u = x^4 + y^2 on (0, 1)^2, f = 24 x^2, which vanishes on the side x = 0, "
+    "where u_xx = 0 (Feng-Neilan 2011, Tests 1b and 3a). A polynomial of "
+    "degree 4, so in the space of the Argyris elements. From the survey; the "
+    "shared test-set specification does not define it yet.",
+)
+
 T26 = _dirichlet(
     "T26",
     _unit_box(2),
@@ -748,6 +799,29 @@ T33 = _power_solution(
     "but less than T3's, so u is in W^(2,p) for p < 6 (Dean-Glowinski 2006, "
     "Table 8, the fourth least-squares test). From the survey; the shared "
     "test-set specification does not define it yet.",
+)
+
+T34 = _dirichlet(
+    "T34",
+    _HEXAGON,
+    _const(4.0, 2),
+    _t34_exact,
+    "u = x^2 + y^2, f = 4, on the regular hexagon with its corners on the unit "
+    "circle at the angles k pi / 3 (Oliker-Prussner 1988, Appendix B, Examples "
+    "1 and 3, on the hexagonal meshes of its Figs. 1 and 2). Not in the shared "
+    "test-set specification yet: the id is the survey's, which gives T34 "
+    "both this u and tan(x^2 + y^2), here T34b.",
+)
+
+T34b = _dirichlet(
+    "T34b",
+    _HEXAGON,
+    _t34b_f,
+    _t34b_exact,
+    "u = tan(x^2 + y^2), f = 4 sec^4(r^2) (1 + 4 r^2 tan r^2), r^2 = x^2 + y^2, "
+    "on the hexagon of T34 (Oliker-Prussner 1988, Appendix B, Examples 2 "
+    "and 4). The second solution the survey files under T34; not in the "
+    "shared test-set specification yet.",
 )
 
 T35 = _dirichlet(
@@ -819,12 +893,15 @@ CATALOGUE: Mapping[str, Problem] = MappingProxyType(
             T22,
             T23,
             T24,
+            T25,
             T26,
             T26b,
             T27,
             T28,
             T32,
             T33,
+            T34,
+            T34b,
             T35,
             T39,
             T40,
