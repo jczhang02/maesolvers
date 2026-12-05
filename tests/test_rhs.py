@@ -56,14 +56,14 @@ from maesolvers.classical.schemes import (
 from maesolvers.core import EQUATION_FORMS, equation_forms, f_of_x
 from maesolvers.metrics import evaluate, gradient_fd
 
-FIXTURES = [CURVATURE, CURVATURE_T2, CAP, MIXED_SQUARE, MIXED_DISK, MIXED_ELLIPSE]
+# MIXED_ELLIPSE has MIXED_DISK's solution and F; only the order test uses it.
+FIXTURES = [CURVATURE, CURVATURE_T2, CAP, MIXED_SQUARE, MIXED_DISK]
 RADIUS = {
     "rhs2": 2.0,
     "rhs2-T2": np.sqrt(2.0),
     "rhs3": 1.0,
     "rhs-mixed-square": 2.0,
     "rhs-mixed-disk": 1.0,
-    "rhs-mixed-ellipse": 1.0,
 }
 
 # The test problems
