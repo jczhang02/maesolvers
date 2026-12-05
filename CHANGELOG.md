@@ -85,6 +85,8 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ### Documentation
 
+- ADRs 0001, 0004, 0006, 0008 and 0009 gain a dated addendum (December 2026) for what #106, #107 and #109 added; no decision text changes.
+  0001: the MA-LBR paper's $n \times n$ grid fits $n + 1$ cells per side, $h = 1/(n + 1)$, which the paper does not state; 0004: the part slots of `SplittingSolver` (`projection`, `start`, `resampler`, and the optimizer `pretrain`); 0006: the third CI job, with the `fem` extra alone; 0008: training in stages on the shared loop, through the keyword arguments of `train` and its `refresh` hook; 0009: `Projection` declares equation forms, and a `SplittingSolver` handles those its loss, its projection and its start all declare.
 - ADR 0009 extends the `Problem` of ADR 0007: `Transport` will take a target density $g$ and `Problem.f` a right-hand side $F(x, u, \nabla u)$, and every solver refuses the equation forms it does not declare.
   #97 tracks the implementation in four parts (#98 to #101), of which #98, the target density and the forms gate, and #100, the right-hand side $F(x, u, \nabla u)$, are in (Added, above), and #102 the metrics for problems without an exact solution.
   The glossary gains equation form and target density, and its mass balance integrates the target density.
