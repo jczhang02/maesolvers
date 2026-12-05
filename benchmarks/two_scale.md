@@ -124,7 +124,7 @@ T2's gradient blows up at the corner $(1, 1)$, where $f$ is infinite.
 The variant $\delta = (\sqrt 2 h)^{1/2}$, $19$% longer than $h^{1/2}$, gives the same max error to four digits at every $h$: the largest error sits at vertices next to the corner, whose $\rho \delta$ is their distance to the boundary, whatever $\delta$ is.
 Over the shared grid, through the P1 function, the error is $9.08 \times 10^{-2}$ at $h = 2^{-5}$, eleven times the printed $8.3 \times 10^{-3}$, from the corner cell, where the P1 interpolant cannot follow $u$; so the paper's "$L^\infty$-error" fits the vertices, and the CSV compares those.
 Our errors are $1.35$ to $1.70$ times the printed ones and fall more slowly, at orders $0.53$ to $0.61$ against $0.60$ to $0.73$; we have no explanation from the paper, which evaluates $f$ at the vertices as we do and treats T2 with the constants of T1.
-On T1 the same variant changes the errors by $-4$% to $9$% (ratios $1.02$ to $1.24$), so the unprinted constant of $h^{1/2}$ does not account for T1's ratio of $1.30$ at $h = 2^{-5}$ either.
+On T1 the same variant changes the errors by $-4$% to $9$% (ratios $1.02$ to $1.24$), so the constant of $h^{1/2}$ does not account for T1's ratio of $1.30$ at $h = 2^{-5}$ either.
 
 ### Finding 4: the Newton steps are not comparable
 

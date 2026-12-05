@@ -246,7 +246,7 @@ def main() -> None:
     parser.add_argument(
         "--variants",
         action="store_true",
-        help="also the variants of the unprinted constants",
+        help="also the variants of the constants",
     )
     parser.add_argument("--out", type=Path, default=HERE / "two_scale.csv")
     args = parser.parse_args()

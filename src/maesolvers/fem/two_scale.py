@@ -832,7 +832,8 @@ class FETwoScale(_TwoScalePreset, Newton):
     paper's semi-smooth Newton method with its generalised Jacobian, from
     the P1 solution of ``laplace u = 2 sqrt(f)``. By default
     ``delta = h^(1/2)`` and ``theta = (pi / 2) (sqrt(2) h)^(1/2)``, the
-    paper's choice for its smooth example (``docs/methods/two_scale.md``).
+    paper's rates for its smooth example, with the constant of ``theta``
+    that gives its printed number of points (``docs/methods/two_scale.md``).
     Needs the ``fem`` extra to solve.
 
     Parameters
