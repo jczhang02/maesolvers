@@ -321,7 +321,7 @@ def test_notes_name_the_presets_that_ran_on_a_gpu_and_how():
     notes = comparison.notes(comparison.group(_mixed()))
     assert notes[3] == (
         "Every run took $1$ CPU thread and ran on the device `cpu`, except those of "
-        "`PenaltyMLP`, which ran on the device `cuda`, an NVIDIA A100-SXM4-40GB, "
+        "`PenaltyMLP`, which ran on the device `cuda` (NVIDIA A100-SXM4-40GB), "
         "$10$ runs at a time on one GPU; CPU: Some CPU."
     )
     assert notes[4] == (
@@ -340,10 +340,10 @@ def test_notes_list_every_device_beside_the_cpu():
     notes = comparison.notes(comparison.group(rows))
     assert notes[3] == (
         "Every run took $1$ CPU thread and ran on the device `cpu`, except those of "
-        "`FDPoisson`, which ran on the device `cuda`, an NVIDIA A100-SXM4-40GB, "
+        "`FDPoisson`, which ran on the device `cuda` (NVIDIA A100-SXM4-40GB), "
         "$1$ run at a time on one GPU, those of `FDMonotone`, which ran on the device "
-        "`mps` and those of `PenaltyMLP`, which ran on the device `cuda`, an NVIDIA "
-        "A100-SXM4-40GB, $10$ runs at a time on one GPU; CPU: Some CPU."
+        "`mps` and those of `PenaltyMLP`, which ran on the device `cuda` (NVIDIA "
+        "A100-SXM4-40GB), $10$ runs at a time on one GPU; CPU: Some CPU."
     )
     assert notes[4] == (
         "The times of `FDPoisson` and `PenaltyMLP` are times on a GPU, not comparable "

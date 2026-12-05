@@ -386,14 +386,13 @@ def _device(device: str, gpu: str, shared: str) -> str:
     """Where a preset's runs trained, as the notes name it.
 
     ``the device `cpu``` for the CPU; for a GPU also its model and how many
-    runs shared it: ``the device `cuda`, an NVIDIA A100-SXM4-40GB, $10$ runs
-    at a time on one GPU``.
+    runs shared it: ``the device `cuda` (NVIDIA A100-SXM4-40GB), $10$ runs at
+    a time on one GPU``.
     """
     if not gpu:
         return f"the device `{device}`"
-    article = "an" if gpu[0].upper() in "AEIOU" else "a"
     runs = f"{math_span(shared)} {'run' if shared == '1' else 'runs'} at a time"
-    return f"the device `{device}`, {article} {gpu}, {runs} on one GPU"
+    return f"the device `{device}` ({gpu}), {runs} on one GPU"
 
 
 def _devices(runs: Sequence[Mapping[str, str]]) -> list[str]:
@@ -439,6 +438,7 @@ def _devices(runs: Sequence[Mapping[str, str]]) -> list[str]:
 def notes(groups: Mapping[tuple[str, str], Sequence[Mapping[str, str]]]) -> list[str]:
     """The notes under the tables, each derived from the rows it describes."""
     runs = [r for rows in groups.values() for r in rows if r["status"] != "unsupported"]
+    devices = _devices(runs)
     classical = [r for r in runs if not r["seed"]]
     seeds = sorted({int(r["seed"]) for r in runs if r["seed"]})
     steps: dict[str, list[str]] = {}
@@ -469,7 +469,7 @@ def notes(groups: Mapping[tuple[str, str], Sequence[Mapping[str, str]]]) -> list
         "error (ADR 0007).",
         "The non-convex fraction and the time of a neural cell are medians over the "
         "seeds that did not fail.",
-        *_devices(runs),
+        *devices,
         "A cell with a reason marks a preset that does not support the problem: "
         + "; ".join(f"{_quoted(r)} on {_listing(p)}" for r, p in reasons.items())
         + ".",
