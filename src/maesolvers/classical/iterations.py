@@ -20,9 +20,9 @@ The same scheme under two iterations can reach different discrete solutions
 
 import dataclasses
 import warnings
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, ClassVar, Literal, Protocol, cast
+from typing import Any, ClassVar, Protocol, cast
 
 import numpy as np
 import scipy.sparse as sp
@@ -30,7 +30,7 @@ from scipy.sparse.linalg import LinearOperator, bicgstab, spilu, spsolve
 
 from maesolvers.classical._linear import solve_m_matrix
 from maesolvers.classical.schemes import Scheme
-from maesolvers.core._params import boolean, positive
+from maesolvers.core._params import boolean, integer, positive
 from maesolvers.core.callbacks import Callback
 from maesolvers.core.problem import Problem
 from maesolvers.core.solver import IterativeSolver, Solution, Trace, check_part
@@ -864,10 +864,7 @@ class Howard(SchemeIteration):
 class _SweepScheme(Protocol):
     """The scheme methods :class:`NodalSweep` calls."""
 
-    def rhs(self, grid: Any) -> np.ndarray: ...
     def initial(self, grid: Any) -> np.ndarray: ...
-    def envelope(self, grid: Any, v: np.ndarray) -> np.ndarray: ...
-    def solve_laplace(self, grid: Any, rhs: np.ndarray) -> np.ndarray: ...
     def sweep(self, grid: Any, v: np.ndarray) -> np.ndarray: ...
     def strict(self, grid: Any, v: np.ndarray) -> np.ndarray: ...
 
@@ -889,14 +886,12 @@ class NodalSweep(SchemeIteration):
     interior node with a positive mass is a corner of the envelope with a
     positive measure, where the measure's Jacobian is invertible (Lemma
     4.3): there the paper's second algorithm hands over to Newton's
-    method, ``Newton(scheme=s, start=NodalSweep(scheme=s,
-    until_strict=True))``. The run counts as converged then.
+    method (:class:`SweepNewton`). The run counts as converged then.
 
     Parameters
     ----------
     scheme
-        A scheme with ``rhs(grid)``, ``initial(grid)``, ``envelope(grid,
-        v)``, ``solve_laplace(grid, rhs)``, ``sweep(grid, v)`` and
+        A scheme with ``initial(grid)``, ``sweep(grid, v)`` and
         ``strict(grid, v)``.
     max_iter
         Most runs.
@@ -904,40 +899,20 @@ class NodalSweep(SchemeIteration):
         Stop when a run changes no unknown by more than ``tol``.
     until_strict
         Also stop, converged, once ``strict`` holds at every unknown.
-    guess
-        The first unknowns: ``"boundary"``, the scheme's ``initial``, the
-        paper's start; or ``"laplace"``, the ``envelope`` of the solution of
-        ``laplace u = 2 sqrt(f)``, :class:`Newton`'s start, lowered onto its
-        convex envelope. A sweep never raises a node, so from ``"laplace"``,
-        where some measures can exceed their masses, the runs need not reach
-        the discrete solution: that start is for a hand-over to Newton with
-        ``until_strict``, where they stop as soon as every node is strict.
     """
 
     measure: ClassVar[str] = "update"
-    requires: ClassVar[tuple[str, ...]] = (
-        "rhs",
-        "initial",
-        "envelope",
-        "solve_laplace",
-        "sweep",
-        "strict",
-    )
+    requires: ClassVar[tuple[str, ...]] = ("initial", "sweep", "strict")
 
     max_iter: int = 10_000
     tol: float = 1e-10
     until_strict: bool = False
-    guess: Literal["boundary", "laplace"] = "boundary"
 
     def __post_init__(self) -> None:
         super().__post_init__()
         object.__setattr__(
             self, "until_strict", boolean("until_strict", self.until_strict)
         )
-        if self.guess not in ("boundary", "laplace"):
-            raise ValueError(
-                f"guess must be 'boundary' or 'laplace', got {self.guess!r}"
-            )
 
     @property
     def _scheme(self) -> _SweepScheme:
@@ -945,7 +920,7 @@ class NodalSweep(SchemeIteration):
         return cast(_SweepScheme, self.scheme)
 
     def initial_guess(self, problem: Problem, context: Any) -> np.ndarray:
-        """Return the first unknowns that ``guess`` names.
+        """Return the scheme's ``initial`` unknowns, the envelope of the boundary data.
 
         Parameters
         ----------
@@ -958,10 +933,7 @@ class NodalSweep(SchemeIteration):
         -------
         numpy.ndarray
         """
-        if self.guess == "boundary":
-            return self._scheme.initial(context)
-        start = _convex_start(self._scheme, problem, context)
-        return self._scheme.envelope(context, start)
+        return self._scheme.initial(context)
 
     def step(
         self, problem: Problem, context: Any, iterate: np.ndarray
@@ -1045,3 +1017,138 @@ class NodalSweep(SchemeIteration):
         return Trace(
             iterate, len(history), converged, tuple(history), {"strict": strict}
         )
+
+
+class _Offset(Callback):
+    """Forward ``on_step_end`` to the callbacks with the step numbers shifted."""
+
+    def __init__(self, callbacks: Sequence[Callback], offset: int) -> None:
+        self.callbacks = callbacks
+        self.offset = offset
+
+    def on_step_end(self, solver: Any, step: int, metrics: Mapping[str, float]) -> None:
+        """Pass the step on, ``offset`` later.
+
+        Parameters
+        ----------
+        solver
+            The solver.
+        step
+            The step within the current round.
+        metrics
+            The step's metrics.
+        """
+        for callback in self.callbacks:
+            callback.on_step_end(solver, step + self.offset, metrics)
+
+
+class _EnvelopeScheme(Protocol):
+    """The scheme method :class:`SweepNewton` calls besides :class:`Newton`'s."""
+
+    def envelope(self, grid: Any, v: np.ndarray) -> np.ndarray: ...
+
+
+@dataclass(frozen=True, kw_only=True)
+class SweepNewton(Newton):
+    """Newton's method with runs of local solves where it fails, after Oliker and Prussner (1988).
+
+    The paper's second algorithm (Appendix A, ``main``) attempts Newton's
+    method once every value lies on the envelope and, when it fails,
+    repeats the runs of the first algorithm a predetermined number of times
+    before it attempts Newton again. This iteration takes :class:`Newton`'s
+    steps from its start (the Poisson start, or ``start``), whose envelope
+    is on that surface at once; if they stop unconverged, after
+    ``max_iter`` steps or where the line search finds no decrease, it
+    lowers the last iterate onto its envelope (the scheme's ``envelope``),
+    runs :class:`NodalSweep` from there until every unknown is strict (the
+    scheme's ``strict``, where the measure's Jacobian is invertible, Lemma
+    4.3) or for ``sweeps`` runs, and takes Newton's steps again, at most
+    ``fallbacks`` times.
+
+    Parameters
+    ----------
+    scheme
+        A scheme with Newton's ``residual``, ``jacobian`` and
+        ``solve_laplace``, and ``initial``, ``envelope``, ``sweep`` and
+        ``strict``, such as
+        :class:`~maesolvers.classical.oliker_prussner.OlikerPrussner`.
+    max_iter
+        Most Newton steps in each round.
+    tol
+        Stop when ``max |residual| <= tol * max(1, max |f|)``.
+    start
+        As in :class:`Newton`.
+    sweeps
+        Most runs of local solves in a fallback.
+    fallbacks
+        Most fallbacks; 0 for :class:`Newton` alone.
+
+    Notes
+    -----
+    ``Result.info["iterations"]`` and ``history`` count the Newton steps of
+    every round; ``info["newton_rounds"]`` lists the steps of each round and
+    ``info["fallback_sweeps"]`` the runs of each fallback.
+    """
+
+    requires: ClassVar[tuple[str, ...]] = (
+        "residual",
+        "jacobian",
+        "solve_laplace",
+        "initial",
+        "envelope",
+        "sweep",
+        "strict",
+    )
+
+    max_iter: int = 100
+    sweeps: int = 500
+    fallbacks: int = 1
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        object.__setattr__(self, "sweeps", integer("sweeps", self.sweeps, 1))
+        object.__setattr__(self, "fallbacks", integer("fallbacks", self.fallbacks, 0))
+
+    def run_from(
+        self,
+        problem: Problem,
+        context: Any,
+        callbacks: Sequence[Callback],
+        iterate: np.ndarray,
+    ) -> Trace[np.ndarray]:
+        """Take Newton's steps from ``iterate``, with a fallback to runs where they fail.
+
+        Parameters
+        ----------
+        problem
+            The problem.
+        context
+            The scheme's grid.
+        callbacks
+            Each gets ``on_step_end`` with ``{"residual": value}`` after every
+            Newton step, numbered across the rounds; none sees the runs.
+        iterate
+            The first unknowns.
+
+        Returns
+        -------
+        Trace
+            Its ``info`` holds ``newton_rounds`` and ``fallback_sweeps``.
+        """
+        trace = super().run_from(problem, context, callbacks, iterate)
+        history = list(trace.history)
+        rounds = [trace.iterations]
+        swept: list[int] = []
+        while not trace.converged and len(swept) < self.fallbacks:
+            runs = NodalSweep(
+                scheme=self.scheme, max_iter=self.sweeps, until_strict=True
+            )
+            lowered = cast(_EnvelopeScheme, self.scheme).envelope(context, trace.state)
+            begun = runs.run_from(problem, context, (), lowered)
+            swept.append(begun.iterations)
+            offset = (_Offset(callbacks, len(history)),) if callbacks else ()
+            trace = super().run_from(problem, context, offset, begun.state)
+            history += trace.history
+            rounds.append(trace.iterations)
+        info = {"newton_rounds": tuple(rounds), "fallback_sweeps": tuple(swept)}
+        return Trace(trace.state, len(history), trace.converged, tuple(history), info)

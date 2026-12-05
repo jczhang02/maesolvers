@@ -23,8 +23,9 @@ Appendix A). The node sets are :func:`lattice_nodes` and
 :func:`ring_nodes`. :class:`OlikerPrussner` composes them into a
 :class:`~maesolvers.classical.schemes.Scheme`; the iterations
 :class:`~maesolvers.classical.iterations.Newton`,
-:class:`~maesolvers.classical.iterations.NodalSweep` and
-:class:`~maesolvers.classical.iterations.SweepNewton` solve it.
+:class:`~maesolvers.classical.iterations.NodalSweep` (the first algorithm)
+and :class:`~maesolvers.classical.iterations.SweepNewton` (Newton with the
+runs as a fallback, after the second) solve it.
 Everything here needs numpy and scipy only.
 """
 

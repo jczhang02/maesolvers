@@ -17,8 +17,9 @@ semi-Lagrangian scheme :class:`SemiLagrangian` under Howard's algorithm
 of Benamou-Collino-Mirebeau 2016 under :class:`Newton`, its stencil refined
 by lattice basis reduction, and :class:`OlikerPrussnerNewton` for the
 geometric discretisation :class:`OlikerPrussner` of Oliker-Prussner 1988,
-the measure of the subdifferential at unstructured nodes, under the runs of
-local solves :class:`NodalSweep` and :class:`Newton`. A new scheme
+the measure of the subdifferential at unstructured nodes, under
+:class:`SweepNewton`, Newton's method that falls back on the runs of local
+solves :class:`NodalSweep`. A new scheme
 subclasses :class:`Scheme`, a new iteration :class:`SchemeIteration`;
 :class:`BoxGrid` is the grid of ``n`` cells per
 side over a box in any dimension, with its operators in
@@ -36,6 +37,7 @@ from maesolvers.classical.iterations import (
     PoissonIteration,
     PolicyIteration,
     SchemeIteration,
+    SweepNewton,
 )
 from maesolvers.classical.malbr import MALBR
 from maesolvers.classical.mixed import MixedHJB
@@ -91,4 +93,5 @@ __all__ = [
     "SemiLagrangian",
     "Standard9",
     "StandardBox",
+    "SweepNewton",
 ]

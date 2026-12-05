@@ -72,6 +72,7 @@ from maesolvers.classical import (
     SemiLagrangian,
     Standard9,
     StandardBox,
+    SweepNewton,
 )
 from maesolvers.config import from_config
 from maesolvers.core import (
@@ -211,6 +212,7 @@ __all__ = [
     "SplittingSolver",
     "Standard9",
     "StandardBox",
+    "SweepNewton",
     "Switch",
     "T1b",
     "T2b",

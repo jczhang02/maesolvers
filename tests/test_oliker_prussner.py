@@ -18,6 +18,7 @@ from maesolvers import (
     T20,
     T34,
     Box,
+    Callback,
     ConvexPolygon,
     Dirichlet,
     Disk,
@@ -26,6 +27,7 @@ from maesolvers import (
     OlikerPrussner,
     OlikerPrussnerNewton,
     Problem,
+    SweepNewton,
     T34b,
     UnsupportedProblemError,
 )
@@ -223,6 +225,21 @@ def test_one_sweep_solves_a_single_unknown():
     assert subgradient_measure(nodes, new, boundary)[4] == pytest.approx(0.8, rel=1e-12)
     np.testing.assert_array_equal(new[:4], values[:4])
     assert new[4] < 0.0
+
+
+def test_one_sweep_solves_a_node_on_a_fold():
+    """Section 2.4, type (2): on the edge between two faces, the corners of both."""
+    nodes = np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], [0.5, 0.5]])
+    boundary = np.array([True, True, True, True, False])
+    values = np.abs(nodes[:, 0] - nodes[:, 1])  # |x - y|: the centre on its fold
+    # lowered by d, the four faces have gradients (1, -1 - 2d), (1 + 2d, -1),
+    # (-1, 1 + 2d) and (-1 - 2d, 1): a measure of 8 d (1 + d)
+    mu = np.array([0.0, 0.0, 0.0, 0.0, 8.0 * 0.1 * 1.1])
+    new = sweep(nodes, values, boundary, mu)
+    assert new[4] == pytest.approx(-0.1, rel=1e-12)
+    assert subgradient_measure(nodes, new, boundary)[4] == pytest.approx(
+        0.88, rel=1e-12
+    )
 
 
 def test_a_sweep_drops_a_neighbour_that_leaves_the_hull():
@@ -439,26 +456,64 @@ def test_nodal_sweep_stops_when_every_node_is_strict():
     assert not short.info["converged"] and not short.info["strict"]
 
 
-def test_nodal_sweep_starts_where_guess_says():
+class _Steps(Callback):
+    def __init__(self) -> None:
+        self.steps: list[int] = []
+
+    def on_step_end(self, solver, step, metrics) -> None:
+        self.steps.append(step)
+
+
+def test_sweep_newton_falls_back_on_runs_where_newton_stops():
+    """Two steps cannot converge on T1 from the Poisson start: one fallback, then two more."""
+    scheme = OlikerPrussner(n=8)
+    steps = _Steps()
+    result = SweepNewton(scheme=scheme, max_iter=2).solve(T1, callbacks=[steps])
+    assert result.info["newton_rounds"] == (2, 2)
+    assert len(result.info["fallback_sweeps"]) == 1
+    assert result.info["fallback_sweeps"][0] >= 1
+    assert result.info["iterations"] == 4 and len(result.info["history"]) == 4
+    assert steps.steps == [1, 2, 3, 4]
+    alone = SweepNewton(scheme=scheme, max_iter=2, fallbacks=0).solve(T1)
+    assert alone.info["newton_rounds"] == (2,) and alone.info["fallback_sweeps"] == ()
+    assert not alone.info["converged"]
+
+
+def test_sweep_newton_starts_the_fallback_from_the_envelope_of_the_last_iterate():
     scheme = OlikerPrussner(n=8)
     grid = scheme.discretize(T2)
-    boundary = NodalSweep(scheme=scheme).initial_guess(T2, grid)
-    np.testing.assert_array_equal(boundary, scheme.initial(grid))
-    laplace = NodalSweep(scheme=scheme, guess="laplace").initial_guess(T2, grid)
-    poisson = scheme.solve_laplace(grid, 2.0 * np.sqrt(grid.f))
-    np.testing.assert_array_equal(laplace, scheme.envelope(grid, poisson))
-    with pytest.raises(ValueError, match="guess"):
-        NodalSweep(scheme=scheme, guess="zero")  # ty: ignore[invalid-argument-type]
+    iterate = scheme.solve_laplace(grid, 2.0 * np.sqrt(grid.f))
+    iterate[len(iterate) // 2] += 1.0  # far above the envelope
+    solver = SweepNewton(scheme=scheme, max_iter=1, sweeps=1)
+    trace = solver.run_from(T2, grid, (), iterate)
+    first = Newton(scheme=scheme, max_iter=1).run_from(T2, grid, (), iterate)
+    runs = NodalSweep(scheme=scheme, max_iter=1, until_strict=True)
+    swept = runs.run_from(T2, grid, (), scheme.envelope(grid, first.state))
+    second = Newton(scheme=scheme, max_iter=1).run_from(T2, grid, (), swept.state)
+    np.testing.assert_array_equal(trace.state, second.state)
+    assert trace.info["fallback_sweeps"] == (1,)
 
 
-def test_the_preset_is_newton_after_sweeps_from_the_laplace_envelope():
+def test_a_converged_newton_takes_no_fallback():
+    result = SweepNewton(scheme=OlikerPrussner(n=8)).solve(T1)
+    assert result.info["converged"]
+    assert result.info["fallback_sweeps"] == ()
+    assert result.info["newton_rounds"] == (result.info["iterations"],)
+
+
+def test_sweep_newton_checks_its_parameters():
+    with pytest.raises(ValueError, match="sweeps"):
+        SweepNewton(scheme=OlikerPrussner(n=4), sweeps=0)
+    with pytest.raises(ValueError, match="fallbacks"):
+        SweepNewton(scheme=OlikerPrussner(n=4), fallbacks=-1)
+
+
+def test_the_preset_is_sweep_newton_on_the_scheme():
     preset = OlikerPrussnerNewton(n=8, sweeps=7, jacobian_floor=1e-2)
     assert SOLVERS["OlikerPrussnerNewton"] is OlikerPrussnerNewton
+    assert isinstance(preset, SweepNewton) and preset.start is None
     assert preset.scheme == OlikerPrussner(n=8, jacobian_floor=1e-2)
-    assert preset.start == NodalSweep(
-        scheme=preset.scheme, max_iter=7, until_strict=True, guess="laplace"
-    )
-    assert preset.max_iter == 100
+    assert (preset.max_iter, preset.sweeps, preset.fallbacks) == (100, 7, 1)
     assert not preset.supports(T12) and not preset.supports(T9)
 
 
