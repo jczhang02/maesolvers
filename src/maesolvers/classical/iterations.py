@@ -1093,7 +1093,13 @@ class SweepNewton(Newton):
     ``Result.info["iterations"]`` and ``history`` count the Newton steps of
     every round; ``info["newton_rounds"]`` lists the steps of each round and
     ``info["fallback_sweeps"]`` the runs of each fallback.
+
+    It declares no equation form beyond ``f(x)`` (ADR 0009), unlike
+    :class:`Newton`: the runs of :class:`NodalSweep` match the masses of
+    ``f(x)`` and handle no other form.
     """
+
+    forms = frozenset()
 
     requires: ClassVar[tuple[str, ...]] = (
         "residual",

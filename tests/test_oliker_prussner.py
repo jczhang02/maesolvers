@@ -41,6 +41,7 @@ from maesolvers.classical.oliker_prussner import (
     subgradient_measure,
     sweep,
 )
+from maesolvers.core.problem import f_of_x
 from maesolvers.metrics import evaluate
 
 
@@ -398,7 +399,7 @@ def test_the_default_masses_are_f_times_the_voronoi_cell():
     grid = scheme.discretize(T1)
     np.testing.assert_allclose(grid.cells, 1.0 / 36.0, rtol=1e-12)
     np.testing.assert_allclose(grid.masses, grid.f / 36.0, rtol=1e-12)
-    np.testing.assert_allclose(grid.f, T1.f(grid.nodes[grid.unknown]))
+    np.testing.assert_allclose(grid.f, f_of_x(T1)(grid.nodes[grid.unknown]))
 
 
 def test_the_residual_and_its_jacobian():
@@ -557,6 +558,12 @@ def test_a_converged_newton_takes_no_fallback():
     assert result.info["converged"]
     assert result.info["fallback_sweeps"] == ()
     assert result.info["newton_rounds"] == (result.info["iterations"],)
+
+
+def test_sweep_newton_declares_no_form_beyond_f_of_x():
+    # Newton declares rhs_u and rhs_gradient; the runs of the fallback do not.
+    assert SweepNewton.forms == frozenset()
+    assert OlikerPrussnerNewton(n=4).handled_forms() == frozenset()
 
 
 def test_sweep_newton_checks_its_parameters():

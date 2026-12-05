@@ -46,7 +46,7 @@ from maesolvers.classical.schemes import Scheme
 from maesolvers.core._params import floats, integer, nonnegative, points
 from maesolvers.core.boundary import Dirichlet
 from maesolvers.core.domains import Box, ConvexPolygon, Disk, Field
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import Problem, f_of_x
 from maesolvers.core.solver import Solution, UnsupportedProblemError
 
 _LOWER = 1e-12
@@ -1110,7 +1110,7 @@ class OlikerPrussner(Scheme):
         assert isinstance(problem.boundary, Dirichlet)  # supports guarantees it
         x, b = self.nodes(problem)
         unknown = np.flatnonzero(~b)
-        f = np.asarray(problem.f(x[unknown]), dtype=float)
+        f = np.asarray(f_of_x(problem)(x[unknown]), dtype=float)
         if not np.all(np.isfinite(f)) or np.any(f < 0.0):
             raise ValueError(
                 f"OlikerPrussner needs a finite f >= 0 at the interior nodes, and "
