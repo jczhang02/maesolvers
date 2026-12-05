@@ -315,6 +315,8 @@ def test_the_solution_carries_the_vertex_values_and_hessians():
     grid = space.discretize(problem)
     v = space.solve_linear(grid, np.full(grid.f.shape, 2.0))
     solution = space.solution(grid, v)
+    assert solution.nodes is not None and solution.values is not None
+    assert solution.node_hessian is not None
     assert np.allclose(solution.nodes, grid.vertices)
     assert np.allclose(solution.values, u.g(grid.vertices))
     assert np.allclose(solution.node_hessian, [[1.0, 1.0], [1.0, 1.0]])
@@ -576,6 +578,7 @@ def test_the_preset_refuses_what_its_space_does_not_support():
 
 
 def test_the_preset_from_a_config():
+    pytest.importorskip("jsonargparse")
     solver = from_config(
         {
             "class_path": "SplineElement",
