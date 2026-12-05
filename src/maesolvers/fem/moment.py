@@ -459,7 +459,10 @@ class MomentContinuation(SchemeIteration):
     tol
         A level has converged when a Newton step changes no scaled unknown
         by more than ``tol``: the values at the vertices, and the
-        derivatives times ``h`` or ``h^2``.
+        derivatives times ``h`` or ``h^2``. Newton converges quadratically,
+        so the iterate after that step is far closer; the changes stall at
+        the rounding level, about ``1e-10`` at ``n = 111``, which a smaller
+        ``tol`` may not reach.
 
     Raises
     ------
@@ -488,7 +491,7 @@ class MomentContinuation(SchemeIteration):
 
     schedule: tuple[float, ...] = PAPER_SCHEDULE
     max_iter: int = 20
-    tol: float = 1e-10
+    tol: float = 1e-8
 
     def __post_init__(self) -> None:
         super().__post_init__()

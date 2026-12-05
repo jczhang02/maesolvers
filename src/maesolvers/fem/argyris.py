@@ -193,7 +193,7 @@ class ArgyrisElement(skfem.ElementTriArgyris):
         return (skfem.DiscreteField(value=fields[0], grad=fields[1], hess=fields[2]),)
 
 
-def argyris_basis(mesh: skfem.MeshTri, intorder: int = 11) -> skfem.CellBasis:
+def argyris_basis(mesh: skfem.Mesh, intorder: int = 11) -> skfem.CellBasis:
     """Return the Argyris elements on a mesh of triangles.
 
     Parameters
