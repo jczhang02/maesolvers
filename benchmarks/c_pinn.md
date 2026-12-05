@@ -118,6 +118,45 @@ Figure 4.17 does not confirm a fixed schedule either: its spikes are irregular (
 ## Cost
 
 One step takes the Hessian of the ansatz at the $10000$ collocation points by automatic differentiation, in float64.
-On a100server, with the server shared, a step took about $0.2$ to $0.3$ s on an A100 used by one or two processes, $0.29$ s with ten, and $3.6$ to $5.2$ s on one CPU thread, where the elementwise operations of the network's Hessian, memory-bound at $10000 \times 64$ values each, take most of it.
-A training of the preset's $40000$ steps therefore takes about three hours on the GPU and two days or more on one CPU thread.
-The comparison table runs every neural preset on one CPU thread with its defaults, so each of `CPINN`'s $30$ runs there (T1, T2 and T20, seeds $0$ to $9$) takes about two days of CPU time.
+On a100server, with the server shared, a step took about $0.2$ s on an A100 used by two processes (`c-pinn-smoke.csv` on a100server: $1200$ steps in $230$ s and $238$ s) and $0.18$ to $0.31$ s with ten: the receipts above took $11354$ to $12255$ s for their $40000$ steps (`time` in `c_pinn_t1.csv`), and the comparison runs below $7073$ to $7239$ s.
+The step is bound by the launches of the Hessian's many small kernels, so the load on the server's CPUs weighs on its time: the receipts ran next to the $30$ processes of the CPU run below, the comparison runs after it was stopped, and we put the difference down to that, since their numbers agree to every digit (next section).
+On one CPU thread a step took about $2$ s, where the elementwise operations of the network's Hessian, memory-bound at $10000 \times 64$ values each, take most of it: the first comparison run of `CPINN`, on the CPU at commit 0257ee1 with $30$ runs at a time and one thread each (tmux `maesolvers-cpinn-comparison`, log `/jczhang02/maesolvers-data/logs/cpinn-comparison.log` on a100server), finished $13$ runs in $77518$ to $87456$ s, $21.5$ to $24.3$ hours, for their $40000$ steps (the metric `time` of the MLflow runs `comparison seed=<s>` in `maesolvers-cpinn-T1`, `-T2` and `-T20`, listed in `/jczhang02/maesolvers-data/logs/cpinn-cpu-runs.csv`), and was stopped after about $24$ hours with the other $17$ unfinished.
+So the comparison table trains `CPINN` on a GPU (`ACCELERATORS` in `comparison.py`, JC's decision), one problem per A100 with its ten seeds at once, and its times there are GPU times, as the notes under the table say; every other preset trains on one CPU thread.
+
+## The comparison table's runs
+
+`comparison.csv` holds `CPINN` on T1, T2 and T20, seeds $0$ to $9$, at commit 41177cb (after the merge of `main` with #106, #109 and #119), on three NVIDIA A100-SXM4-40GB, one per problem with its ten seeds at once (`comparison.md`, Receipt; MLflow runs `comparison seed=<s> accelerator=gpu` in `maesolvers-cpinn-T1`, `-T2` and `-T20`).
+Every seed ran its $40000$ steps (`stop = max_steps`); `/jczhang02/maesolvers-data/logs/cpinn-comparison-crosscheck.log` on a100server holds the comparisons below, written by `cpinn-comparison-crosscheck.py` next to it.
+
+| Problem | Max error, median $[5, 95]$% | Seeds below the threshold | Non-convex fraction, median |
+|---|---|---|---|
+| T1 | $1.66 \times 10^{-6}$ $[1.02 \times 10^{-6}, 4.85 \times 10^{-5}]$ | $10/10$ | $0$ |
+| T2 | $1.99 \times 10^{-1}$ $[1.11 \times 10^{-1}, 9.05 \times 10^{-1}]$ | $0/10$ | $63.9$% |
+| T20 | $9.33 \times 10^{-5}$ $[6.42 \times 10^{-5}, 3.45 \times 10^{-4}]$ | $10/10$ | $8.81$% |
+
+On T1 the max errors equal the receipt's `grid_max` (`c_pinn_t1.csv`, commit 0257ee1, the same GPU model and ten runs on it) to all seven digits in every seed: the merge of `main` did not change what `CPINN` computes, and its GPU runs repeat.
+
+The $13$ runs that the stopped CPU run finished (commit 0257ee1, the same seeds) give the same order of magnitude on every problem but not the same numbers, as two devices that round differently do over $40000$ steps of Adam:
+
+| Problem | Seed | CPU | GPU | GPU / CPU |
+|---|---|---|---|---|
+| T1 | $1$ | $1.81 \times 10^{-6}$ | $1.82 \times 10^{-6}$ | $1.00$ |
+| T1 | $2$ | $2.75 \times 10^{-5}$ | $3.80 \times 10^{-5}$ | $1.38$ |
+| T1 | $3$ | $9.54 \times 10^{-7}$ | $2.58 \times 10^{-6}$ | $2.71$ |
+| T1 | $4$ | $2.10 \times 10^{-6}$ | $2.17 \times 10^{-6}$ | $1.04$ |
+| T1 | $7$ | $7.11 \times 10^{-6}$ | $1.51 \times 10^{-6}$ | $0.21$ |
+| T2 | $1$ | $2.28 \times 10^{-1}$ | $2.41 \times 10^{-1}$ | $1.06$ |
+| T2 | $2$ | $1.38$ | $8.75 \times 10^{-1}$ | $0.63$ |
+| T2 | $4$ | $4.83 \times 10^{-1}$ | $9.30 \times 10^{-1}$ | $1.93$ |
+| T2 | $6$ | $1.20 \times 10^{-1}$ | $2.02 \times 10^{-1}$ | $1.67$ |
+| T2 | $9$ | $9.82 \times 10^{-2}$ | $1.62 \times 10^{-1}$ | $1.65$ |
+| T20 | $0$ | $9.16 \times 10^{-5}$ | $1.34 \times 10^{-4}$ | $1.47$ |
+| T20 | $4$ | $2.59 \times 10^{-4}$ | $6.51 \times 10^{-5}$ | $0.25$ |
+| T20 | $7$ | $1.72 \times 10^{-4}$ | $3.46 \times 10^{-4}$ | $2.01$ |
+
+The ratios run from $0.21$ to $2.71$, small beside the factor of ten and more by which a spike of Finding 2 moves a seed's final error; on T2 both devices end non-convex on $42$% to $98$% of the grid.
+The CPU runs' MLflow records stay as they are, and none of their numbers is in `comparison.csv`.
+
+`CPINN` meets the success threshold of the table on T1 and T20 in every seed, and on T20, where $f = 0$ on a disk and the solution is only $C^1$, it is the one neural preset that does (`comparison.md`, Finding 12); its error there is about six times that of `FDPoisson`, and the trained networks are non-convex on $4.5$% to $10.9$% of the grid.
+On T2, whose gradient blows up at the corner $(1, 1)$, it fails in every seed: the max errors are $0.11$ to $0.93$, against a threshold of $1.41 \times 10^{-2}$, and the networks are non-convex on $48$% to $96$% of the grid, so the training has left the convex solution.
+We did not look into why; the linearised operator is elliptic only where the network is convex (`docs/methods/c_pinn.md`, Known limits), and $f$ grows without bound toward the corner.

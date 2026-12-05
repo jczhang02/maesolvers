@@ -102,7 +102,9 @@ The preset takes the parameters of its parts flat: `CPINN(width=32, seed=3)` is 
   `evaluate` reports the non-convex fraction of the trained network.
 - The lift interpolates $g$ by polynomials, so data that are not smooth along an edge are met only approximately; `result.info["network"]["lift_boundary_misfit"]` says by how much, and that misfit stays in $u$ on the boundary.
 - The cost: every step takes the Hessian of the ansatz at $10000$ points.
-  On a100server one step takes $3.6$ to $5.2$ s on one CPU thread and $0.2$ to $0.3$ s on an A100, where it is bound by kernel launches, not by the GPU, so $40000$ steps take about three hours on a GPU and two days or more on one CPU thread ([`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.md), Cost).
+  On a100server one step takes about $2$ s on one CPU thread and $0.18$ to $0.31$ s on an A100 shared by ten runs, where it is bound by kernel launches, not by the GPU, so $40000$ steps take two to three and a half hours on a GPU and $21.5$ to $24.3$ hours on one CPU thread ([`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.md), Cost).
+  The comparison table therefore trains it on a GPU, and its times there are GPU times.
+- It fails on T2, whose gradient blows up at the corner $(1, 1)$: in the comparison table every seed ends with a max error of $0.11$ to $0.93$ and non-convex on $48$% to $96$% of the grid, on the GPU as on the CPU ([`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.md), The comparison table's runs).
 - Adam at a fixed learning rate does not settle: from about epoch $8500$ on, the error spikes by more than ten times every few hundred epochs and recovers, so the error after the last step depends on the time since the last spike ([`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.md), Finding 2).
 - The training is deterministic only on one machine with one torch thread count and one device; `result.info` records `device` and `threads`.
 

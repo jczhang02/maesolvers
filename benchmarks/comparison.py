@@ -54,9 +54,10 @@ factorisations)."""
 ACCELERATORS: dict[str, str] = {"CPINN": "gpu"}
 """The presets that train on another accelerator than their default, the CPU:
 ``CPINN`` on a GPU. A step takes its network's Hessian at 10000 points, and its
-40000 steps took 21.5 to 24.3 hours on one CPU thread where they finished
-(benchmarks/c_pinn.md, Cost), about three on an A100 shared by ten runs. Its
-times in the table are GPU times, and the notes under the table say so."""
+40000 steps took 21.5 to 24.3 hours on one CPU thread where they finished, and
+two to three and a half on an A100 shared by ten runs (benchmarks/c_pinn.md,
+Cost). Its times in the table are GPU times, and the notes under the table say
+so."""
 SEEDS = tuple(range(10))
 """The neural seeds (ADR 0008)."""
 
