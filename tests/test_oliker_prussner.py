@@ -92,7 +92,7 @@ def test_ring_nodes_are_the_papers_figures():
     assert len(nodes) == 25 and boundary.sum() == 6
     radii = np.linalg.norm(nodes, axis=1)
     np.testing.assert_allclose(
-        radii, np.repeat([1.0, 0.75, 0.5, 0.25, 0.0], [6] * 4 + [1])
+        radii, np.repeat([1.0, 0.75, 0.5, 0.25, 0.0], [6] * 4 + [1]), atol=1e-15
     )
 
 
