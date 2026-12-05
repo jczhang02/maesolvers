@@ -426,6 +426,7 @@ The vertex Hessians next to the circle average it in, and `eigmin` stays near $2
 Where $g$ is the exact solution continued inside, as for a quadratic in `tests/test_fem.py`, P2 is exact on the disk too, and the Poisson solve converges at order $2$ (P1) and $3$ (P2) on the box, the disk and the cube.
 
 The two-scale method is a finite-element solver built this way: `TwoScale` is a `Scheme` part on these meshes with P1 elements, which `Newton` solves, and `FETwoScale` is the preset (`docs/methods/two_scale.md`).
+The presets `FEAugmentedLagrangian` and `FELeastSquares` (Dean-Glowinski 2006) are built this way from the part `MixedP1`, which puts P1 elements and a discrete Hessian at the vertices on `domain_mesh`, and an iteration, `AugmentedLagrangian` or `LeastSquaresSplitting`: `FEAugmentedLagrangian(n=64)` is `AugmentedLagrangian(mixed=MixedP1(n=64))` ([`docs/methods/dean_glowinski.md`](methods/dean_glowinski.md)).
 
 The vanishing moment method of Feng and Neilan needs $C^1$ elements: `argyris_basis(mesh)` puts the Argyris quintics on a mesh of triangles, in scaled local coordinates, and `argyris_solution(basis, dofs)` turns an Argyris function into a `Solution` whose `node_hessian` is its Hessian degrees of freedom at the vertices.
 Its preset `FEVanishingMoment` solves a problem like any other solver, and `MomentContinuation.levels` yields its solution at each $\varepsilon$ of the continuation ([`docs/methods/feng_neilan.md`](methods/feng_neilan.md)).

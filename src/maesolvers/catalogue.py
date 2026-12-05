@@ -61,6 +61,8 @@ __all__ = [
     "T24",
     "T25",
     "T28",
+    "T32",
+    "T33",
     "T39",
     "T40",
     "T46",
@@ -662,6 +664,28 @@ T28 = _dirichlet(
     "and the definition are the survey's.",
 )
 
+T32 = _sphere_solution(
+    "T32",
+    2,
+    "u = -sqrt(R^2 - |x|^2) with R = 2 on (0, 1)^2, f = R^2 (R^2 - |x|^2)^(-2): "
+    "T2 made smooth, a larger radius keeping the sphere's rim away from the "
+    "corner (1, 1) (Dean-Glowinski 2006, Tables 2 and 6, which compute the "
+    "concave +sqrt(R^2 - |x|^2), and also R = sqrt 2 + 0.1 in Table 3). The "
+    "survey's T32 is the family of radii; this is its R = 2. From the survey; "
+    "the shared test-set specification does not define it yet.",
+    radius2=4.0,
+)
+
+T33 = _power_solution(
+    "T33",
+    _unit_box(2),
+    5.0 / 6.0,
+    "u = |x|^(5/3), f = (50/27) |x|^(-2/3), which blows up at the corner (0, 0) "
+    "but less than T3's, so u is in W^(2,p) for p < 6 (Dean-Glowinski 2006, "
+    "Table 8, the fourth least-squares test). From the survey; the shared "
+    "test-set specification does not define it yet.",
+)
+
 T39 = _dirichlet(
     "T39",
     DiskUnionSquare(),
@@ -722,6 +746,8 @@ CATALOGUE: Mapping[str, Problem] = MappingProxyType(
             T24,
             T25,
             T28,
+            T32,
+            T33,
             T39,
             T40,
             T46,

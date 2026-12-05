@@ -13,17 +13,21 @@ function into the :class:`~maesolvers.core.solver.Solution` a solver's
 elements, ``C^1`` and of degree 5, on a mesh of triangles, and
 :func:`argyris_solution` turns an Argyris function into a ``Solution``.
 
-The methods: :class:`TwoScale`, the two-scale scheme of Nochetto, Ntogkas
-and Zhang (2019) on P1 elements, and :class:`FETwoScale`, its preset under
-Newton (:mod:`maesolvers.fem.two_scale`); and :class:`FEVanishingMoment`, the
-vanishing moment method of Feng-Neilan 2011, the scheme
-:class:`ArgyrisMoment` under the iteration :class:`MomentContinuation`
-(:mod:`maesolvers.fem.moment`).
+The methods built on it: :class:`TwoScale`, the two-scale scheme of Nochetto,
+Ntogkas and Zhang (2019) on P1 elements, and :class:`FETwoScale`, its preset
+under Newton (:mod:`maesolvers.fem.two_scale`);
+:mod:`maesolvers.fem.dean_glowinski`, the mixed P1 approximation of
+Dean-Glowinski 2006 (:class:`MixedP1`) with its two iterations,
+:class:`AugmentedLagrangian` and :class:`LeastSquaresSplitting`, and their
+presets :class:`FEAugmentedLagrangian` and :class:`FELeastSquares`; and
+:class:`FEVanishingMoment`, the vanishing moment method of Feng-Neilan 2011,
+the scheme :class:`ArgyrisMoment` under the iteration
+:class:`MomentContinuation` (:mod:`maesolvers.fem.moment`).
 
 Importing this package needs no scikit-fem: scikit-fem, in the ``fem`` extra,
 is imported when one of the infrastructure's names is first used, or when a
-method discretises a problem, which raises an ImportError that names the
-extra without it.
+method discretises a problem or starts a solve, which raises an ImportError
+that names the extra without it.
 """
 
 from __future__ import annotations
@@ -31,6 +35,13 @@ from __future__ import annotations
 import importlib
 from typing import TYPE_CHECKING, Any
 
+from maesolvers.fem.dean_glowinski import (
+    AugmentedLagrangian,
+    FEAugmentedLagrangian,
+    FELeastSquares,
+    LeastSquaresSplitting,
+    MixedP1,
+)
 from maesolvers.fem.two_scale import FETwoScale, TwoScale
 
 if TYPE_CHECKING:
@@ -41,8 +52,13 @@ if TYPE_CHECKING:
 
 __all__ = [
     "ArgyrisMoment",
+    "AugmentedLagrangian",
+    "FEAugmentedLagrangian",
+    "FELeastSquares",
     "FETwoScale",
     "FEVanishingMoment",
+    "LeastSquaresSplitting",
+    "MixedP1",
     "MomentContinuation",
     "TwoScale",
     "argyris_basis",

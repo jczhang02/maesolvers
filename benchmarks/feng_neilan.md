@@ -1,6 +1,6 @@
 # Vanishing moment method: published versus ours
 
-`FEVanishingMoment` (`MomentContinuation` on `ArgyrisMoment`) against Feng and Neilan, J. Sci. Comput. 47 (2011), Section 5, Tables 1 to 3, read from the journal PDF (`sources.md`, section 13).
+`FEVanishingMoment` (`MomentContinuation` on `ArgyrisMoment`) against Feng and Neilan, J. Sci. Comput. 47 (2011), Section 5, Tables 1 to 3, read from the journal PDF (`sources.md`, section 14).
 Levels (ADR 0002), table by table:
 
 - Table 1, Test 1a (T1): **exact** at every $\varepsilon > 0$, all $33$ printed values; **mismatch** at $\varepsilon = 0$: Newton does not converge from the level before, and from the projection of $u_0$ ours is $8.3 \times 10^{-5}$ times the paper's in $L^2$ (Findings 3 and 4).

@@ -1,7 +1,7 @@
 # Comparison table: every preset on the shared test set
 
 The comparison table (GLOSSARY: 对比表) runs every preset of `maesolvers.SOLVERS` with its defaults on the shared test set T1, T2, T20, T8, T12, T9, T10, and measures each run with `evaluate` (ADR 0007).
-It carries no published numbers; those are in the reproduction tables (`standard_fd.md`, `monotone17.md`, `monotone19.md`, `hybrid.md`, `filtered.md`, `multigrid.md`, `bfo2014.md`, `chen_wan_lin2018.md`, `feng_jensen2017.md`, `ma_lbr.md`, `two_scale.md`, `kan.md`, `penalty_mlp.md`, `icnn.md`, `deep_ritz_splitting.md`).
+It carries no published numbers; those are in the reproduction tables (`standard_fd.md`, `monotone17.md`, `monotone19.md`, `hybrid.md`, `filtered.md`, `multigrid.md`, `bfo2014.md`, `chen_wan_lin2018.md`, `feng_jensen2017.md`, `ma_lbr.md`, `two_scale.md`, `kan.md`, `penalty_mlp.md`, `icnn.md`, `deep_ritz_splitting.md`, `dean_glowinski.md`).
 README's section "Comparison" shows the tables; this file says how they were made and what they show.
 
 ## Receipt
@@ -24,6 +24,8 @@ README's section "Comparison" shows the tables; this file says how they were mad
   Every other row of the copy came back unchanged, and only its $40$ `DeepRitzSplitting` runs differ from this CSV; no other row was rerun (Finding 11).
   They replace the rows of commit 4c7c5a6, which ran $16$ iterations of $200$ epochs; those runs stay in the same experiments, told apart by their commit tag.
 - The `FETwoScale` rows were added with the preset (issue #39), at commit 8b6fcc1 of the branch `feat/two-scale`, clean checkout: `just remote-bg two-scale-comparison python benchmarks/run_comparison.py --solvers FETwoScale --workers 8 --out /jczhang02/maesolvers-data/data/feat-two-scale-comparison.csv`, on a copy of this CSV, in about $5$ minutes of wall time, with the server's load average near $127$ on $128$ cores when it started; no other row was rerun, and every other row of the copy came back unchanged (Finding 12).
+- The `FEAugmentedLagrangian` and `FELeastSquares` rows were added with the presets (issue #40), at commit e4f660b of the branch `feat/dean-glowinski`, clean checkout: `just remote-bg dean-glowinski-comparison2 python benchmarks/run_comparison.py --solvers FEAugmentedLagrangian FELeastSquares --workers 8 --out /jczhang02/maesolvers-data/data/feat-dean-glowinski-comparison.csv`, on a copy of this CSV, in $2856$ s of wall time; no other row was rerun, and every other row of the copy came back unchanged (Finding 13).
+  A first run at commit 66f01a3, when `FELeastSquares` stopped on $\lVert D^2_h u - p \rVert_h \le 10^{-6}$ instead of on the speed of its flow, finished T1 and T8 for both presets and was stopped; its runs are in the same experiments, the four unfinished ones marked `KILLED`.
 - The `FEVanishingMoment` rows were added with the preset (issue #36), at commit 4a1019c of the branch `feat/vanishing-moment`, clean checkout: `just remote-bg fn-comparison python benchmarks/run_comparison.py --solvers FEVanishingMoment --workers 8 --out /jczhang02/maesolvers-data/data/feat-vanishing-moment-comparison.csv`, on a copy of this CSV taken after the `DeepRitzSplitting` rows and before the `FETwoScale` rows, in $4811$ s of wall time, the three supported problems in parallel; no other row was rerun, and every other row of the copy came back unchanged.
 - Every run is one MLflow run in the experiment `maesolvers-<preset in lower case>-<problem>` (for example `maesolvers-fdnewton-T1`, `maesolvers-dirichleticnn-T9`), named `comparison n=361` or `comparison seed=<s>` and tagged `benchmark=comparison`; the neural runs carry their training curves.
   The runs of the earlier receipts are in the same experiments under the same names, told apart by their commit tag.
@@ -104,7 +106,7 @@ In one solve of `FDMonotone` outside this receipt, not recorded, these nodes lay
 At its root every second difference is at least $-8.1 \times 10^{-4}$ (a trace of Howard's stopping tolerance, $10^{-6}$ in $u$ divided by $k^2 / 2$), and at the $95.2$% of the nodes where all of them are at least $-10^{-8}$, $4.0$% still have a fitted eigenvalue below $-10^{-6}$, down to $-2.5 \times 10^{-2}$ (`feng_jensen2017_checks.csv`, row `fit` T20, a solve with $4$ threads whose fraction is $8.9$%, the rounding of the Krylov solves differing; `feng_jensen2017.md`, Finding 3).
 So its cell in the non-convex column is not comparable with the other classical presets' centred Hessians; #73 proposes the Hessian of the maximising frame instead.
 `FETwoScale`'s $5.1$% on T20 (smallest eigenvalue $-2.1 \times 10^{-2}$) and its $87$ nodes ($0.067$%) on T2 are fits of the same kind: P1 has no Hessian, and its `node_hessian` is the least-squares fit to the second differences along its $2 D = 32$ directions at the coarse scale (`docs/methods/two_scale.md`).
-`FEVanishingMoment` is not convex at $4$ of the $12100$ interior vertices on T20 ($0.033$%), by the Hessian degrees of freedom of its Argyris solution, and at none on T1 (Finding 13).
+`FEVanishingMoment` is not convex at $4$ of the $12100$ interior vertices on T20 ($0.033$%), by the Hessian degrees of freedom of its Argyris solution, and at none on T1 (Finding 14).
 
 ### Finding 4: no neural seed meets the threshold on T2 and T20
 
@@ -121,7 +123,7 @@ The time median on T10 ($146$ s) is short because most seeds stop early, not bec
 
 ### Finding 6: cost
 
-At $n = 361$ (`FDMonotone` on T9 at $n = 31$: $47$ s, $27000$ unknowns) the classical presets take $0.77$ s (`FDMultigrid` on T1) to $258$ s (`FDMixed` on T20) on one thread, but for `FDMALBR`, $548$ s to $3598$ s on a loaded server (Finding 10), and for `FEVanishingMoment`, $4413$ s to $4796$ s at $n = 111$ (Finding 13), with $129600$ unknowns on the square and $102328$ on the disk, and `FETwoScale`, $103$ s to $280$ s on a loaded server (Finding 12), and `FDMultigrid` $163$ s on T9, with $46656000$ unknowns; the neural presets take $345$ s to $1186$ s per seed (medians), but for `DeepRitzSplitting`, $1154$ s to $1861$ s on a loaded server (Finding 11), and for `DirichletKAN`, $1.85 \times 10^4$ s to $1.89 \times 10^4$ s for its $10000$ Adam steps on $10^4$ grid points, on one thread with $30$ seeds at a time and other jobs on the server's $60$ CPUs, and except where their seeds stop early: `DirichletICNN` on T10 ($146$ s, Finding 5); `TransportICNN` runs its full $2000$ steps on T12 in $171$ s.
+At $n = 361$ (`FDMonotone` on T9 at $n = 31$: $47$ s, $27000$ unknowns) the classical presets take $0.77$ s (`FDMultigrid` on T1) to $258$ s (`FDMixed` on T20) on one thread, but for `FDMALBR`, $548$ s to $3598$ s on a loaded server (Finding 10), with $129600$ unknowns on the square and $102328$ on the disk, and `FETwoScale`, $103$ s to $280$ s on a loaded server (Finding 12), `FEVanishingMoment`, $4413$ s to $4796$ s at $n = 111$ with $111109$ unknowns (Finding 14), and `FDMultigrid` $163$ s on T9, with $46656000$ unknowns; the neural presets take $345$ s to $1186$ s per seed (medians), but for `DeepRitzSplitting`, $1154$ s to $1861$ s on a loaded server (Finding 11), and for `DirichletKAN`, $1.85 \times 10^4$ s to $1.89 \times 10^4$ s for its $10000$ Adam steps on $10^4$ grid points, on one thread with $30$ seeds at a time and other jobs on the server's $60$ CPUs, and except where their seeds stop early: `DirichletICNN` on T10 ($146$ s, Finding 5); `TransportICNN` runs its full $2000$ steps on T12 in $171$ s.
 On T1, T2 and T20 the neural presets' median errors are two to four orders of magnitude above the best classical preset's.
 The cheapest accurate classical preset differs by problem: `FDPoisson` on T1 ($2.5$ s, $5.28 \times 10^{-7}$), `FDHybrid` on T2 ($4.18 \times 10^{-5}$ in $129$ s, against $5.41 \times 10^{-3}$ for `FDPoisson`), `FDPoisson` on T20 ($1.59 \times 10^{-5}$ in $33$ s).
 
@@ -176,7 +178,17 @@ On T8 it runs on the meshed disk ($97741$ unknowns), where `FDSemiLagrangian`, t
 Its times, $103$ s to $280$ s, were measured with the server's load average near $127$ on $128$ cores; most of a solve is `discretize`, which locates the stencil ends of every vertex in the mesh (`two_scale.md`, Cost).
 Its non-convex fractions measure a Hessian fit (Finding 3).
 
-### Finding 13: `FEVanishingMoment` solves the regularised problem, so its error is that of $\varepsilon = h^2$; on T2 its continuation diverges
+### Finding 13: `FEAugmentedLagrangian` is the most accurate preset on T1, and stops at `max_iter` on T2 and T20
+
+The two finite-element presets of Dean-Glowinski 2006 run on the $n = 361$ mesh of `MixedP1`, whose vertices on the square are the finite-difference grid's nodes, so their errors are taken at the same points.
+`FEAugmentedLagrangian` reaches $3.74 \times 10^{-7}$ on T1 in $160$ steps, below `FDNewton`'s and `FDPoisson`'s $5.28 \times 10^{-7}$, and $3.50 \times 10^{-6}$ on T8 in $43$.
+On T2 and T20 it stops at its $1000$ steps with `converged` False and the measure (93), $\lVert D^2_h u - p \rVert_h$, at $2.59$ and $0.149$ against its tolerance $10^{-6}$, with max errors $8.64 \times 10^{-3}$ and $1.09 \times 10^{-2}$; the paper reports the algorithm divergent on its sphere through the corner, T2 (`dean_glowinski.md`).
+`FELeastSquares` stops on the speed of its flow, $\lVert u^{n + 1} - u^n \rVert_h / \tau \le 10^{-6}$, on T1 ($2.70 \times 10^{-6}$, $686$ steps), T8 ($3.01 \times 10^{-6}$, $719$) and T2 ($7.78 \times 10^{-3}$, $1354$), and runs out of its $2000$ steps on T20 ($5.78 \times 10^{-3}$, speed $3.6 \times 10^{-5}$).
+Before it stopped on that speed (commit 66f01a3, in MLflow) it stopped on the measure of the augmented Lagrangian, which the splitting meets far from its fixed point: on T8 after $382$ steps with $3.79 \times 10^{-4}$, a hundred times the error it reaches now (`dean_glowinski.md`, Finding 7).
+Both are convex at every vertex on T1, T8 and T20, and non-convex at $3$ and $4$ of the $129600$ vertices of T2.
+They took $119$ s to $2838$ s, $0.8$ s to $2.8$ s a step with the setup, on one thread of a shared server.
+
+### Finding 14: `FEVanishingMoment` solves the regularised problem, so its error is that of $\varepsilon = h^2$; on T2 its continuation diverges
 
 `FEVanishingMoment` runs at $n = 111$ (Settings) with its default $\varepsilon = h^2 = 8.12 \times 10^{-5}$, through the twelve levels of its continuation, $0.75$ down to $5 \times 10^{-4}$ and then $\varepsilon$; the per-level steps below are the `epsilon` and `update` metrics of its MLflow runs (`comparison n=111` in `maesolvers-fevanishingmoment-<problem>`, at 4a1019c).
 On T1 its max error is $2.16 \times 10^{-4}$, $2.67 \varepsilon$, of the size of the regularisation error that the paper's Table 3 measures, $1.9 \varepsilon$ to $2.5 \varepsilon$ at $h = \sqrt{\varepsilon}$ (`feng_neilan.md`); $47$ Newton steps, $3$ or $4$ per level, in $4413$ s.

@@ -23,7 +23,12 @@ from maesolvers.classical import (
     FDTransport,
 )
 from maesolvers.core.solver import Solver
-from maesolvers.fem import FETwoScale, FEVanishingMoment
+from maesolvers.fem import (
+    FEAugmentedLagrangian,
+    FELeastSquares,
+    FETwoScale,
+    FEVanishingMoment,
+)
 from maesolvers.neural import (
     DeepRitzSplitting,
     DirichletICNN,
@@ -47,6 +52,8 @@ SOLVERS: Mapping[str, type[Solver]] = MappingProxyType(
             FDSemiLagrangian,
             FDMALBR,
             FETwoScale,
+            FEAugmentedLagrangian,
+            FELeastSquares,
             FEVanishingMoment,
             PenaltyMLP,
             DirichletICNN,
@@ -56,5 +63,6 @@ SOLVERS: Mapping[str, type[Solver]] = MappingProxyType(
         )
     }
 )
-"""Every preset by class name, read-only: the classical presets, the
-finite-element ones, then the neural ones, each in the order they were added."""
+"""Every preset by class name, read-only: the classical presets (finite
+differences, then finite elements), then the neural ones, each in the order
+they were added."""
