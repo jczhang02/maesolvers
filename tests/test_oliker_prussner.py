@@ -111,7 +111,8 @@ def test_lattice_nodes_keep_half_a_cell_from_the_boundary(domain):
     nodes, boundary = lattice_nodes(domain, n)
     box = domain.bbox
     h = min(np.subtract(box.hi, box.lo)) / n
-    assert np.all(domain.boundary_distance(nodes[~boundary]) > 0.5 * h)
+    # on the hexagon some lattice nodes lie half a cell from a side, up to rounding
+    assert np.all(domain.boundary_distance(nodes[~boundary]) > 0.5 * h * (1.0 - 1e-12))
     np.testing.assert_allclose(
         domain.boundary_distance(nodes[boundary]), 0.0, atol=1e-12
     )
