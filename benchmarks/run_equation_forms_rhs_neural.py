@@ -21,9 +21,11 @@ and the presets ``PenaltyMLP`` and ``DirichletICNN`` on all four, and
 holds ``evaluate``'s errors on the shared grid, the loss terms and how the
 training ended. Each arm is one MLflow run named ``<preset> seed=<seed>`` in
 maesolvers-<preset>-<problem>. Run it on a100server from the repository
-root::
+root, with one BLAS thread per process (``torch.set_num_threads`` does not
+limit numpy's and SciPy's)::
 
-    CUDA_VISIBLE_DEVICES=3 python benchmarks/run_equation_forms_rhs_neural.py
+    CUDA_VISIBLE_DEVICES=3 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+        python benchmarks/run_equation_forms_rhs_neural.py
 """
 
 from __future__ import annotations

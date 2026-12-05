@@ -6,7 +6,7 @@ No paper prints a table for these solvers on such a right-hand side, so none of 
 Raw data:
 
 - `equation_forms_rhs.csv`, one row per solve of `FDNewton(n)`, written by `run_equation_forms_rhs.py` on a100server at commit 69f1944 (`just remote-bg rhs-fdnewton env OMP_NUM_THREADS=16 python benchmarks/run_equation_forms_rhs.py`, log `/jczhang02/maesolvers-data/logs/rhs-fdnewton.log`); each row is an MLflow run named `n=<n>` in `maesolvers-fdnewton-<problem>`.
-- `equation_forms_rhs_neural.csv`, one row per training, written by `run_equation_forms_rhs_neural.py` on GPU 3 of a100server at commit 13e1048 (`just remote-bg rhs-neural env CUDA_VISIBLE_DEVICES=3 python benchmarks/run_equation_forms_rhs_neural.py`, log `/jczhang02/maesolvers-data/logs/rhs-neural.log`); each row is an MLflow run named `<preset> seed=0` in `maesolvers-<preset>-<problem>`.
+- `equation_forms_rhs_neural.csv`, one row per training, written by `run_equation_forms_rhs_neural.py` on GPU 3 of a100server at commit 13e1048 (`just remote-bg rhs-neural env CUDA_VISIBLE_DEVICES=3 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 python benchmarks/run_equation_forms_rhs_neural.py`, log `/jczhang02/maesolvers-data/logs/rhs-neural.log`); each row is an MLflow run named `<preset> seed=0` in `maesolvers-<preset>-<problem>`.
 
 $n$ is the number of cells per side of the grid over the domain's bounding box (ADR 0001), so $h = 1/n$ on every domain here but T8's unit disk, where $h = 2/n$.
 Error: max over the nodes of $\lvert u_h - u \rvert$ (`evaluate`'s `max`), as in `shortley_weller.md`.

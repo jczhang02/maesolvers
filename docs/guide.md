@@ -972,7 +972,7 @@ assert all(
 
 `Problem.f` may be an `RHS`, a right-hand side $F(x, u, \nabla u)$ (ADR 0009), such as prescribed Gaussian curvature $K$, $\det D^2 u = K (1 + \lvert \nabla u \rvert^2)^{(d + 2)/2}$.
 An `RHS` holds the numpy function `function(x, u, p)`, with `x` of shape `(..., d)`, `u` of shape `(...)` and `p` of shape `(..., d)`, and declares in `depends` what it depends on besides $x$: `"u"`, `"gradient"` or both, never neither, since a right-hand side of $x$ alone stays a plain function.
-It gives the problem the equation forms `rhs_u` and `rhs_gradient` of that dependence, and, like a target density, only a solver that declares them solves it: `FDNewton`, and `PenaltyMLP` and `DirichletICNN` through their `PenaltyLoss`.
+It gives the problem the equation forms `rhs_u` and `rhs_gradient` of that dependence, and, like a target density, only a solver that declares them solves it: `FDNewton`, and `PenaltyMLP` and `DirichletICNN` through their `PenaltyLoss` (whose default start can fail where $f(x)$ trains, Findings 3 and 4 of `benchmarks/equation_forms_rhs.md`).
 Optional `derivative_u` and `derivative_p` give $F_u$ and $F_p$, which Newton's Jacobian and the neural linearisation need; without them both take central differences (`RHS.derivatives`).
 The example is test problem 2 of #97: the sphere $u = -\sqrt{R^2 - \lvert x \rvert^2}$ of radius $R = 2$ over the unit square, whose Gaussian curvature is $1 / R^2$.
 
