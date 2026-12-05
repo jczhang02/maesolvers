@@ -453,7 +453,8 @@ class MomentContinuation(SchemeIteration):
     schedule
         A strictly decreasing sequence of positive ``eps``; those above the
         target are solved first. By default the ``eps`` of the paper's
-        Table 1, from ``0.75`` to ``5e-4``.
+        Table 1, from ``0.75`` to ``5e-4``; ``()`` solves at the target
+        alone.
     max_iter
         Most Newton steps at each ``eps``.
     tol
@@ -495,7 +496,8 @@ class MomentContinuation(SchemeIteration):
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        schedule = floats("schedule", self.schedule)
+        # An empty schedule solves at the target alone.
+        schedule = floats("schedule", self.schedule) if self.schedule != () else ()
         if any(e <= 0.0 for e in schedule) or any(
             a <= b for a, b in itertools.pairwise(schedule)
         ):
