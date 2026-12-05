@@ -59,6 +59,7 @@ __all__ = [
     "T22",
     "T23",
     "T24",
+    "T25",
     "T28",
     "T32",
     "T33",
@@ -367,6 +368,17 @@ def _t24_f(x: np.ndarray) -> np.ndarray:
     return _T24_DELTA**2 / (_T24_DELTA**2 + _r2(x, (0.5, 0.5))) ** 2
 
 
+# T25: u = x^4 + y^2, a quartic, so in the Argyris space; f = 24 x^2 vanishes on x = 0.
+
+
+def _t25_exact(x: np.ndarray) -> np.ndarray:
+    return x[..., 0] ** 4 + x[..., 1] ** 2
+
+
+def _t25_f(x: np.ndarray) -> np.ndarray:
+    return 24.0 * x[..., 0] ** 2
+
+
 # T28: T3 in 3D, f = |x|^(-3/2) / 16 blows up at the corner 0 but is integrable.
 
 
@@ -645,6 +657,17 @@ T24 = _dirichlet(
     "the shared test-set specification does not define it yet.",
 )
 
+T25 = _dirichlet(
+    "T25",
+    _unit_box(2),
+    _t25_f,
+    _t25_exact,
+    "u = x^4 + y^2 on (0, 1)^2, f = 24 x^2, which vanishes on the side x = 0, "
+    "where u_xx = 0 (Feng-Neilan 2011, Tests 1b and 3a). A polynomial of "
+    "degree 4, so in the space of the Argyris elements. From the survey; the "
+    "shared test-set specification does not define it yet.",
+)
+
 T28 = _dirichlet(
     "T28",
     _unit_box(3),
@@ -747,6 +770,7 @@ CATALOGUE: Mapping[str, Problem] = MappingProxyType(
             T22,
             T23,
             T24,
+            T25,
             T28,
             T32,
             T33,

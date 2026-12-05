@@ -23,7 +23,12 @@ from maesolvers.classical import (
     FDTransport,
 )
 from maesolvers.core.solver import Solver
-from maesolvers.fem import FEAugmentedLagrangian, FELeastSquares, FETwoScale
+from maesolvers.fem import (
+    FEAugmentedLagrangian,
+    FELeastSquares,
+    FETwoScale,
+    FEVanishingMoment,
+)
 from maesolvers.fem.splines import SplineElement
 from maesolvers.neural import (
     DeepRitzSplitting,
@@ -51,6 +56,7 @@ SOLVERS: Mapping[str, type[Solver]] = MappingProxyType(
             FEAugmentedLagrangian,
             FELeastSquares,
             SplineElement,
+            FEVanishingMoment,
             PenaltyMLP,
             DirichletICNN,
             TransportICNN,
