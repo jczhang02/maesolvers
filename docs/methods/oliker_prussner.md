@@ -86,7 +86,7 @@ The fallback runs then make every node strict, after which Newton converged in $
 - V. I. Oliker, L. D. Prussner, "On the numerical solution of the equation $\frac{\partial^2 z}{\partial x^2} \frac{\partial^2 z}{\partial y^2} - \left(\frac{\partial^2 z}{\partial x \partial y}\right)^2 = f$ and its discretizations, I", Numer. Math. 54 (1988) 271-293: the measure (eqs. (2.1), (2.2)), the neighbours (Section 2.4), the first algorithm (Theorem 3.4), the Jacobian (Lemmas 4.1 and 4.3), the algorithms of Appendix A and the examples of Appendix B, Tables 1 and 2, on the hexagonal nodes of Figs. 1 and 2 (T34 and T34b).
 - R. H. Nochetto, W. Zhang, "Pointwise rates of convergence for the Oliker-Prussner method for the Monge-Ampere equation", Numer. Math. 141 (2019) 253-288: the analysis of the discretisation on translation-invariant nodes, among them its exactness on quadratics there; it prints no table that we reproduce.
 
-`benchmarks/sources.md`, section 15, transcribes the tables.
+`benchmarks/sources.md`, section 16, transcribes the tables.
 
 ## Parameters
 

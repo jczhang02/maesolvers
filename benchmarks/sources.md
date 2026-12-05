@@ -1,6 +1,6 @@
 # Published finite-difference benchmarks for the Monge-Ampere equation
 
-This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, section 10 the curves of a paper that prints figures only, sections 11 and 12 the tables of the two-scale method on finite elements, section 13 the tables of a mixed finite-element method, section 14 the tables of a spline element (finite-element) method, and section 15 the tables of the first discretisation of the Monge-Ampere measure, on hexagonal nodes.
+This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, section 10 the curves of a paper that prints figures only, sections 11 and 12 the tables of the two-scale method on finite elements, section 13 the tables of a mixed finite-element method, section 14 the tables of a spline element (finite-element) method, section 15 the finite-element tables of Feng-Neilan 2011, and section 16 the tables of the first discretisation of the Monge-Ampere measure, on hexagonal nodes.
 Most of the 2D Dirichlet tables share two problems, $\det D^2 u = f$ on $(0,1)^2$ with Dirichlet data from the exact solution:
 solution (a), T1: $u = \exp(\lvert x \rvert^2 / 2)$, $f = (1 + \lvert x \rvert^2) \exp(\lvert x \rvert^2)$;
 solution (b), T2: $u = -\sqrt{2 - \lvert x \rvert^2}$, $f = 2 (2 - \lvert x \rvert^2)^{-2}$, gradient unbounded at the corner $(1,1)$.
@@ -1255,7 +1255,103 @@ Each table ends with a fitted rate in $d$: on $T_1$, $0.18 \times 0.25^{d-1}$, $
 
 Figure 1 (iterations against $d$ for Test 2) and Figure 3 (Test 4 by iteration (26), Domain 2 on $T_3$, $h = 1/8$, $d = 5$, $r = 1$) print no numbers.
 
-## 15. Oliker, Prussner, Numer. Math. (1988)
+## 15. Feng, Neilan, J. Sci. Comput. (2011)
+
+X. Feng, M. Neilan, "Analysis of Galerkin methods for the fully nonlinear Monge-Ampere equation", J. Sci. Comput. 47 (2011) 303-327, DOI 10.1007/s10915-010-9439-1.
+Read: local journal PDF (Zotero item SQME7R4K, attachment 642FT9UK); every value below was read from the text layer and checked against rendered images of pp. 321, 322 and 326 (PDF pages 19, 20 and 24).
+Our values next to these are in `feng_neilan.md`.
+
+The method: the vanishing moment regularisation $-\varepsilon \Delta^2 u^\varepsilon + \det D^2 u^\varepsilon = f$ with $u^\varepsilon = g$ and $\Delta u^\varepsilon = \varepsilon$ on $\partial\Omega$, in the Galerkin form (2.5) on Argyris elements, solved by Newton's method from the solution at the next larger $\varepsilon$ ("1-3 Newton iterations at the finer level", p. 321).
+Domain: "All tests given below are done on the domain $\Omega = (0, 1)^2$" (p. 320).
+Grid: the paper prints $h$, never $N$, and never says how its mesh is built beyond "uniform meshes" (p. 322); four of the six $h$ of Table 2 are $1/N$ to three digits ($N = 12$, $20$, $42$, $78$), two are not ($3.07 \times 10^{-2}$ lies between $1/33$ and $1/32$, $1.60 \times 10^{-2}$ between $1/63$ and $1/62$), and Table 1's $h = 0.009$ is $1/111.1$.
+Norms: $L^2$, $H^1$ and $H^2$, not defined further (full norms or seminorms); Table 3's $L^\infty$ is not said to be at the vertices or everywhere.
+The rate is printed against the finer row: $\log$ of the ratio of the errors over $\log$ of the ratio of the $\varepsilon$ (Tables 1 and 3) or of the $h$ (Table 2).
+Text-layer problems: the Laplacians of the boundary conditions drop out ("$u^\varepsilon = \varepsilon$ on $\partial$" for $\Delta u^\varepsilon = \varepsilon$ on $\partial\Omega$), and the minus signs of the exponents print as the Unicode minus.
+
+Problems (p. 321-323):
+Test 1a: $u_0 = e^{(x^2 + y^2)/2}$, $f = (1 + x^2 + y^2) e^{x^2 + y^2}$ (printed with the exponent $(x^2 + y^2)/2$, a typo: $\det D^2 u_0$ has $e^{x^2 + y^2}$), $g = u_0$; T1.
+Test 1b: $u_0 = x^4 + y^2$, $f = 24 x^2$, $g = u_0$; T25 in the catalogue, from the survey (not in the shared specification yet).
+Test 2a: $u^\varepsilon = 20 x^6 + y^6$, $f^\varepsilon = 18000 x^4 y^4 - \varepsilon (7200 x^2 + 360 y^2)$, $g^\varepsilon = u^\varepsilon$ and $\Delta u^\varepsilon = \phi^\varepsilon = 600 x^4 + 30 y^4$ on $\partial\Omega$ in place of $\Delta u^\varepsilon = \varepsilon$: $u^\varepsilon$ solves the regularised problem exactly.
+Test 2b: $u^\varepsilon = x \sin x + y \sin y$, $f^\varepsilon = (2 \cos x - x \sin x)(2 \cos y - y \sin y) - \varepsilon (x \sin x - 4 \cos x + y \sin y - 4 \cos y)$, $g^\varepsilon = u^\varepsilon$, $\phi^\varepsilon = 2 \cos x - x \sin x + 2 \cos y - y \sin y$.
+Test 3a: Test 1b's data; Test 3b: $u_0 = 20 x^6 + y^6$, $f = 18000 x^4 y^4$; both with $h$ tied to $\varepsilon$, in Figures 1 to 6 only.
+Test 4: Test 1a's data with $h = \sqrt{\varepsilon}$, Table 3.
+
+### Table 1, Test 1: $u_0 - u_h^\varepsilon$ against $\varepsilon$ at $h = 0.009$
+
+Test 1a:
+
+| $\varepsilon$ | $\lVert \cdot \rVert_{L^2}$ | rate | $\lVert \cdot \rVert_{H^1}$ | rate | $\lVert \cdot \rVert_{H^2}$ | rate |
+|---|---|---|---|---|---|---|
+| $7.50 \times 10^{-1}$ | $1.09 \times 10^{-1}$ |  | $5.29 \times 10^{-1}$ |  | $3.40 \times 10^{0}$ |  |
+| $5.00 \times 10^{-1}$ | $1.13 \times 10^{-1}$ | $-0.10$ | $5.48 \times 10^{-1}$ | $-0.09$ | $3.52 \times 10^{0}$ | $-0.09$ |
+| $1.00 \times 10^{-1}$ | $8.04 \times 10^{-2}$ | $0.21$ | $4.02 \times 10^{-1}$ | $0.19$ | $3.07 \times 10^{0}$ | $0.09$ |
+| $7.50 \times 10^{-2}$ | $6.93 \times 10^{-2}$ | $0.52$ | $3.52 \times 10^{-1}$ | $0.46$ | $2.90 \times 10^{0}$ | $0.20$ |
+| $5.00 \times 10^{-2}$ | $5.39 \times 10^{-2}$ | $0.62$ | $2.84 \times 10^{-1}$ | $0.53$ | $2.66 \times 10^{0}$ | $0.22$ |
+| $2.50 \times 10^{-2}$ | $3.22 \times 10^{-2}$ | $0.74$ | $1.86 \times 10^{-1}$ | $0.61$ | $2.27 \times 10^{0}$ | $0.23$ |
+| $1.25 \times 10^{-2}$ | $1.80 \times 10^{-2}$ | $0.84$ | $1.18 \times 10^{-1}$ | $0.66$ | $1.93 \times 10^{0}$ | $0.23$ |
+| $5.00 \times 10^{-3}$ | $7.87 \times 10^{-3}$ | $0.90$ | $6.27 \times 10^{-2}$ | $0.69$ | $1.54 \times 10^{0}$ | $0.24$ |
+| $2.50 \times 10^{-3}$ | $4.12 \times 10^{-3}$ | $0.94$ | $3.85 \times 10^{-2}$ | $0.70$ | $1.30 \times 10^{0}$ | $0.25$ |
+| $1.25 \times 10^{-3}$ | $2.12 \times 10^{-3}$ | $0.95$ | $2.35 \times 10^{-2}$ | $0.72$ | $1.10 \times 10^{0}$ | $0.25$ |
+| $5.00 \times 10^{-4}$ | $8.75 \times 10^{-4}$ | $0.97$ | $1.21 \times 10^{-2}$ | $0.73$ | $8.71 \times 10^{-1}$ | $0.25$ |
+| $0$ | $3.66 \times 10^{-9}$ |  | $4.05 \times 10^{-6}$ |  | $4.07 \times 10^{-3}$ |  |
+
+Test 1b:
+
+| $\varepsilon$ | $\lVert \cdot \rVert_{L^2}$ | rate | $\lVert \cdot \rVert_{H^1}$ | rate | $\lVert \cdot \rVert_{H^2}$ | rate |
+|---|---|---|---|---|---|---|
+| $7.50 \times 10^{-1}$ | $1.80 \times 10^{-1}$ |  | $8.96 \times 10^{-1}$ |  | $5.99 \times 10^{0}$ |  |
+| $5.00 \times 10^{-1}$ | $1.77 \times 10^{-1}$ | $0.04$ | $8.84 \times 10^{-1}$ | $0.03$ | $5.98 \times 10^{0}$ | $0.00$ |
+| $1.00 \times 10^{-1}$ | $1.03 \times 10^{-1}$ | $0.34$ | $5.33 \times 10^{-1}$ | $0.31$ | $4.82 \times 10^{0}$ | $0.13$ |
+| $7.50 \times 10^{-2}$ | $8.55 \times 10^{-2}$ | $0.64$ | $4.43 \times 10^{-1}$ | $0.65$ | $4.54 \times 10^{0}$ | $0.21$ |
+| $5.00 \times 10^{-2}$ | $6.40 \times 10^{-2}$ | $0.71$ | $3.65 \times 10^{-1}$ | $0.48$ | $4.15 \times 10^{0}$ | $0.22$ |
+| $2.50 \times 10^{-2}$ | $3.68 \times 10^{-2}$ | $0.80$ | $2.35 \times 10^{-1}$ | $0.64$ | $3.55 \times 10^{0}$ | $0.22$ |
+| $1.25 \times 10^{-2}$ | $2.03 \times 10^{-2}$ | $0.86$ | $1.48 \times 10^{-1}$ | $0.67$ | $3.03 \times 10^{0}$ | $0.23$ |
+| $5.00 \times 10^{-3}$ | $8.97 \times 10^{-3}$ | $0.89$ | $8.14 \times 10^{-2}$ | $0.65$ | $2.45 \times 10^{0}$ | $0.23$ |
+| $2.50 \times 10^{-3}$ | $4.76 \times 10^{-3}$ | $0.91$ | $5.04 \times 10^{-2}$ | $0.69$ | $2.08 \times 10^{0}$ | $0.24$ |
+| $1.25 \times 10^{-3}$ | $2.50 \times 10^{-3}$ | $0.93$ | $3.09 \times 10^{-2}$ | $0.71$ | $1.76 \times 10^{0}$ | $0.24$ |
+| $5.00 \times 10^{-4}$ | $1.06 \times 10^{-3}$ | $0.94$ | $1.60 \times 10^{-2}$ | $0.72$ | $1.41 \times 10^{0}$ | $0.24$ |
+| $0$ | $1.69 \times 10^{-15}$ |  | $6.48 \times 10^{-14}$ |  | $5.84 \times 10^{-12}$ |  |
+
+### Table 2, Test 2: $u^\varepsilon - u_h^\varepsilon$ against $h$ at $\varepsilon = 0.001$
+
+Test 2a:
+
+| $h$ | $\lVert \cdot \rVert_{L^2}$ | rate | $\lVert \cdot \rVert_{H^1}$ | rate | $\lVert \cdot \rVert_{H^2}$ | rate |
+|---|---|---|---|---|---|---|
+| $8.33 \times 10^{-2}$ | $4.10 \times 10^{-5}$ |  | $2.69 \times 10^{-3}$ |  | $1.70 \times 10^{-1}$ |  |
+| $5.00 \times 10^{-2}$ | $1.08 \times 10^{-6}$ | $7.11$ | $9.92 \times 10^{-5}$ | $6.46$ | $1.17 \times 10^{-2}$ | $5.24$ |
+| $3.07 \times 10^{-2}$ | $3.65 \times 10^{-8}$ | $6.93$ | $5.43 \times 10^{-6}$ | $5.94$ | $9.86 \times 10^{-4}$ | $5.05$ |
+| $2.38 \times 10^{-2}$ | $7.67 \times 10^{-9}$ | $6.21$ | $1.29 \times 10^{-6}$ | $5.71$ | $3.13 \times 10^{-4}$ | $4.57$ |
+| $1.60 \times 10^{-2}$ | $4.51 \times 10^{-10}$ | $7.09$ | $1.09 \times 10^{-7}$ | $6.19$ | $4.04 \times 10^{-5}$ | $5.13$ |
+| $1.28 \times 10^{-2}$ | $8.88 \times 10^{-11}$ | $7.38$ | $2.44 \times 10^{-8}$ | $6.80$ | $1.19 \times 10^{-5}$ | $5.56$ |
+
+Test 2b:
+
+| $h$ | $\lVert \cdot \rVert_{L^2}$ | rate | $\lVert \cdot \rVert_{H^1}$ | rate | $\lVert \cdot \rVert_{H^2}$ | rate |
+|---|---|---|---|---|---|---|
+| $8.33 \times 10^{-2}$ | $2.11 \times 10^{-8}$ |  | $4.92 \times 10^{-7}$ |  | $4.17 \times 10^{-5}$ |  |
+| $5.00 \times 10^{-2}$ | $5.17 \times 10^{-10}$ | $7.26$ | $1.90 \times 10^{-8}$ | $6.37$ | $2.72 \times 10^{-6}$ | $5.34$ |
+| $3.07 \times 10^{-2}$ | $1.77 \times 10^{-11}$ | $6.90$ | $1.05 \times 10^{-9}$ | $5.93$ | $2.40 \times 10^{-7}$ | $4.96$ |
+| $2.38 \times 10^{-2}$ | $3.60 \times 10^{-12}$ | $6.34$ | $2.62 \times 10^{-10}$ | $5.50$ | $7.51 \times 10^{-8}$ | $4.62$ |
+| $1.60 \times 10^{-2}$ | $2.03 \times 10^{-13}$ | $7.19$ | $2.24 \times 10^{-11}$ | $6.16$ | $9.52 \times 10^{-9}$ | $5.17$ |
+| $1.28 \times 10^{-2}$ | $3.64 \times 10^{-14}$ | $7.81$ | $4.96 \times 10^{-12}$ | $6.85$ | $2.70 \times 10^{-9}$ | $5.73$ |
+
+### Table 3, Test 4: $u_0 - u_h^\varepsilon$ against $\varepsilon$ with $h = \sqrt{\varepsilon}$, Test 1a's data
+
+| $\varepsilon$ | $h$ | $\lVert u_0 - u_h^\varepsilon \rVert_{L^\infty}$ | rate |
+|---|---|---|---|
+| $5.00 \times 10^{-2}$ | $2.24 \times 10^{-1}$ | $8.46 \times 10^{-1}$ |  |
+| $2.50 \times 10^{-2}$ | $1.58 \times 10^{-1}$ | $4.71 \times 10^{-2}$ | $4.17$ |
+| $1.25 \times 10^{-2}$ | $1.12 \times 10^{-1}$ | $2.49 \times 10^{-2}$ | $0.92$ |
+| $5.00 \times 10^{-3}$ | $7.10 \times 10^{-2}$ | $1.04 \times 10^{-2}$ | $0.95$ |
+| $2.50 \times 10^{-3}$ | $5.00 \times 10^{-2}$ | $5.46 \times 10^{-3}$ | $0.93$ |
+| $1.25 \times 10^{-3}$ | $3.50 \times 10^{-2}$ | $2.88 \times 10^{-3}$ | $0.92$ |
+| $5.00 \times 10^{-4}$ | $2.20 \times 10^{-2}$ | $1.23 \times 10^{-3}$ | $0.93$ |
+| $2.50 \times 10^{-4}$ | $1.60 \times 10^{-2}$ | $6.36 \times 10^{-4}$ | $0.95$ |
+
+The printed $h$ is $\sqrt{\varepsilon}$ rounded to two or three digits ($\sqrt{1.25 \times 10^{-3}} = 0.0354$ prints as $3.50 \times 10^{-2}$).
+
+## 16. Oliker, Prussner, Numer. Math. (1988)
 
 V. I. Oliker, L. D. Prussner, "On the numerical solution of the equation $\frac{\partial^2 z}{\partial x^2} \frac{\partial^2 z}{\partial y^2} - \left(\frac{\partial^2 z}{\partial x \partial y}\right)^2 = f$ and its discretizations, I", Numer. Math. 54 (1988) 271-293, the title from the PDF header (the Zotero title is truncated).
 Read: local PDF, a scan (Zotero item HHWECHN6, attachment 4VZ8KXVP); every value below was read from rendered images of pp. 289-292, not from the OCR layer.

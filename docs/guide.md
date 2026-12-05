@@ -430,6 +430,9 @@ The presets `FEAugmentedLagrangian` and `FELeastSquares` (Dean-Glowinski 2006) a
 The spline element method of Awanou 2015 is a scheme and two iterations on the same pattern, with its own Bernstein-Bezier splines of any degree instead of scikit-fem's elements: `SplineSpace(n, degree, smoothness)` on a 2D or 3D box, `SubharmonicIteration` and `VanishingMomentNewton` on it, and the preset `SplineElement` ([`docs/methods/awanou_splines.md`](methods/awanou_splines.md)).
 `SubharmonicIteration(scheme=SplineSpace(n=8, smoothness=1), a=2.0)` is the BFO iteration on $C^1$ quintics; a scheme of your own runs under either iteration if it has the methods the iteration's `requires` names.
 
+The vanishing moment method of Feng and Neilan needs $C^1$ elements: `argyris_basis(mesh)` puts the Argyris quintics on a mesh of triangles, in scaled local coordinates, and `argyris_solution(basis, dofs)` turns an Argyris function into a `Solution` whose `node_hessian` is its Hessian degrees of freedom at the vertices.
+Its preset `FEVanishingMoment` solves a problem like any other solver, and `MomentContinuation.levels` yields its solution at each $\varepsilon$ of the continuation ([`docs/methods/feng_neilan.md`](methods/feng_neilan.md)).
+
 ## Neural solvers (needs the `neural` extra)
 
 A neural solver represents the solution by a network and trains it to satisfy the equation at collocation points.

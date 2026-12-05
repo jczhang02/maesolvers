@@ -71,6 +71,7 @@ addopts = ["--strict-markers"]
 markers = [
   "neural: needs the neural extra (torch, lightning); deselect with -m 'not neural'",
   "fem: needs the fem extra (scikit-fem); deselect with -m 'not fem'",
+  "slow: takes minutes; skipped unless pytest runs with --slow (tests/conftest.py)",
 ]
 
 [tool.pyright]

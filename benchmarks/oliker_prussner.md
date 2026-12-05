@@ -1,6 +1,6 @@
 # Oliker-Prussner discretisation: published versus ours
 
-The scheme `OlikerPrussner` on the paper's hexagonal nodes (`layout="rings"`), run through its public parts, against Oliker and Prussner, Numer. Math. 54 (1988), Appendix B, Tables 1 and 2, read from the page images of the scanned PDF (`sources.md`, section 15).
+The scheme `OlikerPrussner` on the paper's hexagonal nodes (`layout="rings"`), run through its public parts, against Oliker and Prussner, Numer. Math. 54 (1988), Appendix B, Tables 1 and 2, read from the page images of the scanned PDF (`sources.md`, section 16).
 The examples are $z = x^2 + y^2$ (T34) and $z = \tan(x^2 + y^2)$ (T34b) on the regular hexagon inscribed in the unit circle, on the $13$ nodes of Fig. 1 (Examples 1 and 2, `n=4`) and the $25$ of Fig. 2 (Examples 3 and 4, `n=8`).
 **Levels (ADR 0002): order of magnitude on Table 1; on Table 2, exact for $m$ on Examples 3 and 4 and order of magnitude for $m$ on Examples 1 and 2, and a mismatch for $p$, $K$ and the errors at $p$ under the default neighbours (Findings 4 and 5).**
 Table 1, the first algorithm: ours are $0.84$ to $1.21$ times the $40$ printed values, under either neighbour rule, and the error falls by the paper's factor per run to three digits (Finding 3).
@@ -145,7 +145,7 @@ Values flat up to noise of $10^{-13}$ on lattices of $n = 4$ to $16$ cells give 
 
 ## The preset on the shared test set
 
-`OlikerPrussnerNewton` with its defaults, on the lattice of $n = 361$ cells per side, in `comparison.csv` (commit 1b153ca; `comparison.md`, Finding 14):
+`OlikerPrussnerNewton` with its defaults, on the lattice of $n = 361$ cells per side, in `comparison.csv` (commit 1b153ca; `comparison.md`, Finding 15):
 
 | Problem | max error | Newton steps | converged | seconds |
 |---|---|---|---|---|
