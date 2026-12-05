@@ -180,6 +180,7 @@ def run_one(task: tuple[str, str, int | None, dict[str, Any], bool]) -> dict[str
         "problem": problem_id,
         "seed": "" if seed is None else seed,
         "n": kwargs.get("n", ""),
+        "shared": "",  # set by share() for a run on a GPU
         "threads": 1,
         "cpu": cpu(),
         "commit": commit(),
