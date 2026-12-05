@@ -66,6 +66,8 @@ def test_catalogue_is_keyed_by_t_id():
         "T23",
         "T24",
         "T28",
+        "T34",
+        "T34b",
         "T39",
         "T40",
         "T46",
@@ -248,6 +250,13 @@ HAND_VALUES = [
     # f = 3^(-3/4) / 16.
     ("T28", (0.48, 0.6, 0.64), 1.0 / 3.0, 1.0 / 16.0),
     ("T28", (1.0, 1.0, 1.0), 3.0**0.75 / 3.0, 3.0**-0.75 / 16.0),
+    # u = |x|^2, f = 4, at a corner of the hexagon and inside it.
+    ("T34", (1.0, 0.0), 1.0, 4.0),
+    ("T34", (0.5, 0.25), 0.3125, 4.0),
+    # u = tan(r^2): at the origin u = 0 and f = 4 sec^0 = 4; at (1/2, 0),
+    # r^2 = 1/4, so f = 4 sec^4(1/4) (1 + 4 (1/4) tan(1/4)).
+    ("T34b", (0.0, 0.0), 0.0, 4.0),
+    ("T34b", (0.5, 0.0), np.tan(0.25), 4.0 * (1.0 + np.tan(0.25)) / np.cos(0.25) ** 4),
     # u = |x|^4 and f = 48 |x|^4: on the unit circle, at the corner (1, 1)
     # of the square (|x|^2 = 2), and at (0.5, -0.5) (|x|^2 = 1/2); f vanishes
     # at the origin.
@@ -277,6 +286,16 @@ def test_hand_computed_values(name, point, u, f):
     assert problem.exact is not None
     assert problem.exact(x) == pytest.approx(u, rel=1e-12, abs=1e-15)
     assert problem.f(x) == pytest.approx(f, rel=1e-12, abs=1e-15)
+
+
+@pytest.mark.parametrize("name", ["T34", "T34b"])
+def test_t34_is_the_hexagon_with_corners_on_the_unit_circle(name):
+    domain = CATALOGUE[name].domain
+    assert isinstance(domain, ConvexPolygon)
+    corners = np.array(domain.vertices)
+    angles = np.arange(6) * np.pi / 3.0
+    expected = np.column_stack([np.cos(angles), np.sin(angles)])
+    np.testing.assert_allclose(corners, expected, atol=1e-15)
 
 
 @pytest.mark.parametrize(

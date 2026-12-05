@@ -30,6 +30,7 @@ from maesolvers.catalogue import (
     T23,
     T24,
     T28,
+    T34,
     T39,
     T40,
     T46,
@@ -38,6 +39,7 @@ from maesolvers.catalogue import (
     T3b,
     T3c,
     T20c,
+    T34b,
 )
 from maesolvers.classical import (
     FDMALBR,
@@ -144,6 +146,7 @@ __all__ = [
     "T23",
     "T24",
     "T28",
+    "T34",
     "T39",
     "T40",
     "T46",
@@ -208,6 +211,7 @@ __all__ = [
     "T3b",
     "T3c",
     "T20c",
+    "T34b",
     "Trace",
     "Transport",
     "TransportICNN",
