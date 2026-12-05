@@ -351,6 +351,18 @@ def test_a_run_reports_its_stages_and_converges_on_every_one():
     assert evaluate(result)["max"] < 1e-2
 
 
+def test_a_stage_solves_the_regularised_equations():
+    """A stage at eps > 0 ends at a root of eps A_h u + F_h(u), not of F_h."""
+    solver = FEC0IP(n=6, epsilons=(1e-2,))
+    grid = solver.setup(T1)
+    trace = solver.run(T1, grid, ())
+    assert trace.converged
+    x = trace.state
+    scale = np.max(np.abs(grid.residual(x)))
+    assert scale > 1e-4
+    assert np.max(np.abs(grid.residual(x) + 1e-2 * (grid.moment() @ x))) < 1e-8 * scale
+
+
 def test_the_papers_start_converges_on_a_coarse_mesh():
     result = FEC0IP(n=8, start="quadratic").solve(T1)
     assert result.info["converged"]
