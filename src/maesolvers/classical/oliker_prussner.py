@@ -59,8 +59,8 @@ _INSIDE = 1e-12
 """A point lies in a triangle when its barycentric coordinates there are above
 ``-_INSIDE``."""
 
-_CANDIDATES = 12
-"""Faces whose centroids are nearest a point, searched first for the face it lies in."""
+_WALK = 10_000
+"""Most steps of the walk that locates a point among the faces."""
 
 _BLOCK = 2**22
 """Entries of a block of the brute-force searches."""
@@ -185,28 +185,37 @@ def _barycentric(x: np.ndarray, corners: np.ndarray) -> np.ndarray:
     return np.stack([1.0 - l1 - l2, l1, l2], axis=-1)
 
 
-def _locate(x: np.ndarray, nodes: np.ndarray, triangles: np.ndarray) -> np.ndarray:
-    """Return the triangle each point lies in, -1 for a point in none.
+def _locate(x: np.ndarray, nodes: np.ndarray, hull: LowerHull) -> np.ndarray:
+    """Return the face each point lies in, -1 for a point outside every face.
 
-    The triangles whose centroids are nearest are searched first, then every
-    triangle, in blocks, for the points found in none of them.
+    A walk from the face whose centroid is nearest: while a point is not in
+    its face, it crosses the edge opposite the face's most negative
+    barycentric coordinate. A point beyond an edge on the boundary of the
+    hull is outside, since the faces cover a convex polygon. Points still
+    walking after ``_WALK`` steps are searched among every face, in blocks.
     """
+    t, nb = hull.triangles, hull.neighbors
     found = np.full(len(x), -1)
-    if len(x) == 0 or len(triangles) == 0:
+    if len(x) == 0 or len(t) == 0:
         return found
-    corners = nodes[triangles]
-    k = min(_CANDIDATES, len(triangles))
-    _, near = KDTree(corners.mean(axis=1)).query(x, k=k)
-    near = np.asarray(near).reshape(len(x), k)
-    score = _barycentric(x[:, None, :], corners[near]).min(axis=-1)
-    best = np.argmax(score, axis=1)
-    rows = np.arange(len(x))
-    hit = score[rows, best] >= -_INSIDE
-    found[hit] = near[rows, best][hit]
-    missing = np.flatnonzero(~hit)
-    size = max(1, _BLOCK // len(triangles))
-    for lo in range(0, missing.size, size):
-        block = missing[lo : lo + size]
+    corners = nodes[t]
+    _, seed = KDTree(corners.mean(axis=1)).query(x)
+    face = np.asarray(seed).reshape(len(x))
+    walking = np.arange(len(x))
+    for _ in range(_WALK):
+        lam = _barycentric(x[walking], corners[face[walking]])
+        worst = np.argmin(lam, axis=1)
+        inside = lam[np.arange(walking.size), worst] >= -_INSIDE
+        found[walking[inside]] = face[walking[inside]]
+        across = nb[face[walking], worst]
+        step = ~inside & (across >= 0)
+        face[walking[step]] = across[step]
+        walking = walking[step]
+        if walking.size == 0:
+            return found
+    size = max(1, _BLOCK // len(t))
+    for lo in range(0, walking.size, size):
+        block = walking[lo : lo + size]
         score = _barycentric(x[block, None, :], corners[None]).min(axis=-1)
         best = np.argmax(score, axis=1)
         inside = score[np.arange(block.size), best] >= -_INSIDE
@@ -224,7 +233,7 @@ def _planes(
     """
     t, g = hull.triangles, hull.gradients
     origin, height = nodes[t[:, 0]], values[t[:, 0]]
-    face = _locate(x, nodes, t)
+    face = _locate(x, nodes, hull)
     out = np.empty(len(x))
     inside = face >= 0
     f = face[inside]
@@ -511,7 +520,7 @@ def _flat_rings(
         p = position[t[:, k]]
         pair_node.append(p[p >= 0])
         pair_face.append(np.flatnonzero(p >= 0))
-    located = _locate(x[nodes], x, t)
+    located = _locate(x[nodes], x, hull)
     inside = np.flatnonzero(located >= 0)
     face = located[inside]
     pair_node.append(inside)
@@ -1166,12 +1175,14 @@ class OlikerPrussner(Scheme):
         return np.asarray(spsolve(lap[u][:, u].tocsc(), right))
 
     def strict(self, grid: OPGrid, v: np.ndarray) -> np.ndarray:
-        """Return True at the unknowns that are strict corners of the envelope.
+        """Return True at the unknowns that are strict corners of the envelope or have no mass.
 
         A node is a strict corner when at least three true edges (between
         faces that are not coplanar) meet there, so that its subdifferential
-        is a polygon with a positive area; when every unknown is, the
-        measure's Jacobian is invertible (Lemma 4.3).
+        is a polygon with a positive area. When every unknown is, the
+        measure's Jacobian is invertible (Lemma 4.3); a node of mass 0 (where
+        ``f = 0``) lies in a flat face at the solution, and
+        ``jacobian_floor`` keeps its row invertible.
 
         Parameters
         ----------
@@ -1187,7 +1198,8 @@ class OlikerPrussner(Scheme):
         """
         z = convex_envelope(grid.nodes, grid.full(v), grid.boundary)
         owner, _ = _true_edges(lower_hull(grid.nodes, z, grid.boundary))
-        return np.bincount(owner, minlength=len(grid.nodes))[grid.unknown] >= 3
+        corner = np.bincount(owner, minlength=len(grid.nodes))[grid.unknown] >= 3
+        return corner | (grid.masses == 0.0)
 
     def initial(self, grid: OPGrid) -> np.ndarray:
         """Return the envelope of the boundary data at the unknowns, the paper's start.

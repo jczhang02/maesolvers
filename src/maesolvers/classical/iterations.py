@@ -22,7 +22,7 @@ import dataclasses
 import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, ClassVar, Protocol, cast
+from typing import Any, ClassVar, Literal, Protocol, cast
 
 import numpy as np
 import scipy.sparse as sp
@@ -864,7 +864,10 @@ class Howard(SchemeIteration):
 class _SweepScheme(Protocol):
     """The scheme methods :class:`NodalSweep` calls."""
 
+    def rhs(self, grid: Any) -> np.ndarray: ...
     def initial(self, grid: Any) -> np.ndarray: ...
+    def envelope(self, grid: Any, v: np.ndarray) -> np.ndarray: ...
+    def solve_laplace(self, grid: Any, rhs: np.ndarray) -> np.ndarray: ...
     def sweep(self, grid: Any, v: np.ndarray) -> np.ndarray: ...
     def strict(self, grid: Any, v: np.ndarray) -> np.ndarray: ...
 
@@ -873,27 +876,27 @@ class _SweepScheme(Protocol):
 class NodalSweep(SchemeIteration):
     """The first algorithm of Oliker and Prussner (1988): runs of local solves.
 
-    Starts from the scheme's ``initial`` unknowns, for
+    Repeats the scheme's ``sweep``: every interior node lowered at once, its
+    neighbours held, until its measure is its mass. From the scheme's
+    ``initial`` unknowns, for
     :class:`~maesolvers.classical.oliker_prussner.OlikerPrussner` the
-    convex envelope of the boundary data, whose measures are 0, and repeats
-    the scheme's ``sweep``: every interior node lowered at once, its
-    neighbours held, until its measure is its mass. From there the runs
+    convex envelope of the boundary data, whose measures are 0, the runs
     decrease monotonically to the discrete solution, at least linearly
     (Theorems 3.5 and 3.6); the rate falls as the nodes multiply.
 
     With ``until_strict=True`` the runs also stop as soon as the scheme's
-    ``strict`` holds at every unknown, for
-    :class:`~maesolvers.classical.oliker_prussner.OlikerPrussner` when every
-    interior node is a corner of the envelope with a positive measure, where
-    the measure's Jacobian is invertible (Lemma 4.3): there the paper's
-    second algorithm hands over to Newton's method, ``Newton(scheme=s,
-    start=NodalSweep(scheme=s, until_strict=True))``. The run counts as
-    converged then.
+    ``strict`` holds at every unknown, for ``OlikerPrussner`` when every
+    interior node with a positive mass is a corner of the envelope with a
+    positive measure, where the measure's Jacobian is invertible (Lemma
+    4.3): there the paper's second algorithm hands over to Newton's
+    method, ``Newton(scheme=s, start=NodalSweep(scheme=s,
+    until_strict=True))``. The run counts as converged then.
 
     Parameters
     ----------
     scheme
-        A scheme with ``initial(grid)``, ``sweep(grid, v)`` and
+        A scheme with ``rhs(grid)``, ``initial(grid)``, ``envelope(grid,
+        v)``, ``solve_laplace(grid, rhs)``, ``sweep(grid, v)`` and
         ``strict(grid, v)``.
     max_iter
         Most runs.
@@ -901,20 +904,40 @@ class NodalSweep(SchemeIteration):
         Stop when a run changes no unknown by more than ``tol``.
     until_strict
         Also stop, converged, once ``strict`` holds at every unknown.
+    guess
+        The first unknowns: ``"boundary"``, the scheme's ``initial``, the
+        paper's start; or ``"laplace"``, the ``envelope`` of the solution of
+        ``laplace u = 2 sqrt(f)``, :class:`Newton`'s start, lowered onto its
+        convex envelope. A sweep never raises a node, so from ``"laplace"``,
+        where some measures can exceed their masses, the runs need not reach
+        the discrete solution: that start is for a hand-over to Newton with
+        ``until_strict``, where they stop as soon as every node is strict.
     """
 
     measure: ClassVar[str] = "update"
-    requires: ClassVar[tuple[str, ...]] = ("initial", "sweep", "strict")
+    requires: ClassVar[tuple[str, ...]] = (
+        "rhs",
+        "initial",
+        "envelope",
+        "solve_laplace",
+        "sweep",
+        "strict",
+    )
 
     max_iter: int = 10_000
     tol: float = 1e-10
     until_strict: bool = False
+    guess: Literal["boundary", "laplace"] = "boundary"
 
     def __post_init__(self) -> None:
         super().__post_init__()
         object.__setattr__(
             self, "until_strict", boolean("until_strict", self.until_strict)
         )
+        if self.guess not in ("boundary", "laplace"):
+            raise ValueError(
+                f"guess must be 'boundary' or 'laplace', got {self.guess!r}"
+            )
 
     @property
     def _scheme(self) -> _SweepScheme:
@@ -922,7 +945,7 @@ class NodalSweep(SchemeIteration):
         return cast(_SweepScheme, self.scheme)
 
     def initial_guess(self, problem: Problem, context: Any) -> np.ndarray:
-        """Return the scheme's ``initial`` unknowns, the envelope of the boundary data.
+        """Return the first unknowns that ``guess`` names.
 
         Parameters
         ----------
@@ -935,7 +958,10 @@ class NodalSweep(SchemeIteration):
         -------
         numpy.ndarray
         """
-        return self._scheme.initial(context)
+        if self.guess == "boundary":
+            return self._scheme.initial(context)
+        start = _convex_start(self._scheme, problem, context)
+        return self._scheme.envelope(context, start)
 
     def step(
         self, problem: Problem, context: Any, iterate: np.ndarray
