@@ -23,7 +23,9 @@ The tables below are columns of the CSV, with the ratios ours over the curve.
 
 ## Conventions
 
-- Grid: the paper's "$n \times n$" grid on $]0, 1[^2$ is unstated (ADR 0001 reads it as $n$ cells); every row runs both on $n$ cells, $h = 1/n$, and on $n + 1$ cells, $h = 1/(n + 1)$, which has $n \times n$ interior nodes, the set $X$ of the paper's unknowns.
+- Grid: the paper's "$n \times n$" grid on $]0, 1[^2$ is unstated; ADR 0001 reads such an $n$ as cells, and its addendum records this paper as an exception found by fit (Finding 1).
+  T24, T2 and both forms of the flat test run on $n$ cells, $h = 1/n$, and on $n + 1$ cells, $h = 1/(n + 1)$, which has $n \times n$ interior nodes, the set $X$ of the paper's unknowns; T23 and the Poisson-start rows of T24 run on $n$ cells only.
+  The levels are judged on $n$ cells, the grid of ADR 0001 and of `MALBR(n)`, where they hold at every $n$ (Finding 1).
 - Norms: the max error is taken at the grid nodes (`evaluate`'s `max`); the paper's $L^2$ norm is undefined, and the CSV's is $h$ times the Euclidean norm of the node errors; with $n \times n$ interior nodes the root mean square over them is $(n + 1)/n$ times that.
 - Scheme: the paper's (Section 4): the 8-point stencil, the 48-point stencil on the layer of $4$ nodes along the boundary, the refinement of Algorithm 2 at every evaluation, the boundary differences of eq. (1.3).
 - Solver: ours is semi-smooth Newton with a halving line search from the root of the 17-point monotone scheme (`docs/methods/ma_lbr.md`); the paper's is damped Newton with $\delta = 0.7$ and a positivity condition, from the convex extension of the boundary data.
@@ -114,7 +116,9 @@ ADR 0001 reads the papers' $N$ as cells per side, and none of them states it; th
 On T2 that grid is within $2$% of the $L^\infty$ curve at every $n$ from $6$ to $200$ (ratios $0.98$ to $1.01$), where $n$ cells are $27$% above it at $n = 6$ and still $5$% above at $n = 30$; and the root mean square over the interior nodes is within $3$% of the $L^2$ curve at every $n$, where the $h$-weighted norm on $n$ cells is $14$% above it at $n = 6$.
 On T24, $n + 1$ cells are within $3$% from $n = 15$ on, $n$ cells only from $n = 20$ within $10$%.
 At $n \le 10$ the cone's curve lies between the two grids, ours being $0.46$ to $0.75$ times it on $n + 1$ cells and $1.56$ to $1.74$ times it on $n$ cells: there $\delta = 0.1$ is about one cell, so the error is that of an unresolved peak, and $x_0$ is a node on an even number of cells only.
-`sources.md`, section 10, now says so; ADR 0001 is not changed, since it rules on the papers of its tables, and the verdicts above hold on either grid from $n = 20$ on.
+`sources.md`, section 10, now says so, and ADR 0001 records this paper as an exception in its addendum of December 2026, which keeps $n$ cells per side for `MALBR(n)`.
+The levels above are judged on $n$ cells, $h = 1/n$, where they hold at every $n$.
+On $n + 1$ cells T23 does not run, and the flat test as printed, outside the factor $2$ at every $n$ on $n$ cells, is outside it at only $1$ of the $5$ grids from $n = 20$ on where Newton converged: $1.48$, $2.14$, $1.93$, $1.85$ and $1.91$ times the curve at $n = 30$, $50$, $70$, $150$ and $200$ (`ma_lbr.csv`, `BCM16-flat`, `1/(n+1)`).
 
 ## Finding 2: from `Newton`'s Poisson start the refinement runs deep and Newton stalls
 
