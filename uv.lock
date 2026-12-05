@@ -1895,6 +1895,9 @@ dependencies = [
 cli = [
     { name = "jsonargparse", extra = ["signatures"] },
 ]
+fem = [
+    { name = "scikit-fem" },
+]
 neural = [
     { name = "lightning" },
     { name = "torch", version = "2.7.1", source = { registry = "https://pypi.org/simple" } },
@@ -1921,10 +1924,11 @@ requires-dist = [
     { name = "jsonargparse", extras = ["signatures"], marker = "extra == 'cli'", specifier = ">=4.49" },
     { name = "lightning", marker = "extra == 'neural'", specifier = ">=2" },
     { name = "numpy", specifier = ">=1.24" },
+    { name = "scikit-fem", marker = "extra == 'fem'", specifier = ">=12" },
     { name = "scipy", specifier = ">=1.12" },
     { name = "torch", marker = "extra == 'neural'" },
 ]
-provides-extras = ["neural", "cli"]
+provides-extras = ["neural", "cli", "fem"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -4177,6 +4181,23 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/0a/e8/1e186578076aff7a80735f625005fde678412ab609cd323ed182eb7d6b87/ruff-0.17.1-py3-none-win32.whl", hash = "sha256:1de0030a8aa78c65c5fecb84b2e5c390ac684c0452875a02afc7c083d49a496a", size = 9895093, upload-time = "2026-10-15T15:23:10.582Z" },
     { url = "https://files.pythonhosted.org/packages/6a/2e/da3d9589bae8e8b58f3a48bd5bc0b980232fb14a83bf02c3be7660f87c1b/ruff-0.17.1-py3-none-win_amd64.whl", hash = "sha256:5df76f16580fab58d0f6c98a3ac254a4abceb7b2489b8b678335869cff77b3d7", size = 10097955, upload-time = "2026-10-15T15:23:13.309Z" },
     { url = "https://files.pythonhosted.org/packages/df/c9/0f2a4dea06a5e12c1191ee3d96b1e1233797d0d5e18f97a2b909a95a9836/ruff-0.17.1-py3-none-win_arm64.whl", hash = "sha256:42400b9a6ff8515ff27796f07f92e0195be011c86e81e381606f58ea5502fef4", size = 9853542, upload-time = "2026-10-15T15:23:16.05Z" },
+]
+
+[[package]]
+name = "scikit-fem"
+version = "12.0.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11' or (extra == 'extra-10-maesolvers-neural' and extra == 'group-10-maesolvers-neural-cpu')" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*' or (extra == 'extra-10-maesolvers-neural' and extra == 'group-10-maesolvers-neural-cpu')" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' or (extra == 'extra-10-maesolvers-neural' and extra == 'group-10-maesolvers-neural-cpu')" },
+    { name = "scipy", version = "1.15.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11' or (extra == 'extra-10-maesolvers-neural' and extra == 'group-10-maesolvers-neural-cpu')" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*' or (extra == 'extra-10-maesolvers-neural' and extra == 'group-10-maesolvers-neural-cpu')" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' or (extra == 'extra-10-maesolvers-neural' and extra == 'group-10-maesolvers-neural-cpu')" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a7/5f/77643ece20e33a770fdfb6cafb9b2a5a1dd51b8a1ee1d3dc5bac8c72bdfa/scikit_fem-12.0.2.tar.gz", hash = "sha256:0a38764cdb93411c5a994451c22c1da07808ebabf920f462c6253f78f5703f8a", size = 130353, upload-time = "2026-06-05T20:45:50.903Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5b/13/d46cf943bd1b04b1b010094eb08493d6660c99c49652fa46cf7c3bf36ab5/scikit_fem-12.0.2-py3-none-any.whl", hash = "sha256:34cd891f80072c0c1eb759a2371e82f0eeec91ff7c08acab96d27b6edbbe1b05", size = 178478, upload-time = "2026-06-05T20:45:49.084Z" },
 ]
 
 [[package]]

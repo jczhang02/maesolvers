@@ -22,7 +22,7 @@
 - **Shared metrics**: `evaluate(result)` reports the max and RMS errors at the method's nodes (or on the shared grid for methods without nodes), the same errors on the shared grid, convexity statistics, cost and the problem's observables, the same way for every method; `summarize` aggregates seeds and counts failed ones.
 - **Reproduction with receipts**: `benchmarks/` holds the published tables, our runs, the comparison and the script that draws it; a mismatch is recorded as a finding, not tuned away.
 - **Configs and a command line**: `from_config` and `maesolvers solve` build any solver, nested parts included, from a dict, a YAML file or command-line arguments, read against the constructors' signatures.
-- **Light dependencies**: numpy and scipy only; jsonargparse comes with the `cli` extra, and torch and lightning with the `neural` extra, which a neural solver needs only to solve.
+- **Light dependencies**: numpy and scipy only; jsonargparse comes with the `cli` extra, torch and lightning with the `neural` extra, which a neural solver needs only to solve, and scikit-fem with the `fem` extra, for the finite-element infrastructure of `maesolvers.fem`.
 
 ## Quick Start
 
@@ -334,6 +334,7 @@ The design behind 0.1 is recorded in `docs/adr/`; 0.2 added no ADR.
 - **0.1**, done (`DirichletICNN` keeps the printed sum of the paper's loss, as ruled on #13). Finite differences: Shortley-Weller boundaries for the standard 9-point scheme (so T8 runs on the disk), the monotone 17-point scheme (Froese-Oberman 2011), the filtered scheme (Froese-Oberman 2013), the hybrid scheme (Froese-Oberman 2011); neural: the shared training loop (ADR 0008) with the penalty MLP (Nystrom 2023) and ICNN; the comparison table generated from the runs.
 - **0.2**, done. n-dimensional boxes and the 19-point monotone scheme, transport boundary conditions (Benamou-Froese-Oberman 2014, Caboussat-Peruso 2025), a multigrid option (Liu-Froese-Oberman-Xiao 2017), the monotone mixed scheme (Chen-Wan-Lin 2018), the semi-Lagrangian scheme (Feng-Jensen 2017), QS-PINN (since removed: it is not a published method); the comparison table rerun from one commit with every preset. Waiting for a ruling: the default stencil of `FDMonotone` in 3D and a T id for the 3D C^1 example (#27), Newton on the filtered scheme (#56), the Krylov budget of Howard's linear solves and which part owns the linear solve (#72), the Hessian the semi-Lagrangian scheme reports (#73), boundary sampling and `Standard9` on the domain of T39 and T40 (#74), one class or two for `Howard` and `PolicyIteration` (#75); the cause of the slow Newton iteration of the 19-point scheme on the 3D C^1 example is open (#65).
 - **0.3**: finite elements through scikit-fem (Feng-Neilan, Brenner-Neilan C0 interior penalty, Awanou splines, two-scale, Dean-Glowinski least-squares and augmented Lagrangian).
+  The infrastructure they share is in `maesolvers.fem` (#35): meshes of the catalogue domains, Lagrange elements, the Poisson solve, and the finite-element `Result` with the mesh vertices as its nodes ([`benchmarks/fem_poisson.md`](benchmarks/fem_poisson.md)).
 - **0.4**: Oliker-Prussner, MA-LBR (done, figure only: `benchmarks/ma_lbr.md`), Froese 2017 point clouds, C-PINN, KAN (done, the Legendre-KAN of Hu-Jin-Li 2025, `DirichletKAN`: `benchmarks/kan.md`), Deep Ritz splitting.
 
 Out of scope, because `Problem -> Result` cannot hold them: semi-discrete and sample-based optimal transport, parabolic formulations.
@@ -342,6 +343,7 @@ Out of scope, because `Problem -> Result` cannot hold them: semi-discrete and sa
 
 - `src/maesolvers/core/`: `Problem`, the domains and boundary conditions, `Result`, the `Solver` lifecycle and `IterativeSolver`, callbacks, the parameter checks `integer`, `positive`, `nonnegative` and `boolean`, the part check `check_part`, and in `transport.py` the target geometry and mass balance of transport problems.
 - `src/maesolvers/classical/`: the schemes `Standard9`, `Monotone17` (2D, and 3D with 19 points), `Hybrid`, `Filtered`, `StandardBox`, `SecondBoundary` (transport problems, `second_boundary.py`), `MixedHJB`, `SemiLagrangian` and `MALBR`, the iterations `Newton`, `PoissonIteration`, `Multigrid`, `PolicyIteration` and `Howard`, the presets `FDNewton`, `FDPoisson`, `FDMonotone`, `FDHybrid`, `FDFiltered`, `FDMixed`, `FDMultigrid`, `FDTransport`, `FDSemiLagrangian` and `FDMALBR`, and `BoxGrid`, the grid of `n` cells per side over a box in any dimension, with its stencils and its tensor spline (`grid.py`).
+- `src/maesolvers/fem/`: the finite-element infrastructure on scikit-fem (the `fem` extra): `domain_mesh` (`box_mesh`, `disk_mesh`), `lagrange_basis`, `poisson`, and `solution` and `interpolant`, which turn a finite-element function into a solver's `Solution`.
 - `src/maesolvers/neural/`: `NeuralSolver` and its parts (networks, losses, samplers, optimizers), the torch kernels in `functional.py`, the Lightning training loop, and the presets `PenaltyMLP`, `DirichletICNN`, `TransportICNN` and `DirichletKAN`.
 - `src/maesolvers/catalogue.py`: the test problems under their T ids; `metrics.py`: `evaluate`, `summarize` and the gradient-map error of transport problems; `registry.py`: `SOLVERS`.
 - `src/maesolvers/config.py` and `cli.py`: `from_config` and `maesolvers solve` (the `cli` extra); `tracking.py`: MLflow runs and `MLflowLogger`.
@@ -353,12 +355,12 @@ Out of scope, because `Problem -> Result` cannot hold them: semi-discrete and sa
 
 ```sh
 uv sync --group dev
-just check   # ruff format and lint, pyright on src/, pytest without extras, then with every extra (torch on CPU)
+just check   # ruff format and lint, pyright on src/, pytest without extras, the fem tests with the fem extra alone, then every test with every extra (torch on CPU)
 just fmt     # format and fix
 ```
 
-CI runs the same checks on Python 3.10 and 3.13, and its job without extras also checks that the package imports with numpy and scipy alone.
-The pytest marker `neural` marks the tests that need the `neural` extra; CI runs them on CPU, with torch from the PyTorch CPU index (the `neural-cpu` dependency group), so no CUDA wheel is downloaded.
+CI runs the same checks on Python 3.10 and 3.13, and its job without extras also checks that the package imports with numpy and scipy alone; a third job runs the finite-element tests with the `fem` extra alone.
+The pytest markers `neural` and `fem` mark the tests that need those extras; CI runs the neural tests on CPU, with torch from the PyTorch CPU index (the `neural-cpu` dependency group), so no CUDA wheel is downloaded.
 Tests check every catalogue problem against the point values of the shared test-set specification and against its own equation, that the solvers converge at the expected order, and that the published numbers above still match.
 
 ## License
