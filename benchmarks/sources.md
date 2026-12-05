@@ -943,7 +943,7 @@ No table: the text says that $\lbrace \psi^n_h, p^n_h \rbrace$ "converges geomet
 | $1/128$ | $4.2 \times 10^{-2}$ | $4.9 \times 10^{-4}$ | $5.1 \times 10^{-5}$ |
 
 of $\lVert D^2_h \psi^c_h - p^c_h \rVert$ on each set.
-Fig. 10 is a raster image of $\psi^c_h$ at $h = 1/64$; Figs. 11 and 12 plot $\psi^c_h$ along $x_1 = 1/2$ and $x_1 = x_2$ for $h = 1/32$, $1/64$ and $1/128$, as a solid, a dashed and a dash-dot curve with no legend.
+Fig. 10 is a raster image of $\psi^c_h$ at $h = 1/64$; Figs. 11 and 12 plot $\psi^c_h$ along $x_1 = 1/2$ and $x_1 = x_2$ for $h = 1/32$, $1/64$ and $1/128$, in three curves, one solid, one dashed and one dash-dot, with no legend to say which $h$ each is.
 The journal PDF draws Figs. 11 and 12 as vector paths, and the peaks of their curves, at $x_2 = 1/2$ and at the centre, in the units of the axes, are
 
 | curve | Fig. 11 | Fig. 12 |
