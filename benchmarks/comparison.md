@@ -173,7 +173,7 @@ On T2 and T20 it stops at its $1000$ steps with `converged` False and the measur
 `FELeastSquares` stops on the speed of its flow, $\lVert u^{n + 1} - u^n \rVert_h / \tau \le 10^{-6}$, on T1 ($2.70 \times 10^{-6}$, $686$ steps), T8 ($3.01 \times 10^{-6}$, $719$) and T2 ($7.78 \times 10^{-3}$, $1354$), and runs out of its $2000$ steps on T20 ($5.78 \times 10^{-3}$, speed $3.6 \times 10^{-5}$).
 Before it stopped on that speed (commit 66f01a3, in MLflow) it stopped on the measure of the augmented Lagrangian, which the splitting meets far from its fixed point: on T8 after $382$ steps with $3.79 \times 10^{-4}$, a hundred times the error it reaches now (`dean_glowinski.md`, Finding 7).
 Both are convex at every vertex on T1, T8 and T20, and non-convex at $3$ and $4$ of the $129600$ vertices of T2.
-They took $119$ s to $2838$ s, $0.8$ s to $2.8$ s a step with the setup, on one thread of a shared server whose 15-minute load average was $94$ on $128$ cores near the end of the run.
+They took $119$ s to $2838$ s, $0.8$ s to $2.8$ s a step with the setup, on one thread of a shared server.
 
 ## Rerun
 
