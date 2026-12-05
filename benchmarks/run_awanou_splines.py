@@ -129,6 +129,10 @@ PROBLEMS = {"T1": T1, "T2": T2, "T35": T35}
 TOL = 1e-10
 """The iterations stop when no coefficient changes by more than this (the
 paper states no stopping rule)."""
+NEWTON_STEPS = 30
+"""Most Newton steps: the paper's take at most 7 where they converge; a run
+that has not converged in 30 oscillates (a step refactorises, so 100 steps on
+the finest grids take hours)."""
 
 
 def _exp_gradient(alpha: float):
@@ -197,7 +201,9 @@ def _solver(task: Task):
         return SubharmonicIteration(scheme=space, a=parameter, tol=TOL, max_iter=5000)
     if table == "2":
         return SubharmonicIteration(scheme=space, tol=TOL, max_iter=5000)
-    return VanishingMomentNewton(scheme=space, epsilon=parameter, tol=TOL, max_iter=100)
+    return VanishingMomentNewton(
+        scheme=space, epsilon=parameter, tol=TOL, max_iter=NEWTON_STEPS
+    )
 
 
 def _paper(table: str, n: int, degree: int, parameter: float) -> tuple[Any, ...]:

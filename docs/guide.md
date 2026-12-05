@@ -423,6 +423,9 @@ The mesh covers the inscribed polygon, and T8's data $g = 0$ holds on the circle
 The vertex Hessians next to the circle average it in, and `eigmin` stays near $2/3$ however fine the mesh (`benchmarks/fem_poisson.md`, Finding 2).
 Where $g$ is the exact solution continued inside, as for a quadratic in `tests/test_fem.py`, P2 is exact on the disk too, and the Poisson solve converges at order $2$ (P1) and $3$ (P2) on the box, the disk and the cube.
 
+The spline element method of Awanou 2015 is a scheme and two iterations on the same pattern, with its own Bernstein-Bezier splines of any degree instead of scikit-fem's elements: `SplineSpace(n, degree, smoothness)` on a 2D or 3D box, `SubharmonicIteration` and `VanishingMomentNewton` on it, and the preset `SplineElement` ([`docs/methods/awanou_splines.md`](methods/awanou_splines.md)).
+`SubharmonicIteration(scheme=SplineSpace(n=8, smoothness=1), a=2.0)` is the BFO iteration on $C^1$ quintics; a scheme of your own runs under either iteration if it has the methods the iteration's `requires` names.
+
 ## Neural solvers (needs the `neural` extra)
 
 A neural solver represents the solution by a network and trains it to satisfy the equation at collocation points.
