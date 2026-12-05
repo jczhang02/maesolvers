@@ -48,6 +48,7 @@ from __future__ import annotations
 import argparse
 import csv
 import time
+from dataclasses import dataclass
 from multiprocessing import Pool
 from pathlib import Path
 from typing import Any, cast
@@ -186,6 +187,7 @@ Task = tuple[str, str, int, int, int, str, str, float, str, str | None]
 """
 
 
+@dataclass(frozen=True, kw_only=True)
 class InterpolatedLoad(SplineSpace):
     """``C^0`` splines with ``f`` replaced by its spline interpolant in every integral.
 
