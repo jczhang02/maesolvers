@@ -13,9 +13,11 @@ yet. Each arm trains one preset with its defaults, on the GPU, on one of
   change between an arm and its ``-fx`` twin (the same seed gives the same
   collocation points and initial network);
 
-and the presets ``PenaltyMLP``, ``DirichletICNN`` and ``DirichletICNN`` with
-``init_std = 0.3`` (``DirichletICNN-std0.3``), since the default
-``init_std = 1`` starts with ``|grad u|`` of order ``5 x 10^4``. Each row
+and the presets ``PenaltyMLP`` and ``DirichletICNN`` on all four, and
+``DirichletICNN`` with ``init_std = 0.3`` (``DirichletICNN-std0.3``) on
+``rhs2`` and its twin, since the default ``init_std = 1`` starts with
+``|grad u|`` of order ``5 x 10^4``, where test problem 2's ``F`` grows like
+``|p|^4``. Each row
 holds ``evaluate``'s errors on the shared grid, the loss terms and how the
 training ended. Each arm is one MLflow run named ``<preset> seed=<seed>`` in
 maesolvers-<preset>-<problem>. Run it on a100server from the repository
@@ -54,6 +56,16 @@ CSV = HERE / "equation_forms_rhs_neural.csv"
 SQUARE = Box((0.0, 0.0), (1.0, 1.0))
 CAP_DISK = Disk((0.0, 0.0), 0.5)
 PRESETS = ("PenaltyMLP", "DirichletICNN", "DirichletICNN-std0.3")
+ARMS = [
+    *(
+        (preset, key)
+        for preset in PRESETS[:2]
+        for key in ("rhs2", "rhs2-fx", "rhs3", "rhs3-fx")
+    ),
+    ("DirichletICNN-std0.3", "rhs2"),
+    ("DirichletICNN-std0.3", "rhs2-fx"),
+]
+"""The (preset, problem) pairs, each trained once per seed."""
 
 FIELDS = (
     "preset",
@@ -190,7 +202,7 @@ def main() -> None:
     parser.add_argument("--no-mlflow", action="store_true", help="do not log runs")
     parser.add_argument("--out", type=Path, default=CSV)
     args = parser.parse_args()
-    arms = [(p, k, s) for s in args.seeds for p in PRESETS for k in PROBLEMS]
+    arms = [(name, key, seed) for seed in args.seeds for name, key in ARMS]
     start = time.time()
     context = get_context("spawn")  # CUDA cannot be forked
     rows = []
