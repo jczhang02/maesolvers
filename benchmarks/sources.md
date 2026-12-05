@@ -880,6 +880,84 @@ Slopes between $n = 20$ and $200$: cone $-1.90$, flat $-1.63$, singular $-1.64$.
 
 Damped Newton iterations: cone $7$ up to $n = 10$, $8$ at $n = 20$ and $30$, then $9$, $10$, $11$, $12$, $13$ at $n = 50$, $70$, $100$, $150$, $200$; flat $13$ at $n = 6$, $12$ from $n = 10$ to $20$, then about $14.5$, $15.6$, $21$, $24$, $32$, $35$ at $n = 30$, $50$, $70$, $100$, $150$, $200$; singular below the plot's floor of $4$ up to $n = 50$, then $5$, and the text: "never needs more than $5$ iterations".
 
+## 11. Nochetto, Ntogkas, Zhang, Math. Comp. (2019)
+
+R. H. Nochetto, D. Ntogkas, W. Zhang, "Two-scale method for the Monge-Ampere equation: convergence to the viscosity solution", Math. Comp. 88(316) (2019) 637-664, doi 10.1090/mcom/3353.
+Read: local journal PDF (Zotero item 26H2AHTT, attachment QR8B3X2S); the text and the tables below were checked against rendered images of pp. 639-640 and 658-661, and Figure 2 (right) against the raster image embedded in the PDF ($1374 \times 1110$ pixels, extracted with `pdfimages`).
+Our values next to these are in `two_scale.md`.
+
+Scheme (Section 2): $u_\varepsilon$ is continuous and piecewise linear on a triangulation of $\Omega_h$, with the Dirichlet data at the boundary vertices; at an interior vertex $x_i$ the second difference at the coarse scale $\delta$ along a unit vector $v_j$ is (2.1)
+
+$$
+\nabla^2_\delta w(x_i; v_j) = \frac{w(x_i + \rho \delta v_j) - 2 w(x_i) + w(x_i - \rho \delta v_j)}{\rho^2 \delta^2},
+$$
+
+"where $0 < \rho \le 1$ is the largest number such that both $x_i \pm \rho \delta v_j \in \Omega_h$ for all $v_j \in \mathbb{S}$", one $\rho$ per vertex, and the equation is (2.4)
+
+$$
+T_\varepsilon[u_\varepsilon](x_i) = \min_{v \in \mathbb{S}^\perp_\theta} \Big( \prod_{j=1}^d \nabla^{2,+}_\delta u_\varepsilon(x_i; v_j) - \sum_{j=1}^d \nabla^{2,-}_\delta u_\varepsilon(x_i; v_j) \Big) = f(x_i),
+$$
+
+with $\nabla^{2,\pm}_\delta$ the positive and negative parts, $\mathbb{S}_\theta$ a set of unit vectors within $\theta$ of every unit vector, and $\mathbb{S}^\perp_\theta$ orthonormal frames from it; the paper does not say how it builds $\mathbb{S}_\theta$ in 2D.
+"The computation of $\rho$ in (2.1) is exact, because $\Omega_h$ is a square" (Section 6.2).
+
+Grid: $\Omega = (0, 1)^2$; the tables print "$N = 1089$, $h = 2^{-5}$" to "$N = 66049$, $h = 2^{-8}$", so $N = (n + 1)^2$ vertices with $n = 1/h$ cells per side: the convention of ADR 0001, here stated by the paper itself.
+The mesh is not described in the text; Figure 2 (right) shows a uniform mesh of right triangles, each square cut by its diagonal from lower left to upper right.
+Norm: "$L^\infty$-error" in the tables, "Error in the Sup Norm" in Figure 1; whether it is taken at the vertices or over $\Omega$ is not stated.
+
+Solver (Section 6.1): damped semi-smooth Newton, $D T_\varepsilon[u^n] w^n = f - T_\varepsilon[u^n]$, $u^{n+1} = u^n + \tau w^n$ with $\tau \in (0, 1]$ such that the $L^2$ norm of the residual decreases, with the slant derivatives $H^+$ ("assigns $1$ to a strictly positive component and zero otherwise") and $H^-$ ("assigns $-1$ to a nonpositive component and $0$ otherwise") of the positive and negative parts, by Danskin's theorem at the minimising frame.
+Start: "the Galerkin solution in $V_h$ to the auxiliary problem $\Delta u_0 = (d! f)^{1/d}$ in $\Omega$ and $u_0 = g$ on $\partial \Omega$", in 2D $\Delta u_0 = \sqrt{2 f}$, "but only for the coarser mesh $h = 2^{-5}$"; on the finer meshes of Table 1 the interpolant of the solution on the previous mesh, and in Table 2 the Galerkin start at every $h$.
+Stop: $\lVert f - T_\varepsilon[u^{n+1}] \rVert_{L^2} < 10^{-8} \lVert f - T_\varepsilon[u^0] \rVert_{L^2}$.
+The linear systems are solved by MATLAB's backslash, and FELICITY locates the stencil ends in the mesh.
+
+$P$: "The number $P = 4(D - 1)$ stands for the number of points $x_i \pm \delta v_j$ used in the evaluation of the operator $T_\varepsilon$ at each interior node $x_i \in \mathcal{N}^0_h$ and for $D$ directions $v_j$ in a quarter circle dictated by $\theta$."
+
+### Table 1 (top), smooth Hessian, T1
+
+$u = e^{\lvert x \rvert^2 / 2}$, $f = (1 + \lvert x \rvert^2) e^{\lvert x \rvert^2}$; "We choose $\delta, \theta \approx h^{1/2}$ on the basis of [30, Theorem 5.3]".
+
+| $h$ | $N$ | $P$ | $L^\infty$ error | Newton steps |
+|---|---|---|---|---|
+| $2^{-5}$ | $1089$ | $16$ | $5.4 \times 10^{-3}$ | $8$ |
+| $2^{-6}$ | $4225$ | $24$ | $2.8 \times 10^{-3}$ | $7$ |
+| $2^{-7}$ | $16641$ | $36$ | $1.5 \times 10^{-3}$ | $7$ |
+| $2^{-8}$ | $66049$ | $52$ | $7.8 \times 10^{-4}$ | $8$ |
+
+### Table 1 (bottom), discontinuous Hessian, T20
+
+$u = \tfrac12 (\max(\lvert x - x_0 \rvert - 0.2, 0))^2$, $f = \max(1 - 0.2 / \lvert x - x_0 \rvert, 0)$, $x_0 = (0.5, 0.5)$; "We choose $\delta = O(h^{4/5})$ and $\theta = O(h^{2/5})$ on the basis of [30, Theorem 5.6]".
+
+| $h$ | $N$ | $P$ | $L^\infty$ error | Newton steps |
+|---|---|---|---|---|
+| $2^{-5}$ | $1089$ | $20$ | $4.0 \times 10^{-3}$ | $10$ |
+| $2^{-6}$ | $4225$ | $28$ | $1.9 \times 10^{-3}$ | $9$ |
+| $2^{-7}$ | $16641$ | $36$ | $9.0 \times 10^{-4}$ | $9$ |
+| $2^{-8}$ | $66049$ | $48$ | $5.7 \times 10^{-4}$ | $9$ |
+
+Figure 2 (right) shows the stencil of the vertex $(0.76562, 0.53906)$ in this example at $h = 2^{-7}$, "the thirty-six directions $v_j$ in $\mathbb{S}_\theta$ scaled by $\delta$"; text and caption: "$\delta / h \approx 7$".
+
+### Table 2, unbounded $f$, T2
+
+$u = -\sqrt{2 - \lvert x \rvert^2}$, $f = 2 (2 - \lvert x \rvert^2)^{-2}$; "We choose $\delta$ and $\theta$ similarly to the smooth Hessian case, but without any theoretical justification".
+
+| $h$ | $N$ | $P$ | $L^\infty$ error | Newton steps |
+|---|---|---|---|---|
+| $2^{-5}$ | $1089$ | $16$ | $8.3 \times 10^{-3}$ | $8$ |
+| $2^{-6}$ | $4225$ | $24$ | $5.0 \times 10^{-3}$ | $15$ |
+| $2^{-7}$ | $16641$ | $36$ | $3.3 \times 10^{-3}$ | $18$ |
+| $2^{-8}$ | $66049$ | $52$ | $2.0 \times 10^{-3}$ | $50$ |
+
+### The constants, as we read them
+
+The paper prints rates, not constants; we fixed the following before the logged runs, from $P$ and Figure 2, and `run_two_scale.py` asserts the printed $P$ in every row.
+
+- Figure 2 (right): the mesh lines calibrate $h$; the centre and the stencil ends were located by blob detection.
+  The figure draws $40$ ends; $36$ were located (the other four, at $0^\circ$, $265^\circ$, $270^\circ$ and $355^\circ$, merge with a neighbour or with the label), at radii $6.42 h$ to $6.47 h$, mean $6.45 h$, and at angles $9.45^\circ$ apart except for one gap of $4.9^\circ$ just below $90^\circ$ and its images under $v \mapsto v^\perp$ and $v \mapsto -v$.
+  So the directions are $k \theta$, $k = 0, \dots, D - 1$, with their perpendiculars, $D = 10$ frames and $\theta = 9.45^\circ = 0.165$, which is $(\sqrt 2 h)^{2/5}$ at $h = 2^{-7}$ ($\sqrt 2 h$ is the diameter of the triangles); the last frame stops short of $90^\circ$.
+  The figure has $4 D = 40$ ends where the paper's $P = 4 (D - 1)$ gives $36$, the "thirty-six directions" of the text: $P$ undercounts by $4$.
+- Table 1 (bottom): $\theta = (\sqrt 2 h)^{2/5}$ gives $D = \lceil (\pi / 2) / \theta \rceil = 6$, $8$, $10$, $13$, so $P = 20$, $28$, $36$, $48$, the printed values; $\delta = 6.45 h_7 (h / h_7)^{4/5}$ with $h_7 = 2^{-7}$, the radius of Figure 2 at the stated rate, so $\delta / h = 4.89$, $5.62$, $6.45$, $7.41$.
+- Tables 1 (top) and 2: $\delta = h^{1/2}$, the stated rate with the constant $1$ ($\delta / h = 5.66$, $8$, $11.3$, $16$), and $\theta = (\pi / 2) (\sqrt 2 h)^{1/2}$, which gives $D = 5$, $7$, $10$, $14$ and $P = 16$, $24$, $36$, $52$, the printed values.
+
 ## What a reproduction must match
 
 For the standard 9-point, 17-point monotone and hybrid schemes, the published error tables for (a) and (b) in the Dirichlet setting are Table 3 of the JCP paper and Table 3 of the SIAM paper; sections 5, 6 and 9 add the tables of other schemes on T1 and T2.

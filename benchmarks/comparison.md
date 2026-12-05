@@ -1,7 +1,7 @@
 # Comparison table: every preset on the shared test set
 
 The comparison table (GLOSSARY: 对比表) runs every preset of `maesolvers.SOLVERS` with its defaults on the shared test set T1, T2, T20, T8, T12, T9, T10, and measures each run with `evaluate` (ADR 0007).
-It carries no published numbers; those are in the reproduction tables (`standard_fd.md`, `monotone17.md`, `monotone19.md`, `hybrid.md`, `filtered.md`, `multigrid.md`, `bfo2014.md`, `chen_wan_lin2018.md`, `feng_jensen2017.md`, `ma_lbr.md`, `kan.md`, `penalty_mlp.md`, `icnn.md`, `deep_ritz_splitting.md`).
+It carries no published numbers; those are in the reproduction tables (`standard_fd.md`, `monotone17.md`, `monotone19.md`, `hybrid.md`, `filtered.md`, `multigrid.md`, `bfo2014.md`, `chen_wan_lin2018.md`, `feng_jensen2017.md`, `ma_lbr.md`, `two_scale.md`, `kan.md`, `penalty_mlp.md`, `icnn.md`, `deep_ritz_splitting.md`).
 README's section "Comparison" shows the tables; this file says how they were made and what they show.
 
 ## Receipt
@@ -23,6 +23,7 @@ README's section "Comparison" shows the tables; this file says how they were mad
 - The `DeepRitzSplitting` rows were added with the preset (issue #47), at commit 300dbc7 of the branch `feat/deep-ritz-splitting`, clean checkout, with the schedule of the paper's figures: `just remote-bg drs-paper-comparison env CUDA_VISIBLE_DEVICES= python benchmarks/run_comparison.py --solvers DeepRitzSplitting --workers 8 --out /jczhang02/maesolvers-data/data/feat-deep-ritz-splitting-comparison.csv`, on a copy of this CSV taken before the `DirichletKAN` rows, in $7766$ s of wall time.
   Every other row of the copy came back unchanged, and only its $40$ `DeepRitzSplitting` runs differ from this CSV; no other row was rerun (Finding 11).
   They replace the rows of commit 4c7c5a6, which ran $16$ iterations of $200$ epochs; those runs stay in the same experiments, told apart by their commit tag.
+- The `FETwoScale` rows were added with the preset (issue #39), at commit 8b6fcc1 of the branch `feat/two-scale`, clean checkout: `just remote-bg two-scale-comparison python benchmarks/run_comparison.py --solvers FETwoScale --workers 8 --out /jczhang02/maesolvers-data/data/feat-two-scale-comparison.csv`, on a copy of this CSV, in about $5$ minutes of wall time, with the server's load average near $127$ on $128$ cores when it started; no other row was rerun, and every other row of the copy came back unchanged (Finding 12).
 - Every run is one MLflow run in the experiment `maesolvers-<preset in lower case>-<problem>` (for example `maesolvers-fdnewton-T1`, `maesolvers-dirichleticnn-T9`), named `comparison n=361` or `comparison seed=<s>` and tagged `benchmark=comparison`; the neural runs carry their training curves.
   The runs of the earlier receipts are in the same experiments under the same names, told apart by their commit tag.
 - `comparison.py` writes README's tables from the CSV (`just comparison-table`), with notes derived from the rows (the grid steps, the seeds, the machine, the reasons), and `tests/test_comparison.py` checks that README is current and that the CSV covers every preset on every problem of the shared test set, with seeds $0$ to $9$ for a neural preset, $n = 361$ for a classical one, the reason `unsupported_reason` gives for an unsupported pair, and the `hparams` the preset has now.
@@ -100,6 +101,7 @@ In one solve of `FDMonotone` outside this receipt, not recorded, these nodes lay
 `FDSemiLagrangian`'s $8.8$% on T20 (smallest eigenvalue $-2.5 \times 10^{-2}$) measures its Hessian fit, not its solution: its discrete Hessian is the least-squares fit of a symmetric matrix to its second differences along $64$ directions, and a fit to nonnegative differences can be indefinite (one unit difference and the others $0$ fit the eigenvalues $-1/64$ and $3/64$), worst where they are nearly all $0$, in the flat disk and next to kinks.
 At its root every second difference is at least $-8.1 \times 10^{-4}$ (a trace of Howard's stopping tolerance, $10^{-6}$ in $u$ divided by $k^2 / 2$), and at the $95.2$% of the nodes where all of them are at least $-10^{-8}$, $4.0$% still have a fitted eigenvalue below $-10^{-6}$, down to $-2.5 \times 10^{-2}$ (`feng_jensen2017_checks.csv`, row `fit` T20, a solve with $4$ threads whose fraction is $8.9$%, the rounding of the Krylov solves differing; `feng_jensen2017.md`, Finding 3).
 So its cell in the non-convex column is not comparable with the other classical presets' centred Hessians; #73 proposes the Hessian of the maximising frame instead.
+`FETwoScale`'s $5.1$% on T20 (smallest eigenvalue $-2.1 \times 10^{-2}$) and its $87$ nodes ($0.067$%) on T2 are fits of the same kind: P1 has no Hessian, and its `node_hessian` is the least-squares fit to the second differences along its $2 D = 32$ directions at the coarse scale (`docs/methods/two_scale.md`).
 
 ### Finding 4: no neural seed meets the threshold on T2 and T20
 
@@ -116,7 +118,7 @@ The time median on T10 ($146$ s) is short because most seeds stop early, not bec
 
 ### Finding 6: cost
 
-At $n = 361$ (`FDMonotone` on T9 at $n = 31$: $47$ s, $27000$ unknowns) the classical presets take $0.77$ s (`FDMultigrid` on T1) to $258$ s (`FDMixed` on T20) on one thread, but for `FDMALBR`, $548$ s to $3598$ s on a loaded server (Finding 10), with $129600$ unknowns on the square and $102328$ on the disk, and `FDMultigrid` $163$ s on T9, with $46656000$ unknowns; the neural presets take $345$ s to $1186$ s per seed (medians), but for `DeepRitzSplitting`, $1154$ s to $1861$ s on a loaded server (Finding 11), and for `DirichletKAN`, $1.85 \times 10^4$ s to $1.89 \times 10^4$ s for its $10000$ Adam steps on $10^4$ grid points, on one thread with $30$ seeds at a time and other jobs on the server's $60$ CPUs, and except where their seeds stop early: `DirichletICNN` on T10 ($146$ s, Finding 5); `TransportICNN` runs its full $2000$ steps on T12 in $171$ s.
+At $n = 361$ (`FDMonotone` on T9 at $n = 31$: $47$ s, $27000$ unknowns) the classical presets take $0.77$ s (`FDMultigrid` on T1) to $258$ s (`FDMixed` on T20) on one thread, but for `FDMALBR`, $548$ s to $3598$ s on a loaded server (Finding 10), with $129600$ unknowns on the square and $102328$ on the disk, and `FETwoScale`, $103$ s to $280$ s on a loaded server (Finding 12), and `FDMultigrid` $163$ s on T9, with $46656000$ unknowns; the neural presets take $345$ s to $1186$ s per seed (medians), but for `DeepRitzSplitting`, $1154$ s to $1861$ s on a loaded server (Finding 11), and for `DirichletKAN`, $1.85 \times 10^4$ s to $1.89 \times 10^4$ s for its $10000$ Adam steps on $10^4$ grid points, on one thread with $30$ seeds at a time and other jobs on the server's $60$ CPUs, and except where their seeds stop early: `DirichletICNN` on T10 ($146$ s, Finding 5); `TransportICNN` runs its full $2000$ steps on T12 in $171$ s.
 On T1, T2 and T20 the neural presets' median errors are two to four orders of magnitude above the best classical preset's.
 The cheapest accurate classical preset differs by problem: `FDPoisson` on T1 ($2.5$ s, $5.28 \times 10^{-7}$), `FDHybrid` on T2 ($4.18 \times 10^{-5}$ in $129$ s, against $5.41 \times 10^{-3}$ for `FDPoisson`), `FDPoisson` on T20 ($1.59 \times 10^{-5}$ in $33$ s).
 
@@ -136,7 +138,7 @@ $n = 361$ is not a power of $2$, so its grids ($361, 181, 91, 46, 23, 12, 6, 3, 
 
 At $n = 361$ and $m = 4$, `FDSemiLagrangian` reaches $3.9 \times 10^{-3}$ on T1, $2.2 \times 10^{-3}$ on T2 and $1.1 \times 10^{-3}$ on T20, in $4$ to $8$ steps of Howard's algorithm and $20$ s to $31$ s; on T8, $9.0 \times 10^{-6}$ in $3$ steps and $17$ s.
 The error is that of the interpolation at the stencil ends, of order $(h / k)^2 = 1/16$ times the second derivatives, which does not fall with $h$ at a fixed $m$; `feng_jensen2017.md` shows that the paper's best $m$ grows with the refinement for the same reason.
-Of the classical presets that converge on T2 it is the fifth most accurate, after `FDMALBR`, `FDHybrid`, `FDMixed` and `FDMonotone`, and it is the only monotone preset that runs on the disk of T8.
+Of the classical presets that converge on T2 it is the fifth most accurate, after `FDMALBR`, `FDHybrid`, `FDMixed` and `FDMonotone`, and it is one of the two monotone presets that run on the disk of T8, with `FETwoScale` (Finding 12).
 
 ### Finding 10: `FDMALBR` is the most accurate preset on T2 and T20, and the slowest classical one
 
@@ -162,6 +164,14 @@ Its network is an input convex network, so it has no non-convex point on any pro
 Every seed runs the same $14729$ steps of the paper's schedule, $25$ iterations and $3500$ epochs (`deep_ritz_splitting.md`), which took $1055$ s to $1939$ s: T1 and T2 ran while the reproduction receipt kept $24$ more trainings on the server, T20 and T8 mostly after it, so the medians, $1861$ s and $1541$ s against $1321$ s and $1154$ s, measure the load more than the problems.
 The earlier schedule, $16$ iterations of $200$ epochs ($15484$ steps), gave medians of $4.90 \times 10^{-3}$, $0.137$, $8.39 \times 10^{-3}$ and $5.56 \times 10^{-4}$ on T1, T2, T20 and T8, and the same successes.
 The success threshold here is the comparison table's, $1$% of the oscillation in the max error, not the reproduction's $5$% relative Hessian error.
+
+### Finding 12: `FETwoScale` is first order with its default coarse scale
+
+`FETwoScale`, the two-scale method on P1 elements with $\delta = h^{1/2}$, reaches $5.49 \times 10^{-4}$ on T1, $2.84 \times 10^{-3}$ on T2, $3.66 \times 10^{-4}$ on T20 and $6.31 \times 10^{-4}$ on the disk of T8, converging in $6$, $31$, $11$ and $5$ Newton steps.
+That is about a thousand times `FDPoisson`'s error on T1 and twenty times on T20, and below it on T2 ($5.41 \times 10^{-3}$) but above every other monotone scheme's there, `FDSemiLagrangian`'s $2.25 \times 10^{-3}$ included: the stencil ends lie between the vertices, and the P1 interpolation there costs a consistency error of order $h^2 / \delta^2 = h$, so the method converges at order about $1$, as the paper's Table 1 shows (`two_scale.md`).
+On T8 it runs on the meshed disk ($97741$ unknowns), where `FDSemiLagrangian`, the other monotone preset there, reaches $9.0 \times 10^{-6}$ on the grid's nodes.
+Its times, $103$ s to $280$ s, were measured with the server's load average near $127$ on $128$ cores; most of a solve is `discretize`, which locates the stencil ends of every vertex in the mesh (`two_scale.md`, Cost).
+Its non-convex fractions measure a Hessian fit (Finding 3).
 
 ## Rerun
 

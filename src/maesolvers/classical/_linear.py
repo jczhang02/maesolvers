@@ -1,8 +1,8 @@
-"""Sparse M-matrix solves, for Howard's algorithm and the semi-Lagrangian scheme.
+"""Sparse M-matrix solves, for Howard's algorithm and the wide-stencil schemes.
 
-:class:`~maesolvers.classical.iterations.Howard` and
-:meth:`~maesolvers.classical.semilagrangian.SemiLagrangian.solve_laplace` use
-:func:`solve_m_matrix`.
+:class:`~maesolvers.classical.iterations.Howard`,
+:meth:`~maesolvers.classical.semilagrangian.SemiLagrangian.solve_laplace` and
+:meth:`~maesolvers.fem.TwoScale.solve_linear` use :func:`solve_m_matrix`.
 """
 
 from __future__ import annotations

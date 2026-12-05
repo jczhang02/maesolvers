@@ -680,9 +680,10 @@ class TwoScale(Scheme):
         """Solve a Newton step's linear system ``matrix x = rhs``.
 
         ``-J`` is an M-matrix whose rows reach ``delta / h`` cells away, so a
-        sparse LU factorisation fills in (some 30 s a step at ``n = 128``
-        with the default ``delta``), where BiCGSTAB with diagonal scaling
-        takes some 50 steps: :func:`~maesolvers.classical._linear.solve_m_matrix`
+        sparse LU factorisation fills in (a thousand times slower at
+        ``n = 128`` with the default ``delta``, ``benchmarks/two_scale.md``),
+        where BiCGSTAB with diagonal scaling takes some 50 steps:
+        :func:`~maesolvers.classical._linear.solve_m_matrix`
         with at most :data:`KRYLOV_BUDGET` BiCGSTAB steps, then as many
         restarted GMRES steps, then the LU factorisation.
         :class:`~maesolvers.classical.iterations.Newton` calls it.
