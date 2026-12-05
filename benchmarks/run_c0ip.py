@@ -28,11 +28,13 @@ tables run in parallel sessions; ``--penalty`` overrides the papers'
 ``sigma``, ``--start quadratic`` takes the papers' first iterate and
 ``--start exact`` the interpolant of the exact solution, then Newton's
 method at ``eps = 0`` alone, for diagnostic runs, which are named apart from
-the receipts.
+the receipts. ``--start interpolant`` solves nothing: its rows measure the
+interpolant of the exact solution on the same mesh, in the same norms, the
+yardstick for the mesh (c0ip.md).
 Each row is one MLflow run in maesolvers-c0ip-<problem>, named
-<table>-k=<k>-n=<n>, unless --no-mlflow is given. The CSV is written after the
-last run, so no run sees a dirty checkout. Run it on a100server from the
-repository root::
+<table>-k=<k>-n=<n>, unless --no-mlflow is given. The CSV grows row by row,
+so write it outside the checkout, as below, or the later runs see a dirty
+one. Run it on a100server from the repository root::
 
     just remote-bg c0ip-t3 env OMP_NUM_THREADS=4 python benchmarks/run_c0ip.py \\
         --table 2d-table3 --out /jczhang02/maesolvers-data/data/c0ip/2d-table3.csv
@@ -211,7 +213,7 @@ def rows(
     degrees: tuple[int, ...] | None,
     sizes: tuple[int, ...] | None,
     penalty: float | None,
-    start: Literal["poisson", "quadratic", "exact"],
+    start: Literal["poisson", "quadratic", "exact", "interpolant"],
     log: bool,
 ) -> Iterator[dict[str, int | float | str]]:
     """One row of c0ip.csv per degree and ``1/h`` of the table."""
@@ -224,16 +226,23 @@ def rows(
             if sizes is not None and big_n not in sizes:
                 continue
             n = scale * big_n
-            if start == "exact":
-                solver = FromExact(n=n, degree=degree, penalty=penalty, epsilons=(0.0,))
-            else:
+            if start in ("poisson", "quadratic"):
                 solver = FEC0IP(n=n, degree=degree, penalty=penalty, start=start)
+            else:
+                solver = FromExact(n=n, degree=degree, penalty=penalty, epsilons=(0.0,))
             begin = time.perf_counter()
             grid = solver.setup(problem)
             setup = time.perf_counter() - begin
-            trace = solver.run(problem, grid, ())
+            if start == "interpolant":
+                assert problem.exact is not None
+                state = solver.scheme.interpolate(grid, problem.exact)
+                stages, iterations, converged, stop = [], 0, False, "interpolant"
+            else:
+                trace = solver.run(problem, grid, ())
+                state, stages = trace.state, trace.info["stages"]
+                iterations, converged = trace.iterations, trace.converged
+                stop = trace.info["stop"]
             solve = time.perf_counter() - begin - setup
-            stages = trace.info["stages"]
             row: dict[str, int | float | str] = {
                 "table": table,
                 "problem": problem.name,
@@ -246,10 +255,10 @@ def rows(
                 "cells": grid.basis.mesh.t.shape[1],
                 "dofs": grid.size,
                 "stages": "/".join(str(s["iterations"]) for s in stages),
-                "iterations": trace.iterations,
-                "converged": int(trace.converged),
-                "stop": trace.info["stop"],
-                **errors(grid, trace.state, problem, derivatives),
+                "iterations": iterations,
+                "converged": int(converged),
+                "stop": stop,
+                **errors(grid, state, problem, derivatives),
                 "setup_s": setup,
                 "solve_s": solve,
             }
@@ -321,9 +330,10 @@ def main() -> None:
     parser.add_argument("--penalty", type=float, help="a diagnostic sigma")
     parser.add_argument(
         "--start",
-        choices=("poisson", "quadratic", "exact"),
+        choices=("poisson", "quadratic", "exact", "interpolant"),
         default="poisson",
-        help="first iterate; exact: the interpolant of u, then Newton at eps = 0",
+        help="first iterate; exact: the interpolant of u, then Newton at eps = 0; "
+        "interpolant: no solve, the interpolant's errors",
     )
     parser.add_argument("--no-mlflow", action="store_true", help="do not log runs")
     parser.add_argument("--merge", type=Path, nargs="+", help="CSVs to concatenate")
