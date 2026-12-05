@@ -67,6 +67,8 @@ def test_catalogue_is_keyed_by_t_id():
         "T23",
         "T24",
         "T28",
+        "T32",
+        "T33",
         "T39",
         "T40",
         "T46",
@@ -249,6 +251,13 @@ HAND_VALUES = [
     # f = 3^(-3/4) / 16.
     ("T28", (0.48, 0.6, 0.64), 1.0 / 3.0, 1.0 / 16.0),
     ("T28", (1.0, 1.0, 1.0), 3.0**0.75 / 3.0, 3.0**-0.75 / 16.0),
+    # R = 2: at the origin u = -2, f = 4 / 16; at (1, 1), |x|^2 = 2, u = -sqrt 2,
+    # f = 4 / 4.
+    ("T32", (0.0, 0.0), -2.0, 0.25),
+    ("T32", (1.0, 1.0), -_SQRT2, 1.0),
+    # |x| = 1: u = 1, f = 50/27; at (1, 1), u = 2^(5/6), f = (50/27) 2^(-1/3).
+    ("T33", (0.6, 0.8), 1.0, 50.0 / 27.0),
+    ("T33", (1.0, 1.0), 2.0 ** (5.0 / 6.0), 50.0 / 27.0 * 2.0 ** (-1.0 / 3.0)),
     # u = |x|^4 and f = 48 |x|^4: on the unit circle, at the corner (1, 1)
     # of the square (|x|^2 = 2), and at (0.5, -0.5) (|x|^2 = 1/2); f vanishes
     # at the origin.
@@ -288,6 +297,7 @@ def test_hand_computed_values(name, point, u, f):
         ("T3c", (0.0, 0.0)),
         ("T22", (1.0,) * 3),
         ("T28", (0.0,) * 3),
+        ("T33", (0.0, 0.0)),
     ],
 )
 def test_f_is_infinite_at_its_singular_point(name, point):
@@ -308,6 +318,7 @@ def test_f_and_exact_are_finite_on_the_shared_grid_away_from_singular_points(nam
         "T3c": (0, 0),
         "T22": (1, 1, 1),
         "T28": (0, 0, 0),
+        "T33": (0, 0),
     }.get(name)
     if singular is not None:
         grid = grid[np.any(grid != singular, axis=-1)]

@@ -6,6 +6,14 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ### Added
 
+- The mixed finite-element methods of Dean-Glowinski 2006 in `maesolvers.fem.dean_glowinski`, exported at the top level and from `maesolvers.fem`, with the presets `FEAugmentedLagrangian` and `FELeastSquares` registered in `SOLVERS` after the finite-difference ones (issue #40).
+  `MixedP1(n=64)` is their shared part: P1 elements on `domain_mesh` of a 2D `Box` or `Disk` with Dirichlet data, the discrete Hessian of eqs. (55)-(56) at the interior vertices (on a box the finite differences (59)-(61)), the lumped inner products (68)-(69) and the Poisson start (76) with `start="convex"` ($\Delta_h u = \sqrt f$) or `"concave"` (the paper's $-\Delta_h u = \sqrt f$).
+  `AugmentedLagrangian(mixed, max_iter=1000, r=1.0, tol=1e-6, start="convex")` is the algorithm (72)-(75), projecting onto the positive semidefinite matrices with $\det p = f$ and stopping on (93), $\lVert D^2_h \psi - p \rVert_h \le$ `tol`; `LeastSquaresSplitting(mixed, max_iter=2000, tau=0.01, tol=1e-6, start="convex")` is the Marchuk-Yanenko splitting (129)-(131), stopping when the flow's speed $\lVert \psi^{n + 1} - \psi^n \rVert_h / \tau$ is at most `tol`.
+  The presets are the iterations on `MixedP1(n)` with these defaults; `info` holds `residual` and `gap`, and for the augmented Lagrangian `multiplier`.
+  The kernels `hessian_operators` and `least_squares_step` need numpy and scipy only, and so does importing the module; a solve without scikit-fem raises the `ImportError` that names the `fem` extra.
+  `benchmarks/dean_glowinski.md` compares them with the paper's Tables 1 to 8, and the comparison table gains their columns.
+- T32 and T33 in the catalogue, from the survey and Dean-Glowinski 2006: the smooth sphere $-\sqrt{4 - \lvert x \rvert^2}$ ($R = 2$, Tables 2 and 6) and $\lvert x \rvert^{5/3}$ with $f = \frac{50}{27} \lvert x \rvert^{-2/3}$, infinite at the corner $(0, 0)$ (Table 8), both on $(0, 1)^2$ with Dirichlet data; neither is in the shared test-set specification yet.
+
 - `maesolvers.fem`, the finite-element infrastructure on scikit-fem, behind the new `fem` extra (`pip install "maesolvers[fem] @ git+https://github.com/jczhang02/maesolvers"`, ADR 0006; issue #35).
   The package imports without scikit-fem, and `import maesolvers` does not import it; its functions raise `ImportError` naming the extra without it.
   `domain_mesh(domain, n)` meshes a 2D or 3D `Box` (`box_mesh`: the nodes of `BoxGrid(box, n)`, each cell split into $2$ triangles or $6$ tetrahedra) or a `Disk` (`disk_mesh`: the centre and $\lceil n / 2 \rceil$ rings of $6 k$ vertices, $2 R / n$ apart for even $n$, the outer ring on the circle), with $n$ cells per side of the bounding box as in ADR 0001; `lagrange_basis(mesh, degree)` puts P1 or P2 elements on it; `poisson(basis, source, boundary)` solves $\Delta u = $ `source` with the Dirichlet data at the boundary degrees of freedom.
