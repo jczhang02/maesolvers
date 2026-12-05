@@ -60,6 +60,15 @@ class Batch:
         Shape ``(J, d)``: points on the boundary of the target set, for a
         loss that compares the image of the boundary with it
         (:class:`HausdorffLoss`); None when the sampler drew none.
+    hessian_target
+        Shape ``(M, d, d)``: the matrix field a least-squares splitting fits
+        the Hessian to at ``interior`` (:class:`RitzLoss`); None outside a
+        splitting.
+    weights
+        Shape ``(M,)``: quadrature weights of ``interior``, for a loss that
+        takes a weighted sum instead of the mean (after an adaptive
+        resampling, :class:`~maesolvers.neural.samplers.VoronoiResampler`);
+        None for the plain mean.
     density
         The target density ``g`` of a
         :class:`~maesolvers.core.boundary.Transport` problem, the numpy
@@ -84,6 +93,8 @@ class Batch:
     f_boundary: "torch.Tensor"
     target: "Domain | None" = None
     target_boundary: "torch.Tensor | None" = None
+    hessian_target: "torch.Tensor | None" = None
+    weights: "torch.Tensor | None" = None
     density: "Field | None" = None
     density_gradient: "GradientField | None" = None
 
@@ -508,3 +519,191 @@ class HausdorffLoss(Loss):
             terms["into"] + terms["onto"]
         )
         return {"loss": loss, **terms}
+
+
+def _boundary_terms(
+    u: "torch.nn.Module", batch: Batch, name: str
+) -> "dict[str, torch.Tensor]":
+    """Return the boundary terms of a Ritz loss: the Dirichlet misfit or the transport terms.
+
+    For Dirichlet data the mean squared misfit, logged as ``boundary``; for a
+    transport problem the two halves of the Hausdorff-type distance of
+    Caboussat-Peruso 2025, eq. (3.4), logged as ``into`` and ``onto``.
+    """
+    from maesolvers.neural import functional
+
+    if batch.boundary.shape[0] == 0:
+        raise ValueError(f"{name} needs boundary points; the sampler gave none")
+    if batch.g is not None:
+        return {"boundary": functional.mean_squared_misfit(u(batch.boundary), batch.g)}
+    if batch.target is None or batch.target_boundary is None:
+        raise ValueError(
+            f"{name} needs Dirichlet data, or a transport target with points on "
+            "its boundary (a sampler such as TransportSampler)"
+        )
+    image = functional.gradient(u, batch.boundary)
+    into, onto = functional.nearest_squared_distances(image, batch.target_boundary)
+    return {"into": into.mean(), "onto": onto.mean()}
+
+
+def _boundary_supports(problem: Problem) -> bool:
+    """Dirichlet or Transport: the boundary conditions of :func:`_boundary_terms`."""
+    return isinstance(problem.boundary, (Dirichlet, Transport))
+
+
+@dataclass(frozen=True, kw_only=True)
+class RitzLoss(Loss):
+    """The Deep Ritz loss of the linear step of a least-squares splitting.
+
+    Caboussat-Leclercq-Peruso 2026 (arXiv 2604.27731), eq. (4.1) and its
+    Monte Carlo form: the Hessian of ``u`` fitted to the matrix field ``P``
+    of the splitting (``batch.hessian_target``) in the Frobenius norm, plus
+    ``C`` times a boundary term::
+
+        E = sum_j w_j |D^2 u(x_j) - P(x_j)|^2 + C B(u)
+
+    with the weights ``w_j = 1/M`` of the mean over the ``M`` interior
+    points, or ``batch.weights`` after an adaptive resampling (the paper's
+    ``L~_PDE``). ``B`` is the mean squared misfit ``u - g`` at the boundary
+    points for a Dirichlet problem (``L_BC``), and for a transport problem
+    the Hausdorff-type distance between ``grad u`` of the boundary points
+    and the target's boundary points, the two sums of eq. (4.3), as in
+    :class:`HausdorffLoss`. The terms are logged as ``hessian`` and
+    ``boundary``, or ``into`` and ``onto``.
+
+    Parameters
+    ----------
+    boundary_weight
+        ``C``, positive (the paper's ``lambda``, 100 in Section 6.1).
+
+    Raises
+    ------
+    TypeError, ValueError
+        On construction, for a weight that is not a positive real.
+    ValueError
+        When called on a batch without ``hessian_target``, without boundary
+        points, or with neither Dirichlet data nor target boundary points.
+    """
+
+    boundary_weight: float = 100.0
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "boundary_weight", positive("boundary_weight", self.boundary_weight)
+        )
+
+    def supports(self, problem: Problem) -> bool:
+        """Whether the problem is Dirichlet or Transport.
+
+        Parameters
+        ----------
+        problem
+            Any problem.
+
+        Returns
+        -------
+        bool
+        """
+        return _boundary_supports(problem)
+
+    def __call__(self, u: "torch.nn.Module", batch: Batch) -> "dict[str, torch.Tensor]":
+        """Return ``loss``, ``hessian`` and the boundary terms.
+
+        Parameters
+        ----------
+        u
+            The module being trained.
+        batch
+            The collocation points, the data there and ``hessian_target``.
+
+        Returns
+        -------
+        dict
+
+        Raises
+        ------
+        ValueError
+            If the batch has no ``hessian_target``, or lacks what the boundary
+            term needs.
+        """
+        from maesolvers.neural import functional
+
+        if batch.hessian_target is None:
+            raise ValueError(
+                "RitzLoss fits the Hessian to batch.hessian_target, which only a "
+                "splitting solver sets"
+            )
+        hess = functional.hessian(u, batch.interior)
+        density = (hess - batch.hessian_target).pow(2).sum(dim=(-2, -1))
+        weights = batch.weights
+        fit = density.mean() if weights is None else (weights * density).sum()
+        terms = {"hessian": fit, **_boundary_terms(u, batch, "RitzLoss")}
+        boundary = sum(value for name, value in terms.items() if name != "hessian")
+        return {"loss": fit + self.boundary_weight * boundary, **terms}
+
+
+@dataclass(frozen=True, kw_only=True)
+class PoissonRitzLoss(Loss):
+    """The Deep Ritz energy of the Poisson start of a splitting: ``Delta u = d f^(1/d)``.
+
+    Caboussat-Leclercq-Peruso 2026, eq. (2.6) and Section 5: the splitting
+    starts from the solution of ``Delta u_0 = 2 sqrt f`` (in 2D), which is
+    exact where the two eigenvalues of ``D^2 u`` agree, trained by the Deep
+    Ritz method. The energy is the mean over the interior points of
+    ``|grad u|^2 / 2 + d f^(1/d) u``, whose minimiser solves the equation,
+    plus ``C`` times the mean squared misfit to the Dirichlet data at the
+    boundary points, the same boundary penalty as :class:`RitzLoss`. In
+    ``d`` dimensions the right-hand side is ``d f^(1/d)``, ``2 sqrt f`` in
+    2D. The terms are logged as ``energy`` and ``boundary``.
+
+    Parameters
+    ----------
+    boundary_weight
+        ``C``, positive.
+
+    Raises
+    ------
+    TypeError, ValueError
+        On construction, for a weight that is not a positive real.
+    ValueError
+        When called on a batch without boundary points or Dirichlet data.
+    """
+
+    boundary_weight: float = 100.0
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "boundary_weight", positive("boundary_weight", self.boundary_weight)
+        )
+
+    def __call__(self, u: "torch.nn.Module", batch: Batch) -> "dict[str, torch.Tensor]":
+        """Return ``loss``, ``energy`` and ``boundary``.
+
+        Parameters
+        ----------
+        u
+            The module being trained.
+        batch
+            The collocation points and the data there.
+
+        Returns
+        -------
+        dict
+
+        Raises
+        ------
+        ValueError
+            If the batch has no boundary points or no Dirichlet data.
+        """
+        from maesolvers.neural import functional
+
+        if batch.g is None:
+            raise ValueError("PoissonRitzLoss needs Dirichlet data")
+        dim = batch.interior.shape[-1]
+        x = batch.interior
+        values = u(x)
+        grad = functional.gradient(u, x)
+        source = dim * batch.f.pow(1.0 / dim)
+        energy = (0.5 * grad.pow(2).sum(dim=-1) + source * values).mean()
+        terms = {"energy": energy, **_boundary_terms(u, batch, "PoissonRitzLoss")}
+        return {"loss": energy + self.boundary_weight * terms["boundary"], **terms}

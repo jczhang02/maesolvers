@@ -335,7 +335,7 @@ class NeuralSolver(Solver[_Context, _Trained]):
         from maesolvers.neural import _torch
 
         model, dim = state.model.eval(), problem.dim
-        terms = self.loss(model, self._batch(context))
+        terms = self._final_terms(model, context, state)
         collocation = context.collocation
         info: dict[str, Any] = {
             "stop": state.stop,
@@ -365,6 +365,16 @@ class NeuralSolver(Solver[_Context, _Trained]):
             unknowns=sum(p.numel() for p in _torch.trainable(model)),
             info=info,
         )
+
+    def _final_terms(
+        self, model: Any, context: _Context, state: _Trained
+    ) -> "dict[str, Any]":
+        """Return the loss terms of the trained network that ``Result.info`` records.
+
+        The loss on the solve's collocation points; a solver that trains on
+        other data, such as a splitting, overrides it.
+        """
+        return self.loss(model, self._batch(context))
 
     @staticmethod
     def _batch(context: _Context) -> Batch:

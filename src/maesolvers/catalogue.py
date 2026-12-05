@@ -63,6 +63,8 @@ __all__ = [
     "T39",
     "T40",
     "T46",
+    "T1b",
+    "T2b",
     "T3b",
     "T3c",
     "T20c",
@@ -116,21 +118,43 @@ def _exp_solution(name: str, dim: int, note: str) -> Problem:
     return _dirichlet(name, _unit_box(dim), f, u, note)
 
 
-def _sphere_solution(name: str, dim: int, note: str) -> Problem:
-    """``u = -sqrt(d - |x|^2)`` on ``(0, 1)^d``: ``f = d (d - |x|^2)^(-(d+2)/2)``.
+def _sphere_solution(
+    name: str, dim: int, note: str, radius2: float | None = None
+) -> Problem:
+    """``u = -sqrt(R^2 - |x|^2)`` on ``(0, 1)^d``: ``f = R^2 (R^2 - |x|^2)^(-(d+2)/2)``.
 
-    The lower hemisphere of radius ``sqrt d`` through the corner ``(1, ..., 1)``,
-    where its gradient blows up and ``f`` is infinite.
+    The lower hemisphere of radius ``R``; by default ``R^2 = d``, through the
+    corner ``(1, ..., 1)``, where its gradient blows up and ``f`` is
+    infinite.
     """
+    r2 = float(dim) if radius2 is None else radius2
 
     def u(x: np.ndarray) -> np.ndarray:
-        return -np.sqrt(dim - _r2(x))
+        return -np.sqrt(r2 - _r2(x))
 
     def f(x: np.ndarray) -> np.ndarray:
         with np.errstate(divide="ignore"):
-            return dim * (dim - _r2(x)) ** (-0.5 * (dim + 2))
+            return r2 * (r2 - _r2(x)) ** (-0.5 * (dim + 2))
 
     return _dirichlet(name, _unit_box(dim), f, u, note)
+
+
+def _exp_alpha_solution(name: str, alpha: float, note: str) -> Problem:
+    """``u = exp(alpha |x|^2/2)`` on ``(0, 1)^2``.
+
+    ``f = alpha^2 (1 + alpha |x|^2) exp(alpha |x|^2)``: the Hessian
+    ``alpha u (I + alpha x x^T)`` has the eigenvalues ``alpha u`` and
+    ``alpha u (1 + alpha |x|^2)``.
+    """
+
+    def u(x: np.ndarray) -> np.ndarray:
+        return np.exp(0.5 * alpha * _r2(x))
+
+    def f(x: np.ndarray) -> np.ndarray:
+        r2 = _r2(x)
+        return alpha**2 * (1.0 + alpha * r2) * np.exp(alpha * r2)
+
+    return _dirichlet(name, _unit_box(2), f, u, note)
 
 
 # T3: f blows up at the corner (0, 0) but is integrable.
@@ -389,11 +413,31 @@ T1 = _exp_solution(
     "literature (Froese-Oberman 2011, Table 3).",
 )
 
+T1b = _exp_alpha_solution(
+    "T1b",
+    4.0,
+    "T1 with sharper gradients: u = exp(2 |x|^2), the case alpha = 4 of "
+    "exp(alpha |x|^2 / 2) on (0, 1)^2, f = 16 (1 + 4 |x|^2) exp(4 |x|^2) "
+    "(Caboussat-Leclercq-Peruso 2026, Section 6.1, Table 2). Row S2 of the "
+    "shared test-set specification, which gives it the survey id T1b; not in "
+    "SHARED_TEST_SET.",
+)
+
 T2 = _sphere_solution(
     "T2",
     2,
     "u = -sqrt(2 - |x|^2): the gradient blows up at the corner (1, 1), where f "
     "is infinite and not integrable (Froese-Oberman 2011, Table 3).",
+)
+
+T2b = _sphere_solution(
+    "T2b",
+    2,
+    "T2 regularised: u = -sqrt(R^2 - |x|^2) with R = sqrt 2 + 0.01, smooth on "
+    "the closed square but with a steep gradient near the corner (1, 1), "
+    "f = R^2 (R^2 - |x|^2)^(-2) (Caboussat-Leclercq-Peruso 2026, Section 6.2). "
+    "From the survey; the shared test-set specification does not define it yet.",
+    radius2=(np.sqrt(2.0) + 0.01) ** 2,
 )
 
 T3 = _dirichlet(
@@ -633,7 +677,9 @@ CATALOGUE: Mapping[str, Problem] = MappingProxyType(
         p.name: p
         for p in (
             T1,
+            T1b,
             T2,
+            T2b,
             T3,
             T3b,
             T3c,

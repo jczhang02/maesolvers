@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import warnings
-from collections.abc import Generator, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterator, Sequence
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
@@ -71,6 +71,11 @@ class TrainingModule(lightning.LightningModule):
         the fit starts.
     tol
         Stop when the largest gradient component is at most this.
+    refresh
+        Called at the start of every step with the module and the number of
+        the step (from 1), before the evaluation; a batch it returns
+        replaces the data from that step on (moved to the training device),
+        None keeps them. None (the default) never replaces them.
 
     Attributes
     ----------
@@ -90,6 +95,7 @@ class TrainingModule(lightning.LightningModule):
         optimizer: Optimizer,
         batch: Batch,
         tol: float,
+        refresh: Callable[[torch.nn.Module, int], Batch | None] | None = None,
     ) -> None:
         super().__init__()
         self.model = model
@@ -97,6 +103,8 @@ class TrainingModule(lightning.LightningModule):
         self._loss = loss
         self._optimizer = optimizer
         self._tol = tol
+        self._refresh = refresh
+        self._calls = 0
         self.automatic_optimization = False
         self.metrics: dict[str, float] = {}
         self.history: list[float] = []
@@ -130,6 +138,11 @@ class TrainingModule(lightning.LightningModule):
     def training_step(self, batch: Any, batch_idx: int) -> None:
         """Evaluate, test the stopping criteria, then take one optimizer step."""
         self.stepped = False
+        self._calls += 1
+        if self._refresh is not None:
+            fresh = self._refresh(self.model, self._calls)
+            if fresh is not None:
+                self.data = fresh.to(self.device)
         parameters = _torch.trainable(self.model)
         terms = self._evaluate()
         loss = terms["loss"]
@@ -161,9 +174,12 @@ class TrainingModule(lightning.LightningModule):
 class _Forward(lightning.Callback):
     """Forward the end of every step to the solve's callbacks (ADR 0003)."""
 
-    def __init__(self, solver: NeuralSolver, callbacks: Sequence[Callback]) -> None:
+    def __init__(
+        self, solver: NeuralSolver, callbacks: Sequence[Callback], offset: int = 0
+    ) -> None:
         self._solver = solver
         self._callbacks = callbacks
+        self._offset = offset
 
     def on_train_batch_end(
         self,
@@ -177,7 +193,9 @@ class _Forward(lightning.Callback):
         if pl_module.stepped:
             for callback in self._callbacks:
                 callback.on_step_end(
-                    self._solver, len(pl_module.history), dict(pl_module.metrics)
+                    self._solver,
+                    self._offset + len(pl_module.history),
+                    dict(pl_module.metrics),
                 )
 
 
@@ -202,8 +220,18 @@ def train(
     model: torch.nn.Module,
     batch: Batch,
     callbacks: Sequence[Callback],
+    *,
+    loss: Loss | None = None,
+    optimizer: Optimizer | None = None,
+    max_steps: int | None = None,
+    refresh: Callable[[torch.nn.Module, int], Batch | None] | None = None,
+    offset: int = 0,
 ) -> tuple[TrainingModule, int, str]:
     """Train ``model`` with the solver's loss and optimizer on a Lightning Trainer.
+
+    One call is one training; a solver that trains in several stages, such
+    as a splitting, calls it once per stage with that stage's loss,
+    optimizer and step budget.
 
     Parameters
     ----------
@@ -211,12 +239,21 @@ def train(
         The solver: its loss, optimizer, ``max_steps``, ``tol`` and
         ``accelerator``.
     model
-        The module to train, in float64 on the CPU.
+        The module to train, in float64, on the CPU or on the training
+        device.
     batch
         The collocation points and data, on the CPU.
     callbacks
         Each gets ``on_step_end`` after every step that updated the
         parameters.
+    loss, optimizer, max_steps
+        Replace the solver's for this training; None takes the solver's.
+    refresh
+        Replaces the data during the training, as :class:`TrainingModule`
+        says; None keeps them.
+    offset
+        Added to the step number that the callbacks see, so that the steps
+        of several trainings of one solve count on.
 
     Returns
     -------
@@ -225,20 +262,27 @@ def train(
         the number of steps that updated the parameters, and the type of the
         device that trained (``"cpu"``, ``"cuda"``).
     """
-    module = TrainingModule(model, solver.loss, solver.optimizer, batch, solver.tol)
+    module = TrainingModule(
+        model,
+        solver.loss if loss is None else loss,
+        solver.optimizer if optimizer is None else optimizer,
+        batch,
+        solver.tol,
+        refresh,
+    )
     with _quiet():
         trainer = lightning.Trainer(
             accelerator=solver.accelerator,
             devices=1,
             precision="64-true",
-            max_steps=solver.max_steps,
+            max_steps=solver.max_steps if max_steps is None else max_steps,
             max_epochs=-1,
             logger=False,
             enable_checkpointing=False,
             enable_progress_bar=False,
             enable_model_summary=False,
             num_sanity_val_steps=0,
-            callbacks=[_Forward(solver, callbacks)],
+            callbacks=[_Forward(solver, callbacks, offset)],
         )
         # Its own generator: a data loader draws a seed from torch's global one.
         loader = DataLoader(_Forever(), batch_size=None, generator=torch.Generator())

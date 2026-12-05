@@ -19,6 +19,7 @@ from maesolvers import (
     T9,
     T12,
     T16,
+    DeepRitzSplitting,
     DirichletICNN,
     DirichletKAN,
     FDFiltered,
@@ -266,6 +267,7 @@ def test_the_registry_lists_the_presets_read_only():
         "FDMALBR": FDMALBR,
         "PenaltyMLP": PenaltyMLP,
         "DirichletICNN": DirichletICNN,
+        "DeepRitzSplitting": DeepRitzSplitting,
         "TransportICNN": TransportICNN,
         "DirichletKAN": DirichletKAN,
     }

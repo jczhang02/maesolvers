@@ -10,7 +10,7 @@ Each value was checked against a rendered image of the printed page.
 The arXiv and Numdam links are public equivalents; their tables were not checked against the journal tables.
 Values keep the printed scaling (for example $24.45 \times 10^{-5}$, not $2.445 \times 10^{-4}$).
 A "--" means the paper printed a dash: the run was not done, or it was too slow to report.
-The neural sources are transcribed next to their comparison: Nystrom-Vestberg 2023 in `penalty_mlp.md` (the penalty MLP) and `icnn.md` (the input convex network), Caboussat-Peruso 2025 in `icnn.md` (T12), and Hu-Jin-Li 2025 in `kan.md` (the Legendre-KAN, Tables 4.1 to 4.8).
+The neural sources are transcribed next to their comparison: Nystrom-Vestberg 2023 in `penalty_mlp.md` (the penalty MLP) and `icnn.md` (the input convex network), Caboussat-Peruso 2025 in `icnn.md` (T12), Hu-Jin-Li 2025 in `kan.md` (the Legendre-KAN, Tables 4.1 to 4.8), and Caboussat-Leclercq-Peruso 2026 (Table 2, T1 and T1b) in `deep_ritz_splitting.md`.
 
 ## Grid convention (settled by ADR 0001)
 

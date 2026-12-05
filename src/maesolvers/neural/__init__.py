@@ -17,7 +17,15 @@ when a solve starts, and ``solve`` raises an ImportError that names the
 extra without them.
 """
 
-from maesolvers.neural.losses import Batch, HausdorffLoss, Loss, PenaltyLoss, PINNLoss
+from maesolvers.neural.losses import (
+    Batch,
+    HausdorffLoss,
+    Loss,
+    PenaltyLoss,
+    PINNLoss,
+    PoissonRitzLoss,
+    RitzLoss,
+)
 from maesolvers.neural.networks import (
     ICNN,
     MLP,
@@ -28,20 +36,29 @@ from maesolvers.neural.networks import (
 )
 from maesolvers.neural.optimizers import BFGS, LBFGS, Adam, Optimizer, Switch
 from maesolvers.neural.presets import (
+    DeepRitzSplitting,
     DirichletICNN,
     DirichletKAN,
     PenaltyMLP,
     TransportICNN,
 )
+from maesolvers.neural.projections import (
+    MongeAmpereProjection,
+    Projection,
+    monge_ampere_projection,
+)
 from maesolvers.neural.samplers import (
     Collocation,
     GridSampler,
+    Resampler,
     Sampler,
     TransportSampler,
     UniformSampler,
+    VoronoiResampler,
     sample_interior,
 )
 from maesolvers.neural.solver import NeuralSolver
+from maesolvers.neural.splitting import SplittingSolver
 
 __all__ = [
     "BFGS",
@@ -51,6 +68,7 @@ __all__ = [
     "Adam",
     "Batch",
     "Collocation",
+    "DeepRitzSplitting",
     "DirichletICNN",
     "DirichletKAN",
     "GridSampler",
@@ -59,16 +77,24 @@ __all__ = [
     "IdentityStart",
     "LegendreKAN",
     "Loss",
+    "MongeAmpereProjection",
     "Network",
     "NeuralSolver",
     "Optimizer",
     "PINNLoss",
     "PenaltyLoss",
     "PenaltyMLP",
+    "PoissonRitzLoss",
+    "Projection",
+    "Resampler",
+    "RitzLoss",
     "Sampler",
+    "SplittingSolver",
     "Switch",
     "TransportICNN",
     "TransportSampler",
     "UniformSampler",
+    "VoronoiResampler",
+    "monge_ampere_projection",
     "sample_interior",
 ]

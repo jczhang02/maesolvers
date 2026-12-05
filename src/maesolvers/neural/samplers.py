@@ -7,8 +7,11 @@ condition. :class:`~maesolvers.neural.solver.NeuralSolver` seeds the
 generator, so the points are drawn from the seed by the sampler. The
 collocation set is per sampler and seed, regenerated deterministically from
 the pair and identified by the SHA-256 fingerprint in
-``Result.info["collocation"]``; it is not persisted (ADR 0008). Everything
-here needs numpy only.
+``Result.info["collocation"]``; it is not persisted (ADR 0008). A
+resampler (:class:`Resampler`) redraws the interior points during a
+training, from a local indicator of the loss, as the adaptive sampling of
+Caboussat-Leclercq-Peruso 2026 (Section 4.3) does with Voronoi cells
+(:class:`VoronoiResampler`). Everything here needs numpy and scipy only.
 """
 
 # No `from __future__ import annotations` in this module: jsonargparse reads the
@@ -16,6 +19,7 @@ here needs numpy only.
 
 import hashlib
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -426,3 +430,220 @@ class TransportSampler(Sampler):
             boundary=base.boundary,
             target_boundary=boundary.target.sample_boundary(self.target_points, rng),
         )
+
+
+def _largest_remainder(total: int, shares: np.ndarray) -> np.ndarray:
+    """Integer counts proportional to ``shares`` that add up to ``total``.
+
+    The floors of ``total * shares``, plus one for the cells with the largest
+    remainders until the sum is ``total`` (ties to the lower index).
+    """
+    exact = total * shares / shares.sum()
+    counts = np.floor(exact).astype(int)
+    missing = total - int(counts.sum())
+    if missing > 0:
+        order = np.argsort(-(exact - counts), kind="stable")
+        counts[order[:missing]] += 1
+    return counts
+
+
+class Resampler(ABC):
+    """Base class of every resampling part (ADR 0004).
+
+    A resampler redraws the interior collocation points of a training from
+    an error indicator of the current network, where a :class:`Sampler`
+    draws the points of a solve once, from the seed alone. It returns
+    quadrature weights with the points, so that the weighted sum of a
+    pointwise loss over them estimates its mean over the domain whatever
+    density drew them. A subclass is decorated with
+    ``@dataclass(frozen=True, kw_only=True)``; its fields are its
+    hyperparameters (ADR 0005). It implements :meth:`due` and
+    :meth:`resample`, and overrides :meth:`supports` if it does not handle
+    every domain.
+    """
+
+    def supports(self, problem: Problem) -> bool:
+        """Whether the resampler can draw points in the problem's domain; True by default.
+
+        Parameters
+        ----------
+        problem
+            Any problem.
+
+        Returns
+        -------
+        bool
+        """
+        return True
+
+    @abstractmethod
+    def due(self, epoch: int) -> bool:
+        """Tell whether the points are redrawn before an epoch of a training.
+
+        Parameters
+        ----------
+        epoch
+            The epoch, from 1; the points of epoch 1 are the sampler's.
+
+        Returns
+        -------
+        bool
+        """
+
+    @abstractmethod
+    def resample(
+        self,
+        domain: Domain,
+        count: int,
+        indicator: Callable[[np.ndarray], np.ndarray],
+        rng: np.random.Generator,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Draw ``count`` interior points from the indicator, with their weights.
+
+        Parameters
+        ----------
+        domain
+            The domain.
+        count
+            Number of points, at least 1.
+        indicator
+            Maps points of shape ``(K, d)`` to a non-negative error
+            indicator of shape ``(K,)``, such as the local loss density.
+        rng
+            The random generator; the points depend on it, the indicator and
+            the fields alone.
+
+        Returns
+        -------
+        tuple of numpy.ndarray
+            The points, shape ``(count, d)``, and their weights, shape
+            ``(count,)``, non-negative: the weighted sum of a function over
+            the points estimates its mean over the domain.
+        """
+
+
+@dataclass(frozen=True, kw_only=True)
+class VoronoiResampler(Resampler):
+    """Importance sampling on the Voronoi cells of random seeds.
+
+    The adaptive sampling of Caboussat-Leclercq-Peruso 2026 (arXiv
+    2604.27731, Section 4.3, after Nabian et al. 2021): ``cells`` seed points
+    ``X_s``, drawn uniformly in the domain, split it into the Voronoi cells
+    ``C_s`` of the nearest seed; cell ``s`` gets
+    ``n_s = count d(X_s) / sum_j d(X_j)`` points, uniform in it, where ``d``
+    is the indicator at the seed, and each point of the cell the weight
+    ``|C_s| / n_s``, ``|C_s|`` the cell's share of the domain's volume, so
+    that the weighted sum estimates the mean over the domain (the paper's
+    ``L~_PDE``, divided by the volume). The counts are the largest-remainder
+    rounding of the shares; a cell whose share rounds to no point drops out
+    of the sum. The volumes come from ``pool`` uniform points, which also
+    supply the cells' points, with more uniform points drawn for a cell that
+    needs more than the pool holds. When the indicator is zero at every
+    seed, or not finite, the counts follow the volumes, the uniform case.
+
+    Parameters
+    ----------
+    cells
+        ``S``, the number of seeds and cells, at least 1 (30, 60 and 150 in
+        the paper's Table 2).
+    every
+        Epochs between two updates, at least 1 (10, from the arXiv v1 of
+        the paper, Section 6.1; v2 does not say).
+    pool
+        Uniform points that estimate the cell volumes, at least 1; the
+        paper does not give the number.
+
+    Raises
+    ------
+    TypeError, ValueError
+        On construction, for a count that is not an integer or is less than 1.
+    """
+
+    cells: int = 30
+    every: int = 10
+    pool: int = 30_000
+
+    def __post_init__(self) -> None:
+        for name in ("cells", "every", "pool"):
+            object.__setattr__(self, name, integer(name, getattr(self, name), 1))
+
+    def due(self, epoch: int) -> bool:
+        """Tell whether the points are redrawn before an epoch: epochs ``1 + k every``, ``k >= 1``.
+
+        Parameters
+        ----------
+        epoch
+            The epoch, from 1.
+
+        Returns
+        -------
+        bool
+        """
+        return epoch > 1 and (epoch - 1) % self.every == 0
+
+    def resample(
+        self,
+        domain: Domain,
+        count: int,
+        indicator: Callable[[np.ndarray], np.ndarray],
+        rng: np.random.Generator,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Draw the seeds, then the pool, then the points of each cell, from ``rng``.
+
+        Parameters
+        ----------
+        domain
+            The domain.
+        count
+            Number of points, at least 1.
+        indicator
+            The error indicator at points ``(K, d)``, shape ``(K,)``.
+        rng
+            The random generator.
+
+        Returns
+        -------
+        tuple of numpy.ndarray
+            The points, ``(count, d)``, grouped by cell, and their weights.
+
+        Raises
+        ------
+        ValueError
+            If the rejection sampling of the domain or of a cell fails.
+        """
+        from scipy.spatial import KDTree
+
+        count = integer("count", count, 1)
+        seeds = sample_interior(domain, self.cells, rng)
+        density = np.asarray(indicator(seeds), dtype=float)
+        uniform = sample_interior(domain, self.pool, rng)
+        tree = KDTree(seeds)
+        cell = tree.query(uniform)[1]
+        volume = np.bincount(cell, minlength=self.cells) / self.pool
+        usable = volume > 0.0
+        if np.all(np.isfinite(density)) and np.sum(density[usable]) > 0.0:
+            shares = np.where(usable, np.maximum(density, 0.0), 0.0)
+        else:
+            shares = volume
+        counts = _largest_remainder(count, shares)
+        chosen: list[list[np.ndarray]] = [[] for _ in range(self.cells)]
+        have = np.zeros(self.cells, dtype=int)
+        draw, labels = uniform, cell
+        for _ in range(_REJECTION_ROUNDS):
+            for s in np.flatnonzero(have < counts):
+                points = draw[labels == s][: counts[s] - have[s]]
+                chosen[s].append(points)
+                have[s] += len(points)
+            if np.all(have >= counts):
+                break
+            draw = sample_interior(domain, self.pool, rng)
+            labels = tree.query(draw)[1]
+        else:
+            raise ValueError(
+                f"rejection sampling filled {int(np.sum(have >= counts))} of "
+                f"{self.cells} Voronoi cells"
+            )
+        filled = np.flatnonzero(counts > 0)
+        points = np.concatenate([np.concatenate(chosen[s]) for s in filled])
+        weights = np.repeat(volume[filled] / counts[filled], counts[filled])
+        return points, weights

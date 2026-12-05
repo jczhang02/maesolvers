@@ -124,7 +124,8 @@ def test_the_registry_lists_the_neural_presets():
     assert SOLVERS["PenaltyMLP"] is PenaltyMLP
     assert SOLVERS["DirichletICNN"] is DirichletICNN
     assert SOLVERS["DirichletKAN"] is DirichletKAN
-    assert list(SOLVERS)[-1] == "DirichletKAN"  # in the order they were added
+    # In the order they were added: DeepRitzSplitting (#47) came after DirichletKAN.
+    assert list(SOLVERS)[-2:] == ["DirichletKAN", "DeepRitzSplitting"]
 
 
 @pytest.mark.parametrize(
