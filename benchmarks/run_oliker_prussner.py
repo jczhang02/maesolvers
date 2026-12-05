@@ -23,8 +23,10 @@ p, the first run whose values all lie on S, where the paper's second
 algorithm attempts Newton (Appendix A); then plain Newton steps
 v - J^(-1) r with the Jacobian of Lemma 4.1 (``jacobian_floor=0``) until a
 step changes no value by 5e-6 or more (our K; the paper does not print its
-rule); and the same from the first run whose nodes are all strict corners,
-the preset's hand-over. Next to every value, the paper's (sources.md,
+rule), or a Jacobian is singular; the first run whose nodes are all strict
+corners, the preset's hand-over; and, where Newton fails from p, the
+paper's loop with one run between attempts: the first run from which
+Newton converges, and its steps. Next to every value, the paper's (sources.md,
 Section 11).
 
 Every configuration is one MLflow run in maesolvers-oliker_prussner-<problem>
@@ -265,7 +267,12 @@ def table2(example: str, adjacency: Adjacency, log: bool) -> dict[str, Any]:
     p = next(k for k in range(1, len(runs)) if on_surface(scheme, grid, runs[k]))
     q = next(k for k in range(1, len(runs)) if np.all(scheme.strict(grid, runs[k])))
     steps, converged = newton(scheme, grid, runs[p], exact)
-    steps_q, converged_q = newton(scheme, grid, runs[q], exact)
+    # the paper's loop: on a failure, more runs, then Newton again; one run
+    # at a time, so r is the first run from which Newton converges
+    r, steps_r, converged_r = p, steps, converged
+    while not converged_r and r + 1 < len(runs):
+        r += 1
+        steps_r, converged_r = newton(scheme, grid, runs[r], exact)
     paper = TABLE2[example]
     row = {
         "example": example,
@@ -286,10 +293,12 @@ def table2(example: str, adjacency: Adjacency, log: bool) -> dict[str, Any]:
         "error_final": f"{steps[-1][1]:.6e}",
         "newton_steps": " ".join(f"{s[0]:.2e}" for s in steps),
         "p_strict": q,
-        "K_strict": len(steps_q),
-        "newton_converged_strict": converged_q,
-        "update_p_strict": f"{updates[q - 1]:.6e}",
-        "error_p_strict": f"{float(np.max(np.abs(runs[q] - exact))):.6e}",
+        "p_newton": r,
+        "K_newton": len(steps_r),
+        "newton_converged_from_p_newton": converged_r,
+        "update_p_newton": f"{updates[r - 1]:.6e}",
+        "error_p_newton": f"{float(np.max(np.abs(runs[r] - exact))):.6e}",
+        "error_final_newton": f"{steps_r[-1][1]:.6e}",
     }
     if log:
         import mlflow
@@ -311,7 +320,8 @@ def table2(example: str, adjacency: Adjacency, log: bool) -> dict[str, Any]:
                     "p": p,
                     "K": len(steps),
                     "p_strict": q,
-                    "K_strict": len(steps_q),
+                    "p_newton": r,
+                    "K_newton": len(steps_r),
                     "update_p": updates[p - 1],
                     "error_p": float(np.max(np.abs(runs[p] - exact))),
                 }
