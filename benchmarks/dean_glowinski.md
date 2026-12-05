@@ -222,13 +222,13 @@ Tables 5 and 8 follow no such rule: their gaps range from $8.9 \times 10^{-5}$ t
 ## Finding 5: Table 6 is a mismatch at small $\tau$
 
 On the smooth sphere the paper's gaps are $2$ to $18$ times below ours at $\tau \le 1$ and, at $h = 1/128$, at every $\tau$; its errors are up to $3.2$ times above ours at small $\tau$ ($1.420 \times 10^{-6}$ against $4.399 \times 10^{-7}$ at $h = 1/128$, $\tau = 0.5$) and approach ours as $\tau$ grows, to within $8$% at $\tau = 16$.
-Our errors hardly depend on $\tau$, and from $\tau = 2$ on they are the augmented Lagrangian's of Table 2 within $2.5$%: in the printed steps our splitting has reached the discrete solution, the paper's apparently not.
+From $\tau = 2$ on our errors change by at most $1.5$% with $\tau$ and are the augmented Lagrangian's of Table 2 within $2.5$%: in the printed steps our splitting has reached the discrete solution, the paper's apparently not; at $\tau = 0.5$ and $1$ ours are up to $1.7$ times larger, $4.40 \times 10^{-7}$ and $4.98 \times 10^{-7}$ against $2.87 \times 10^{-7}$ to $2.92 \times 10^{-7}$ at $h = 1/128$.
 At $h = 1/128$ our gap stays at $8.2 \times 10^{-8}$ to $8.7 \times 10^{-8}$ for $\tau = 2$, $4$ and $16$ while the residual falls; we have not found why.
 The ratio of the errors is outside $[1/2, 2]$ once ($0.310$), the ratio of the gaps at ten of the fifteen settings, and the orders differ by up to $1.0$ in the error and $3.9$ in the gap, so the table is a mismatch; we did not tune anything to it.
 
-## Finding 6: the fourth test is read after $2000$ steps, on the closed inner squares
+## Finding 6: the fourth test is consistent with $2000$ steps (inferred) and the closed inner squares
 
-The paper prints no step count for the fourth test; its gaps on $\Omega$, $1.8$, $3.3$ and $4.2 \times 10^{-2}$, agree with ours after $2000$ steps to the printed digits at all three $h$, and after $1000$ or $3000$ steps at none.
+The paper prints no step count for the fourth test; its gaps on $\Omega$, $1.8$, $3.3$ and $4.2 \times 10^{-2}$, agree with ours after $2000$ steps to the printed digits at all three $h$, and after $1000$ or $3000$ steps at none; our reads are $500$ steps apart there, so $2000$ is an inference, not a reading of the paper.
 At $2000$ steps the gaps on the open squares $\Omega_1$ and $\Omega_2$ are $0.46$ to $0.88$ times the printed ones; with the vertices on the squares' sides counted too (`dean_glowinski_checks.csv`), they agree with the printed digits in five of the six:
 
 | $h$ | on $\Omega$ | published | on $\bar \Omega_1$ | published | on $\bar \Omega_2$ | published |
