@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, ClassVar, Generic, Literal, TypedDict, TypeVar
 from maesolvers.classical.filtered import Filtered
 from maesolvers.classical.hybrid import Hybrid
 from maesolvers.classical.iterations import (
+    NodalSweep,
     Howard,
     Newton,
     PoissonIteration,
@@ -26,6 +27,7 @@ from maesolvers.classical.malbr import MALBR
 from maesolvers.classical.mixed import MixedHJB
 from maesolvers.classical.monotone import Monotone17, stencil_dimension
 from maesolvers.classical.multigrid import Multigrid
+from maesolvers.classical.oliker_prussner import Adjacency, Layout, OlikerPrussner
 from maesolvers.classical.schemes import Standard9
 from maesolvers.classical.second_boundary import SecondBoundary
 from maesolvers.classical.semilagrangian import SemiLagrangian
@@ -908,3 +910,88 @@ class FDMALBR(_MALBRPreset, Newton):
     """
 
     max_iter: int = 200
+
+
+@dataclass(frozen=True, kw_only=True)
+class _OlikerPrussnerPreset(_IterationBase):
+    """The fields and support of a preset on :class:`OlikerPrussner`.
+
+    Listed first among a preset's bases, so its ``__post_init__`` builds the
+    scheme and the start from the flat fields before the iteration checks
+    them.
+    """
+
+    domains: ClassVar[tuple[type, ...]] = OlikerPrussner.domains
+    boundaries: ClassVar[tuple[type, ...]] = OlikerPrussner.boundaries
+    dims: ClassVar[tuple[int, ...] | None] = OlikerPrussner.dims
+
+    scheme: OlikerPrussner = field(init=False, repr=False)
+    start: NodalSweep = field(init=False, repr=False)
+    n: int = OlikerPrussner.n
+    layout: Layout = OlikerPrussner.layout
+    adjacency: Adjacency = OlikerPrussner.adjacency
+    jacobian_floor: float = OlikerPrussner.jacobian_floor
+    sweeps: int = 500
+
+    def __post_init__(self) -> None:
+        scheme = OlikerPrussner(
+            n=self.n,
+            layout=self.layout,
+            adjacency=self.adjacency,
+            jacobian_floor=self.jacobian_floor,
+        )
+        start = NodalSweep(
+            scheme=scheme, max_iter=self.sweeps, until_strict=True, guess="laplace"
+        )
+        object.__setattr__(self, "scheme", scheme)
+        object.__setattr__(self, "start", start)
+        for name in ("n", "layout", "adjacency", "jacobian_floor"):
+            object.__setattr__(self, name, getattr(scheme, name))
+        object.__setattr__(self, "sweeps", start.max_iter)
+        super().__post_init__()
+
+
+@dataclass(frozen=True, kw_only=True)
+class OlikerPrussnerNewton(_OlikerPrussnerPreset, Newton):
+    """The discretisation of Oliker and Prussner (1988) solved by its second algorithm.
+
+    ``OlikerPrussnerNewton(n=n, sweeps=k, ...)`` is ``Newton(scheme=
+    OlikerPrussner(n=n, ...), start=NodalSweep(scheme=..., max_iter=k,
+    until_strict=True, guess="laplace"), max_iter=100)``: the measure of
+    the subdifferential of the convex envelope of the nodal values, with
+    the masses ``f(x_i) |V_i|`` on the Voronoi cells of a lattice of nodes,
+    solved as in the paper's second algorithm, runs of local solves until
+    every node with a positive mass is a strict corner of the envelope
+    (Lemma 4.3), then Newton's method with the Jacobian of Lemma 4.1. The
+    runs start from the convex envelope of ``Newton``'s Poisson start, not
+    from the paper's envelope of the boundary data: from there the runs of
+    the first algorithm contract at a rate that tends to 1 as the nodes
+    multiply (Theorem 3.6), and from the Poisson start few are needed
+    (``benchmarks/oliker_prussner.md``). The solution is the envelope,
+    piecewise linear on the faces of the lower hull; it has no Hessian.
+
+    Parameters
+    ----------
+    n
+        Cells per side of the domain's bounding box (``h = 1/n`` on the unit
+        square, ADR 0001), at least 2, as in :class:`OlikerPrussner`.
+    layout
+        ``"lattice"`` or ``"rings"``, as in :class:`OlikerPrussner`.
+    adjacency
+        ``"edges"`` or ``"triangulation"``, the neighbours of a run, as in
+        :class:`OlikerPrussner`.
+    jacobian_floor
+        The weight of the Voronoi Laplacian added to the Jacobian, as in
+        :class:`OlikerPrussner`.
+    sweeps
+        Most runs of the first algorithm before Newton; Newton starts after
+        them whether every node is strict or not, with a ``RuntimeWarning``
+        if not.
+    max_iter
+        Most Newton steps.
+    tol
+        Stop when ``max |residual| <= tol * max(1, max |f|)``, the residual
+        ``(measure - mu_i) / |V_i|``.
+    """
+
+    max_iter: int = 100

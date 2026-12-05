@@ -21,6 +21,7 @@ from maesolvers.classical import (
     FDPoisson,
     FDSemiLagrangian,
     FDTransport,
+    OlikerPrussnerNewton,
 )
 from maesolvers.core.solver import Solver
 from maesolvers.neural import (
@@ -45,6 +46,7 @@ SOLVERS: Mapping[str, type[Solver]] = MappingProxyType(
             FDTransport,
             FDSemiLagrangian,
             FDMALBR,
+            OlikerPrussnerNewton,
             PenaltyMLP,
             DirichletICNN,
             TransportICNN,

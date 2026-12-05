@@ -15,7 +15,10 @@ mixed scheme :class:`MixedHJB` of Chen-Wan-Lin 2018, solved by
 semi-Lagrangian scheme :class:`SemiLagrangian` under Howard's algorithm
 :class:`Howard`, and :class:`FDMALBR` for the MA-LBR scheme :class:`MALBR`
 of Benamou-Collino-Mirebeau 2016 under :class:`Newton`, its stencil refined
-by lattice basis reduction. A new scheme subclasses :class:`Scheme`, a new iteration
+by lattice basis reduction, and :class:`OlikerPrussnerNewton` for the
+geometric discretisation :class:`OlikerPrussner` of Oliker-Prussner 1988,
+the measure of the subdifferential at unstructured nodes, under the runs of
+local solves :class:`NodalSweep` and :class:`Newton`. A new scheme subclasses :class:`Scheme`, a new iteration
 :class:`SchemeIteration`; :class:`BoxGrid` is the grid of ``n`` cells per
 side over a box in any dimension, with its operators in
 :mod:`maesolvers.classical.grid`.
@@ -28,6 +31,7 @@ from maesolvers.classical.hybrid import Hybrid
 from maesolvers.classical.iterations import (
     Howard,
     Newton,
+    NodalSweep,
     PoissonIteration,
     PolicyIteration,
     SchemeIteration,
@@ -36,6 +40,7 @@ from maesolvers.classical.malbr import MALBR
 from maesolvers.classical.mixed import MixedHJB
 from maesolvers.classical.monotone import Monotone17
 from maesolvers.classical.multigrid import Multigrid
+from maesolvers.classical.oliker_prussner import OlikerPrussner
 from maesolvers.classical.presets import (
     FDMALBR,
     FDFiltered,
@@ -47,6 +52,7 @@ from maesolvers.classical.presets import (
     FDPoisson,
     FDSemiLagrangian,
     FDTransport,
+    OlikerPrussnerNewton,
 )
 from maesolvers.classical.schemes import Scheme, Standard9
 from maesolvers.classical.second_boundary import SecondBoundary
@@ -73,6 +79,9 @@ __all__ = [
     "Monotone17",
     "Multigrid",
     "Newton",
+    "NodalSweep",
+    "OlikerPrussner",
+    "OlikerPrussnerNewton",
     "PoissonIteration",
     "PolicyIteration",
     "Scheme",
