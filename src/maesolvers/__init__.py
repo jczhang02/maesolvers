@@ -87,6 +87,7 @@ from maesolvers.core import (
     Transport,
     UnsupportedProblemError,
 )
+from maesolvers.fem import FETwoScale, TwoScale
 from maesolvers.neural import (
     BFGS,
     ICNN,
@@ -169,6 +170,7 @@ __all__ = [
     "FDPoisson",
     "FDSemiLagrangian",
     "FDTransport",
+    "FETwoScale",
     "Filtered",
     "GridSampler",
     "HardDirichlet",
@@ -212,6 +214,7 @@ __all__ = [
     "Transport",
     "TransportICNN",
     "TransportSampler",
+    "TwoScale",
     "UniformSampler",
     "UnsupportedProblemError",
     "VoronoiResampler",

@@ -11,9 +11,14 @@ function into the :class:`~maesolvers.core.solver.Solution` a solver's
 ``finalize`` returns, with the mesh vertices as the result's nodes and
 :func:`interpolant` as its ``u``.
 
+The methods: :class:`TwoScale`, the two-scale scheme of Nochetto, Ntogkas
+and Zhang (2019) on P1 elements, and :class:`FETwoScale`, its preset under
+Newton (:mod:`maesolvers.fem.two_scale`).
+
 Importing this package needs no scikit-fem: scikit-fem, in the ``fem`` extra,
-is imported when one of these names is first used, which raises an
-ImportError that names the extra without it.
+is imported when one of the infrastructure's names is first used, or when a
+method discretises a problem, which raises an ImportError that names the
+extra without it.
 """
 
 from __future__ import annotations
@@ -21,12 +26,16 @@ from __future__ import annotations
 import importlib
 from typing import TYPE_CHECKING, Any
 
+from maesolvers.fem.two_scale import FETwoScale, TwoScale
+
 if TYPE_CHECKING:
     from maesolvers.fem.functions import interpolant, solution
     from maesolvers.fem.linear import poisson
     from maesolvers.fem.meshes import box_mesh, disk_mesh, domain_mesh, lagrange_basis
 
 __all__ = [
+    "FETwoScale",
+    "TwoScale",
     "box_mesh",
     "disk_mesh",
     "domain_mesh",
