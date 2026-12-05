@@ -248,7 +248,7 @@ def test_fdmixed_and_fdsemilagrangian_refuse_both_forms(cls, problem):
     assert solver.handled_forms() == frozenset()
     assert not solver.supports(problem)
     for refuse in (solver.check, solver.solve):
-        with pytest.raises(UnsupportedProblemError, match=r"form rhs_\w+, which"):
+        with pytest.raises(UnsupportedProblemError, match=r"form (rhs_\w+, )+which"):
             refuse(problem)
 
 
