@@ -47,6 +47,17 @@ def _unit(dim):
     return Box((0.0,) * dim, (1.0,) * dim)
 
 
+def _spline(u) -> splines.SplineFunction:
+    """The ``u`` of a spline result, as the spline it is."""
+    assert isinstance(u, splines.SplineFunction)
+    return u
+
+
+def _exact(problem):
+    assert problem.exact is not None
+    return problem.exact
+
+
 # Bernstein-Bezier polynomials on a simplex
 
 
@@ -222,10 +233,12 @@ def test_c1_splines_have_continuous_gradients(dim, n, degree):
     space = SplineSpace(n=n, degree=degree)
     grid = space.discretize(problem)
     v = space.solve_linear(grid, np.zeros_like(grid.f))
-    function = space.solution(grid, v).u
+    function = _spline(space.solution(grid, v).u)
     c0 = dataclasses.replace(space, smoothness=0)
     grid0 = c0.discretize(problem)
-    function0 = c0.solution(grid0, c0.solve_linear(grid0, np.zeros_like(grid0.f))).u
+    function0 = _spline(
+        c0.solution(grid0, c0.solve_linear(grid0, np.zeros_like(grid0.f))).u
+    )
     # Points on the interior facets: their centroids.
     facets, ids, counts = splines._facets(grid.cells)
     interior = counts[ids] == 2  # (E, D + 1)
@@ -305,6 +318,7 @@ def test_the_solution_carries_the_vertex_values_and_hessians():
     assert np.allclose(solution.nodes, grid.vertices)
     assert np.allclose(solution.values, u.g(grid.vertices))
     assert np.allclose(solution.node_hessian, [[1.0, 1.0], [1.0, 1.0]])
+    assert solution.hessian is not None and solution.interior is not None
     assert np.allclose(
         solution.hessian(np.array([[0.3, 0.6]])), [[[1.0, 1.0], [1.0, 1.0]]]
     )
@@ -324,7 +338,9 @@ def test_the_interpolant_boundary_meets_the_conditions_in_the_least_squares_sens
     basis = bernstein.bernstein(lam, 3)
     x = np.einsum("pk,ekd->epd", lam, interpolant.vertices[interpolant.cells])
     target = np.zeros(interpolant.size)
-    target[interpolant.dofs.ravel()] = np.linalg.solve(basis, T35.exact(x).T).T.ravel()
+    target[interpolant.dofs.ravel()] = np.linalg.solve(
+        basis, _exact(T35)(x).T
+    ).T.ravel()
     gap = np.abs(interpolant.boundary_values - target[interpolant.fixed])
     assert 0 < np.max(gap) < 0.05
     assert np.max(np.abs(fit.boundary_values - target[fit.fixed])) > np.max(gap)
@@ -367,7 +383,9 @@ def test_the_spline_function_errors_vanish_for_its_own_polynomial():
     problem = Problem("poly", _unit(2), lambda x: np.ones(x.shape[:-1]), Dirichlet(u))
     space = SplineSpace(n=2, degree=3)
     grid = space.discretize(problem)
-    function = space.solution(grid, space.solve_linear(grid, laplacian(grid.points))).u
+    function = _spline(
+        space.solution(grid, space.solve_linear(grid, laplacian(grid.points))).u
+    )
     h = 1e-6
 
     def gradient(x):
@@ -454,9 +472,9 @@ def test_table_2_first_row():
     ).solve(T1)
 
     def gradient(x):
-        return x * T1.exact(x)[..., None]
+        return x * _exact(T1)(x)[..., None]
 
-    errors = result.u.errors(T1.exact, gradient)
+    errors = _spline(result.u).errors(_exact(T1), gradient)
     assert errors["l2"] == pytest.approx(3.4815e-6, rel=1e-3)
     assert errors["h1"] == pytest.approx(8.8278e-5, rel=1e-3)
 
@@ -467,7 +485,7 @@ def test_newton_on_t35():
     result = VanishingMomentNewton(scheme=SplineSpace(n=2, degree=4), tol=1e-10).solve(
         T35
     )
-    errors = result.u.errors(T35.exact)
+    errors = _spline(result.u).errors(_exact(T35))
     assert result.info["stop"] == "converged" and result.info["iterations"] > 2
     assert errors["l2"] == pytest.approx(8.2388e-5, rel=1e-3)
 

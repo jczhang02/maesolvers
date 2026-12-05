@@ -37,7 +37,7 @@ import csv
 import time
 from multiprocessing import Pool
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
@@ -187,7 +187,11 @@ def tasks(log: bool) -> list[Task]:
 def _solver(task: Task):
     table, _, n, degree, smoothness, diagonal, boundary, parameter, _ = task
     space = SplineSpace(
-        n=n, degree=degree, smoothness=smoothness, diagonal=diagonal, boundary=boundary
+        n=n,
+        degree=degree,
+        smoothness=smoothness,
+        diagonal=cast(Any, diagonal),
+        boundary=cast(Any, boundary),
     )
     if table in ("1", "4 BFO"):
         return SubharmonicIteration(scheme=space, a=parameter, tol=TOL, max_iter=5000)
