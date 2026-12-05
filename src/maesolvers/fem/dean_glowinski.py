@@ -66,7 +66,7 @@ from scipy.sparse.linalg import splu
 from maesolvers.core._params import integer, nonnegative, positive
 from maesolvers.core.boundary import Dirichlet
 from maesolvers.core.domains import Box, Disk
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import Problem, f_of_x
 from maesolvers.core.solver import (
     DeclaresForms,
     IterativeSolver,
@@ -509,7 +509,7 @@ class MixedP1(DeclaresForms):
         interior = np.setdiff1d(np.arange(len(vertices)), boundary)
         operators = hessian_operators(vertices, np.asarray(mesh.t).T, interior)
         with np.errstate(divide="ignore", invalid="ignore"):
-            f = np.asarray(problem.f(vertices[interior]), dtype=float)
+            f = np.asarray(f_of_x(problem)(vertices[interior]), dtype=float)
         if not np.all(np.isfinite(f) & (f >= 0.0)):
             raise ValueError(
                 f"f of {problem.name} must be finite and non-negative at the "

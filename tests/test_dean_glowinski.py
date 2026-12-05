@@ -34,6 +34,7 @@ from maesolvers import (
     from_config,
 )
 from maesolvers.catalogue import T6
+from maesolvers.core import f_of_x
 from maesolvers.fem.dean_glowinski import hessian_operators, least_squares_step
 from maesolvers.metrics import evaluate
 from maesolvers.neural.projections import monge_ampere_projection
@@ -224,7 +225,7 @@ def test_the_part_supports_2d_boxes_and_disks_with_dirichlet_data():
 
 def test_the_part_reads_f_at_the_interior_vertices_only():
     grid = MixedP1(n=8).discretize(T33)  # f is infinite at the corner (0, 0)
-    np.testing.assert_allclose(grid.f, T33.f(grid.vertices[grid.interior]))
+    np.testing.assert_allclose(grid.f, f_of_x(T33)(grid.vertices[grid.interior]))
     np.testing.assert_allclose(grid.g, present(T33.exact)(grid.vertices[grid.boundary]))
     assert len(grid.interior) == 7**2 and len(grid.vertices) == 9**2
 
