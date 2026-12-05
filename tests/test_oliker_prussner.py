@@ -538,6 +538,21 @@ def test_sweep_newton_falls_back_on_runs_where_newton_stops():
     assert not alone.info["converged"]
 
 
+def test_the_fallback_runs_until_every_node_is_strict_or_sweeps_runs():
+    """T2 at the default n: Newton cannot start, the fallback takes 7 runs, then 6 steps.
+
+    The T2 row of the comparison table rests on such a fallback, of 142 runs.
+    """
+    result = OlikerPrussnerNewton().solve(T2)
+    assert result.info["converged"]
+    assert result.info["fallback_sweeps"] == (7,)
+    assert result.info["newton_rounds"] == (0, 6)
+    # One run short of strict: the cap stops the fallback (one Newton step keeps it cheap).
+    capped = OlikerPrussnerNewton(sweeps=6, max_iter=1).solve(T2)
+    assert capped.info["fallback_sweeps"] == (6,)
+    assert capped.info["newton_rounds"] == (0, 1)
+
+
 def test_sweep_newton_runs_from_the_last_iterate_lowered_onto_its_envelope():
     scheme = OlikerPrussner(n=8)
     grid = scheme.discretize(T2)
