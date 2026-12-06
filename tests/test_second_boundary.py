@@ -544,6 +544,31 @@ def test_the_frame_gradients_of_the_compact_stencil_are_the_papers():
     assert np.allclose(values[1, 1], ((dv - dvp) / np.sqrt(2.0)).ravel())
 
 
+def transport_problem_with(problem, g, gradient=None):
+    """The problem with the target density ``g`` (None: uniform)."""
+    target = transport_of(problem).target
+    boundary = Transport(target, density=g, density_gradient=gradient)
+    return dataclasses.replace(problem, boundary=boundary)
+
+
+def _tilt(y):
+    """``g(y) = exp(y1 / 2 + y2 / 4)``, which tells ``g(p1, p2)`` from ``g(p2, p1)``."""
+    y = np.asarray(y, dtype=float)
+    return np.exp(0.5 * y[..., 0] + 0.25 * y[..., 1])
+
+
+def _tilt_gradient(y):
+    """``grad g(y) = (1/2, 1/4) g(y)``."""
+    return np.array([0.5, 0.25]) * _tilt(y)[..., None]
+
+
+# DENSITY's g(y) = exp(|y|^2 / 2) takes the same value at (p2, p1) as at
+# (p1, p2), so it cannot tell the order of the arguments of g; TILTED's can.
+# Its f is DENSITY's, out of mass balance, which discretize does not check.
+TILTED = transport_problem_with(DENSITY, _tilt)
+TILTED_WITH_GRADIENT = transport_problem_with(DENSITY, _tilt, _tilt_gradient)
+
+
 def _paper_equation(problem, scheme, u):
     """MA_A - f / g and MA_M of BFO 2014, Section 3.2, written out on the compact stencil.
 
@@ -593,15 +618,16 @@ def _noisy_exact(scheme, problem, scale=1e-3, seed=0):
     return present(problem.exact)(nodes) + scale * rng.standard_normal(len(nodes))
 
 
+@pytest.mark.parametrize("problem", [DENSITY, TILTED], ids=["symmetric", "tilted"])
 @pytest.mark.parametrize(
     ("interior", "epsilon"),
     [("monotone", None), ("filtered", None), ("filtered", 1e-3)],
 )
-def test_the_residual_with_a_density_is_the_papers(interior, epsilon):
+def test_the_residual_with_a_density_is_the_papers(problem, interior, epsilon):
     scheme = SecondBoundary(n=8, interior=interior, epsilon=epsilon)
-    grid = scheme.discretize(DENSITY)
-    u = _noisy_exact(scheme, DENSITY)
-    accurate, monotone, diagonal = _paper_equation(DENSITY, scheme, u)
+    grid = scheme.discretize(problem)
+    u = _noisy_exact(scheme, problem)
+    accurate, monotone, diagonal = _paper_equation(problem, scheme, u)
     assert np.any(diagonal) and not np.all(diagonal)  # both frames attain it
     expected = (
         monotone
@@ -611,7 +637,7 @@ def test_the_residual_with_a_density_is_the_papers(interior, epsilon):
     residual = scheme.residual(grid, u)
     assert np.allclose(residual[grid.interior], expected - u[grid.anchor])
     reference = SecondBoundary(n=8, interior=interior, epsilon=epsilon)
-    uniform = reference.discretize(transport_problem_with(DENSITY, None))
+    uniform = reference.discretize(transport_problem_with(problem, None))
     assert np.array_equal(  # the boundary rows do not see the density
         residual[~grid.interior], reference.residual(uniform, u)[~grid.interior]
     )
@@ -638,15 +664,10 @@ def test_the_monotone_fraction_with_a_density_reads_the_equations_filter():
     assert info["monotone_fraction"] == pytest.approx(expected)
 
 
-def transport_problem_with(problem, g, gradient=None):
-    """The problem with the target density ``g`` (None: uniform)."""
-    target = transport_of(problem).target
-    boundary = Transport(target, density=g, density_gradient=gradient)
-    return dataclasses.replace(problem, boundary=boundary)
-
-
 @pytest.mark.parametrize(
-    "problem", [DENSITY, DENSITY_WITH_GRADIENT], ids=["central", "exact"]
+    "problem",
+    [DENSITY, DENSITY_WITH_GRADIENT, TILTED, TILTED_WITH_GRADIENT],
+    ids=["central", "exact", "tilted-central", "tilted-exact"],
 )
 @pytest.mark.parametrize(
     ("interior", "stencil", "epsilon"),
@@ -666,16 +687,24 @@ def test_the_jacobian_with_a_density_is_the_derivative_of_the_residual(
     u = _noisy_exact(scheme, problem, seed=1)
     parts = scheme._weighted(grid, u)
     assert np.any(parts.active > 0) and np.any(parts.active == 0)
-    rows = np.ones(u.size, dtype=bool)
-    if grid.width is not None:
-        # Froese and Oberman's Jacobian is the derivative off the band 1 < |x| < 2
-        branch = np.abs(parts.accurate - parts.monotone) / grid.width
-        rows[grid.interior] = (branch < 0.99) | (branch > 2.01)
-        if epsilon is not None:  # both sides of the filter
-            assert np.any(branch > 2.01) and np.any(branch < 0.99)
     rng = np.random.default_rng(2)
     step = rng.standard_normal(u.size)
     eps = 1e-7
+    rows = np.ones(u.size, dtype=bool)
+    if grid.width is not None:
+        # Froese and Oberman's Jacobian is the derivative off the band 1 < |x| < 2,
+        # checked where the difference below stays on one side of the band's edges.
+        def side(v):
+            weighted = scheme._weighted(grid, v)
+            x = np.abs(weighted.accurate - weighted.monotone) / grid.width
+            return np.digitize(x, [1.0, 2.0])  # 0, 1 (the band) or 2
+
+        sides = side(u)
+        steady = (side(u - eps * step) == sides) & (side(u + eps * step) == sides)
+        rows[grid.interior] = steady & (sides != 1)
+        if epsilon is not None:  # both sides of the filter
+            checked = rows[grid.interior]
+            assert np.any(checked & (sides == 0)) and np.any(checked & (sides == 2))
     difference = (
         scheme.residual(grid, u + eps * step) - scheme.residual(grid, u - eps * step)
     ) / (2.0 * eps)
@@ -693,14 +722,11 @@ def test_a_density_of_one_is_the_uniform_density():
 
 def test_the_start_takes_f_over_g_at_the_start_map():
     # The start map of SQUARE onto [-1, 1] x [-0.5, 0.5] is y_0(x) = (2 x1, x2).
-    def tilt(y):
-        return np.exp(0.5 * y[..., 0] + 0.25 * y[..., 1])
-
-    problem = transport_problem_with(STRETCH, tilt)
+    problem = transport_problem_with(STRETCH, _tilt)
     scheme = SecondBoundary(n=8)
     grid = scheme.discretize(problem)
     x = grid.box_grid.nodes[grid.interior]
-    expected = 2.0 / tilt(np.stack([2.0 * x[:, 0], x[:, 1]], axis=-1))
+    expected = 2.0 / _tilt(np.stack([2.0 * x[:, 0], x[:, 1]], axis=-1))
     rhs = scheme.rhs(grid)
     assert np.allclose(rhs[grid.interior], expected)
     assert np.all(rhs[~grid.interior] == 0.0)
