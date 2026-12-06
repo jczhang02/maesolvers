@@ -15,7 +15,7 @@ Its unknowns are the set $X$ of the grid nodes $h \mathbb{Z}^2$ inside the open 
 ## Addendum (December 2026): the known exceptions
 
 "The one known exception is Table 7 of Benamou-Froese-Oberman 2010" is out of date, and so is "never state the spacing" for the finite-difference papers compared since.
-Froese-Oberman 2013 (SIAM J. Numer. Anal.) counts nodes, found by fit, not stated: with $n = N - 1$ cells every value of the standard column of its Table 4.2 is ours to the printed digits, on all four of its problems, and with $n = N$ none is, so `benchmarks/filtered.md` compares it at $n = N - 1$ (Finding 1 there).
+Froese-Oberman 2013 (SIAM J. Numer. Anal.) counts nodes, found by fit, not stated: with $n = N - 1$ cells every value of the standard column of its Table 4.2 is ours to the printed digits, on all four of its problems, and with $n = N$ none is at $N = 31$ and $63$, the two sizes run on that grid, so `benchmarks/filtered.md` compares it at $n = N - 1$ (Finding 1 there).
 Benamou-Froese-Oberman 2014 states that its $N$ counts nodes, "the number of grid points $N_X$ along each dimension" (Section 5.2.1, p. 117), so $h = 1/(N - 1)$ on the unit square of its Table 1, where the max column is ours to the printed digits at every $N$ (`benchmarks/bfo2014.md`, Finding 1).
 Liu-Froese-Oberman-Xiao 2017 states this ADR's convention, $x_i = i h$ with $h = 1/N$ and $i = 0, \ldots, N$ (Section 2; `benchmarks/sources.md`, section 6).
 So the papers known to count nodes in a table are Benamou-Froese-Oberman 2010 (Table 7), Froese-Oberman 2013 and Benamou-Collino-Mirebeau 2016 (the addendum above), found by fit, and Benamou-Froese-Oberman 2014, stated.
