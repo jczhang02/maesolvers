@@ -374,6 +374,24 @@ def test_the_reference_rhs_is_f_at_the_discrete_harmonic_function():
     assert not np.allclose(expected, 1.0)  # not F at a zero gradient
 
 
+def test_the_solution_holds_the_values_and_their_residual():
+    scheme = Meshfree(n=8)
+    grid = scheme.discretize(T60)
+    m = int(np.count_nonzero(grid.interior))
+    v = scheme.solve_laplace(grid, np.zeros(m))  # not a root of the scheme
+    solution = scheme.solution(grid, v)
+    assert solution.unknowns == m == 81
+    np.testing.assert_array_equal(present(solution.values)[grid.interior], v)
+    np.testing.assert_array_equal(
+        present(solution.values)[~grid.interior], grid.boundary_values
+    )
+    info = solution.info
+    assert info["h"] == (0.125, 0.125) and info["frames"] == 2
+    assert info["boundary_points"] == len(grid.nodes) - m == 278
+    residual = float(np.max(np.abs(scheme.residual(grid, v))))
+    assert residual > 1e-6 and info["residual_max"] == residual
+
+
 @pytest.mark.parametrize(
     ("problem", "state"),
     [(T60, present(T60.exact)), (_on_half_disk(STEEP), STEEP)],
