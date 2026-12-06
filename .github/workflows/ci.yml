@@ -22,9 +22,9 @@ jobs:
       - run: uv run --exact python -c "import maesolvers"
       - run: uv run --exact pytest -q -m "not neural"
 
-  # The fem extra alone (ADR 0006 names the core and neural jobs; this third one
-  # is a CI change, not an amendment): maesolvers.fem works with scikit-fem and
-  # without torch, lightning or jsonargparse.
+  # The fem extra alone (ADR 0006 and its addenda of December 2026): maesolvers.fem
+  # and its solvers work with scikit-fem and without torch, lightning or
+  # jsonargparse.
   fem:
     runs-on: ubuntu-latest
     strategy:
