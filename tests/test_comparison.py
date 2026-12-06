@@ -152,6 +152,21 @@ def test_preset_options_go_to_the_presets_that_take_them():
     }
 
 
+def test_a_preset_of_the_accelerator_table_trains_there_unless_told_otherwise():
+    assert comparison.ACCELERATORS == {"CPINN": "gpu"}
+    options = {"n": 361, "max_steps": 10, "seed": 3, "accelerator": None}
+    assert comparison.preset_options("CPINN", options, "T1") == {
+        "max_steps": 10,
+        "seed": 3,
+        "accelerator": "gpu",
+    }
+    assert comparison.preset_options("CPINN", {"n": 361}) == {"accelerator": "gpu"}
+    cpu = {"accelerator": "cpu"}
+    assert comparison.preset_options("CPINN", cpu) == cpu
+    assert comparison.preset_options("PenaltyMLP", {"seed": 3}, "T1") == {"seed": 3}
+    assert comparison.preset_options("FDNewton", cpu, "T1") == {}
+
+
 def test_a_pair_of_grids_takes_its_own_n_only_at_the_tables_grid():
     options = {"n": comparison.N}
     assert comparison.preset_options("FDMonotone", options, "T9") == {"n": 31}
@@ -289,6 +304,75 @@ def test_notes_need_one_machine():
         comparison.notes(comparison.group(rows))
 
 
+A100 = {"device": "cuda", "gpu": "NVIDIA A100-SXM4-40GB", "shared": "10"}
+"""Where a GPU run trains in the table: ten runs at a time on one A100."""
+
+
+def _mixed(**gpu: str) -> list[dict[str, str]]:
+    """FDNewton on the CPU, PenaltyMLP's two seeds on ``A100`` updated by ``gpu``."""
+    rows = [_classical(), *(_seeds([1e-3, 2e-3]))]
+    return [
+        _machine(row) if row["solver"] == "FDNewton" else {**_machine(row), **A100}
+        for row in rows
+    ] + [{**_machine(rows[-1]), **A100, "seed": "2", **gpu}]
+
+
+def test_notes_name_the_presets_that_ran_on_a_gpu_and_how():
+    notes = comparison.notes(comparison.group(_mixed()))
+    assert notes[3] == (
+        "Every run took $1$ CPU thread and ran on the device `cpu`, except those of "
+        "`PenaltyMLP`, which ran on the device `cuda` (NVIDIA A100-SXM4-40GB), "
+        "$10$ runs at a time on one GPU; CPU: Some CPU."
+    )
+    assert notes[4] == (
+        "The times of `PenaltyMLP` are times on a GPU, not comparable with those of "
+        "the presets on the CPU."
+    )
+    assert len(notes) == 6
+
+
+def test_notes_list_every_device_beside_the_cpu():
+    rows = [
+        *_mixed(),
+        {**_machine(_classical(solver="FDPoisson")), **A100, "shared": "1"},
+        {**_machine(_classical(solver="FDMonotone")), "device": "mps"},
+    ]
+    notes = comparison.notes(comparison.group(rows))
+    assert notes[3] == (
+        "Every run took $1$ CPU thread and ran on the device `cpu`, except those of "
+        "`FDPoisson`, which ran on the device `cuda` (NVIDIA A100-SXM4-40GB), "
+        "$1$ run at a time on one GPU, those of `FDMonotone`, which ran on the device "
+        "`mps` and those of `PenaltyMLP`, which ran on the device `cuda` (NVIDIA "
+        "A100-SXM4-40GB), $10$ runs at a time on one GPU; CPU: Some CPU."
+    )
+    assert notes[4] == (
+        "The times of `FDPoisson` and `PenaltyMLP` are times on a GPU, not comparable "
+        "with those of the presets on the CPU."
+    )
+
+
+def test_notes_of_runs_on_one_gpu_name_it_once():
+    rows = [{**row, **A100} for row in _mixed()]
+    notes = comparison.notes(comparison.group(rows))
+    assert notes[3] == (
+        "Every run took $1$ CPU thread and ran on the device `cuda`; CPU: Some CPU."
+    )
+    assert len(notes) == 5
+
+
+@pytest.mark.parametrize(
+    ("change", "key"),
+    [
+        ({"device": "cpu", "gpu": "", "shared": ""}, "device"),
+        ({"gpu": "NVIDIA H100"}, "gpu"),
+        ({"shared": "9"}, "shared"),
+    ],
+)
+def test_notes_need_one_device_per_preset(change, key):
+    with pytest.raises(ValueError, match=f"mixes {key} of PenaltyMLP"):
+        comparison.notes(comparison.group(_mixed(**change)))
+
+
 def test_merge_replaces_the_rerun_pairs_only():
     old = [
         _classical(problem="T2", max=1.0),
@@ -351,6 +435,11 @@ def test_csv_covers_every_preset_on_the_shared_test_set():
         else:
             n = comparison.GRIDS.get((name, problem_id), comparison.N)
             assert len(rows) == 1 and rows[0]["n"] == str(n), (problem_id, name)
+        device = {"gpu": "cuda"}.get(comparison.ACCELERATORS.get(name, ""), "cpu")
+        assert {r["device"] for r in rows if r["status"] == "ok"} <= {device}, (
+            problem_id,
+            name,
+        )
         for row in rows:
             seed = int(row["seed"]) if row["seed"] else None
             options = comparison.preset_options(
@@ -393,6 +482,52 @@ def test_tasks_give_a_run_per_seed_neural_first_and_the_unsupported_rows():
     ]
 
 
+def test_share_counts_the_runs_of_an_invocation_on_its_gpu():
+    rows = [{"device": "cuda"}, {"device": "cpu"}, {"device": "cuda"}, {}]
+    assert run_comparison.share(rows, workers=16) is rows
+    assert [row.get("shared") for row in rows] == [2, None, 2, None]
+    assert [r.get("shared") for r in run_comparison.share(rows, workers=1)] == [
+        1,
+        None,
+        1,
+        None,
+    ]
+
+
+def test_gpu_model_is_empty_off_the_gpu():
+    assert run_comparison.gpu_model("cpu") == ""
+
+
+def _write(path: Path, rows: list[dict[str, str]]) -> Path:
+    run_comparison.write(path, rows)
+    return path
+
+
+def test_merge_takes_the_rows_of_the_solvers_from_each_copy(tmp_path):
+    out = _write(tmp_path / "comparison.csv", [_classical(), *_seeds([1e-3])])
+    gpu_t1 = _seeds([4e-3, 5e-3])
+    gpu_t2 = [*_seeds([6e-3], problem="T2"), _classical(problem="T2", max=9.0)]
+    copies = [
+        _write(tmp_path / "t1.csv", [_classical(max=7.0), *gpu_t1]),
+        _write(tmp_path / "t2.csv", gpu_t2),
+    ]
+    argv = ["--solvers", "PenaltyMLP", "--out", str(out), "--merge", *map(str, copies)]
+    run_comparison.main(argv)
+    merged = comparison.read(out)
+    assert [(r["problem"], r["solver"], r["seed"], r["max"]) for r in merged] == [
+        ("T1", "FDNewton", "", "5.276e-07"),
+        ("T1", "PenaltyMLP", "0", "0.004"),
+        ("T1", "PenaltyMLP", "1", "0.005"),
+        ("T2", "PenaltyMLP", "0", "0.006"),
+    ]
+
+
+def test_merge_refuses_a_pair_in_two_copies(tmp_path):
+    copies = [_write(tmp_path / f"{i}.csv", _seeds([1e-3])) for i in range(2)]
+    with pytest.raises(ValueError, match=r"PenaltyMLP on T1 in .*0\.csv and .*1\.csv"):
+        run_comparison.gather(copies, ["PenaltyMLP"])
+
+
 def test_run_one_gives_a_full_row_for_a_classical_run():
     row = run_comparison.run_one(("FDNewton", "T1", None, {"n": 8, "seed": 0}, False))
     assert set(row) == set(comparison.FIELDS)
@@ -406,6 +541,25 @@ def test_run_one_gives_a_full_row_for_a_classical_run():
     assert json.loads(row["hparams"]) == FDNewton(n=8).hparams
     assert row["converged"] is True and row["stop"] == "" and row["device"] == "cpu"
     assert 0.0 < row["max"] < 1e-2 and row["threads"] == 1
+    assert row["gpu"] == "" and row["shared"] == ""
+
+
+@dataclasses.dataclass(frozen=True)
+class _OnGpu(FDNewton):
+    def finalize(self, problem, context, state):
+        solution = super().finalize(problem, context, state)
+        return dataclasses.replace(solution, info={**solution.info, "device": "cuda"})
+
+
+def test_run_one_records_the_gpu_a_run_trained_on(monkeypatch):
+    solvers = {**SOLVERS, "OnGpu": _OnGpu}
+    for module in (comparison, run_comparison):
+        monkeypatch.setattr(module, "SOLVERS", solvers)
+    monkeypatch.setattr(
+        run_comparison, "gpu_model", lambda device: f"model of {device}"
+    )
+    row = run_comparison.run_one(("OnGpu", "T1", None, {"n": 8}, False))
+    assert (row["device"], row["gpu"]) == ("cuda", "model of cuda")
 
 
 @dataclasses.dataclass(frozen=True)

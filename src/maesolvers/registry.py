@@ -33,6 +33,7 @@ from maesolvers.fem import (
 )
 from maesolvers.fem.splines import SplineElement
 from maesolvers.neural import (
+    CPINN,
     DeepRitzSplitting,
     DirichletICNN,
     DirichletKAN,
@@ -66,6 +67,7 @@ SOLVERS: Mapping[str, type[Solver]] = MappingProxyType(
             TransportICNN,
             DirichletKAN,
             DeepRitzSplitting,
+            CPINN,
         )
     }
 )

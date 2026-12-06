@@ -96,6 +96,14 @@ Every change to the public interface is listed here; 0.x may break the interface
 - `ConvexPolygon(vertices)`, a convex polygon given by its vertices counterclockwise, in `maesolvers` and `maesolvers.core`; it samples its boundary and gives the distance to it, so `UniformSampler` and `HardDirichlet` take it.
 - T3b and T3c in the catalogue (Hu-Jin-Li 2025, Example 4.2): $u = \lvert x \rvert^{10/3}$ on the unit disk and $u = \lvert x \rvert^{3/2}$ on the hexagon $-1 < x_1, x_2 < 1$, $-1 < x_1 + x_2 < 1$, with $f = \det D^2 u$; the paper prints $f$ with the exponent $2 \alpha - 1$ for $2 \alpha - 2$.
   Neither is in `SHARED_TEST_SET`.
+- `CPINN`, the C-PINN of Hu, Jin and Li 2026 (arXiv 2604.25606), in `maesolvers`, `maesolvers.neural` and `SOLVERS`, which lists it last, after `DeepRitzSplitting`, so the comparison table gains its column (issue #45).
+  Its new parts: the network `TransfiniteDirichlet` (the ansatz $u = G + D N$ on a 2D `Box` with Dirichlet data: $D$ the box polynomial of the paper's Table A.1, $G$ the transfinite interpolation of Chebyshev interpolants of the data on the edges) and the loss `CordesLoss` (the Cordes loss of eq. (3.7) on successive Newton linearisations of the equation, after a Poisson warm-up); the kernels `cofactor` and `cordes_weight` in `maesolvers.neural.functional`.
+  `docs/methods/c_pinn.md` describes it and `benchmarks/c_pinn.md` holds its reproduction of Table 4.8.
+- `Loss.prepare(u, batch, step)`: the training loop calls it at the start of every step, after a `SplittingSolver`'s resampling, with the number of updates so far, and every evaluation of that step sees the batch it returns.
+  The default returns the batch, so every existing loss trains as before.
+  `Batch` gains the field `frozen`, a mapping of names to tensors (None by default), which `Batch.to` moves with the rest; `CordesLoss` keeps its frozen linearisation there.
+- `MLP(activation="silu")`, and `MLP(init=...)`: `"normal"`, the default and the standard normal draw of before, or `"xavier"`, Xavier normal weights and zero biases.
+  The `hparams` of a composed solver now record `init` in its `MLP`; the presets' `hparams` are flat and unchanged.
 
 ### Changed
 
