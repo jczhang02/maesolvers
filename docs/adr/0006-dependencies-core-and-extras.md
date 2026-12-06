@@ -10,5 +10,5 @@ This replaces the rule "numpy and scipy only", which the accepted roadmap (Light
 
 The `fem` extra exists since #106 (issue #35): scikit-fem, imported only inside `maesolvers.fem`, which holds the finite-element infrastructure and no solver yet.
 CI gained a third job, `fem`, on Python $3.10$ and $3.13$ like the other two: it installs the `fem` extra alone, imports `maesolvers.fem` and runs the tests marked `fem`, so the family is shown to work with scikit-fem and without torch, lightning or jsonargparse.
-The neural job installs the `fem` extra too, beside `cli`, the `experiments` group and torch on CPU (the `neural-cpu` group), so pyright and ty check `maesolvers.fem` and its full test run includes the `fem` tests; in the job without extras they skip.
-`just check` runs the same steps (`justfile`, `.github/workflows/ci.yml`).
+The neural job, `test` in `.github/workflows/ci.yml`, which takes torch on CPU from the `neural-cpu` group rather than the `neural` extra, installs the `fem` extra too, beside `cli` and the `experiments` group, so pyright and ty check `maesolvers.fem` and its full test run includes the `fem` tests; in the job without extras they skip.
+`just check` runs the same lint, type and test steps (`justfile`), but not CI's two import checks (`import maesolvers` in the job without extras, `maesolvers.fem` in the `fem` job) or the `test` job's guard against CUDA wheels.

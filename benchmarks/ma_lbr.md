@@ -2,7 +2,7 @@
 
 `FDMALBR` (`Newton` on `MALBR`, started from the root of `FDMonotone`) against Benamou, Collino and Mirebeau, Math. Comp. 85 (2016), Section 4, read from the journal PDF (`sources.md`, section 10).
 The paper prints no table: its Figures 7 and 8 plot the error and the Newton steps against $n$, and section 10 transcribes the MA-LBR curve by pixel, to about $5$%.
-**Levels (ADR 0002): figure only** on the quadratic T23, the smoothed cone T24 and the singular T2 in both norms, where ours lies within $3$% of the curve from $n = 15$ on (T2 at every $n$) once the paper's $n$ is read as the number of interior nodes per side (Finding 1); **mismatch on the flat test as printed**, where ours is $2.0$ to $3.3$ times the curve, and figure only for the same test with the $\tfrac12$ of Froese-Oberman's T20, which the paper cites for it (Finding 3).
+**Levels (ADR 0002): figure only** on the quadratic T23, the smoothed cone T24 and the singular T2 in both norms, judged on $n$ cells per side, the grid of ADR 0001, where they hold at every $n$; on T24 and T2 ours lies within $3$% of the curve from $n = 15$ on (T2 at every $n$) on $n + 1$ cells, once the paper's $n$ is read as the number of interior nodes per side (Finding 1); **mismatch on the flat test as printed**, where ours is $2.0$ to $3.3$ times the curve, and figure only for the same test with the $\tfrac12$ of Froese-Oberman's T20, which the paper cites for it (Finding 3).
 The flat test has no T id; it runs as a problem of the runner.
 
 ## Receipts
@@ -119,6 +119,7 @@ At $n \le 10$ the cone's curve lies between the two grids, ours being $0.46$ to 
 `sources.md`, section 10, now says so, and ADR 0001 records this paper as an exception in its addendum of December 2026, which keeps $n$ cells per side for `MALBR(n)`.
 The levels above are judged on $n$ cells, $h = 1/n$, where they hold at every $n$.
 On $n + 1$ cells T23 does not run, and the flat test as printed, outside the factor $2$ at every $n$ on $n$ cells, is outside it at only $1$ of the $5$ grids from $n = 20$ on where Newton converged: $1.48$, $2.14$, $1.93$, $1.85$ and $1.91$ times the curve at $n = 30$, $50$, $70$, $150$ and $200$ (`ma_lbr.csv`, `BCM16-flat`, `1/(n+1)`).
+Over every $n$ it is outside at $3$ of the $9$ grids where Newton converged: $n = 8$ ($2.12$), $15$ ($2.81$) and $50$ ($2.14$).
 
 ## Finding 2: from `Newton`'s Poisson start the refinement runs deep and Newton stalls
 
