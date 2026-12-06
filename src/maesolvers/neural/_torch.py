@@ -19,6 +19,7 @@ _ACTIVATIONS = {
     "sigmoid": torch.nn.Sigmoid,
     "tanh": torch.nn.Tanh,
     "softplus": torch.nn.Softplus,
+    "silu": torch.nn.SiLU,
 }
 
 _CHUNK = 16384
@@ -33,9 +34,14 @@ class _Squeeze(torch.nn.Module):
 
 
 def mlp(
-    dim: int, width: int, depth: int, activation: str, outputs: int = 1
+    dim: int,
+    width: int,
+    depth: int,
+    activation: str,
+    outputs: int = 1,
+    init: str = "normal",
 ) -> torch.nn.Sequential:
-    """Make a feed-forward network with standard normal initial weights and biases.
+    """Make a feed-forward network with seeded initial weights and biases.
 
     Parameters
     ----------
@@ -44,9 +50,15 @@ def mlp(
     width, depth
         Units per hidden layer and number of hidden layers.
     activation
-        A key of the activations: ``"sigmoid"``, ``"tanh"``, ``"softplus"``.
+        A key of the activations: ``"sigmoid"``, ``"tanh"``, ``"softplus"``,
+        ``"silu"``.
     outputs
         Output units of the linear output layer.
+    init
+        ``"normal"``: every weight and bias from the standard normal
+        distribution; ``"xavier"``: the weights of each layer from the
+        Glorot (Xavier) normal distribution, standard deviation
+        ``sqrt(2 / (fan_in + fan_out))``, the biases 0.
 
     Returns
     -------
@@ -61,8 +73,14 @@ def mlp(
     layers += [torch.nn.Linear(width, outputs), _Squeeze()]
     network = torch.nn.Sequential(*layers)
     with torch.no_grad():
-        for parameter in network.parameters():
-            parameter.normal_()
+        if init == "xavier":
+            for layer in network:
+                if isinstance(layer, torch.nn.Linear):
+                    torch.nn.init.xavier_normal_(layer.weight)
+                    torch.nn.init.zeros_(layer.bias)
+        else:
+            for parameter in network.parameters():
+                parameter.normal_()
     return network
 
 
@@ -403,6 +421,239 @@ class Ansatz(torch.nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.lift(x) + self.distance(x) * self.network(x)
+
+
+class BoxDistance(torch.nn.Module):
+    """``D(x) = prod_i (x_i - lo_i)(hi_i - x_i)``: zero on the boundary of a box.
+
+    The distance function of Hu, Jin and Li 2026, Table A.1, for every box
+    there (``x_1 (1 - x_1) x_2 (1 - x_2)`` on the unit square); positive
+    inside the box. It has no parameters.
+
+    Parameters
+    ----------
+    lo, hi
+        The box's corners.
+    """
+
+    lo: torch.Tensor
+    hi: torch.Tensor
+
+    def __init__(self, lo: Sequence[float], hi: Sequence[float]) -> None:
+        super().__init__()
+        self.register_buffer("lo", torch.tensor(lo, dtype=torch.float64))
+        self.register_buffer("hi", torch.tensor(hi, dtype=torch.float64))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return ((x - self.lo) * (self.hi - x)).prod(dim=-1)
+
+
+def lobatto(degree: int) -> np.ndarray:
+    """Return the ``degree + 1`` Chebyshev-Lobatto points on ``[0, 1]``, ends included."""
+    return (1.0 - np.cos(np.pi * np.arange(degree + 1) / degree)) / 2.0
+
+
+def chebyshev_coefficients(values: np.ndarray) -> np.ndarray:
+    """Return the coefficients of the Chebyshev interpolant through values at :func:`lobatto`.
+
+    The discrete cosine transform of type I: with ``K`` the degree and
+    ``y_j = 2 t_j - 1 = -cos(pi j / K)``, ``c_k = (2 / K) sum_j'' v_j
+    T_k(y_j)``, the end terms of the sum and ``c_0``, ``c_K`` halved, so
+    that ``sum_k c_k T_k(y_j) = v_j``.
+
+    Parameters
+    ----------
+    values
+        Shape ``(K + 1,)``: the values at the ``K + 1`` points, ``K >= 1``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Shape ``(K + 1,)``.
+    """
+    degree = len(values) - 1
+    k = np.arange(degree + 1)
+    theta = np.pi * k / degree
+    ends = np.ones(degree + 1)
+    ends[[0, -1]] = 0.5
+    basis = (-1.0) ** k[:, None] * np.cos(np.outer(k, theta))  # T_k(y_j)
+    coefficients = (2.0 / degree) * basis @ (ends * values)
+    coefficients[[0, -1]] /= 2.0
+    return coefficients
+
+
+def chebyshev(t: torch.Tensor, degree: int) -> torch.Tensor:
+    """Chebyshev polynomials ``T_0`` to ``T_degree`` of ``2 t - 1``.
+
+    As ``T_k(y) = cos(k arccos y)``: three element-wise operations for all
+    degrees, where the three-term recurrence takes ``degree``, each a kernel
+    launch on a GPU. ``t`` outside ``[0, 1]`` (by rounding) is clamped.
+
+    Parameters
+    ----------
+    t
+        Points of shape ``(...)`` in ``[0, 1]``.
+    degree
+        The highest degree, at least 1.
+
+    Returns
+    -------
+    torch.Tensor
+        Shape ``(..., degree + 1)``.
+    """
+    angle = torch.acos((2.0 * t - 1.0).clamp(-1.0, 1.0))
+    k = torch.arange(degree + 1, dtype=t.dtype, device=t.device)
+    return torch.cos(angle[..., None] * k)
+
+
+def derivative_chain(coefficients: np.ndarray) -> np.ndarray:
+    """Coefficients of a Chebyshev series in ``t`` and of all its derivatives in ``t``.
+
+    Parameters
+    ----------
+    coefficients
+        Shape ``(K + 1,)``: ``p(t) = sum_k c_k T_k(2 t - 1)``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Shape ``(K + 1, K + 1)``: row ``m`` holds the coefficients of
+        ``d^m p / dt^m``, zero-padded, so row 0 is ``coefficients``; the
+        derivatives of order above ``K`` are zero.
+    """
+    degree = len(coefficients) - 1
+    chain = np.zeros((degree + 1, degree + 1))
+    for m in range(degree + 1):
+        derivative = np.polynomial.chebyshev.chebder(coefficients, m, scl=2.0)
+        chain[m, : len(derivative)] = derivative
+    return chain
+
+
+class ChebyshevSeries(torch.autograd.Function):
+    """Chebyshev series and their derivatives at points, by one autograd function.
+
+    ``apply(t, chains, m)`` is the ``m``-th derivative of each series whose
+    :func:`derivative_chain` is a row of ``chains``, at the points ``t``;
+    its backward is the same function one order up, so derivatives of any
+    order exist, and each is one evaluation of the basis and one product.
+    Autograd through the basis instead would differentiate its operations
+    once per order.
+    """
+
+    @staticmethod
+    def forward(ctx, t: torch.Tensor, chains: torch.Tensor, order: int) -> torch.Tensor:  # pyright: ignore[reportIncompatibleMethodOverride]
+        ctx.save_for_backward(t)
+        ctx.chains, ctx.order = chains, order
+        if order >= chains.shape[1]:
+            return t.new_zeros(*t.shape, chains.shape[0])
+        return chebyshev(t, chains.shape[-1] - 1) @ chains[:, order].T
+
+    @staticmethod
+    def backward(ctx, grad: torch.Tensor) -> tuple[torch.Tensor, None, None]:  # pyright: ignore[reportIncompatibleMethodOverride]  # ty: ignore[incompatible-method-override]
+        (t,) = ctx.saved_tensors
+        derivative = series(t, ctx.chains, ctx.order + 1)
+        return (grad * derivative).sum(dim=-1), None, None
+
+
+def series(t: torch.Tensor, chains: torch.Tensor, order: int = 0) -> torch.Tensor:
+    """Return :class:`ChebyshevSeries` at ``t``: derivative ``order`` of each series.
+
+    Parameters
+    ----------
+    t
+        Points of shape ``(...)`` in ``[0, 1]``.
+    chains
+        Shape ``(E, K + 1, K + 1)``: ``E`` :func:`derivative_chain` results,
+        on the device of ``t``.
+    order
+        The derivative, at least 0.
+
+    Returns
+    -------
+    torch.Tensor
+        Shape ``(..., E)``.
+    """
+    out = ChebyshevSeries.apply(t, chains, order)
+    assert isinstance(out, torch.Tensor)
+    return out
+
+
+class TransfiniteLift(torch.nn.Module):
+    """The transfinite (Coons) interpolation of boundary data on a rectangle.
+
+    With ``s = (x - lo) / (hi - lo)`` in the unit square and ``g_W``,
+    ``g_E``, ``g_S``, ``g_N`` the data on the edges ``s_1 = 0``,
+    ``s_1 = 1``, ``s_2 = 0``, ``s_2 = 1``::
+
+        G = (1 - s_1) g_W(s_2) + s_1 g_E(s_2) + (1 - s_2) g_S(s_1) + s_2 g_N(s_1)
+            - [(1 - s_1)(1 - s_2) g(0, 0) + s_1 (1 - s_2) g(1, 0)
+               + (1 - s_1) s_2 g(0, 1) + s_1 s_2 g(1, 1)],
+
+    which equals the data on every edge. Each edge's data is replaced by
+    its Chebyshev interpolant of degree ``degree`` at the Chebyshev-Lobatto
+    points, which include the corners, so the four interpolants agree
+    there, and ``G`` is a polynomial in ``x``, smooth, with a Hessian by
+    automatic differentiation (:class:`ChebyshevSeries`). The data are read
+    at the edge points only. It has no parameters.
+
+    Parameters
+    ----------
+    lo, hi
+        The rectangle's corners.
+    g
+        The boundary data: a numpy function of points ``(K, 2)``.
+    degree
+        Degree of each edge's interpolant, at least 1.
+    """
+
+    lo: torch.Tensor
+    hi: torch.Tensor
+    chains: torch.Tensor
+    corners: torch.Tensor
+
+    def __init__(
+        self,
+        lo: Sequence[float],
+        hi: Sequence[float],
+        g: Callable[[np.ndarray], np.ndarray],
+        degree: int,
+    ) -> None:
+        super().__init__()
+        self.degree = degree
+        t = lobatto(degree)
+        (a, c), (b, e) = lo, hi
+        x, y = a + (b - a) * t, c + (e - c) * t
+        edges = [  # s_1 = 0, s_1 = 1 (along s_2), s_2 = 0, s_2 = 1 (along s_1)
+            np.stack([np.full_like(y, a), y], axis=-1),
+            np.stack([np.full_like(y, b), y], axis=-1),
+            np.stack([x, np.full_like(x, c)], axis=-1),
+            np.stack([x, np.full_like(x, e)], axis=-1),
+        ]
+        values = [np.asarray(g(points), dtype=float) for points in edges]
+        chains = [derivative_chain(chebyshev_coefficients(v)) for v in values]
+        corners = [[values[0][0], values[0][-1]], [values[1][0], values[1][-1]]]
+        self.register_buffer("lo", torch.tensor(lo, dtype=torch.float64))
+        self.register_buffer("hi", torch.tensor(hi, dtype=torch.float64))
+        self.register_buffer(
+            "chains", torch.tensor(np.stack(chains), dtype=torch.float64)
+        )
+        # corners[i][j]: g at s_1 = i, s_2 = j
+        self.register_buffer("corners", torch.tensor(corners, dtype=torch.float64))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        s = (x - self.lo) / (self.hi - self.lo)
+        s1, s2 = s[..., 0], s[..., 1]
+        west, east = series(s2, self.chains[:2]).unbind(dim=-1)
+        south, north = series(s1, self.chains[2:]).unbind(dim=-1)
+        c = self.corners
+        bilinear = (
+            (1 - s1) * (1 - s2) * c[0, 0]
+            + s1 * (1 - s2) * c[1, 0]
+            + (1 - s1) * s2 * c[0, 1]
+            + s1 * s2 * c[1, 1]
+        )
+        edges = (1 - s1) * west + s1 * east + (1 - s2) * south + s2 * north
+        return edges - bilinear
 
 
 @contextmanager
