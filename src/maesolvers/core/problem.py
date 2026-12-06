@@ -371,8 +371,8 @@ def equation_forms(problem: Problem) -> frozenset[str]:
 
     The forms of ADR 0009. A solver solves a problem only if it, and every
     part it is composed of, declares each of these forms in its class
-    variable ``forms``; a problem with none, as every catalogue problem, is
-    one that every solver may support.
+    variable ``forms``; a problem with none, as every catalogue problem but
+    T60, is one that every solver may support.
 
     Parameters
     ----------

@@ -24,6 +24,7 @@ from maesolvers.classical.iterations import (
     SweepNewton,
 )
 from maesolvers.classical.malbr import MALBR
+from maesolvers.classical.meshfree import Meshfree
 from maesolvers.classical.mixed import MixedHJB
 from maesolvers.classical.monotone import Monotone17, stencil_dimension
 from maesolvers.classical.multigrid import Multigrid
@@ -994,3 +995,81 @@ class OlikerPrussnerNewton(_OlikerPrussnerPreset, SweepNewton):
     """
 
     start: None = field(default=None, init=False, repr=False)
+
+
+@dataclass(frozen=True, kw_only=True)
+class _MeshfreePreset(_IterationBase):
+    """The fields and support of a preset on :class:`Meshfree`.
+
+    Listed first among a preset's bases, so its ``__post_init__`` builds the
+    scheme from the flat fields before the iteration checks it.
+    """
+
+    domains: ClassVar[tuple[type, ...]] = Meshfree.domains
+    boundaries: ClassVar[tuple[type, ...]] = Meshfree.boundaries
+    dims: ClassVar[tuple[int, ...] | None] = Meshfree.dims
+
+    scheme: Meshfree = field(init=False, repr=False)
+    n: int = Meshfree.n
+    frames: int | None = Meshfree.frames
+    clearance: float = Meshfree.clearance
+    boundary_density: float = Meshfree.boundary_density
+    jacobian_floor: float = Meshfree.jacobian_floor
+
+    def __post_init__(self) -> None:
+        scheme = Meshfree(
+            n=self.n,
+            frames=self.frames,
+            clearance=self.clearance,
+            boundary_density=self.boundary_density,
+            jacobian_floor=self.jacobian_floor,
+        )
+        object.__setattr__(self, "scheme", scheme)
+        for name in ("n", "frames", "clearance", "boundary_density", "jacobian_floor"):
+            object.__setattr__(self, name, getattr(scheme, name))
+        super().__post_init__()
+
+
+@dataclass(frozen=True, kw_only=True)
+class FDMeshfree(_MeshfreePreset, Newton):
+    """The meshfree monotone scheme of Froese (2017) solved by damped Newton.
+
+    ``FDMeshfree(n=n, ...)`` is ``Newton(scheme=Meshfree(n=n, ...), ...)``:
+    the monotone scheme of B. D. Froese, "Convergent approximation of
+    non-continuous surfaces of prescribed Gaussian curvature" (arXiv
+    1601.06315), eq. (24), on a uniform grid inside the domain with points
+    much closer together on its boundary, solved by Newton's method with
+    the scheme's generalised Jacobian from the Poisson start; the paper
+    solves the same discrete equations by an explicit iteration
+    (``benchmarks/froese_meshfree.md``). It declares the equation form
+    ``rhs_gradient`` (ADR 0009) and not ``rhs_u``, so it solves prescribed
+    Gaussian curvature, ``det D^2 u = kappa(x) (1 + |grad u|^2)^2``, T60.
+
+    Parameters
+    ----------
+    n
+        Cells across the shortest side of the bounding box (``h = 1/n`` on
+        the unit square and on the half disk, ADR 0001), at least 2.
+    frames
+        The number of frames, ``K``, as in :class:`Meshfree`; None takes
+        ``ceil(h^(-1/4))``.
+    clearance
+        The least distance from a grid point to the boundary, in units of
+        ``h``, as in :class:`Meshfree`.
+    boundary_density
+        The ``c`` of the ``ceil(c h^(-3/2)) + 2`` points on a straight side,
+        as in :class:`Meshfree`.
+    jacobian_floor
+        The floor of the Jacobian's factors, times ``1 / (2 h^2)``, as in
+        :class:`Meshfree`.
+    max_iter
+        Most Newton steps.
+    tol
+        Stop when ``max |residual| <= tol * max(1, max |f|)``, ``f`` the
+        right-hand side at the discrete harmonic function for an RHS.
+    """
+
+    forms = frozenset({"rhs_gradient"})
+
+    start: None = field(default=None, init=False, repr=False)
+    max_iter: int = 200

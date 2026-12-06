@@ -13,6 +13,10 @@ that solution. A right-hand side that blows up at a point of the closed
 domain (T2, T3, T3c, T22, T28) returns ``inf`` there. Every field checks that its points
 have shape ``(..., d)`` and raises ``ValueError`` otherwise.
 
+T60 is the one problem whose ``f`` is an :class:`~maesolvers.core.problem.RHS`,
+a function of ``grad u`` (ADR 0009); only a solver that declares the form
+``rhs_gradient`` solves it.
+
 T21 of the specification (the cone ``|x - x0|``, whose ``f`` is a Dirac mass at
 ``x0``) is not in the catalogue: ``Problem.f`` is a function and cannot hold a
 measure.
@@ -38,8 +42,9 @@ from maesolvers.core.domains import (
     Ellipse,
     Ellipsoid,
     Field,
+    HalfDisk,
 )
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import RHS, Problem
 
 __all__ = [
     "CATALOGUE",
@@ -71,6 +76,8 @@ __all__ = [
     "T39",
     "T40",
     "T46",
+    "T59",
+    "T60",
     "T1b",
     "T2b",
     "T3b",
@@ -497,6 +504,31 @@ def _t46_f(x: np.ndarray) -> np.ndarray:
     return np.prod(1.0 + np.sin(x), axis=-1)
 
 
+# T59, T60: Froese 2017 (arXiv 1601.06315), Section 6.4, on the half disk
+# x > 0, |x| < 1: surfaces of prescribed Gaussian curvature kappa,
+# det D^2 u = kappa (1 + |grad u|^2)^((d + 2)/2), here with d = 2.
+
+
+def _t59_exact(x: np.ndarray) -> np.ndarray:
+    angle = np.pi / 10.0
+    return np.abs(-x[..., 0] * np.sin(angle) + x[..., 1] * np.cos(angle))
+
+
+def _t60_exact(x: np.ndarray) -> np.ndarray:
+    # The lower unit hemisphere; 1 - |x|^2 is clipped at 0, so that a point
+    # on the arc that rounds outside gives 0 rather than NaN.
+    return -np.sqrt(np.maximum(1.0 - _r2(x), 0.0))
+
+
+def _t60_f(x: np.ndarray, u: np.ndarray, p: np.ndarray) -> np.ndarray:
+    # Curvature kappa = 1 in 2D: (1 + |p|^2)^((2 + 2) / 2).
+    return (1.0 + np.sum(p**2, axis=-1)) ** 2
+
+
+def _t60_f_p(x: np.ndarray, u: np.ndarray, p: np.ndarray) -> np.ndarray:
+    return 4.0 * (1.0 + np.sum(p**2, axis=-1))[..., None] * p
+
+
 # The problems, in id order.
 
 T1 = _exp_solution(
@@ -868,6 +900,33 @@ T46 = _dirichlet(
     "the survey's.",
 )
 
+T59 = _dirichlet(
+    "T59",
+    HalfDisk(),
+    _const(0.0, 2),
+    _t59_exact,
+    "u = |-x sin(pi/10) + y cos(pi/10)|, f = 0, on the half disk x > 0, "
+    "|x| < 1: Lipschitz, with a kink along a line through the origin that no "
+    "grid direction follows; the prescribed Gaussian curvature equation with "
+    "curvature 0 (Froese 2017, Section 6.4.1, Table 1). Not in the shared "
+    "test-set specification yet: the id and the definition are the survey's.",
+)
+
+_t60_u = _field(2, _t60_exact)
+
+T60 = Problem(
+    "T60",
+    HalfDisk(),
+    RHS(_t60_f, depends={"gradient"}, derivative_p=_t60_f_p),
+    Dirichlet(_t60_u),
+    exact=_t60_u,
+    note="u = -sqrt(1 - |x|^2), the unit hemisphere, of Gaussian curvature 1: "
+    "det D^2 u = (1 + |grad u|^2)^2, an RHS of grad u (ADR 0009), on the half "
+    "disk of T59; continuous, with a gradient that blows up on the arc "
+    "(Froese 2017, Section 6.4.2, Table 1). Not in the shared test-set "
+    "specification yet: the id and the definition are the survey's.",
+)
+
 CATALOGUE: Mapping[str, Problem] = MappingProxyType(
     {
         p.name: p
@@ -906,6 +965,8 @@ CATALOGUE: Mapping[str, Problem] = MappingProxyType(
             T39,
             T40,
             T46,
+            T59,
+            T60,
         )
     }
 )
