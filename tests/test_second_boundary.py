@@ -628,7 +628,8 @@ def test_the_monotone_fraction_with_a_density_reads_the_equations_filter():
     u = _noisy_exact(probe, DENSITY)
     accurate, monotone, _ = _paper_equation(DENSITY, probe, u)
     gap = np.abs(accurate - monotone)
-    width = float(np.median(gap))  # half the nodes on each side of the kink
+    middle = np.sort(gap)[len(gap) // 2 : len(gap) // 2 + 2]
+    width = float(np.mean(middle))  # about half the nodes on each side of the kink
     expected = np.mean(gap > width)
     uniform = np.abs(_uniform_filter_argument(DENSITY, probe, u))
     assert np.mean(uniform > width) != pytest.approx(expected)  # the test can tell
