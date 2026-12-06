@@ -1,6 +1,6 @@
 # Published finite-difference and finite-element benchmarks for the Monge-Ampere equation
 
-This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, section 10 the curves of a paper that prints figures only, sections 11 and 12 the tables of the two-scale method on finite elements, section 13 the tables of a mixed finite-element method, section 14 the tables of a spline element (finite-element) method, section 15 the finite-element tables of Feng-Neilan 2011, section 16 the tables of the first discretisation of the Monge-Ampere measure, on hexagonal nodes, and sections 17 and 18 the tables of the C0 interior penalty method.
+This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, section 10 the curves of a paper that prints figures only, sections 11 and 12 the tables of the two-scale method on finite elements, section 13 the tables of a mixed finite-element method, section 14 the tables of a spline element (finite-element) method, section 15 the finite-element tables of Feng-Neilan 2011, section 16 the tables of the first discretisation of the Monge-Ampere measure, on hexagonal nodes, sections 17 and 18 the tables of the C0 interior penalty method, and section 19 the table of a meshfree monotone scheme for prescribed Gaussian curvature.
 Most of the 2D Dirichlet tables share two problems, $\det D^2 u = f$ on $(0,1)^2$ with Dirichlet data from the exact solution:
 solution (a), T1: $u = \exp(\lvert x \rvert^2 / 2)$, $f = (1 + \lvert x \rvert^2) \exp(\lvert x \rvert^2)$;
 solution (b), T2: $u = -\sqrt{2 - \lvert x \rvert^2}$, $f = 2 (2 - \lvert x \rvert^2)^{-2}$, gradient unbounded at the corner $(1,1)$.
@@ -26,6 +26,7 @@ The odd $N$ values ($21$, $41$, ...; $31$, $63$, $127$, $255$) suggest $N$ point
 The check that decided it: the standard-scheme max error for (a) at $N = 31$ is $7.14 \times 10^{-5}$, which tells $h = 1/(N-1)$ apart from $h = 1/N$ or $h = 1/(N+1)$.
 One table does not follow $h = L/N$: on $[-1, 1]^2$, BFO 2010 Table 7 matches our solvers at $n = N - 1$ cells (`standard_fd.md`, Finding 3).
 Froese-Oberman 2013 (section 5 below) counts nodes too, in every table: its values match $n = N - 1$ cells (`filtered.md`, Finding 1).
+Froese 2017 (section 19) is the one source that states its spacing, "a uniform Cartesian grid with spacing $h$", with $h = 2^{-3}$ to $2^{-7}$; on its half disc that is $n = 1/h$ cells across the shorter side of the bounding box.
 
 ## 1. Benamou, Froese, Oberman (2010)
 
@@ -1556,6 +1557,41 @@ The paper quotes these from reference [16] for comparison; `monotone19.md` repro
 | $2$ | $1/12$ | $2.32 \times 10^{-6}$ | $1.84 \times 10^{-4}$ | $2.21 \times 10^{-2}$ |
 | $2$ | $1/16$ | $1.15 \times 10^{-6}$ | $1.04 \times 10^{-4}$ | $1.67 \times 10^{-2}$ |
 | $2$ | $1/20$ | $7.12 \times 10^{-7}$ | $6.63 \times 10^{-5}$ | $1.32 \times 10^{-2}$ |
+
+## 19. Froese, arXiv 1601.06315 (2017)
+
+B. D. Froese, "Convergent approximation of non-continuous surfaces of prescribed Gaussian curvature", arXiv 1601.06315v4 [math.NA], 22 Mar 2017.
+Read: local PDF of v4 (Zotero item CLNDRVW6, attachment 2BCF9WLR); Table 1 was checked against a rendered image of p. 29, and the scheme was read from pp. 22 to 25.
+Our values next to these are in `froese_meshfree.md`.
+
+Equation: prescribed Gaussian curvature, $\det D^2 u = \kappa(x) (1 + \lvert \nabla u \rvert^2)^{(n+2)/2}$, with $n = 2$ in every example, in the convexified form $\max\lbrace -\det^+ (D^2 u) + \kappa(x) (1 + \lvert \nabla u \rvert^2)^{(n+2)/2}, -\lambda_1(D^2 u) \rbrace = 0$, with Dirichlet data $g$ in the weak (viscosity) sense.
+Scheme (Section 6.1, eq. (24)): at an interior point, $\max\lbrace -\det^h(D^2 u) + \kappa(x) (1 + \lvert D^h u \rvert^2)^{(n+2)/2}, -\lambda_1^h(D^2 u) \rbrace$, with $\det^h = \min_{\lbrace \nu_1, \nu_2 \rbrace \in V^h} \prod_{i=1}^2 \max\lbrace D^h_{\nu_i \nu_i} u, 0 \rbrace$ over the frames $V^h = \lbrace (\cos j\,d\theta, \sin j\,d\theta), (-\sin j\,d\theta, \cos j\,d\theta) \rbrace$, $j = 1, \dots, \pi / (2\,d\theta)$, "where we take $d\theta \approx 2\pi h^{1/4}$" (p. 22), and $\lambda_1^h = \min \lbrace D^h_{\nu_i \nu_i} u \mid \nu_i = i\,d\theta, i = 1, \dots, \pi / d\theta \rbrace$ (p. 24).
+Version 2 of the preprint wrote instead "we make use of approximately $1/h^{1/4}$ directions uniformly distributed on the unit circle, which yields $d\theta \approx 2\pi h^{1/4}$".
+The second difference $D^h_{\nu\nu} u(x_0) = \sum_{j=1}^4 a_j (u(x_j) - u(x_0))$ takes one neighbour $x_j$ in each quadrant of the axes $\nu$, $\nu^\perp$, within the search radius $\delta = h(1 + \cos(d\theta/2) \cot(d\theta/2) + \sin(d\theta/2))$, the one with the least $\sin^2 \phi$ (p. 23), with $C_j = r_j \cos \phi_j$, $S_j = r_j \sin \phi_j$ and the coefficients of p. 24; the printed denominator of $a_4$ has $C_1 S_4$ where those of $a_1$ to $a_3$ have $C_1^2 S_4$.
+The gradient term is the monotone eikonal approximation $\lvert D^h u(x_0) \rvert^2 = \sum_{i=1}^2 \max\lbrace b_{i1} (u(x_{i1}) - u(x_0)) + b_{i4} (u(x_{i4}) - u(x_0)), b_{i2} (u(x_{i2}) - u(x_0)) + b_{i3} (u(x_{i3}) - u(x_0)), 0 \rbrace^2$ on the four neighbours that best align with $e_i$, with $b_1 = S_4 / (S_1 C_4 - C_1 S_4)$, $b_2 = -S_3 / (S_2 C_3 - C_2 S_3)$, $b_3 = S_2 / (S_2 C_3 - C_2 S_3)$ and $b_4 = -S_1 / (S_1 C_4 - C_1 S_4)$.
+At a boundary point the scheme is $u(x) - g(x)$, eq. (25).
+Points (Section 6.4, p. 27): "Each of the following examples is posed on a domain $\Omega \subset \mathbb{R}^2$ that consists of the half of the unit disc where $x > 0$. The equations are discretised on a uniform Cartesian grid with spacing $h$ inside the domain, augmented by approximately $4/h^{3/2}$ points on the boundary $\partial\Omega$. The resulting point cloud is pictured in Figure 3."
+Figure 3 ($h = 2^{-3}$, p. 28) shows $81$ grid points, $93$ points on the straight side and $187$ on the arc, its two ends included; the paper does not say which grid points near the boundary it leaves out.
+Solver: "The discrete equations were solved in Matlab using an explicit iterative scheme as in [30]"; no stopping rule is printed.
+Norms: $\lVert u - u^h \rVert_\infty$ and $\lVert u - u^h \rVert_1$, neither defined further.
+
+Problems (Section 6.4):
+
+- Lipschitz, $C^{0,1}$ (T59): $u = \lvert -x \sin(\pi/10) + y \cos(\pi/10) \rvert$, $\kappa = 0$; "the line of non-differentiability does not align with any grid direction", and "the error is not expected to decrease monotonically to zero as the grid is refined" (p. 28).
+- Unbounded gradient, $C^0$ (T60): $u = -\sqrt{1 - x^2 - y^2}$, $\kappa = 1$.
+- Dirichlet data not attained (no survey id): $g = -\sqrt{1 - x^2 - y^2} + \tfrac14 x$, $\kappa = 1$, with the exact solution of T60; "it is not possible to obtain convergence in $L^\infty$ since the computed solution must contain an error of $0.25$ at the boundary".
+
+The survey files the first two as T59 and T60; we add them under those ids, neither in the shared specification yet.
+
+### Table 1 (p. 29)
+
+| $h$ | $C^{0,1}$: $\lVert u - u^h \rVert_\infty$ | $C^0$: $\lVert u - u^h \rVert_\infty$ | Non-continuous: $\lVert u - u^h \rVert_\infty$ | Non-continuous: $\lVert u - u^h \rVert_1$ |
+|---|---|---|---|---|
+| $2^{-3}$ | $9.45 \times 10^{-2}$ | $1.94 \times 10^{-1}$ | $3.55 \times 10^{-1}$ | $2.12 \times 10^{-1}$ |
+| $2^{-4}$ | $9.27 \times 10^{-2}$ | $1.61 \times 10^{-1}$ | $3.33 \times 10^{-1}$ | $1.83 \times 10^{-1}$ |
+| $2^{-5}$ | $6.48 \times 10^{-2}$ | $1.28 \times 10^{-1}$ | $3.05 \times 10^{-1}$ | $1.60 \times 10^{-1}$ |
+| $2^{-6}$ | $6.41 \times 10^{-2}$ | $1.09 \times 10^{-1}$ | $2.90 \times 10^{-1}$ | $1.33 \times 10^{-1}$ |
+| $2^{-7}$ | $3.18 \times 10^{-2}$ | $8.80 \times 10^{-2}$ | $2.74 \times 10^{-1}$ | $9.53 \times 10^{-2}$ |
 
 ## What a reproduction must match
 
