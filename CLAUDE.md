@@ -36,7 +36,8 @@ Python library of solvers for the Monge-Ampere equation $\det D^2 u = f$, classi
 
 - A reproduction is judged against the source paper's own table, on the paper's own test problem, at one of the five levels of ADR 0002 (exact, order of magnitude, statistical, figure only, mismatch); `benchmarks/<method>.md` states the level.
 - `benchmarks/sources.md` transcribes the published tables with their conventions; `benchmarks/standard_fd.md` compares them with ours; the CSVs and `plot_standard_fd.py` next to them draw the README figure.
-- A paper's $N$ is read as cells per side, $h = 1/N$, unless the paper states otherwise or a fit to its published numbers shows that it counts nodes; ADR 0001 and its addenda list the papers that do.
+- A paper's $N$ is read as cells per side, $h = 1/N$, unless a fit to its published numbers shows otherwise; ADR 0001 and its addenda list the papers that count nodes.
+  A paper's own statement of its grid is checked by the same fit, and the fit decides: Chen-Wan-Lin 2018 states $N + 1$ cells per side, and its tables fit $N$ (`benchmarks/chen_wan_lin2018.md`, Finding 1).
 - A mismatch is recorded as a finding in the comparison file, not tuned away.
 - `tests/test_reproduction.py` pins the published numbers; change a pinned value only together with the finding that justifies it.
 
