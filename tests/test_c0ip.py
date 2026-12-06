@@ -11,14 +11,17 @@ The parts against values computed here independently of their code:
   ``-div(cof(D^2 u) grad .)``, assembled here (the paper's Remark 2.2);
 - the moment matrix: symmetric, positive semidefinite with the affine
   functions as its kernel, and consistent with ``laplace^2`` on the basis
-  functions away from the boundary, which needs its facet terms.
+  functions away from the boundary, which needs its facet terms, and linear
+  in the penalty through the gradient jumps on the interior facets.
 
-Then Newton's method: quadratic convergence from the exact interpolant, the
-order of the error, the stages of the continuation, and the preset's
-parameters, support and configuration.
+Then Newton's method: quadratic convergence from the exact interpolant, its
+relative step, the order of the error, the stages of the continuation (the
+last one decides whether a run converged), and the preset's parameters,
+support and configuration.
 """
 
 import dataclasses
+import itertools
 
 import numpy as np
 import pytest
@@ -30,6 +33,7 @@ from maesolvers import (  # noqa: E402
     T1,
     T2,
     T3,
+    T8,
     T9,
     T10,
     T12,
@@ -278,6 +282,40 @@ def test_the_moment_matrix_is_consistent_with_the_bilaplacian():
     assert np.allclose(product[away], bilaplacian * integrals[away], atol=1e-8)
 
 
+@pytest.mark.parametrize(("problem", "sigma"), [(T1, 100.0), (T9, 150.0)])
+def test_the_moment_matrix_reads_the_penalty(problem, sigma):
+    """``A_h`` at two penalties differs by their difference times the jump term.
+
+    The preset's grid carries the papers' penalty in the problem's dimension,
+    and its ``A_h`` is that of a discretisation at another penalty plus the
+    difference times ``sum_e int_e [[d_n u]] [[d_n v]] / h_e`` over the
+    interior facets, assembled here.
+    """
+    grid = FEC0IP(n=2).setup(problem)
+    assert grid.penalty == sigma
+    other = P.Discretization(grid.basis.mesh, 2, 40.0, _one, _zero)
+
+    @skfem.BilinearForm
+    def normal_derivatives(du, v, w):
+        return (
+            np.einsum("i...,i...->...", du.grad, w.n)
+            * np.einsum("i...,i...->...", v.grad, w.n)
+            / w["he"]
+        )
+
+    sides = ((0, 1.0), (1, -1.0))
+    jumps = sum(
+        s
+        * t
+        * normal_derivatives.assemble(grid.inner[a], grid.inner[b], he=grid.inner_he)
+        for (a, s), (b, t) in itertools.product(sides, repeat=2)
+    )
+    assert abs(jumps).max() > 1.0
+    difference = grid.moment() - other.moment()
+    expected = (sigma - 40.0) * jumps
+    assert abs(difference - expected).max() < 1e-10 * abs(expected).max()
+
+
 def test_the_discretisation_refuses_a_curved_mesh_and_a_missing_degree():
     with pytest.raises(TypeError, match="affine"):
         P.Discretization(skfem.MeshTri2.init_circle(1), 2, 100.0, _one, _zero)
@@ -382,6 +420,41 @@ def test_a_stage_that_runs_out_of_steps_hands_on_and_the_run_says_so():
     result = FEC0IP(n=6, max_iter=1).solve(T1)
     assert [s["iterations"] for s in result.info["stages"]] == [1, 1, 1, 1]
     assert not result.info["converged"] and result.info["stop"] == "max_iter"
+
+
+def test_the_last_stage_decides_whether_a_run_converged():
+    """A stage at the cap hands on, and the run converges if the last stage does.
+
+    The first stage, at a tiny ``eps``, does nearly all of Newton's work from
+    the Poisson start and is cut one step short (its steps fall to about
+    ``5e-7`` and would reach ``3e-12`` with one more); the last starts next to
+    its root and converges in two (``3e-8``, then ``1e-12``).
+    """
+    result = FEC0IP(n=4, epsilons=(1e-8, 0.0), max_iter=3).solve(T1)
+    first, last = result.info["stages"]
+    assert first["iterations"] == 3 and not first["converged"]
+    assert last["converged"] and last["iterations"] < 3
+    assert result.info["converged"] and result.info["stop"] == "converged"
+
+
+@pytest.mark.parametrize("problem", [T26, T8])
+def test_a_newton_step_is_measured_relative_to_the_new_iterate(problem):
+    """The measure is ``max |du| / max(1, max |u|)``, ``u`` the new iterate.
+
+    T26's ``u`` reaches about 64, T8's at most ``1/2``.
+    """
+    solver = FEC0IP(n=4)
+    grid = solver.setup(problem)
+    exact = problem.exact
+    assert exact is not None
+    x = solver.scheme.interpolate(grid, exact)
+    stepped = solver.newton_step(grid, x, 0.0)
+    assert stepped is not None
+    new, measure = stepped
+    step, size = np.max(np.abs(new - x)), np.max(np.abs(new))
+    assert step > 1e-3
+    assert (size > 10.0) if problem is T26 else (size < 1.0)
+    assert measure == pytest.approx(step / max(1.0, size), rel=1e-12)
 
 
 def test_a_singular_jacobian_stops_the_run_as_diverged():
