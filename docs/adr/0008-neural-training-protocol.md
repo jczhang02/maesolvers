@@ -27,3 +27,11 @@ A solver may train in stages on the shared loop (#109, issue #47): `SplittingSol
 The rest is shared as above: float64, the stopping tests on the solver's `tol`, the accelerator; the loss terms that `Result.info` records are those of the last training's loss on its data (`NeuralSolver._final_terms`).
 Adaptive resampling runs through `refresh`, inside the shared loop.
 It draws from its own generator, seeded from the solver's seed, so `Result.info["collocation"]` still identifies the sampler's set, from which every iteration's training starts.
+
+## Addendum (December 2026): a loss may prepare each step's batch
+
+For the C-PINN of Hu-Jin-Li 2026 (#45) the shared loop gains one hook, `Loss.prepare(u, batch, step)`.
+At the start of every training step, after `refresh` (previous addendum), the loop calls it with the network and the number of steps that have updated the parameters so far, and every evaluation of that step, an optimizer's line search included, sees the batch it returns.
+The default returns the batch unchanged, so a loss that does not override it trains as before.
+A loss whose terms depend on an earlier state of the network computes that state there and keeps it in `Batch.frozen`, as `CordesLoss` keeps each Newton linearisation for $1000$ steps.
+Such a schedule is the method's own setting, like its optimizer and step budget; the loop, the precision, the seeds, the collocation sets and the evaluation stay shared, and the decision above is unchanged.

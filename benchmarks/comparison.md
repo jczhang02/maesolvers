@@ -1,13 +1,13 @@
 # Comparison table: every preset on the shared test set
 
 The comparison table (GLOSSARY: 对比表) runs every preset of `maesolvers.SOLVERS` with its defaults on the shared test set T1, T2, T20, T8, T12, T9, T10, and measures each run with `evaluate` (ADR 0007).
-It carries no published numbers; those are in the reproduction tables (`standard_fd.md`, `monotone17.md`, `monotone19.md`, `hybrid.md`, `filtered.md`, `multigrid.md`, `bfo2014.md`, `chen_wan_lin2018.md`, `feng_jensen2017.md`, `ma_lbr.md`, `two_scale.md`, `kan.md`, `penalty_mlp.md`, `icnn.md`, `deep_ritz_splitting.md`, `dean_glowinski.md`).
+It carries no published numbers; those are in the reproduction tables (`standard_fd.md`, `monotone17.md`, `monotone19.md`, `hybrid.md`, `filtered.md`, `multigrid.md`, `bfo2014.md`, `chen_wan_lin2018.md`, `feng_jensen2017.md`, `ma_lbr.md`, `two_scale.md`, `kan.md`, `penalty_mlp.md`, `icnn.md`, `deep_ritz_splitting.md`, `dean_glowinski.md`, `c_pinn.md`).
 README's section "Comparison" shows the tables; this file says how they were made and what they show.
 
 ## Receipt
 
-- `comparison.csv`, one row per run: one per classical preset and problem, one per neural preset, problem and seed, and one row with status `unsupported` and the reason for each pair a preset does not support ($213$ runs and $54$ unsupported pairs).
-  The columns are the fields of `evaluate`, the run's `converged`, `stop` (neural), `device`, `threads`, `cpu` (the CPU's model name), `commit` and `hparams` (the preset's `hparams` as JSON); `comparison.py` lists them and the statuses.
+- `comparison.csv`, one row per run: one per classical preset and problem, one per neural preset, problem and seed, and one row with status `unsupported` and the reason for each pair a preset does not support ($266$ runs and $77$ unsupported pairs).
+  The columns are the fields of `evaluate`, the run's `converged`, `stop` (neural), `device`, `gpu` and `shared` (for a run on a GPU, its model and how many runs shared it), `threads`, `cpu` (the CPU's model name), `commit` and `hparams` (the preset's `hparams` as JSON); `comparison.py` lists them and the statuses.
 - Written on a100server by `run_comparison.py` in one run of every preset at commit a717d42 on the branch of PR #76 (issue #34), clean checkout, in $5006$ s of wall time: `just remote-bg comparison-0-2 env CUDA_VISIBLE_DEVICES= python benchmarks/run_comparison.py --out /jczhang02/maesolvers-data/data/comparison-0.2.csv`, then copied here; its log is `/jczhang02/maesolvers-data/logs/comparison-0-2.log` on a100server. The rows of two presets removed since were dropped from the CSV; no run was repeated.
   The runs took $16$ worker processes, each with one CPU thread (`OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS` and torch's threads set to $1$), neural runs first, on a machine shared with other jobs.
 - It replaces a receipt that was merged from runs of single presets at six commits: f15b98f for the presets of 0.1 (PR #58), 21970e5 for `TransportICNN` (#66), 2ba8083 for `FDTransport` (#67), 3d31695 for `FDMultigrid` (#68), 55da491 for `FDMixed` (#70) and dde1578 for `FDSemiLagrangian` (#71).
@@ -29,7 +29,12 @@ README's section "Comparison" shows the tables; this file says how they were mad
 - The `FEVanishingMoment` rows were added with the preset (issue #36), at commit 4a1019c of the branch `feat/vanishing-moment`, clean checkout: `just remote-bg fn-comparison python benchmarks/run_comparison.py --solvers FEVanishingMoment --workers 8 --out /jczhang02/maesolvers-data/data/feat-vanishing-moment-comparison.csv`, on a copy of this CSV taken after the `DeepRitzSplitting` rows and before the `FETwoScale` rows, in $4811$ s of wall time, the three supported problems in parallel; no other row was rerun, and every other row of the copy came back unchanged.
 - The `OlikerPrussnerNewton` rows were added with the preset (issue #42), at commit 1b153ca of the branch `feat/oliker-prussner`, clean checkout: `just remote-bg op-comparison python benchmarks/run_comparison.py --solvers OlikerPrussnerNewton --workers 8 --out /jczhang02/maesolvers-data/data/feat-oliker-prussner-comparison.csv`, on a copy of this CSV, in $3515$ s of wall time on a loaded server; every other row came back unchanged (Finding 15).
   A first run at commit 2259a9f failed on T2, where Qhull's hull had a face of zero area (`oliker_prussner.md`, Finding 7), and was stopped on T20; its runs are in the same experiments, the one on T20 marked `KILLED`.
-- Every run is one MLflow run in the experiment `maesolvers-<preset in lower case>-<problem>` (for example `maesolvers-fdnewton-T1`, `maesolvers-dirichleticnn-T9`), named `comparison n=361` or `comparison seed=<s>` and tagged `benchmark=comparison`; the neural runs carry their training curves.
+- The `CPINN` rows were added with the preset (issue #45), at commit 41177cb of the branch `feat/c-pinn`, clean checkout, on GPUs: a step of `CPINN` takes about $2$ s on one CPU thread, and JC decided that its rows train on a GPU, with a note that their times come from one (`ACCELERATORS` in `comparison.py`; `c_pinn.md`, Cost).
+  Lightning trains every run of one invocation on the first visible GPU, so they ran as three invocations, one per problem, each on its own A100 with its ten seeds at once: `just remote-bg cpinn-comparison-t1 env CUDA_VISIBLE_DEVICES=0 python benchmarks/run_comparison.py --solvers CPINN --workers 10 --problems T1 T8 T9 T10 T12 --out /jczhang02/maesolvers-data/data/cpinn-T1.csv`, and the same with `t2`, GPU $1$, `--problems T2` and `t20`, GPU $2$, `--problems T20`, in $7295$ to $7379$ s of wall time each, at the same time; their logs are `/jczhang02/maesolvers-data/logs/cpinn-comparison-<t1, t2, t20>.log` on a100server, and `cpinn-comparison-gpus.log` there records the ten processes on each GPU.
+  `run_comparison.py --solvers CPINN --merge` took their `CPINN` rows into a copy of this CSV taken before the `FETwoScale`, `FEAugmentedLagrangian`, `FELeastSquares`, `SplineElement`, `FEVanishingMoment` and `OlikerPrussnerNewton` rows (`/jczhang02/maesolvers-data/data/feat-c-pinn-comparison.csv`); no other row was rerun, and every row gained the columns `gpu` and `shared`, empty for a run on the CPU.
+  The merge of `main` into the branch then added those rows, with `gpu` and `shared` empty, through `comparison.py`'s `merge`.
+  A first run on the CPU, at commit 0257ee1 with $30$ workers of one thread each, was stopped after about $24$ hours with $13$ of its $30$ runs finished; it wrote no rows, its $13$ finished runs stay in MLflow under the same names without `accelerator=gpu`, and its $17$ unfinished runs are marked `KILLED` (`c_pinn.md`, The comparison table's runs).
+- Every run is one MLflow run in the experiment `maesolvers-<preset in lower case>-<problem>` (for example `maesolvers-fdnewton-T1`, `maesolvers-dirichleticnn-T9`), named `comparison n=361` or `comparison seed=<s>` (`comparison seed=<s> accelerator=gpu` for `CPINN`) and tagged `benchmark=comparison`; the neural runs carry their training curves.
   The runs of the earlier receipts are in the same experiments under the same names, told apart by their commit tag.
 - `comparison.py` writes README's tables from the CSV (`just comparison-table`), with notes derived from the rows (the grid steps, the seeds, the machine, the reasons), and `tests/test_comparison.py` checks that README is current and that the CSV covers every preset on every problem of the shared test set, with seeds $0$ to $9$ for a neural preset, $n = 361$ for a classical one, the reason `unsupported_reason` gives for an unsupported pair, and the `hparams` the preset has now.
   A new preset, a preset whose support or defaults change, fails that test until `run_comparison.py` runs again.
@@ -59,14 +64,14 @@ JC confirmed these choices of the comparison on 2026-10-25:
 
 - the success threshold is $1$% of the exact solution's oscillation $\max u - \min u$ (Settings);
 - the problems are the rows and the presets the columns (Settings, Orientation);
-- neural times are measured on the CPU with one thread, not on a GPU (next section);
+- neural times are measured on the CPU with one thread, not on a GPU (next section); on 2026-12-05 JC made `CPINN` the exception, whose runs train on a GPU, with a note that their times come from one (Receipt);
 - the MLflow experiments are named per preset and problem, `maesolvers-<preset in lower case>-<problem>` (Receipt);
 - the iterations and the unknowns of a classical run are in the CSV only, not in README (next section).
 
 ## Differences from the test-set specification
 
-- Device: the specification asks for neural times on one GPU; every neural run here trained on the CPU, one thread per seed, the presets' default, because the networks are small and one A100 was no faster than one CPU thread (`penalty_mlp.md`, Device).
-  So the time table compares one CPU thread with one CPU thread.
+- Device: the specification asks for neural times on one GPU; every neural run here but those of `CPINN` trained on the CPU, one thread per seed, the presets' default, because the networks are small and one A100 was no faster than one CPU thread (`penalty_mlp.md`, Device).
+  So the time table compares one CPU thread with one CPU thread, except in the column of `CPINN`, whose runs took the Hessian of a $5 \times 64$ network at $10000$ points in every one of $40000$ steps and trained on A100s, ten at a time on each (Receipt); the notes under the table say so, and its times do not compare with the others'.
 - The specification also asks for `rms`, `eigmin` and `eigmin_exact` in the appendix tables; they are in the CSV, not in README.
 - The specification asks for the iterations and the unknowns of a classical run next to its time; they are in the CSV (columns `iterations` and `unknowns`), not in README, and Finding 6 gives the unknowns.
 
@@ -81,6 +86,7 @@ Every value the reproduction receipts share with this one agrees to all digits, 
 - `FDFiltered` on T1 ($9.677519 \times 10^{-5}$, $14$ steps, `converged` False): `filtered.csv`, $N = 361$, $h = 1/N$, $17$ points, narrow; its T2 and T20 rows there are at $h = 1/(N - 1)$ only.
 - `PenaltyMLP` and `DirichletICNN` on T1, seeds $0$ to $9$: `penalty_mlp_t1.csv` and `icnn_t1.csv`, every seed's shared-grid max error.
 - `DirichletKAN` on T1, seeds $0$ to $9$: `kan_table4_2.csv` (the column `grid_max`), every seed's shared-grid max error, the runs of Table 4.2 on the CPU with the paper's errors added to the logged loss terms.
+- `CPINN` on T1, seeds $0$ to $9$: `c_pinn_t1.csv` (the column `grid_max`), every seed's shared-grid max error, the runs of Table 4.8 on one A100 at commit 0257ee1, before the merge of `main` that this receipt's commit includes.
 
 One receipt differs by design: `icnn_t12.csv` trained `TransportICNN` on T12 on a GPU, and this table on the CPU, the preset's default.
 The two devices round differently, and $1800$ L-BFGS steps carry the difference into the result: the CPU seeds' max error of $u$ is $0.79$ to $1.80$ times the GPU seeds' (median $1.7 \times 10^{-3}$ here, $2.0 \times 10^{-3}$ there), the same distribution, not the same numbers.
@@ -98,11 +104,11 @@ Both reach the convex branch (non-convex fraction $0$), from the Poisson start; 
 
 At $n = 361$ the damped Newton iteration of `FDFiltered` stops after $14$, $21$ and $56$ steps with `converged` False on all three box problems, the known limit of `filtered.md` (Finding 4, #56); its cells are the last iterates and carry `\*`.
 
-### Finding 3: every classical preset, `PenaltyMLP` and `DirichletKAN` have non-convex points on T20; `DirichletICNN` has none
+### Finding 3: every classical preset, `PenaltyMLP`, `DirichletKAN` and `CPINN` have non-convex points on T20; `DirichletICNN` has none
 
 On T20, $f = 0$ on the disk $\lvert x - x_0 \rvert < 0.2$, where the exact Hessian is $0$; the centred discrete Hessian of every classical preset has a negative smallest eigenvalue at $3.4$% (`FDPoisson`) to $10.9$% (`FDMixed`) of the interior nodes (`FDMultigrid` $5.7$%, after cycles that do not converge, Finding 7; `FDMALBR` $9.0$%, after a Newton iteration that does not converge, Finding 10), as `monotone17.md` (Finding 6) and `filtered.md` record for single presets.
 `DirichletICNN` is convex by construction ($0$ on every problem); `PenaltyMLP` penalises only negative $u_{xx}$ and $u_{yy}$ and has non-convex points on T1, T2 and T20.
-`DirichletKAN` has no convexity term at all: its median non-convex fraction is $0.048$% on T1, $11.7$% on T2 and $39.6$% on T20, the largest of any preset (`kan.md`, Finding 3).
+`DirichletKAN` has no convexity term at all: its median non-convex fraction is $0.048$% on T1, $11.7$% on T2 and $39.6$% on T20, the largest of any preset on T20 (`kan.md`, Finding 3); `CPINN` has none on T1, $8.81$% on T20 and $63.9$% on T2, the largest on T2 after `FEVanishingMoment`'s $83$% (Findings 14 and 16).
 On T2, `FDNewton` reaches its known non-convex root ($1.09$% of the nodes, `standard_fd.md`, Finding 2); the monotone, hybrid, filtered and MA-LBR schemes have $10$ non-convex nodes ($0.0077$%), while `FDPoisson` and `FDMultigrid` have none (`FDMultigrid` had $6$ when it stopped after two cycles, `multigrid.md`, Finding 4).
 In one solve of `FDMonotone` outside this receipt, not recorded, these nodes lay within four grid steps of the corner $(1, 1)$, where the gradient blows up.
 `FDSemiLagrangian`'s $8.8$% on T20 (smallest eigenvalue $-2.5 \times 10^{-2}$) measures its Hessian fit, not its solution: its discrete Hessian is the least-squares fit of a symmetric matrix to its second differences along $64$ directions, and a fit to nonnegative differences can be indefinite (one unit difference and the others $0$ fit the eigenvalues $-1/64$ and $3/64$), worst where they are nearly all $0$, in the flat disk and next to kinks.
@@ -111,12 +117,13 @@ So its cell in the non-convex column is not comparable with the other classical 
 `FETwoScale`'s $5.1$% on T20 (smallest eigenvalue $-2.1 \times 10^{-2}$) and its $87$ nodes ($0.067$%) on T2 are fits of the same kind: P1 has no Hessian, and its `node_hessian` is the least-squares fit to the second differences along its $2 D = 32$ directions at the coarse scale (`docs/methods/two_scale.md`).
 `FEVanishingMoment` is not convex at $4$ of the $12100$ interior vertices on T20 ($0.033$%), by the Hessian degrees of freedom of its Argyris solution, and at none on T1 (Finding 14).
 
-### Finding 4: no neural seed meets the threshold on T2 and T20
+### Finding 4: no neural seed meets the threshold on T2, and only `CPINN`'s on T20
 
 On T2 the penalty MLP's median max error is $0.121$ ($8.6$% of the oscillation), and $9$ of $10$ `DirichletICNN` seeds stall (SciPy's line search fails) after $509$ to $7650$ steps, with errors from $0.066$ to $2.2 \times 10^{3}$; only seed $3$ reaches the step budget, at $0.049$.
 On T20, whose solution is only $C^1$, the medians are $4.3 \times 10^{-3}$ (penalty MLP) and $1.4 \times 10^{-2}$ (ICNN) against a threshold of $1.3 \times 10^{-3}$.
 `DirichletKAN`'s medians are $0.104$ on T2 and $4.17 \times 10^{-2}$ on T20; on T1 it succeeds in $9$ seeds of $10$ (seed $4$ ends at $7.45 \times 10^{-2}$, on a function non-convex at $21$% of the grid), and it does not run on the disk of T8.
 On T1 and T8, which are smooth, `DirichletICNN` succeeds in every seed (on T8 eight seeds meet the gradient tolerance), and the penalty MLP in $9$ (seed $1$ ends at $1.79 \times 10^{-2}$, just above the threshold of $1.72 \times 10^{-2}$) and $5$.
+`CPINN` succeeds in every seed on T20 ($9.33 \times 10^{-5}$) and fails in every seed on T2 ($0.199$), where its networks end non-convex on $48$% to $96$% of the grid (Finding 16).
 
 ### Finding 5: `DirichletICNN` in 3D works in $7$ seeds of $10$, in 4D in none
 
@@ -127,7 +134,7 @@ The time median on T10 ($146$ s) is short because most seeds stop early, not bec
 ### Finding 6: cost
 
 At $n = 361$ (`FDMonotone` on T9 at $n = 31$: $47$ s, $27000$ unknowns) the classical presets take $0.77$ s (`FDMultigrid` on T1) to $258$ s (`FDMixed` on T20) on one thread, but for `FDMALBR`, $548$ s to $3598$ s on a loaded server (Finding 10), and `OlikerPrussnerNewton`, $44$ s to $3503$ s (Finding 15), with $129600$ unknowns on the square and $102328$ on the disk, and `FETwoScale`, $103$ s to $280$ s on a loaded server (Finding 12), `FEVanishingMoment`, $4413$ s to $4796$ s at $n = 111$ with $111109$ unknowns (Finding 14), and `FDMultigrid` $163$ s on T9, with $46656000$ unknowns; the neural presets take $345$ s to $1186$ s per seed (medians), but for `DeepRitzSplitting`, $1154$ s to $1861$ s on a loaded server (Finding 11), and for `DirichletKAN`, $1.85 \times 10^4$ s to $1.89 \times 10^4$ s for its $10000$ Adam steps on $10^4$ grid points, on one thread with $30$ seeds at a time and other jobs on the server's $60$ CPUs, and except where their seeds stop early: `DirichletICNN` on T10 ($146$ s, Finding 5); `TransportICNN` runs its full $2000$ steps on T12 in $171$ s.
-On T1, T2 and T20 the neural presets' median errors are two to four orders of magnitude above the best classical preset's.
+On T1, T2 and T20 the neural presets' median errors are two to four orders of magnitude above the best classical preset's, but for `CPINN` on T1 ($1.66 \times 10^{-6}$, three times `FDPoisson`'s $5.28 \times 10^{-7}$) and T20 ($9.33 \times 10^{-5}$, six times `FDPoisson`'s $1.59 \times 10^{-5}$), whose $40000$ steps take $7168$ s to $7235$ s per seed (medians) on an A100 shared by ten runs, GPU times that do not compare with the others (Finding 16).
 The cheapest accurate classical preset differs by problem: `FDPoisson` on T1 ($2.5$ s, $5.28 \times 10^{-7}$), `FDHybrid` on T2 ($4.18 \times 10^{-5}$ in $129$ s, against $5.41 \times 10^{-3}$ for `FDPoisson`), `FDPoisson` on T20 ($1.59 \times 10^{-5}$ in $33$ s).
 
 ### Finding 7: `FDMultigrid` is the classical preset that runs T9 at $n = 361$, and the fastest on the square; it does not converge on T20
@@ -162,12 +169,12 @@ The steps on `MALBR` were faster at another time too: on T1 from `Newton`'s Pois
 On T20 the steps on `MALBR` take most of the time instead: the first ends at $983.0$ s, and the other $22$ take $26$ s to $312$ s each, in a run of $3604.3$ s.
 From the Poisson start T1 and T2 took $75.5$ s and $174.0$ s (`Result.info["time"]`), with the same errors to nine digits, but on T20 that run did not finish in an hour (`ma_lbr.md`, Finding 2).
 
-### Finding 11: `DeepRitzSplitting` succeeds on T1 and T8, convex in every seed, at the highest cost of the neural presets but `DirichletKAN`
+### Finding 11: `DeepRitzSplitting` succeeds on T1 and T8, convex in every seed, at the highest cost of the neural presets but `DirichletKAN` and `CPINN`
 
 The rows are the preset as it ships: its default is the adaptive variant with $S = 30$ cells, resampling every $10$ epochs, the paper's method.
 `deep_ritz_splitting.md` reports the variant without resampling apart, as ADR 0008 asks.
 `DeepRitzSplitting` meets the threshold in every seed on T1 (median $4.02 \times 10^{-3}$, band $[1.21 \times 10^{-3}, 8.62 \times 10^{-3}]$) and on T8 ($5.34 \times 10^{-4}$), below the penalty MLP's medians ($7.06 \times 10^{-3}$ and $5.04 \times 10^{-3}$) but about $80$ times above `DirichletICNN`'s ($5.14 \times 10^{-5}$ and $6.61 \times 10^{-6}$).
-On T2 its median is $9.30 \times 10^{-2}$ and on T20 $9.32 \times 10^{-3}$, no seed below the threshold, as for the other neural presets (Finding 4); unlike `DirichletICNN` on T2, every seed runs its whole schedule.
+On T2 its median is $9.30 \times 10^{-2}$ and on T20 $9.32 \times 10^{-3}$, no seed below the threshold, as for the other neural presets but `CPINN` on T20 (Finding 4); unlike `DirichletICNN` on T2, every seed runs its whole schedule.
 Its network is an input convex network, so it has no non-convex point on any problem.
 Every seed runs the same $14729$ steps of the paper's schedule, $25$ iterations and $3500$ epochs (`deep_ritz_splitting.md`), which took $1055$ s to $1939$ s: T1 and T2 ran while the reproduction receipt kept $24$ more trainings on the server, T20 and T8 mostly after it, so the medians, $1861$ s and $1541$ s against $1321$ s and $1154$ s, measure the load more than the problems.
 The earlier schedule, $16$ iterations of $200$ epochs ($15484$ steps), gave medians of $4.90 \times 10^{-3}$, $0.137$, $8.39 \times 10^{-3}$ and $5.56 \times 10^{-4}$ on T1, T2, T20 and T8, and the same successes.
@@ -207,6 +214,14 @@ It is the slowest classical or finite-element preset per problem, though at $n =
 On T20 it reaches $1.18 \times 10^{-6}$, below `FDMALBR`'s $4.19 \times 10^{-6}$, in $70$ Newton steps from the Poisson start ($1032$ s), and on T1 $6.94 \times 10^{-7}$ in $12$ steps ($342$ s), next to the standard scheme's $5.28 \times 10^{-7}$; neither needed the fallback (MLflow runs `rounds n=361` in `maesolvers-oliker_prussner-T1` and `-T20`, logs `op-info-t1.log` and `op-info-t20.log`).
 Its discrete solution is the convex envelope of its values, so the centred Hessian of the other presets does not exist for it, and the non-convex fraction is n/a.
 On T2 the line search finds no decrease at the first Newton step from the Poisson start, the fallback takes $142$ runs until every node is strict, and the second round of $100$ Newton steps leaves the max residual at $210$ ($359$ after its first step), so the run stops unconverged after $3503$ s with an error of $6.33 \times 10^{-3}$ (`oliker_prussner.md`, the section on the shared test set; MLflow run `rounds n=361` in `maesolvers-oliker_prussner-T2`).
+
+### Finding 16: `CPINN` is the most accurate neural preset on T1 and T20, and fails on T2
+
+`CPINN` meets the threshold in every seed on T1, with a median max error of $1.66 \times 10^{-6}$ (band $[1.02 \times 10^{-6}, 4.85 \times 10^{-5}]$), $30$ times below `DirichletICNN`'s $5.14 \times 10^{-5}$, and convex on the whole grid in every seed.
+On T20 it is the one neural preset that meets the threshold, in every seed, at $9.33 \times 10^{-5}$ ($[6.42 \times 10^{-5}, 3.45 \times 10^{-4}]$), with $8.81$% of the grid non-convex (median), about the share of the classical presets (Finding 3).
+On T2 every seed fails: the median is $0.199$ ($[0.111, 0.905]$) and the networks are non-convex on $48$% to $96$% of the grid, the most of any neural preset; `FEVanishingMoment` stops on T2 at an iterate non-convex at $83$% of its interior vertices (Finding 14).
+On T1 the upper end of the band comes from seeds $2$ and $6$, whose last steps fell soon after a spike of Adam at a fixed learning rate (`c_pinn.md`, Finding 2).
+Its runs trained on GPUs (Receipt), so its times measure an A100 shared by ten runs, not one CPU thread; the $13$ runs of the stopped CPU run took $21.5$ to $24.3$ hours each, and their errors agree with the GPU rows of the same seeds within a factor of $0.21$ to $2.71$, with the same failure on T2 (`c_pinn.md`, The comparison table's runs).
 
 ## Rerun
 

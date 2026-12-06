@@ -4,8 +4,9 @@ comparison.csv holds one row per run of a preset of ``SOLVERS`` on a problem of
 the shared test set (``run_comparison.py`` writes it on a100server): one row
 for a classical preset, one per seed for a neural one, and one row with status
 ``unsupported`` for a pair the preset does not support. This module defines the
-receipt (its columns, the grid, the seeds, the options each preset takes, and
-how rerun rows merge into it) and turns the rows into three tables, the max
+receipt (its columns, the grid, the seeds, the options each preset takes, the
+device it trains on, and how rerun rows merge into it) and turns the rows into
+three tables, the max
 error, the non-convex fraction and the time, with the problems as rows and the
 presets as columns in the order of ``SOLVERS``, and their notes, which it
 derives from the rows. It writes them into README.md between the two marker
@@ -65,6 +66,13 @@ paper's tables for its configuration, 1/16 in 2D (Table 2) and 1/2 in 3D
 112 thousand Argyris unknowns, each of its Newton steps a sparse LU
 factorisation of half a minute or more on one thread; 361 cells are 1.2
 million unknowns)."""
+ACCELERATORS: dict[str, str] = {"CPINN": "gpu"}
+"""The presets that train on another accelerator than their default, the CPU:
+``CPINN`` on a GPU. A step takes its network's Hessian at 10000 points, and its
+40000 steps took 21.5 to 24.3 hours on one CPU thread where they finished, and
+two to three and a half on an A100 shared by ten runs (benchmarks/c_pinn.md,
+Cost). Its times in the table are GPU times, and the notes under the table say
+so."""
 SEEDS = tuple(range(10))
 """The neural seeds (ADR 0008)."""
 
@@ -91,12 +99,16 @@ FIELDS = (
     "converged",
     "stop",
     "device",
+    "gpu",
+    "shared",
     "threads",
     "cpu",
     "commit",
     "hparams",
 )
-"""The columns of comparison.csv."""
+"""The columns of comparison.csv. ``device`` is the type of the device that
+trained (``cpu``, ``cuda``); for a run on a GPU, ``gpu`` is its model and
+``shared`` the number of runs that trained on that GPU at once."""
 
 STATUSES = ("ok", "failed", "unsupported")
 """``ok``: a finite error; ``failed``: an exception, or a failed seed by the rule
@@ -119,11 +131,15 @@ def preset_options(
     ``seed``) go to every preset whose signature has them (ADR 0005), and
     only there; an option of value None is left out. For the problem's T id
     ``problem``, the table's grid ``n = N`` becomes the pair's in :data:`GRIDS`.
+    A preset of :data:`ACCELERATORS` gets its ``accelerator`` there unless
+    ``options`` gives one.
     """
     parameters = inspect.signature(SOLVERS[name]).parameters
     chosen = {k: v for k, v in options.items() if k in parameters and v is not None}
     if problem is not None and chosen.get("n") == N and (name, problem) in GRIDS:
         chosen["n"] = GRIDS[name, problem]
+    if name in ACCELERATORS and "accelerator" in parameters:
+        chosen.setdefault("accelerator", ACCELERATORS[name])
     return chosen
 
 
@@ -370,18 +386,75 @@ def _quoted(reason: str) -> str:
     return f"`{reason}`" if text == reason else text
 
 
-def _one(rows: Iterable[Mapping[str, str]], key: str) -> str:
-    """The value of ``key`` shared by ``rows``; ValueError if they differ."""
+def _one(rows: Iterable[Mapping[str, str]], key: str, of: str = "") -> str:
+    """The value of ``key`` shared by ``rows``; ValueError if they differ.
+
+    ``of`` names the rows in the message (``" of CPINN"``).
+    """
     values = {row[key] for row in rows}
     if len(values) != 1:
-        raise ValueError(f"comparison.csv mixes {key}: {', '.join(sorted(values))}")
+        listed = ", ".join(sorted(values))
+        raise ValueError(f"comparison.csv mixes {key}{of}: {listed}")
     return values.pop()
+
+
+def _device(device: str, gpu: str, shared: str) -> str:
+    """Where a preset's runs trained, as the notes name it.
+
+    ``the device `cpu``` for the CPU; for a GPU also its model and how many
+    runs shared it: ``the device `cuda` (NVIDIA A100-SXM4-40GB), $10$ runs at
+    a time on one GPU``.
+    """
+    if not gpu:
+        return f"the device `{device}`"
+    runs = f"{math_span(shared)} {'run' if shared == '1' else 'runs'} at a time"
+    return f"the device `{device}` ({gpu}), {runs} on one GPU"
+
+
+def _devices(runs: Sequence[Mapping[str, str]]) -> list[str]:
+    """The notes on the CPU threads and the devices of ``runs``.
+
+    One note while every preset trained on one device. Otherwise that note
+    names the presets that trained elsewhere than the rest, which trained
+    on the CPU if any did, and a second note says whose times come from a
+    GPU. ValueError if the runs differ in threads or CPU, or the runs of one
+    preset in device, GPU or sharing.
+    """
+    threads, cpu = (_one(runs, key) for key in ("threads", "cpu"))
+    where: dict[tuple[str, str, str], list[str]] = {}
+    for name in SOLVERS:
+        mine = [r for r in runs if r["solver"] == name]
+        if mine:
+            of = f" of {name}"
+            device, gpu, shared = (
+                _one(mine, k, of) for k in ("device", "gpu", "shared")
+            )
+            where.setdefault((device, gpu, shared), []).append(name)
+    took = (
+        f"Every run took {math_span(threads)} CPU thread{'' if threads == '1' else 's'}"
+    )
+    if len(where) == 1:
+        ((device, _, _),) = where
+        return [f"{took} and ran on the device `{device}`; CPU: {cpu}."]
+    base = max(where, key=lambda key: (key[0] == "cpu", len(where[key])))
+    others = {key: names for key, names in where.items() if key != base}
+    exceptions = _listing(
+        f"those of {_listing(f'`{n}`' for n in names)}, which ran on {_device(*key)}"
+        for key, names in others.items()
+    )
+    lines = [f"{took} and ran on {_device(*base)}, except {exceptions}; CPU: {cpu}."]
+    if on_gpu := [name for key, names in where.items() if key[1] for name in names]:
+        lines.append(
+            f"The times of {_listing(f'`{n}`' for n in on_gpu)} are times on a GPU, "
+            "not comparable with those of the presets on the CPU."
+        )
+    return lines
 
 
 def notes(groups: Mapping[tuple[str, str], Sequence[Mapping[str, str]]]) -> list[str]:
     """The notes under the tables, each derived from the rows it describes."""
     runs = [r for rows in groups.values() for r in rows if r["status"] != "unsupported"]
-    threads, device, cpu = (_one(runs, key) for key in ("threads", "device", "cpu"))
+    devices = _devices(runs)
     classical = [r for r in runs if not r["seed"]]
     seeds = sorted({int(r["seed"]) for r in runs if r["seed"]})
     steps: dict[str, list[str]] = {}
@@ -412,9 +485,7 @@ def notes(groups: Mapping[tuple[str, str], Sequence[Mapping[str, str]]]) -> list
         "error (ADR 0007).",
         "The non-convex fraction and the time of a neural cell are medians over the "
         "seeds that did not fail.",
-        f"Every run took {math_span(threads)} CPU thread"
-        f"{'' if threads == '1' else 's'} and "
-        f"ran on the device `{device}`; CPU: {cpu}.",
+        *devices,
         "A cell with a reason marks a preset that does not support the problem: "
         + "; ".join(f"{_quoted(r)} on {_listing(p)}" for r, p in reasons.items())
         + ".",

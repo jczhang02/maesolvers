@@ -14,10 +14,11 @@ configured, compared and recorded without the ``neural`` extra.
 
 import dataclasses
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from maesolvers.core._params import boolean, nonnegative, positive
+from maesolvers.core._params import boolean, integer, nonnegative, positive
 from maesolvers.core.boundary import Dirichlet, Transport
 from maesolvers.core.domains import Domain, Field, GradientField
 from maesolvers.core.problem import RHS, Problem
@@ -86,6 +87,12 @@ class Batch:
         ``density`` without one
         (:func:`~maesolvers.core.transport.target_density_gradient`); None
         when ``density`` is None. Not a tensor.
+    frozen
+        Tensors by name that a loss's :meth:`Loss.prepare` computed from an
+        earlier state of the network and holds fixed over the steps until it
+        computes them again, such as the coefficients of a linearised
+        equation (:class:`CordesLoss`); None until a loss sets them, and in
+        the batch the solver builds to report the trained network's loss.
     rhs
         The problem's :class:`~maesolvers.core.problem.RHS`
         ``F(x, u, grad u)``, for a loss that declares its forms and
@@ -105,10 +112,13 @@ class Batch:
     weights: "torch.Tensor | None" = None
     density: "Field | None" = None
     density_gradient: "GradientField | None" = None
+    frozen: "Mapping[str, torch.Tensor] | None" = None
     rhs: "RHS | None" = None
 
     def to(self, device: "torch.device | str") -> "Batch":
         """Return the batch with every tensor on ``device``; the other fields stay.
+
+        The tensors of ``frozen`` move too.
 
         Parameters
         ----------
@@ -122,11 +132,13 @@ class Batch:
         """
         import torch
 
-        moved = {}
+        moved: dict[str, object] = {}
         for field in dataclasses.fields(self):
             value = getattr(self, field.name)
             if isinstance(value, torch.Tensor):
                 moved[field.name] = value.to(device)
+            elif isinstance(value, Mapping):
+                moved[field.name] = {k: v.to(device) for k, v in value.items()}
         return dataclasses.replace(self, **moved)
 
 
@@ -138,7 +150,9 @@ class Loss(DeclaresForms, ABC):
     :attr:`~maesolvers.core.solver.Solver.hparams` record it and jsonargparse
     builds it from a ``class_path`` (ADR 0005). It implements
     :meth:`__call__`, and overrides :meth:`supports` if it does not handle
-    every Dirichlet problem, or if it handles another boundary condition.
+    every Dirichlet problem, or if it handles another boundary condition,
+    and :meth:`prepare` if its terms depend on an earlier state of the
+    network, as a linearisation does.
     A loss whose residual takes an equation form into account (ADR 0009),
     such as a target density (``batch.density``), declares it in the class
     variable ``forms`` (:class:`~maesolvers.core.solver.DeclaresForms`):
@@ -146,6 +160,38 @@ class Loss(DeclaresForms, ABC):
     loss declares, and without the declaration :meth:`supports` is False
     for problems with that form.
     """
+
+    def prepare(self, u: "torch.nn.Module", batch: Batch, step: int) -> Batch:
+        """Return the batch that training step ``step`` evaluates the loss on.
+
+        The training loop calls it at the start of every step, before the
+        first evaluation of the loss, with the network at the parameters the
+        step starts from; the step's evaluations, all of an optimizer's line
+        search included, see the batch it returns, and so does every later
+        step until a call returns another. A loss whose terms depend on an
+        earlier state of the network computes that state here and returns it
+        in :attr:`Batch.frozen`, on the batch's device. The default returns
+        ``batch`` itself, so a loss that does not override it trains as it
+        would without the call.
+
+        Parameters
+        ----------
+        u
+            The module being trained, at the parameters the step starts from.
+        batch
+            The batch of the previous step, or the one a solver that
+            resamples (:class:`~maesolvers.neural.splitting.SplittingSolver`)
+            put in its place at the start of this step; for step 0, the
+            solver's batch, with ``frozen`` None.
+        step
+            The number of steps that have updated the parameters so far: 0
+            for the first step.
+
+        Returns
+        -------
+        Batch
+        """
+        return batch
 
     def supports(self, problem: Problem) -> bool:
         """Whether the loss is a valid objective for the problem.
@@ -547,6 +593,188 @@ class HausdorffLoss(Loss):
             terms["into"] + terms["onto"]
         )
         return {"loss": loss, **terms}
+
+
+@dataclass(frozen=True, kw_only=True)
+class CordesLoss(Loss):
+    """The Cordes loss of a Newton linearisation: C-PINN for ``det D^2 u = f``.
+
+    Hu, Jin and Li 2026 (arXiv 2604.25606v2), Section 3.2, eq. (3.7). The
+    training is a dual loop on the shared training loop: a warm-up, then
+    Newton linearisations, each held fixed for ``newton_steps`` steps. In
+    linearisation ``k`` the coefficients are frozen at the network
+    ``u_k`` of the step that starts it,
+
+        A_k = cof(D^2 u_k),   f_k = f - det(D^2 u_k) + A_k : D^2 u_k,
+
+    the Newton step ``det(D^2 u_k) - f + A_k : (D^2 u - D^2 u_k) = 0``
+    written as the linear equation ``A_k : D^2 u = f_k`` (eqs. (3.5),
+    (3.6)), and the loss is the mean over the interior points ``x_j`` of
+    the squared residual of that equation, scaled by the Cordes multiplier
+    (:func:`~maesolvers.neural.functional.cordes_weight`):
+
+        L = (1/M) sum_j | w_j (A_k(x_j) : D^2 u(x_j) - f_k(x_j)) |^2,
+        w_j = tr(A_k) / (tr(A_k^2) + delta)   at x_j.
+
+    The paper's warm-up ("Global Warm-up (C-PINN)", Figure 3.2) is not
+    specified; here it is the same loss with ``A = I`` and the right-hand
+    side ``d f^(1/d)``, the Poisson equation ``laplace u = d f^(1/d)``,
+    which a paraboloid with ``det D^2 u = f`` solves, so that the first
+    linearisation starts from a network near a convex function. With
+    ``warmup_steps = 0`` the first linearisation is at the initial network.
+
+    Steps count the updates of the parameters (:meth:`Loss.prepare`), so
+    the schedule is the same under any optimizer: the warm-up takes steps
+    ``0`` to ``warmup_steps - 1``, and linearisation ``k = 1, 2, ...``
+    takes the ``newton_steps`` steps from ``warmup_steps + (k - 1)
+    newton_steps``. The coefficients live in :attr:`Batch.frozen`; called
+    on a batch without them, as when the solver reports the trained
+    network's loss terms, the loss linearises at the network itself, where
+    ``A : D^2 u - f_k = det D^2 u - f``: it is then the weighted residual
+    of the Monge-Ampere equation, not the loss of the last step. The terms
+    are logged as ``loss`` and ``equation``, the plain mean squared
+    residual ``(1/M) sum_j (det D^2 u(x_j) - f(x_j))^2`` of the network,
+    which the training does not minimise directly.
+
+    The loss reads no boundary data: the network must meet the boundary
+    condition itself, as
+    :class:`~maesolvers.neural.networks.TransfiniteDirichlet` does.
+
+    Parameters
+    ----------
+    warmup_steps
+        Steps of the warm-up, at least 0 (1000: inferred from the paper's
+        Table 4.8, which gives no number; ``docs/methods/c_pinn.md``).
+    newton_steps
+        Steps per linearisation, at least 1 (1000, inferred the same way).
+    delta
+        Added to ``tr(A^2)`` in the multiplier, positive; the paper calls
+        it "a small threshold ensuring numerical stability" and gives no
+        value.
+
+    Raises
+    ------
+    TypeError, ValueError
+        On construction, for a step count that is not an integer or is out
+        of range, or a ``delta`` that is not a positive real.
+    """
+
+    warmup_steps: int = 1000
+    newton_steps: int = 1000
+    delta: float = 1e-8
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "warmup_steps", integer("warmup_steps", self.warmup_steps, 0)
+        )
+        object.__setattr__(
+            self, "newton_steps", integer("newton_steps", self.newton_steps, 1)
+        )
+        object.__setattr__(self, "delta", positive("delta", self.delta))
+
+    def linearisation(self, step: int) -> int:
+        """Which linearisation a training step belongs to: 0 for the warm-up.
+
+        Parameters
+        ----------
+        step
+            The number of steps that updated the parameters before it, at
+            least 0.
+
+        Returns
+        -------
+        int
+            0 during the warm-up, else ``k`` for linearisation ``k``.
+        """
+        if step < self.warmup_steps:
+            return 0
+        return (step - self.warmup_steps) // self.newton_steps + 1
+
+    def prepare(self, u: "torch.nn.Module", batch: Batch, step: int) -> Batch:
+        """Freeze the warm-up's coefficients at step 0, a linearisation's at its first step.
+
+        Parameters
+        ----------
+        u
+            The module being trained.
+        batch
+            The batch of the previous step.
+        step
+            The number of steps that updated the parameters so far.
+
+        Returns
+        -------
+        Batch
+            With new coefficients in ``frozen`` at the first step of the
+            warm-up and of every linearisation; ``batch`` itself otherwise.
+        """
+        from maesolvers.neural import functional
+
+        if step == 0 and self.warmup_steps > 0:
+            return dataclasses.replace(batch, frozen=self._poisson(batch))
+        since = step - self.warmup_steps
+        if since >= 0 and since % self.newton_steps == 0:
+            hess = functional.hessian(u, batch.interior, create_graph=False)
+            frozen = self._linearised(hess.detach(), batch.f)
+            return dataclasses.replace(batch, frozen=frozen)
+        return batch
+
+    def __call__(self, u: "torch.nn.Module", batch: Batch) -> "dict[str, torch.Tensor]":
+        """Return ``loss`` and ``equation``.
+
+        Parameters
+        ----------
+        u
+            The module being trained.
+        batch
+            The collocation points and the data there, with the frozen
+            coefficients if :meth:`prepare` set them.
+
+        Returns
+        -------
+        dict
+        """
+        from maesolvers.neural import functional
+
+        hess = functional.hessian(u, batch.interior)
+        frozen = batch.frozen
+        if frozen is None:
+            frozen = self._linearised(hess.detach(), batch.f)
+        linear = (frozen["coefficients"] * hess).sum(dim=(-2, -1)) - frozen["rhs"]
+        return {
+            "loss": (frozen["weight"] * linear).pow(2).mean(),
+            "equation": functional.monge_ampere_residual(hess, batch.f).pow(2).mean(),
+        }
+
+    def _frozen(
+        self, coefficients: "torch.Tensor", rhs: "torch.Tensor"
+    ) -> "dict[str, torch.Tensor]":
+        """Name the coefficients, the right-hand side and their Cordes multiplier."""
+        from maesolvers.neural import functional
+
+        weight = functional.cordes_weight(coefficients, self.delta)
+        return {"coefficients": coefficients, "rhs": rhs, "weight": weight}
+
+    def _poisson(self, batch: Batch) -> "dict[str, torch.Tensor]":
+        """Return the warm-up's coefficients: ``A = I``, right-hand side ``d f^(1/d)``."""
+        import torch
+
+        points, dim = batch.interior.shape
+        eye = torch.eye(dim, dtype=batch.f.dtype, device=batch.f.device)
+        rhs = dim * batch.f.clamp(min=0.0).pow(1.0 / dim)
+        return self._frozen(eye.expand(points, dim, dim).clone(), rhs)
+
+    def _linearised(
+        self, hess: "torch.Tensor", f: "torch.Tensor"
+    ) -> "dict[str, torch.Tensor]":
+        """Return eq. (3.6) at the Hessians ``hess`` of the frozen network."""
+        import torch
+
+        from maesolvers.neural import functional
+
+        coefficients = functional.cofactor(hess)
+        rhs = f - torch.linalg.det(hess) + (coefficients * hess).sum(dim=(-2, -1))
+        return self._frozen(coefficients, rhs)
 
 
 def _boundary_terms(
