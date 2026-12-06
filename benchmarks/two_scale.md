@@ -6,7 +6,7 @@ Levels (ADR 0002), each over every $h$ its table prints:
 | problem | Math. Comp. | SISC, $T_{\varepsilon,m}$ |
 |---|---|---|
 | T1 | Table 1 (top), $h = 2^{-5}$ to $2^{-8}$: **order of magnitude**, ratios $0.98$ to $1.30$ | Table 1 (top), $h = 2^{-6}$ to $2^{-9}$: **mismatch**; the paper's error saturates at $2^{-9}$, ours does not (Finding 6) |
-| T20 | Table 1 (bottom): **order of magnitude**, ratios $0.98$ to $1.01$; all four values agree with the printed digits at the coarse scale $6.45 h_7$ only (Finding 2) | Table 1 (bottom), $h = 2^{-6}$ to $2^{-9}$: **order of magnitude**, ratios $0.98$ to $1.06$ |
+| T20 | Table 1 (bottom): **order of magnitude**, ratios $0.98$ to $1.01$; exact at the coarse scale read off Figure 2, $\delta = 6.45 h_7 (h / h_7)^{4/5}$, but not across the figure's spread, and a mismatch at the $\delta / h \approx 7$ the text states (Finding 2) | Table 1 (bottom), $h = 2^{-6}$ to $2^{-9}$: **order of magnitude**, ratios $0.98$ to $1.06$ |
 | T2 | Table 2: **order of magnitude**, ratios $1.35$ to $1.70$ | Table 4, the same values: **order of magnitude** |
 
 The Math. Comp. paper states the scales as $\delta = h^\alpha$ and $\theta = h^\beta$, which reads as the constant $1$, but its own number of points $P$ and its Figure 2 contradict that; the constants of the main rows were fixed before the runs from $P$ and Figure 2, and the literal statement runs as a variant (Finding 5).
@@ -63,6 +63,7 @@ Ours approaches the paper's as $h$ falls to $2^{-8}$ and matches it to the print
 
 Observed orders: ours $1.10$, $1.04$, $0.68$, $0.48$; the paper's $1.07$, $1.08$, $0.66$, $0.57$; they differ by at most $0.04$ on Math. Comp. and $0.09$ on SISC.
 At $h = 2^{-5}$ to $2^{-8}$ every value rounds to the printed one, but only at this constant of $\delta$; the others of the spread of Figure 2's radius match two or three of the four, and at $h = 2^{-9}$ none matches the printed three digits, so both tables are graded order of magnitude (Finding 2).
+On Math. Comp. the level carries two notes: exact at this $\delta$, read off Figure 2, and a mismatch at the $\delta / h \approx 7$ the text states (Finding 2).
 `tests/test_reproduction.py` pins $h = 2^{-5}$ and $2^{-6}$, where the printed digits hold across that spread.
 
 ## T2: Math. Comp. Table 2 and SISC Table 4, order of magnitude
@@ -110,7 +111,7 @@ So a change of $0.01 h_7$, $0.15$% of the radius and well inside the spread of t
 The error does not vary monotonically with the radius at this precision (at $h = 2^{-8}$ it goes from $5.69$ down to $5.63$ and up to $5.89 \times 10^{-4}$ between $6.40 h_7$ and $6.50 h_7$), as the stencil ends move across the triangles; and the figure fixes the radius only to the $0.05 h_7$ of its spread, five times the step that moves a printed digit.
 Across the measured spread, $6.42 h_7$ to $6.47 h_7$, the result is order of magnitude and no more: ratios $0.98$ to $1.01$, observed orders within $0.04$ of the paper's.
 Out of sample, at the SISC paper's $h = 2^{-9}$, the same spread gives $4.00$ to $4.13 \times 10^{-4}$ against the printed $3.83 \times 10^{-4}$, ratios $1.05$ to $1.08$, and orders from $2^{-8}$ of $0.45$ to $0.53$ against the paper's $0.57$.
-T20 is therefore graded order of magnitude on both tables; the match to every printed digit at $6.45 h_7$ is this finding, not the level.
+T20 is therefore graded order of magnitude on both tables, and on Math. Comp. with two notes: exact at $6.45 h_7$, the radius read off Figure 2, and a mismatch at the $\delta / h \approx 7$ the text states (below).
 
 The SISC paper writes, on T20, "the monotone operator for $\delta_m = 2.44\, h$" (`sources.md`, section 12).
 Read as $2.44\, h^{4/5}$, the reading its $\tau = 0.62\, h^{2/5}$ fits, it is $6.439 h_7$, inside the measured spread, and matches three of the four values like $6.44 h_7$.

@@ -1,7 +1,7 @@
 # Two-scale method
 
 The two-scale method of Nochetto, Ntogkas and Zhang (2019) discretises $\det D^2 u = f$ with continuous piecewise linear (P1) elements on a mesh of size $h$, and takes the second differences that enter the equation at a coarser scale $\delta$, so the stencil is wide in space but not tied to the grid: its ends lie anywhere in the mesh and take the value of the P1 function there.
-maesolvers ships the discretisation as `TwoScale`, a `Scheme` part in the sense of ADR 0004 (GLOSSARY keeps the word scheme for finite differences), solved by `Newton`, and as the preset `FETwoScale` for that pair (ADR 0004); both live in `maesolvers.fem` and need the `fem` extra (scikit-fem) to solve, though they import without it.
+maesolvers ships the discretisation as `TwoScale`, a `Scheme` part in the sense of ADR 0004, solved by `Newton`, and as the preset `FETwoScale` for that pair (ADR 0004); both live in `maesolvers.fem` and need the `fem` extra (scikit-fem) to solve, though they import without it.
 Reproduction: [`benchmarks/two_scale.md`](../../benchmarks/two_scale.md).
 
 ```python
@@ -87,6 +87,7 @@ For its example with a discontinuous Hessian the paper takes $\delta = O(h^{4/5}
 - Only 2D, on a `Box` or a `Disk`, with a `Dirichlet` boundary: `solve` raises `UnsupportedProblemError` for a transport boundary (T12), a box in 3D (T9) or another domain such as an ellipse.
   The paper's method is defined in any dimension; the frames of `two_scale_directions` and the distance to the boundary are 2D here.
 - The paper's literal scales, $\delta = h^\alpha$ and $\theta = h^\beta$, contradict its own number of points and Figure 2, so the constant of $\theta$, and of $\delta$ on T20, are read off those, and the error depends on them: on T20 the literal $\delta = h^{4/5}$, a stencil $2$ to $3$ cells long, gives errors up to $3.5$ times those with the constant read off Figure 2, and moving that constant by $0.15$% moves one of four errors off the printed digits (`benchmarks/two_scale.md`, Findings 2 and 5).
+  So T20 is at the order-of-magnitude level, exact at the constant read off Figure 2, $\delta = 6.45 h$ at $h = 2^{-7}$, and a mismatch at the $\delta / h \approx 7$ the paper's text states (Finding 2).
   The defaults suit smooth solutions; there is no rule that picks the constants from the problem.
 - `Result.node_hessian` is not a quantity of the method: P1 has no Hessian, so at an interior vertex it is the least-squares fit to the second differences along the $2 D$ directions (`fit_hessian` of the semi-Lagrangian scheme), NaN at the boundary vertices.
   On a convex function those differences overestimate the curvature between vertices ($I_h w \ge w$), so the fit can be off even on a quadratic, and where they are nearly all $0$ it can be indefinite; `evaluate`'s `nonconvex_fraction` and `eigmin` measure the fit.
