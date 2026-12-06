@@ -692,6 +692,12 @@ class FDTransport(_SecondBoundaryPreset, Newton):
     where that can compute both sides; on a domain or target of your own it
     warns that the balance is unchecked and solves.
 
+    It declares the equation form ``target_density`` (ADR 0009), as its
+    scheme and its start do, so it solves ``Transport(target, density=g)``,
+    ``det D^2 u = f / g(grad u)``, with ``g`` inside the paper's operators
+    (:class:`~maesolvers.classical.second_boundary.SecondBoundary`) and
+    the mass balance ``int_X f = int_Y g``.
+
     Parameters
     ----------
     n
@@ -713,11 +719,21 @@ class FDTransport(_SecondBoundaryPreset, Newton):
         of 200 steps whatever ``max_iter``.
     tol
         Stop when ``max |residual| <= tol * max(1, max |f|)``, on the
-        filtered scheme and on the start.
+        filtered scheme and on the start; with a target density ``g``,
+        ``f / g`` at the start map in place of ``f``
+        (:meth:`SecondBoundary.rhs
+        <maesolvers.classical.second_boundary.SecondBoundary.rhs>`).
     spline_degree
         Degree of the tensor spline that evaluates the solution off the
         nodes, 1 to 5.
+
+    Attributes
+    ----------
+    forms : frozenset of str
+        ``{"target_density"}``.
     """
+
+    forms = frozenset({"target_density"})
 
     max_iter: int = 200
 

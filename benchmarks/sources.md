@@ -671,8 +671,12 @@ $X = \lbrace x_1 < -0.2, (x_1 + 0.2)^2 + x_2^2 < 0.85^2 \rbrace \cup \lbrace x_1
 ### Table 4 (Section 6.4, p. 121): forward map against the inverse of the inverse map
 
 Gaussian densities, four Gaussians at the corners as the source and one at the centre as the target; the paper says "the unit square" but writes the quadrant $[-1, 0] \times [-1, 0]$, so the domain is $[-1, 1]^2$.
-Distance: $\max_{x \in X} \lVert \nabla u(\nabla u^*(x)) - x \rVert$; the target is a square, so the results do not depend on $N_Y$.
-Not compared: the target densities are not uniform.
+The target density is $\rho_Y(y) = 2 + \frac{1}{0.2^2} \exp\bigl(-\frac{0.5 \lvert y \rvert^2}{0.2^2}\bigr)$, and in the quadrant $[-1, 0] \times [-1, 0]$ the source density is $\rho_X(x) = 2 + \frac{1}{0.2^2} \exp\bigl(-\frac{0.5 \lvert x - (-1, -1) \rvert^2}{0.2^2}\bigr)$, "for example", the Gaussian of the quadrant's corner in each quadrant (p. 120, read from the rendered page; the text layer loses the fractions).
+Both have the mass $8 + 2 \pi \operatorname{erf}(1 / (0.2 \sqrt 2))^2$ on the square.
+The map is computed twice: (1) "by solving the problem directly", $\rho_X$ onto $\rho_Y$, and (2) "by solving the inverse problem (mapping $\rho_Y$ to $\rho_X$), then inverting the resulting gradient map".
+Distance: $\max_{x \in X} \lVert \nabla u(\nabla u^*(x)) - x \rVert$, which the paper says "depends linearly on the spatial resolution $h$"; it does not say at which points $x$, nor how it evaluates $\nabla u$ at $\nabla u^*(x)$, which is not a grid node.
+The target is a square, so the boundary condition is a Neumann condition and the results do not depend on $N_Y$.
+Our values next to these are in `bfo2014.md` (Table 4).
 
 | $N_X$ | Max distance | Iterations, forward | Iterations, inverse | CPU (s), forward | CPU (s), inverse |
 |---|---|---|---|---|---|

@@ -862,7 +862,7 @@ $g$ must be positive on all of $\mathbb{R}^d$, not only on the target, because t
 `density_gradient` may give $\nabla g$; without it a solver that needs it takes central differences (`target_density_gradient` in `maesolvers.core`).
 
 A target density is an equation form (ADR 0009): `equation_forms(problem)` returns `{"target_density"}`, and a solver solves the problem only if it, and each part that decides what the problem means (the scheme, the loss), declares the form in its class variable `forms`.
-`TransportICNN` does, through its `HausdorffLoss`; every other preset refuses the problem, its `supports` False and its `solve` raising `UnsupportedProblemError` with the form's name, rather than solving it as if $g = 1$.
+`FDTransport` does, through its scheme `SecondBoundary` and its iteration `Newton`, and `TransportICNN`, through its `HausdorffLoss`; every other preset refuses the problem, its `supports` False and its `solve` raising `UnsupportedProblemError` with the form's name, rather than solving it as if $g = 1$.
 The example is test problem 1 of #97: the unit square onto itself with $g(y) = \exp(\lvert y \rvert^2 / 2)$ and $u = \lvert x \rvert^2 / 2 - \cos(\pi x_1) \cos(\pi x_2) / (5 \pi^2)$, whose gradient maps each side of the square onto itself.
 
 ```python
@@ -870,6 +870,7 @@ import numpy as np
 
 from maesolvers import (
     Box,
+    DeepRitzSplitting,
     FDTransport,
     Problem,
     Transport,
@@ -877,6 +878,7 @@ from maesolvers import (
     UnsupportedProblemError,
 )
 from maesolvers.core import check_mass_balance, equation_forms
+from maesolvers.metrics import gradient_fd
 
 square = Box((0.0, 0.0), (1.0, 1.0))
 
@@ -900,13 +902,20 @@ def f(x):  # det D^2 u g(grad u)
 density_problem = Problem("density", square, f, Transport(square, density=g))
 check_mass_balance(density_problem)  # the integral of f is that of g over the target
 print(equation_forms(density_problem))  # frozenset({'target_density'})
+assert FDTransport().supports(density_problem)
 assert TransportICNN().supports(density_problem)
-assert not FDTransport().supports(density_problem)
+result = FDTransport(n=32).solve(density_problem)
+nodes = result.nodes[result.interior]
+gradient = gradient_fd(result.u, nodes, step=result.info["h"][0])
+print(np.max(np.linalg.norm(gradient - transport_map(nodes), axis=-1)))  # about 0.026
+assert not DeepRitzSplitting().supports(density_problem)
 try:
-    FDTransport().solve(density_problem)
+    DeepRitzSplitting().solve(density_problem)
 except UnsupportedProblemError as error:
     print(error)  # ... its equation has the form target_density, which ...
 ```
+
+`SecondBoundary` puts $g(\nabla u)$ into each term of the operators of Benamou-Froese-Oberman 2014, at the centred differences of the paper, and Newton's Poisson start reads $f / g$ at the start map (`docs/methods/bfo2014.md`).
 
 `HausdorffLoss` puts $g(\nabla u)$ into its residual, $\det D^2 u - f / g(\nabla u)$, the equation of Caboussat-Peruso 2025.
 `g` is a numpy function, so the loss evaluates it through its linearisation at the detached current $\nabla u$, $g(p_0) + \nabla g(p_0) \cdot (p - p_0)$ (`functional.linearised`), rebuilt at every evaluation of the loss: its value and its first derivative in the network's parameters are those of $g(\nabla u)$, which is all the optimizers use.
