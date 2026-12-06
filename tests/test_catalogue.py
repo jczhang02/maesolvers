@@ -33,6 +33,7 @@ from maesolvers.core import (
     Disk,
     DiskUnionSquare,
     Ellipse,
+    Ellipsoid,
     Result,
     Transport,
     UnsupportedProblemError,
@@ -67,6 +68,9 @@ def test_catalogue_is_keyed_by_t_id():
         "T23",
         "T24",
         "T25",
+        "T26",
+        "T26b",
+        "T27",
         "T28",
         "T32",
         "T33",
@@ -264,6 +268,26 @@ HAND_VALUES = [
     ("T24", (0.5, 0.5), 0.1, 100.0),
     ("T24", (0.5, 0.8), np.sqrt(0.1), 1.0),
     ("T24", (0.0, 0.0), np.sqrt(0.51), 0.01 / 0.51**2),
+    # T26, u = 20 exp(x1^6/6 + x2), f = 2000 x1^4 exp(x1^6/3 + 2 x2): f
+    # vanishes on x1 = 0; at (1, 1/2) the exponents are 2/3 and 4/3.
+    ("T26", (0.0, 0.0), 20.0, 0.0),
+    ("T26", (0.0, 1.0), 20.0 * np.e, 0.0),
+    ("T26", (1.0, 0.5), 20.0 * np.exp(2.0 / 3.0), 2000.0 * np.exp(4.0 / 3.0)),
+    # T26b, the same on the unit disk: at (-1, 0) the exponents are 1/6 and 1/3.
+    ("T26b", (-1.0, 0.0), 20.0 * np.exp(1.0 / 6.0), 2000.0 * np.exp(1.0 / 3.0)),
+    ("T26b", (0.0, -1.0), 20.0 / np.e, 0.0),
+    # T27, u = exp(phi), f = exp(3 phi) (x^10 + 5 x^4 (1 + y^2 + z^2)): at the
+    # origin u = 1 and f = 0; at (1, 0, 0), phi = 1/6 and f = 6 e^(1/2); at
+    # (0, 1/2, 0), phi = 1/8 and f = 0; at (1/2, 1/4, 1/4), phi = 1/384 + 1/16.
+    ("T27", (0.0, 0.0, 0.0), 1.0, 0.0),
+    ("T27", (1.0, 0.0, 0.0), np.exp(1.0 / 6.0), 6.0 * np.exp(0.5)),
+    ("T27", (0.0, 0.5, 0.0), np.exp(0.125), 0.0),
+    (
+        "T27",
+        (0.5, 0.25, 0.25),
+        np.exp(1.0 / 384.0 + 1.0 / 16.0),
+        np.exp(3.0 / 384.0 + 3.0 / 16.0) * (2.0**-10 + 5.0 / 16.0 * 1.125),
+    ),
     # |x| = 1: u = 1/3, f = 1/16; at (1, 1, 1), |x|^2 = 3: u = 3^(3/4) / 3,
     # f = 3^(-3/4) / 16.
     ("T28", (0.48, 0.6, 0.64), 1.0 / 3.0, 1.0 / 16.0),
@@ -432,8 +456,17 @@ def _smooth_interior_points(problem, rng, count=300, margin=0.05):
 def test_exact_solution_satisfies_the_equation(name):
     problem = CATALOGUE[name]
     p = _smooth_interior_points(problem, np.random.default_rng(0))
+    # The stencil's rounding error, about |u| eps / h^2 in each second
+    # difference, enters the determinant times the Hessian: it grows with |u|^2,
+    # which matters where f is small and u is not (T26 near x1 = 0, u ~ 60).
+    exact = problem.exact
+    assert exact is not None
+    scale = max(1.0, float(np.max(np.abs(exact(p)))))
     assert np.allclose(
-        _hessian_det(problem.exact, p), f_of_x(problem)(p), rtol=1e-4, atol=1e-6
+        _hessian_det(problem.exact, p),
+        f_of_x(problem)(p),
+        rtol=1e-4,
+        atol=1e-6 * scale**2,
     )
 
 
@@ -454,6 +487,10 @@ def _boundary_points(domain, rng, count=400):
         return np.asarray(domain.center) + domain.radius * np.stack(
             [np.cos(t), np.sin(t)], axis=-1
         )
+    if isinstance(domain, Ellipsoid):
+        direction = rng.standard_normal((count, 3))
+        direction /= np.linalg.norm(direction, axis=-1, keepdims=True)
+        return np.asarray(domain.center) + np.asarray(domain.semi_axes) * direction
     if isinstance(domain, DiskUnionSquare):
         s = rng.uniform(0.0, 1.0, count)[:, None]
         t = rng.uniform(np.pi / 2, 2.0 * np.pi, count)

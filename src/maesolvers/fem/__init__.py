@@ -19,10 +19,13 @@ under Newton (:mod:`maesolvers.fem.two_scale`);
 :mod:`maesolvers.fem.dean_glowinski`, the mixed P1 approximation of
 Dean-Glowinski 2006 (:class:`MixedP1`) with its two iterations,
 :class:`AugmentedLagrangian` and :class:`LeastSquaresSplitting`, and their
-presets :class:`FEAugmentedLagrangian` and :class:`FELeastSquares`; and
+presets :class:`FEAugmentedLagrangian` and :class:`FELeastSquares`;
 :class:`FEVanishingMoment`, the vanishing moment method of Feng-Neilan 2011,
 the scheme :class:`ArgyrisMoment` under the iteration
-:class:`MomentContinuation` (:mod:`maesolvers.fem.moment`).
+:class:`MomentContinuation` (:mod:`maesolvers.fem.moment`); and the C0
+interior penalty method of Brenner-Gudi-Neilan-Sung 2011
+(:mod:`maesolvers.fem.c0ip`): the scheme :class:`C0IP`, the iteration
+:class:`MomentNewton` and the preset :class:`FEC0IP`.
 
 Importing this package needs no scikit-fem: scikit-fem, in the ``fem`` extra,
 is imported when one of the infrastructure's names is first used, or when a
@@ -35,6 +38,7 @@ from __future__ import annotations
 import importlib
 from typing import TYPE_CHECKING, Any
 
+from maesolvers.fem.c0ip import C0IP, FEC0IP, MomentNewton
 from maesolvers.fem.dean_glowinski import (
     AugmentedLagrangian,
     FEAugmentedLagrangian,
@@ -51,6 +55,8 @@ if TYPE_CHECKING:
     from maesolvers.fem.meshes import box_mesh, disk_mesh, domain_mesh, lagrange_basis
 
 __all__ = [
+    "C0IP",
+    "FEC0IP",
     "ArgyrisMoment",
     "AugmentedLagrangian",
     "FEAugmentedLagrangian",
@@ -60,6 +66,7 @@ __all__ = [
     "LeastSquaresSplitting",
     "MixedP1",
     "MomentContinuation",
+    "MomentNewton",
     "TwoScale",
     "argyris_basis",
     "argyris_solution",

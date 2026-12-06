@@ -55,6 +55,7 @@ GRIDS: dict[tuple[str, str], int] = {
     ("FEVanishingMoment", "T1"): 111,
     ("FEVanishingMoment", "T2"): 111,
     ("FEVanishingMoment", "T20"): 111,
+    ("FEC0IP", "T9"): 16,
 }
 """The classical pairs that run on another grid than :data:`N`: ``FDMonotone`` on
 T9, the 19-point scheme, at the largest N of the 3D paper table (31 cells,
@@ -65,7 +66,11 @@ paper's tables for its configuration, 1/16 in 2D (Table 2) and 1/2 in 3D
 ``FEVanishingMoment`` at the paper's finest mesh, ``h = 0.009`` (111 cells,
 112 thousand Argyris unknowns, each of its Newton steps a sparse LU
 factorisation of half a minute or more on one thread; 361 cells are 1.2
-million unknowns)."""
+million unknowns); and ``FEC0IP`` on T9 at ``1/h = 16`` of Brenner-Neilan 2012,
+Table 1 (35,937 unknowns with quadratic elements; 361 cells would be 377
+million): at the table's largest, 20 cells, one Newton step took 684 s on
+a100server, and from 8 cells on the second stage of the schedule does not
+converge, so a run takes 85 steps, about 16 hours (benchmarks/c0ip.md)."""
 ACCELERATORS: dict[str, str] = {"CPINN": "gpu"}
 """The presets that train on another accelerator than their default, the CPU:
 ``CPINN`` on a GPU. A step takes its network's Hessian at 10000 points, and its

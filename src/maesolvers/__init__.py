@@ -30,6 +30,8 @@ from maesolvers.catalogue import (
     T23,
     T24,
     T25,
+    T26,
+    T27,
     T28,
     T32,
     T33,
@@ -43,6 +45,7 @@ from maesolvers.catalogue import (
     T3b,
     T3c,
     T20c,
+    T26b,
     T34b,
 )
 from maesolvers.classical import (
@@ -89,6 +92,7 @@ from maesolvers.core import (
     Disk,
     DiskUnionSquare,
     Ellipse,
+    Ellipsoid,
     IterativeSolver,
     Problem,
     Result,
@@ -99,6 +103,8 @@ from maesolvers.core import (
     UnsupportedProblemError,
 )
 from maesolvers.fem import (
+    C0IP,
+    FEC0IP,
     ArgyrisMoment,
     AugmentedLagrangian,
     FEAugmentedLagrangian,
@@ -108,6 +114,7 @@ from maesolvers.fem import (
     LeastSquaresSplitting,
     MixedP1,
     MomentContinuation,
+    MomentNewton,
     TwoScale,
 )
 from maesolvers.fem.splines import (
@@ -151,9 +158,11 @@ from maesolvers.registry import SOLVERS
 
 __all__ = [
     "BFGS",
+    "C0IP",
     "CATALOGUE",
     "CPINN",
     "FDMALBR",
+    "FEC0IP",
     "ICNN",
     "LBFGS",
     "MALBR",
@@ -178,6 +187,8 @@ __all__ = [
     "T23",
     "T24",
     "T25",
+    "T26",
+    "T27",
     "T28",
     "T32",
     "T33",
@@ -202,6 +213,7 @@ __all__ = [
     "Disk",
     "DiskUnionSquare",
     "Ellipse",
+    "Ellipsoid",
     "FDFiltered",
     "FDHybrid",
     "FDMixed",
@@ -228,6 +240,7 @@ __all__ = [
     "MixedHJB",
     "MixedP1",
     "MomentContinuation",
+    "MomentNewton",
     "MongeAmpereProjection",
     "Monotone17",
     "Multigrid",
@@ -264,6 +277,7 @@ __all__ = [
     "T3b",
     "T3c",
     "T20c",
+    "T26b",
     "T34b",
     "Trace",
     "TransfiniteDirichlet",

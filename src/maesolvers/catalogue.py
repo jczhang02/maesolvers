@@ -36,6 +36,7 @@ from maesolvers.core.domains import (
     DiskUnionSquare,
     Domain,
     Ellipse,
+    Ellipsoid,
     Field,
 )
 from maesolvers.core.problem import Problem
@@ -60,6 +61,8 @@ __all__ = [
     "T23",
     "T24",
     "T25",
+    "T26",
+    "T27",
     "T28",
     "T32",
     "T33",
@@ -73,6 +76,7 @@ __all__ = [
     "T3b",
     "T3c",
     "T20c",
+    "T26b",
     "T34b",
 ]
 
@@ -379,6 +383,38 @@ def _t25_exact(x: np.ndarray) -> np.ndarray:
 
 def _t25_f(x: np.ndarray) -> np.ndarray:
     return 24.0 * x[..., 0] ** 2
+
+
+# T26, T26b: u = 20 exp(x^6/6 + y), so with phi = x^6/6 + y, D^2 u =
+# u (grad phi grad phi^T + D^2 phi), grad phi = (x^5, 1), D^2 phi = diag(5 x^4, 0),
+# and det D^2 u = u^2 5 x^4 = 2000 x^4 exp(x^6/3 + 2 y), which vanishes on x = 0.
+
+
+def _t26_exact(x: np.ndarray) -> np.ndarray:
+    return 20.0 * np.exp(x[..., 0] ** 6 / 6.0 + x[..., 1])
+
+
+def _t26_f(x: np.ndarray) -> np.ndarray:
+    return 2000.0 * x[..., 0] ** 4 * np.exp(x[..., 0] ** 6 / 3.0 + 2.0 * x[..., 1])
+
+
+# T27: u = exp(phi), phi = x^6/6 + (y^2 + z^2)/2 on the ellipsoid
+# x^2 + 4 y^2 + 4 z^2 < 1. With D = D^2 phi = diag(5 x^4, 1, 1) and
+# v = grad phi = (x^5, y, z), det D^2 u = exp(3 phi) det(D + v v^T)
+# = exp(3 phi) (det D + v^T adj(D) v) = exp(3 phi) (x^10 + 5 x^4 (1 + y^2 + z^2)).
+
+
+def _t27_phi(x: np.ndarray) -> np.ndarray:
+    return x[..., 0] ** 6 / 6.0 + 0.5 * (x[..., 1] ** 2 + x[..., 2] ** 2)
+
+
+def _t27_exact(x: np.ndarray) -> np.ndarray:
+    return np.exp(_t27_phi(x))
+
+
+def _t27_f(x: np.ndarray) -> np.ndarray:
+    x1, rest = x[..., 0], x[..., 1] ** 2 + x[..., 2] ** 2
+    return np.exp(3.0 * _t27_phi(x)) * (x1**10 + 5.0 * x1**4 * (1.0 + rest))
 
 
 # T28: T3 in 3D, f = |x|^(-3/2) / 16 blows up at the corner 0 but is integrable.
@@ -696,6 +732,42 @@ T25 = _dirichlet(
     "shared test-set specification does not define it yet.",
 )
 
+T26 = _dirichlet(
+    "T26",
+    _unit_box(2),
+    _t26_f,
+    _t26_exact,
+    "u = 20 exp(x1^6/6 + x2) on (0, 1)^2, f = 2000 x1^4 exp(x1^6/3 + 2 x2), "
+    "smooth, with f = 0 and u_x1x1 = 0 on the side x1 = 0 "
+    "(Brenner-Gudi-Neilan-Sung 2011, Example 1, Table 1). From the survey, "
+    "which prints exp(x1^6/6 + x2^2); the paper's exponent, which this "
+    "follows, is x1^6/6 + x2. The shared test-set specification does not "
+    "define it yet.",
+)
+
+T26b = _dirichlet(
+    "T26b",
+    Disk((0.0, 0.0), 1.0),
+    _t26_f,
+    _t26_exact,
+    "T26's u = 20 exp(x1^6/6 + x2) on the unit disk, where f = 0 on the "
+    "diameter x1 = 0 (Brenner-Gudi-Neilan-Sung 2011, Example 2, Table 2). "
+    "From the survey, with the paper's exponent as for T26; the shared "
+    "test-set specification does not define it yet.",
+)
+
+T27 = _dirichlet(
+    "T27",
+    Ellipsoid((0.0, 0.0, 0.0), (1.0, 0.5, 0.5)),
+    _t27_f,
+    _t27_exact,
+    "u = exp(x^6/6 + (y^2 + z^2)/2) on the ellipsoid x^2 + 4 y^2 + 4 z^2 < 1, "
+    "f = exp(x^6/2 + 3 (y^2 + z^2)/2) (x^10 + 5 x^4 (1 + y^2 + z^2)), which "
+    "vanishes on the plane x = 0 (Brenner-Neilan 2012, Example 2, Table 4). "
+    "From the survey; the shared test-set specification does not define it "
+    "yet.",
+)
+
 T28 = _dirichlet(
     "T28",
     _unit_box(3),
@@ -822,6 +894,9 @@ CATALOGUE: Mapping[str, Problem] = MappingProxyType(
             T23,
             T24,
             T25,
+            T26,
+            T26b,
+            T27,
             T28,
             T32,
             T33,

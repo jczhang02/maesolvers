@@ -335,6 +335,62 @@ class Ellipse:
 
 
 @dataclass(frozen=True)
+class Ellipsoid:
+    """Axis-aligned ellipsoid in space.
+
+    The set ``sum_i ((x_i - c_i) / a_i)^2 <= 1`` in 3D; :class:`Ellipse` is
+    the plane's. It has the four members of :class:`Domain` and no further
+    capability.
+
+    Parameters
+    ----------
+    center
+        Center ``(c1, c2, c3)``.
+    semi_axes
+        Semi-axes ``(a1, a2, a3)`` along the coordinate axes, all positive.
+    """
+
+    center: tuple[float, float, float]
+    semi_axes: tuple[float, float, float]
+
+    def __post_init__(self) -> None:
+        center = floats("Ellipsoid.center", self.center)
+        axes = floats("Ellipsoid.semi_axes", self.semi_axes)
+        if len(center) != 3 or len(axes) != 3:
+            raise ValueError(
+                "Ellipsoid is 3D: center and semi_axes need length 3, got "
+                f"{center}, {axes}"
+            )
+        if min(axes) <= 0.0:
+            raise ValueError(f"Ellipsoid needs positive semi-axes, got {axes}")
+        object.__setattr__(self, "center", center)
+        object.__setattr__(self, "semi_axes", axes)
+
+    @property
+    def dim(self) -> int:
+        """Space dimension, always 3."""
+        return 3
+
+    @property
+    def bbox(self) -> Box:
+        """The box ``center -/+ semi_axes``."""
+        c, a = np.asarray(self.center), np.asarray(self.semi_axes)
+        return Box(tuple(c - a), tuple(c + a))
+
+    def _level(self, x: np.ndarray) -> np.ndarray:
+        x = points(x, 3)
+        return np.sum(((x - self.center) / np.asarray(self.semi_axes)) ** 2, axis=-1)
+
+    def contains(self, x: np.ndarray) -> np.ndarray:
+        """Whether each point lies in the closed ellipsoid."""
+        return self._level(x) <= 1.0
+
+    def interior(self, x: np.ndarray) -> np.ndarray:
+        """Whether each point lies in the open ellipsoid."""
+        return self._level(x) < 1.0
+
+
+@dataclass(frozen=True)
 class Disk:
     """Disk in the plane.
 

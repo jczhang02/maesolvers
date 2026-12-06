@@ -1,0 +1,295 @@
+# C0 interior penalty method: published versus ours
+
+Papers: Brenner, Gudi, Neilan, Sung, Math. Comp. 80 (2011), Tables 1 to 3 in 2D, and Brenner, Neilan, ESAIM: M2AN 46 (2012), Tables 1 to 5 in 3D; `sources.md`, sections 17 and 18, transcribes them with their conventions, checked against the page images.
+Both solve the $C^0$ interior penalty equations with Lagrange elements of degree $k$ in COMSOL, by Newton's method through the vanishing moment continuation from $u = \lvert x \rvert^2$, with $\sigma = 100$ in 2D and $150$ in 3D; they print $h$ but not the mesh, except for the cell counts of the 3D Table 2.
+
+Ours: `FEC0IP(n=n, degree=k)`, the preset `MomentNewton(scheme=C0IP(n=n, degree=k))` with the papers' penalty and schedule (its defaults), on the structured mesh of `domain_mesh`: $n = 1/h$ cells per side of the unit square or cube (ADR 0001), each split into $2$ triangles or $6$ tetrahedra, and on the unit disk rings $2/n$ apart, $n = 2/h$, a polygon inscribed in the circle; the method is in [`docs/methods/c0ip.md`](../docs/methods/c0ip.md).
+It deviates from the papers in one setting, the first iterate: the Poisson start $\Delta u = d f^{1/d}$, $u = g$ on the boundary, for the papers' $\lvert x \rvert^2$ (Finding 1); every row below uses it unless it says otherwise.
+A stage stops when the relative Newton step is at most $10^{-10}$ or after $20$ steps; float64; SciPy's SuperLU in COLAMD order (Finding 6).
+Errors: $\lVert u - u_h \rVert_{L^2}$, $\lvert u - u_h \rvert_{H^1}$ and the broken $H^2$ seminorm by quadrature on the cells, of order $2k + 8$ in 2D and $9$, scikit-fem's highest, on tetrahedra; the $H^2$ column is the 2D paper's (each multi-index once) in 2D and the 3D paper's Frobenius norm in 3D (`sources.md`), and `h2_low` in the CSV repeats the 2D one at the scheme's own order $2k + 2$.
+A row that did not converge keeps the errors of its last iterate.
+
+Raw data: `c0ip.csv`, written by `run_c0ip.py` on a100server (`just remote-bg <name> env OMP_NUM_THREADS=2 python benchmarks/run_c0ip.py --table <table> ... --out <data dir>`, the machine shared with other runs), at commit b0bf668 of this branch, clean checkout (the rows of T9 with `start` `exact` at 26a5947, which changes no file under `src/` since b0bf668), one session `maesolvers-c0ip-<name>` and one log `c0ip-<name>.log` in the logs dir, `/jczhang02/maesolvers-data/logs/`, per table or part of one, so that the larger meshes run in parallel.
+Every row is one MLflow run in `maesolvers-c0ip-<problem>` (T26, T26b, T3, T9, T28, T1, T23), named `<table>-k=<k>-n=<n>`, with `-sigma=` and `-start=` for the diagnostic rows, tagged with its commit and a clean checkout.
+`run_c0ip.py` opens a row's MLflow run when its solve ends, and tags the server checkout's commit at that time: the runs of T9 at $h = 1/12$ and of T28 at $h = 1/16$ and $1/20$, which ended after later pushes, are tagged 025db41 and 26a5947, though they ran the code of b0bf668; no commit from b0bf668 to 26a5947 changes `src/`.
+The branch then merged main (e2a3c6c), which changes `src/` around `C0IP` (the right-hand side $F(x, u, \nabla u)$ of #100, read through `f_of_x`) but not its computation; the rows were not rerun after it, and the test suite and the mutants of the PR pass at e2a3c6c.
+`start` in the CSV is `poisson` (ours), `quadratic` (the papers'), `exact` (Newton at $\varepsilon = 0$ alone from the interpolant of the exact solution, a diagnostic) or `interpolant` (no solve: the interpolant of the exact solution on the same mesh, measured in the same norms).
+
+The levels follow ADR 0002: order of magnitude needs the ratio ours / published in $[1/2, 2]$ at every printed $h$ and the convergence orders within $0.2$; an order is the least-squares slope of $\log \text{error}$ against $\log h$ over the printed $h$ we ran.
+
+## Summary
+
+| Paper, table | Problem | Level |
+|---|---|---|
+| 2D, Table 3 | T3, $u = (2 \sqrt 2 / 3) \lvert x \rvert^{3/2}$ | order of magnitude in $L^2$ and $H^2$; mismatch in $H^1$, by the ratio $2.14$ at $h = 1/128$ |
+| 2D, Table 1 | T26, $u = 20 \exp(x_1^6 / 6 + x_2)$ | mismatch: Newton's method does not converge (Finding 2) |
+| 2D, Table 2 | T26b, the same on the disk | mismatch: Newton's method does not converge (Finding 2) |
+| 3D, Tables 1 and 2 | T9, $u = \exp(\lvert x \rvert^2 / 2)$ | mismatch: Newton's method does not converge from $h = 1/8$ (Finding 1) |
+| 3D, Table 5 | T28, $u = \lvert x \rvert^{3/2} / 3$ | order of magnitude in $D^2$; mismatch in $L^2$ and $H^1$, by ratios up to $3.88$ and $2.70$ that the mesh explains (Finding 3) |
+| 3D, Tables 3 and 4 | T27 and the wide-stencil scheme | not compared |
+
+Where Newton's method converges, on T3, T28 and on T26 from the interpolant of the exact solution, our discrete solution is the papers' up to the mesh: at the same $h$ our structured meshes have fewer cells than the papers' unstructured ones, and the interpolant of the exact solution already has errors of the size of ours (Finding 3).
+The exception is the $L^2$ order on T26 at $k = 2$ and $\sigma = 1000$: over the rows that converge, $h = 1/16$ to $1/64$, it is $2.11$ against the published $2.93$ and the interpolant's $2.99$ (Finding 2).
+Where Newton's method does not converge, the scheme still has a discrete solution next to the exact one on T26: started from the interpolant of the exact solution, Newton's method at $\varepsilon = 0$ converges there for $k = 3$ and $4$, and for $k = 2$ with $\sigma = 1000$, though not for $k = 2$ at the papers' $\sigma = 100$ (Finding 2); on T9 the stage at $\varepsilon = 10^{-3}$ diverges from $h = 1/8$, and from the interpolant of the exact solution Newton's method at $\varepsilon = 0$ does not converge even at $h = 1/4$, where the continuation does.
+The papers' first iterate, the interpolant of $\lvert x \rvert^2$, converges at most on the coarsest mesh of a table; the preset's Poisson start converges on T1, T3 and T28 at every $h$ run (Finding 1).
+
+## 2D Table 3: T3, $u = (2 \sqrt 2 / 3) \lvert x \rvert^{3/2}$, $k = 2$
+
+Level: order of magnitude in the $L^2$ and $H^2$ columns; mismatch in the $H^1$ column, by its ratio at $h = 1/128$ alone.
+
+| $h$ | $n$ | steps | $L^2$, ours | published | ratio | $H^1$, ours | published | ratio | $H^2$, ours | published | ratio |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| $1/8$ | $8$ | 4, 5, 4, 3 | $5.85 \times 10^{-5}$ | $2.96 \times 10^{-5}$ | $1.98$ | $3.92 \times 10^{-3}$ | $2.61 \times 10^{-3}$ | $1.50$ | $0.318$ | $0.252$ | $1.26$ |
+| $1/16$ | $16$ | 4, 5, 4, 3 | $1.02 \times 10^{-5}$ | $6.33 \times 10^{-6}$ | $1.61$ | $1.42 \times 10^{-3}$ | $9.46 \times 10^{-4}$ | $1.50$ | $0.227$ | $0.179$ | $1.27$ |
+| $1/32$ | $32$ | 4, 5, 4, 3 | $1.92 \times 10^{-6}$ | $1.48 \times 10^{-6}$ | $1.30$ | $5.24 \times 10^{-4}$ | $3.44 \times 10^{-4}$ | $1.52$ | $0.162$ | $0.127$ | $1.28$ |
+| $1/64$ | $64$ | 13, 5, 4, 4 | $4.40 \times 10^{-7}$ | $3.73 \times 10^{-7}$ | $1.18$ | $2.07 \times 10^{-4}$ | $1.26 \times 10^{-4}$ | $1.64$ | $0.116$ | $0.0903$ | $1.29$ |
+| $1/128$ | $128$ | 20, 5, 4, 4 | $1.24 \times 10^{-7}$ | $9.74 \times 10^{-8}$ | $1.27$ | $9.97 \times 10^{-5}$ | $4.66 \times 10^{-5}$ | $2.14$ | $0.0858$ | $0.0641$ | $1.34$ |
+
+$L^2$: ratio $1.18$ to $1.98$, orders $2.23$ ours and $2.06$ published.
+$H^1$: ratio $1.50$ to $2.14$, orders $1.34$ and $1.45$.
+$H^2$: ratio $1.26$ to $1.34$, orders $0.47$ and $0.49$.
+Up to $h = 1/32$ our $H^1$ and $H^2$ errors are those of the interpolant of the exact solution on our mesh within $3$%, and our $L^2$ error is $0.73$ to $0.78$ times the interpolant's, so there the gap to the paper is the mesh's (Finding 3).
+At $h = 1/64$ and $1/128$ our $L^2$ and $H^1$ errors grow to $1.01$ and $1.13$, then $1.60$ and $1.54$ times the interpolant's, while the $H^2$ error stays within $6$% of it; that growth takes the $H^1$ ratio to the paper past $2$.
+Newton's method from the interpolant (rows `exact`, $h = 1/64$ and $1/128$) reaches the same discrete solution to every digit the CSV keeps, so the gap is the scheme's on our mesh, not the path to it.
+At $h = 1/64$ and $1/128$ the first stage runs $13$ and $20$ steps and stops at the cap at $h = 1/128$; the later stages converge, and so does the run, since only the last stage, at $\varepsilon = 0$, decides it (Finding 7).
+`h2_low`, the $H^2$ error at the scheme's own quadrature order, is $4.8$ to $5.4$% below `h2` here, where $f$ and $D^2 u$ are singular at the corner $(0, 0)$.
+
+## 2D Table 1: T26, $u = 20 \exp(x_1^6 / 6 + x_2)$ on $(0, 1)^2$
+
+Level: mismatch.
+Newton's method converges from the Poisson start at no degree and no $h$ run, nor from the papers' start (Finding 1); every stage runs to the cap, and the last iterate is far from the solution (Finding 2).
+The finer meshes of the table were not run, since no coarser one converged.
+
+| $k$ | $h$ | $n$ | steps | $L^2$, ours | published |
+|---|---|---|---|---|---|
+| $2$ | $1/8$ | $8$ | 20, 20, 20, 20 (not converged) | $4.42$ | $3.06 \times 10^{-3}$ |
+| $2$ | $1/16$ | $16$ | 20, 20, 20, 20 (not converged) | $29.7$ | $1.62 \times 10^{-3}$ |
+| $2$ | $1/32$ | $32$ | 20, 20, 20, 20 (not converged) | $3.16$ | $1.96 \times 10^{-4}$ |
+| $2$ | $1/64$ | $64$ | 20, 20, 20, 20 (not converged) | $6.97$ | $2.79 \times 10^{-5}$ |
+| $3$ | $1/8$ | $8$ | 20, 20, 20, 20 (not converged) | $3.7$ | $1.47 \times 10^{-4}$ |
+| $3$ | $1/16$ | $16$ | 20, 20, 20, 20 (not converged) | $142$ | $5.62 \times 10^{-5}$ |
+| $3$ | $1/32$ | $32$ | 20, 20, 20, 20 (not converged) | $3.34$ | $3.89 \times 10^{-6}$ |
+| $4$ | $1/8$ | $8$ | 20, 20, 20, 20 (not converged) | $2.14$ | $5.21 \times 10^{-6}$ |
+| $4$ | $1/16$ | $16$ | 20, 20, 20, 20 (not converged) | $2.9$ | $1.68 \times 10^{-6}$ |
+
+Errors in the $H^1$ and $H^2$ seminorms are in `c0ip.csv`; they are as far off.
+
+## 2D Table 2: T26b, the same $u$ on the unit disk
+
+Level: mismatch, as for T26 (Finding 2); $n = 2/h$, since the disk's bounding box has side $2$.
+Our boundary is the inscribed polygon, the paper's is curved (Finding 5).
+
+| $k$ | $h$ | $n$ | steps | $L^2$, ours | published |
+|---|---|---|---|---|---|
+| $2$ | $1/8$ | $16$ | 20, 20, 20, 20 (not converged) | $11.9$ | $3.30 \times 10^{-3}$ |
+| $2$ | $1/16$ | $32$ | 20, 20, 20, 20 (not converged) | $2.22 \times 10^{3}$ | $1.03 \times 10^{-3}$ |
+| $2$ | $1/32$ | $64$ | 20, 20, 20, 20 (not converged) | $62.8$ | $1.66 \times 10^{-4}$ |
+| $3$ | $1/8$ | $16$ | 20, 20, 20, 20 (not converged) | $15.5$ | $9.40 \times 10^{-4}$ |
+| $3$ | $1/16$ | $32$ | 20, 20, 20, 20 (not converged) | $12.6$ | $7.85 \times 10^{-5}$ |
+
+## 3D Table 1 and Table 2: T9, $u = \exp(\lvert x \rvert^2 / 2)$ on $(0, 1)^3$
+
+Level: mismatch.
+Newton's method converges at $h = 1/4$ only; at $h = 1/8$ and $1/12$ the first stage converges and the second, $\varepsilon = 10^{-3}$, does not, nor does any after it, and the last iterate is far from the solution (Finding 1).
+The finer meshes of the table, $h = 1/16$ and $1/20$, were not run, since no finer one than $1/4$ converged; at $h = 1/20$ one Newton step took $684$ s (`c0ip-time-t9-n20.log`, script `c0ip-time-t9-n20.py`, in the logs dir), so the $85$ steps of a run that does not converge would take about $16$ hours.
+The comparison table runs `FEC0IP` on T9 at $n = 16$ (`comparison.csv`, at 025db41): $85$ steps in $8425$ s, `converged` False, with a max error of $12.8$ at the nodes and a non-convex Hessian at $98$% of them.
+$D^2$ is the Frobenius norm of the broken Hessian error, the 3D paper's.
+
+| $h$ | $n$ | steps | $L^2$, ours | published | ratio | $H^1$, ours | published | ratio | $D^2$, ours | published | ratio |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| $1/4$ | $4$ | 5, 7, 7, 4, 3 | $2.41 \times 10^{-3}$ | $3.60 \times 10^{-4}$ | $6.69$ | $0.063$ | $0.0132$ | $4.77$ | $1.18$ | $0.456$ | $2.58$ |
+| $1/8$ | $8$ | 5, 20, 20, 20, 20 (not converged) | $0.358$ | $4.05 \times 10^{-5}$ | $8832.73$ | $10.2$ | $3.23 \times 10^{-3}$ | $3164.73$ | $302$ | $0.224$ | $1346.02$ |
+| $1/12$ | $12$ | 5, 20, 20, 20, 20 (not converged) | $0.46$ | $1.06 \times 10^{-5}$ | $43410.39$ | $15.2$ | $1.29 \times 10^{-3}$ | $11764.29$ | $687$ | $0.143$ | $4800.80$ |
+
+At $h = 1/4$, where it converges, the errors are $1.42$, $1.30$ and $1.11$ times those of the interpolant of the exact solution on the same mesh, which are already $4.7$, $3.7$ and $2.3$ times the published ones (Finding 3).
+Started from that interpolant, Newton's method at $\varepsilon = 0$ alone (rows `exact`, as in Finding 2) does not converge at $h = 1/4$, $1/8$ or $1/12$: its $20$ steps end with $L^2$ errors of $0.23$, $0.59$ and $1.23$, as at $k = 2$ on T26 and T26b at $\sigma = 100$, while at $h = 1/4$ the continuation from the Poisson start converges.
+
+Table 2 of the 3D paper prints, for the same runs, the mesh, the unknowns, an $L^\infty$ error and the CPU time; ours, with the setup and the solve in seconds of wall time on the shared server:
+
+| $h$ | cells, ours | published | unknowns, ours | published | $L^\infty$, ours | published | ratio | time (s), ours |
+|---|---|---|---|---|---|---|---|---|
+| $1/4$ | $384$ | $943$ | $729$ | $1{,}581$ | $0.054$ | $9.12 \times 10^{-3}$ | $5.92$ | $5$ |
+| $1/8$ | $3{,}072$ | $8{,}434$ | $4{,}913$ | $12{,}611$ | $2.08$ | $2.29 \times 10^{-3}$ | $906.16$ | $185$ |
+| $1/12$ | $10{,}368$ | $29{,}761$ | $15{,}625$ | $42{,}798$ | $3.35$ | $4.49 \times 10^{-4}$ | $7465.29$ | $1715$ |
+
+Our meshes have $0.35$ to $0.41$ times the paper's cells at the same $h$.
+$L^\infty$ is the largest $\lvert u - u_h \rvert$ at the quadrature points and the nodes; at $h = 1/4$ ours is $5.9$ times the published one and $3.4$ times the interpolant's, so the mesh explains a part of this gap only.
+The times are not compared (Not compared); at $h = 1/8$ and $1/12$ ours count $85$ Newton steps that do not converge.
+
+## 3D Table 5: T28, $u = \lvert x \rvert^{3/2} / 3$ on $(0, 1)^3$
+
+Level: order of magnitude in the $D^2$ column; mismatch in the $L^2$ and $H^1$ columns, explained by the mesh.
+
+| $h$ | $n$ | steps | $L^2$, ours | published | ratio | $H^1$, ours | published | ratio | $D^2$, ours | published | ratio |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| $1/2$ | $2$ | 4, 4, 4, 3, 3 | $6.71 \times 10^{-4}$ | $1.73 \times 10^{-4}$ | $3.88$ | $9.57 \times 10^{-3}$ | $3.55 \times 10^{-3}$ | $2.70$ | $0.156$ | $0.0882$ | $1.77$ |
+| $1/4$ | $4$ | 4, 5, 4, 4, 3 | $1.10 \times 10^{-4}$ | $4.68 \times 10^{-5}$ | $2.35$ | $3.02 \times 10^{-3}$ | $1.59 \times 10^{-3}$ | $1.90$ | $0.0952$ | $0.0601$ | $1.58$ |
+| $1/8$ | $8$ | 4, 5, 4, 4, 3 | $1.57 \times 10^{-5}$ | $5.66 \times 10^{-6}$ | $2.78$ | $8.78 \times 10^{-4}$ | $3.80 \times 10^{-4}$ | $2.31$ | $0.0545$ | $0.0304$ | $1.79$ |
+| $1/12$ | $12$ | 4, 5, 4, 4, 3 | $5.07 \times 10^{-6}$ | $2.32 \times 10^{-6}$ | $2.18$ | $4.18 \times 10^{-4}$ | $1.84 \times 10^{-4}$ | $2.27$ | $0.0388$ | $0.0221$ | $1.75$ |
+| $1/16$ | $16$ | 4, 5, 5, 4, 3 | $2.32 \times 10^{-6}$ | $1.15 \times 10^{-6}$ | $2.02$ | $2.46 \times 10^{-4}$ | $1.04 \times 10^{-4}$ | $2.36$ | $0.0303$ | $0.0167$ | $1.81$ |
+| $1/20$ | $20$ | 4, 5, 5, 4, 3 | $1.29 \times 10^{-6}$ | $7.12 \times 10^{-7}$ | $1.81$ | $1.62 \times 10^{-4}$ | $6.63 \times 10^{-5}$ | $2.45$ | $0.025$ | $0.0132$ | $1.89$ |
+
+$L^2$: ratio $1.81$ to $3.88$, orders $2.73$ ours and $2.46$ published.
+$H^1$: ratio $1.90$ to $2.70$, orders $1.78$ and $1.77$.
+$D^2$: ratio $1.58$ to $1.89$, orders $0.80$ and $0.84$.
+Newton's method converges at every $h$ of the table, in $18$ to $21$ steps over the five stages.
+At every $h$ our errors are those of the interpolant of the exact solution on our mesh: $0.86$ to $1.06$ times its $L^2$ error, $0.985$ to $0.994$ times its $H^1$ error and $0.988$ to $0.999$ times its $D^2$ error (Finding 3), so the ratios to the paper measure our mesh against the paper's, not the scheme.
+At $h = 1/20$ the run took $8807$ s to solve, on $68{,}921$ unknowns.
+
+## Not compared
+
+- 3D Table 4, T27 on the ellipsoid $x^2 + 4 y^2 + 4 z^2 < 1$: `domain_mesh` meshes no ellipsoid, and the paper uses isoparametric elements there (#112); T27 is in the catalogue, and `C0IP` refuses it.
+- The rows with $k = 3$ of the 3D Tables 1 and 2: scikit-fem 12 has no tetrahedral Lagrange element above degree $2$.
+- 3D Table 3: the wide-stencil scheme of Froese-Oberman, which the paper quotes; `monotone19.md` reproduces it from its own paper.
+- The CPU times of 3D Table 2: another machine and another code; ours are in the CSV (`setup_s`, `solve_s`).
+
+## Finding 1: from the papers' start Newton's method does not converge on our meshes
+
+Both papers start every test from the interpolant of $\lvert x \rvert^2$ (Section 4.1 of the 2D paper, 5.1 of the 3D one) and take full Newton steps through the schedule.
+On our meshes the first stage from there converges at most on the coarsest mesh run: there on T1 and on the papers' own T3 and T28, on T9 and T26 nowhere; from the Poisson start the runs converge on T1, T3 and T28 at every $h$ run, and on T9 at $h = 1/4$.
+Steps per stage, rows `start-t1`, the papers' tables and `quadratic` of `c0ip.csv` ($20$ is the cap, and a stage that reaches it hands its iterate on):
+
+| Problem | $k$ | $h$ | $n$ | Poisson start (ours) | $\lvert x \rvert^2$ (the papers') |
+|---|---|---|---|---|---|
+| T1 | $2$ | $1/8$ | $8$ | 4, 5, 4, 3 | 8, 5, 4, 3 |
+| T1 | $2$ | $1/16$ | $16$ | 4, 5, 4, 3 | 20, 20, 20, 20 (not converged) |
+| T1 | $2$ | $1/32$ | $32$ | 4, 5, 4, 3 | 20, 20, 20, 20 (not converged) |
+| T3 | $2$ | $1/8$ | $8$ | 4, 5, 4, 3 | 7, 5, 4, 3 |
+| T3 | $2$ | $1/16$ | $16$ | 4, 5, 4, 3 | 20, 20, 20, 20 (not converged) |
+| T3 | $2$ | $1/32$ | $32$ | 4, 5, 4, 3 | 20, 20, 20, 20 (not converged) |
+| T26 | $2$ | $1/8$ | $8$ | 20, 20, 20, 20 (not converged) | 20, 20, 20, 20 (not converged) |
+| T26 | $2$ | $1/16$ | $16$ | 20, 20, 20, 20 (not converged) | 20, 20, 20, 20 (not converged) |
+| T26 | $3$ | $1/8$ | $8$ | 20, 20, 20, 20 (not converged) | 20, 20, 20, 20 (not converged) |
+| T26 | $3$ | $1/16$ | $16$ | 20, 20, 20, 20 (not converged) | 20, 20, 20, 20 (not converged) |
+| T26 | $4$ | $1/8$ | $8$ | 20, 20, 20, 20 (not converged) | 20, 20, 20, 20 (not converged) |
+| T26 | $4$ | $1/16$ | $16$ | 20, 20, 20, 20 (not converged) | 20, 20, 20, 20 (not converged) |
+| T9 | $2$ | $1/4$ | $4$ | 5, 7, 7, 4, 3 | 20, 20, 20, 20, 20 (not converged) |
+| T9 | $2$ | $1/8$ | $8$ | 5, 20, 20, 20, 20 (not converged) | 20, 20, 20, 20, 20 (not converged) |
+| T28 | $2$ | $1/2$ | $2$ | 4, 4, 4, 3, 3 | 6, 4, 4, 3, 3 |
+| T28 | $2$ | $1/4$ | $4$ | 4, 5, 4, 4, 3 | 20, 20, 20, 20, 20 (not converged) |
+| T28 | $2$ | $1/8$ | $8$ | 4, 5, 4, 4, 3 | 20, 20, 20, 20, 20 (not converged) |
+
+Where both converge they reach the same discrete solution: at T1 $h = 1/8$, T3 $h = 1/8$ and T28 $h = 1/2$ the errors agree to every digit the CSV keeps.
+The papers solved with COMSOL's Newton solver and state neither its damping nor its tolerance; ours takes full steps, as eq. (4.4) is written.
+The Poisson start does not rescue every problem: on T26 and T26b neither start converges (Finding 2), and on T9 from $h = 1/8$ the second stage, $\varepsilon = 10^{-3}$, does not converge from either.
+On T23, the anisotropic quadratic with condition number $100$ (not a paper problem; P2 reproduces it, so its interpolant solves the scheme), neither start converges at $n = 8$, $16$ or $32$ (rows `start-t23`).
+So the Poisson start is the preset's default, and `start="quadratic"` keeps the papers'.
+
+## Finding 2: on T26 and T26b Newton's method does not converge at $\sigma = 100$
+
+From either start, at every degree and mesh run, Newton's method does not converge on Example 1 (T26) or Example 2 (T26b): every stage runs to the cap and the last iterate has errors of order $1$ to $10^3$, so 2D Tables 1 and 2 are a mismatch.
+The finer meshes of the tables were not run.
+To separate the start from the scheme, the rows with `start` `exact` start from the interpolant of the exact solution and run Newton's method at $\varepsilon = 0$ alone, $20$ steps at most:
+
+| Problem | $k$ | $\sigma$ | $h$ | $n$ | steps | $L^2$ | published | $H^1$ | published | $H^2$ | published |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| T26 | $2$ | $100$ | $1/8$ | $8$ | 20 (not converged) | $37.7$ | $3.06 \times 10^{-3}$ | $560$ | $0.0769$ | $1.00 \times 10^{4}$ | $7.88$ |
+| T26 | $2$ | $100$ | $1/16$ | $16$ | 20 (not converged) | $5.74$ | $1.62 \times 10^{-3}$ | $56.5$ | $0.0474$ | $1.71 \times 10^{3}$ | $6.33$ |
+| T26 | $2$ | $100$ | $1/32$ | $32$ | 20 (not converged) | $2.98$ | $1.96 \times 10^{-4}$ | $45.7$ | $0.0113$ | $2.74 \times 10^{3}$ | $3.18$ |
+| T26 | $2$ | $100$ | $1/64$ | $64$ | 20 (not converged) | $3.65$ | $2.79 \times 10^{-5}$ | $110$ | $2.77 \times 10^{-3}$ | $1.23 \times 10^{4}$ | $1.59$ |
+| T26 | $3$ | $100$ | $1/8$ | $8$ | 20 (not converged) | $3.71$ | $1.47 \times 10^{-4}$ | $41.8$ | $1.87 \times 10^{-3}$ | $1.70 \times 10^{3}$ | $0.427$ |
+| T26 | $3$ | $100$ | $1/16$ | $16$ | 20 (not converged) | $2.11 \times 10^{-4}$ | $5.62 \times 10^{-5}$ | $0.0275$ | $9.45 \times 10^{-4}$ | $2.84$ | $0.272$ |
+| T26 | $3$ | $100$ | $1/32$ | $32$ | 4 | $2.31 \times 10^{-6}$ | $3.89 \times 10^{-6}$ | $6.57 \times 10^{-4}$ | $9.51 \times 10^{-5}$ | $0.174$ | $0.0682$ |
+| T26 | $3$ | $100$ | $1/64$ | $64$ | 3 | $1.56 \times 10^{-7}$ | $2.55 \times 10^{-7}$ | $8.97 \times 10^{-5}$ | $1.00 \times 10^{-5}$ | $0.0457$ | $0.0171$ |
+| T26 | $3$ | $100$ | $1/128$ | $128$ | 3 | $6.83 \times 10^{-9}$ | $1.64 \times 10^{-8}$ | $7.80 \times 10^{-6}$ | $1.13 \times 10^{-6}$ | $9.85 \times 10^{-3}$ | $4.27 \times 10^{-3}$ |
+| T26 | $4$ | $100$ | $1/8$ | $8$ | 4 | $2.20 \times 10^{-5}$ | $5.21 \times 10^{-6}$ | $2.14 \times 10^{-3}$ | $7.99 \times 10^{-5}$ | $0.209$ | $0.0123$ |
+| T26 | $4$ | $100$ | $1/16$ | $16$ | 20 (not converged) | $8.38 \times 10^{-7}$ | $1.68 \times 10^{-6}$ | $1.71 \times 10^{-4}$ | $3.09 \times 10^{-5}$ | $0.033$ | $6.22 \times 10^{-3}$ |
+| T26 | $4$ | $100$ | $1/32$ | $32$ | 3 | $2.31 \times 10^{-8}$ | $6.06 \times 10^{-8}$ | $9.39 \times 10^{-6}$ | $1.79 \times 10^{-6}$ | $3.77 \times 10^{-3}$ | $7.80 \times 10^{-4}$ |
+| T26 | $4$ | $100$ | $1/64$ | $64$ | 2 | $6.90 \times 10^{-10}$ | $2.04 \times 10^{-9}$ | $4.29 \times 10^{-7}$ | $1.06 \times 10^{-7}$ | $4.11 \times 10^{-4}$ | $9.72 \times 10^{-5}$ |
+| T26 | $4$ | $100$ | $1/128$ | $128$ | 1 | $2.29 \times 10^{-9}$ | $6.47 \times 10^{-11}$ | $2.63 \times 10^{-8}$ | $6.52 \times 10^{-9}$ | $4.79 \times 10^{-5}$ | $1.22 \times 10^{-5}$ |
+| T26 | $2$ | $1000$ | $1/8$ | $8$ | 20 (not converged) | $7.10 \times 10^{-3}$ | $3.06 \times 10^{-3}$ | $0.379$ | $0.0769$ | $18.6$ | $7.88$ |
+| T26 | $2$ | $1000$ | $1/16$ | $16$ | 5 | $9.92 \times 10^{-4}$ | $1.62 \times 10^{-3}$ | $0.084$ | $0.0474$ | $9.23$ | $6.33$ |
+| T26 | $2$ | $1000$ | $1/32$ | $32$ | 6 | $2.20 \times 10^{-4}$ | $1.96 \times 10^{-4}$ | $0.0212$ | $0.0113$ | $4.67$ | $3.18$ |
+| T26 | $2$ | $1000$ | $1/64$ | $64$ | 12 | $5.31 \times 10^{-5}$ | $2.79 \times 10^{-5}$ | $5.31 \times 10^{-3}$ | $2.77 \times 10^{-3}$ | $2.34$ | $1.59$ |
+| T26b | $2$ | $100$ | $1/8$ | $16$ | 20 (not converged) | $63.7$ | $3.30 \times 10^{-3}$ | $383$ | $0.135$ | $5.11 \times 10^{3}$ | $9.73$ |
+| T26b | $2$ | $100$ | $1/16$ | $32$ | 20 (not converged) | $24.9$ | $1.03 \times 10^{-3}$ | $230$ | $0.035$ | $6.17 \times 10^{3}$ | $4.9$ |
+| T26b | $2$ | $100$ | $1/32$ | $64$ | 20 (not converged) | $4.71$ | $1.66 \times 10^{-4}$ | $68.8$ | $0.0101$ | $3.79 \times 10^{3}$ | $2.41$ |
+| T26b | $3$ | $100$ | $1/8$ | $16$ | 5 | $3.02 \times 10^{-4}$ | $9.40 \times 10^{-4}$ | $0.0211$ | $4.91 \times 10^{-3}$ | $1.28$ | $0.873$ |
+| T26b | $3$ | $100$ | $1/16$ | $32$ | 20 (not converged) | $1.93 \times 10^{-4}$ | $7.85 \times 10^{-5}$ | $0.0197$ | $5.82 \times 10^{-4}$ | $2$ | $0.224$ |
+| T26b | $3$ | $100$ | $1/32$ | $64$ | 4 | $1.23 \times 10^{-6}$ | $4.63 \times 10^{-6}$ | $3.51 \times 10^{-4}$ | $5.66 \times 10^{-5}$ | $0.0895$ | $0.0489$ |
+| T26b | $3$ | $100$ | $1/64$ | $128$ | 3 | $4.27 \times 10^{-8}$ | $2.99 \times 10^{-7}$ | $2.50 \times 10^{-5}$ | $6.51 \times 10^{-6}$ | $0.0173$ | $0.0116$ |
+
+So the scheme has a discrete solution next to the exact one, and Newton's method finds it from the interpolant on T26 at $k = 3$ from $h = 1/32$ on and at $k = 4$ at every $h$ but $1/16$, where its $20$ steps end near it unconverged, and on T26b at $k = 3$ at every $h$ but $1/16$; at $k = 2$ it does not at $\sigma = 100$ on either domain, and on T26 does with $\sigma = 1000$ from $h = 1/16$ on.
+At $k = 4$, $h = 1/128$ the run stops after one step, the step being below the tolerance ($10^{-10}$ relative to $\max \lvert u \rvert \approx 64$) though the iterate's $L^2$ error is $35$ times the published one.
+From the Poisson start $\sigma = 1000$ does not help (rows `sigma=1000`: the first stage converges at $h = 1/8$ and $1/16$, the later ones do not, and at $h = 1/32$ none does), so the start matters as well as the penalty.
+Where it converges, the discrete solution's errors are of the papers' size: at $k = 2$ and $\sigma = 1000$, from $h = 1/16$ to $1/64$, the three rows that converge, its errors are $0.61$ to $1.90$ times the published $L^2$, $1.77$ to $1.92$ times the $H^1$ and $1.46$ to $1.47$ times the $H^2$ errors, but its least-squares $L^2$ order over those $h$ is $2.11$, against the published $2.93$ and the interpolant's $2.99$ (with the row at $h = 1/8$, which stops unconverged at the cap of $20$ steps, ours and the published orders both come out at $2.34$, an agreement that rests on an unconverged iterate); at $k = 3$ and $4$, from $h = 1/32$ to $1/64$ ($1/128$ at $k = 3$), the $L^2$ errors are $0.34$ to $0.61$ times the published ones and the $H^1$ and $H^2$ errors $2.3$ to $9.0$ times, where the interpolant's are already $2.1$ to $5.1$ times (Finding 3).
+Why Newton's method fails at $k = 2$ and $\sigma = 100$ even from the interpolant is open: T26's Hessian has eigenvalues up to about $400$, at $(1, 1)$, four times $\sigma$, which suggests a penalty too weak for the linearised operator to be coercive, but $k = 3$ and $4$ converge at the same $\sigma$, where an inverse inequality would ask for more.
+
+## Finding 3: our meshes are coarser than the papers' at the same $h$
+
+The papers' meshes are COMSOL's, unstructured; the 3D paper prints their sizes (Table 2): $943$ tetrahedra at $h = 1/4$ and $139{,}588$ at $h = 1/20$, where our $n$ cells per side split into $6 n^3$ tetrahedra give $384$ and $48{,}000$.
+The rows with `start` `interpolant` measure the interpolant of the exact solution on our mesh in the papers' norms:
+
+| Problem | $k$ | $h$ | $n$ | $L^2$ | published | $H^1$ | published | $H^2$ | published |
+|---|---|---|---|---|---|---|---|---|---|
+| T26 | $2$ | $1/8$ | $8$ | $6.04 \times 10^{-3}$ | $3.06 \times 10^{-3}$ | $0.321$ | $0.0769$ | $18.2$ | $7.88$ |
+| T26 | $2$ | $1/16$ | $16$ | $7.77 \times 10^{-4}$ | $1.62 \times 10^{-3}$ | $0.0823$ | $0.0474$ | $9.29$ | $6.33$ |
+| T26 | $2$ | $1/32$ | $32$ | $9.78 \times 10^{-5}$ | $1.96 \times 10^{-4}$ | $0.0207$ | $0.0113$ | $4.67$ | $3.18$ |
+| T26 | $2$ | $1/64$ | $64$ | $1.22 \times 10^{-5}$ | $2.79 \times 10^{-5}$ | $5.19 \times 10^{-3}$ | $2.77 \times 10^{-3}$ | $2.34$ | $1.59$ |
+| T26 | $2$ | $1/128$ | $128$ | $1.53 \times 10^{-6}$ | $7.07 \times 10^{-6}$ | $1.30 \times 10^{-3}$ | $6.88 \times 10^{-4}$ | $1.17$ | $0.797$ |
+| T26 | $2$ | $1/256$ | $256$ | $1.91 \times 10^{-7}$ | $2.03 \times 10^{-6}$ | $3.25 \times 10^{-4}$ | $1.72 \times 10^{-4}$ | $0.585$ | $0.399$ |
+| T26 | $3$ | $1/8$ | $8$ | $2.75 \times 10^{-4}$ | $1.47 \times 10^{-4}$ | $0.0224$ | $1.87 \times 10^{-3}$ | $2.18$ | $0.427$ |
+| T26 | $3$ | $1/16$ | $16$ | $1.79 \times 10^{-5}$ | $5.62 \times 10^{-5}$ | $2.91 \times 10^{-3}$ | $9.45 \times 10^{-4}$ | $0.566$ | $0.272$ |
+| T26 | $3$ | $1/32$ | $32$ | $1.13 \times 10^{-6}$ | $3.89 \times 10^{-6}$ | $3.68 \times 10^{-4}$ | $9.51 \times 10^{-5}$ | $0.143$ | $0.0682$ |
+| T26 | $3$ | $1/64$ | $64$ | $7.09 \times 10^{-8}$ | $2.55 \times 10^{-7}$ | $4.61 \times 10^{-5}$ | $1.00 \times 10^{-5}$ | $0.0358$ | $0.0171$ |
+| T26 | $3$ | $1/128$ | $128$ | $4.43 \times 10^{-9}$ | $1.64 \times 10^{-8}$ | $5.77 \times 10^{-6}$ | $1.13 \times 10^{-6}$ | $8.97 \times 10^{-3}$ | $4.27 \times 10^{-3}$ |
+| T26 | $3$ | $1/256$ | $256$ | $2.77 \times 10^{-10}$ | $1.08 \times 10^{-9}$ | $7.21 \times 10^{-7}$ | $1.35 \times 10^{-7}$ | $2.24 \times 10^{-3}$ | $1.07 \times 10^{-3}$ |
+| T26 | $4$ | $1/8$ | $8$ | $1.27 \times 10^{-5}$ | $5.21 \times 10^{-6}$ | $1.42 \times 10^{-3}$ | $7.99 \times 10^{-5}$ | $0.208$ | $0.0123$ |
+| T26 | $4$ | $1/16$ | $16$ | $4.21 \times 10^{-7}$ | $1.68 \times 10^{-6}$ | $9.39 \times 10^{-5}$ | $3.09 \times 10^{-5}$ | $0.0275$ | $6.22 \times 10^{-3}$ |
+| T26 | $4$ | $1/32$ | $32$ | $1.34 \times 10^{-8}$ | $6.06 \times 10^{-8}$ | $5.96 \times 10^{-6}$ | $1.79 \times 10^{-6}$ | $3.49 \times 10^{-3}$ | $7.80 \times 10^{-4}$ |
+| T26 | $4$ | $1/64$ | $64$ | $4.19 \times 10^{-10}$ | $2.04 \times 10^{-9}$ | $3.74 \times 10^{-7}$ | $1.06 \times 10^{-7}$ | $4.38 \times 10^{-4}$ | $9.72 \times 10^{-5}$ |
+| T26 | $4$ | $1/128$ | $128$ | $1.31 \times 10^{-11}$ | $6.47 \times 10^{-11}$ | $2.34 \times 10^{-8}$ | $6.52 \times 10^{-9}$ | $5.48 \times 10^{-5}$ | $1.22 \times 10^{-5}$ |
+| T26b | $2$ | $1/8$ | $16$ | $3.20 \times 10^{-3}$ | $3.30 \times 10^{-3}$ | $0.175$ | $0.135$ | $10.4$ | $9.73$ |
+| T26b | $2$ | $1/16$ | $32$ | $4.13 \times 10^{-4}$ | $1.03 \times 10^{-3}$ | $0.0452$ | $0.035$ | $5.35$ | $4.9$ |
+| T26b | $2$ | $1/32$ | $64$ | $5.20 \times 10^{-5}$ | $1.66 \times 10^{-4}$ | $0.0114$ | $0.0101$ | $2.7$ | $2.41$ |
+| T26b | $2$ | $1/64$ | $128$ | $6.52 \times 10^{-6}$ | $3.06 \times 10^{-5}$ | $2.85 \times 10^{-3}$ | $1.89 \times 10^{-3}$ | $1.35$ | $1.12$ |
+| T26b | $2$ | $1/128$ | $256$ | $8.15 \times 10^{-7}$ | $1.11 \times 10^{-5}$ | $7.13 \times 10^{-4}$ | $4.66 \times 10^{-4}$ | $0.675$ | $0.554$ |
+| T26b | $3$ | $1/8$ | $16$ | $1.32 \times 10^{-4}$ | $9.40 \times 10^{-4}$ | $0.011$ | $4.91 \times 10^{-3}$ | $1.08$ | $0.873$ |
+| T26b | $3$ | $1/16$ | $32$ | $8.62 \times 10^{-6}$ | $7.85 \times 10^{-5}$ | $1.43 \times 10^{-3}$ | $5.82 \times 10^{-4}$ | $0.282$ | $0.224$ |
+| T26b | $3$ | $1/32$ | $64$ | $5.45 \times 10^{-7}$ | $4.63 \times 10^{-6}$ | $1.81 \times 10^{-4}$ | $5.66 \times 10^{-5}$ | $0.0714$ | $0.0489$ |
+| T26b | $3$ | $1/64$ | $128$ | $3.42 \times 10^{-8}$ | $2.99 \times 10^{-7}$ | $2.27 \times 10^{-5}$ | $6.51 \times 10^{-6}$ | $0.0179$ | $0.0116$ |
+| T26b | $3$ | $1/128$ | $256$ | $2.14 \times 10^{-9}$ | $1.89 \times 10^{-8}$ | $2.84 \times 10^{-6}$ | $7.91 \times 10^{-7}$ | $4.48 \times 10^{-3}$ | $2.84 \times 10^{-3}$ |
+| T3 | $2$ | $1/8$ | $8$ | $7.75 \times 10^{-5}$ | $2.96 \times 10^{-5}$ | $4.03 \times 10^{-3}$ | $2.61 \times 10^{-3}$ | $0.321$ | $0.252$ |
+| T3 | $2$ | $1/16$ | $16$ | $1.39 \times 10^{-5}$ | $6.33 \times 10^{-6}$ | $1.44 \times 10^{-3}$ | $9.46 \times 10^{-4}$ | $0.228$ | $0.179$ |
+| T3 | $2$ | $1/32$ | $32$ | $2.46 \times 10^{-6}$ | $1.48 \times 10^{-6}$ | $5.14 \times 10^{-4}$ | $3.44 \times 10^{-4}$ | $0.162$ | $0.127$ |
+| T3 | $2$ | $1/64$ | $64$ | $4.37 \times 10^{-7}$ | $3.73 \times 10^{-7}$ | $1.82 \times 10^{-4}$ | $1.26 \times 10^{-4}$ | $0.115$ | $0.0903$ |
+| T3 | $2$ | $1/128$ | $128$ | $7.73 \times 10^{-8}$ | $9.74 \times 10^{-8}$ | $6.46 \times 10^{-5}$ | $4.66 \times 10^{-5}$ | $0.0812$ | $0.0641$ |
+| T9 | $2$ | $1/4$ | $4$ | $1.70 \times 10^{-3}$ | $3.60 \times 10^{-4}$ | $0.0483$ | $0.0132$ | $1.06$ | $0.456$ |
+| T9 | $2$ | $1/8$ | $8$ | $2.16 \times 10^{-4}$ | $4.05 \times 10^{-5}$ | $0.0123$ | $3.23 \times 10^{-3}$ | $0.535$ | $0.224$ |
+| T9 | $2$ | $1/12$ | $12$ | $6.41 \times 10^{-5}$ | $1.06 \times 10^{-5}$ | $5.47 \times 10^{-3}$ | $1.29 \times 10^{-3}$ | $0.357$ | $0.143$ |
+| T9 | $2$ | $1/16$ | $16$ | $2.71 \times 10^{-5}$ | $4.88 \times 10^{-6}$ | $3.08 \times 10^{-3}$ | $7.26 \times 10^{-4}$ | $0.268$ | $0.107$ |
+| T9 | $2$ | $1/20$ | $20$ | $1.39 \times 10^{-5}$ | $2.67 \times 10^{-6}$ | $1.97 \times 10^{-3}$ | $4.50 \times 10^{-4}$ | $0.215$ | $0.0844$ |
+| T28 | $2$ | $1/2$ | $2$ | $7.81 \times 10^{-4}$ | $1.73 \times 10^{-4}$ | $9.72 \times 10^{-3}$ | $3.55 \times 10^{-3}$ | $0.158$ | $0.0882$ |
+| T28 | $2$ | $1/4$ | $4$ | $1.17 \times 10^{-4}$ | $4.68 \times 10^{-5}$ | $3.03 \times 10^{-3}$ | $1.59 \times 10^{-3}$ | $0.0952$ | $0.0601$ |
+| T28 | $2$ | $1/8$ | $8$ | $1.67 \times 10^{-5}$ | $5.66 \times 10^{-6}$ | $8.85 \times 10^{-4}$ | $3.80 \times 10^{-4}$ | $0.0545$ | $0.0304$ |
+| T28 | $2$ | $1/12$ | $12$ | $5.28 \times 10^{-6}$ | $2.32 \times 10^{-6}$ | $4.23 \times 10^{-4}$ | $1.84 \times 10^{-4}$ | $0.0388$ | $0.0221$ |
+| T28 | $2$ | $1/16$ | $16$ | $2.32 \times 10^{-6}$ | $1.15 \times 10^{-6}$ | $2.49 \times 10^{-4}$ | $1.04 \times 10^{-4}$ | $0.0303$ | $0.0167$ |
+| T28 | $2$ | $1/20$ | $20$ | $1.22 \times 10^{-6}$ | $7.12 \times 10^{-7}$ | $1.65 \times 10^{-4}$ | $6.63 \times 10^{-5}$ | $0.025$ | $0.0132$ |
+
+On our meshes the interpolant alone has larger $H^1$ and $H^2$ errors than the papers' discrete solutions at every $h$ and degree of every table, and in 3D larger $L^2$ errors too.
+Where our Newton's method converges, our discrete solution's $H^1$ and $H^2$ errors are $0.87$ to $1.94$ times the interpolant's, and within $2$% of them on T28, on T26 at $k = 2$ and in the $H^2$ norm on T3 up to $h = 1/64$; its $L^2$ errors are $0.73$ to $2.3$ times the interpolant's, but for T26 at $k = 2$, $\sigma = 1000$ and $h = 1/64$ ($4.3$: over the converged rows, $h = 1/16$ to $1/64$, the interpolant's $L^2$ order is $2.99$ and the scheme's $2.11$, Finding 2) and at $k = 4$, $h = 1/128$ ($175$, the run of one step in Finding 2).
+So where Newton's method converges, the gaps to the papers measure mostly the mesh, not the scheme: on T28, on T9 at $h = 1/4$, and on T3 up to $h = 1/32$; a mesh with the papers' cell counts is not something `domain_mesh` makes.
+
+## Finding 4: the survey's T26 has $x_2^2$ for the paper's $x_2$
+
+The research survey writes Example 1 as $u = 20 \exp(x_1^6 / 6 + x_2^2)$; the 2D paper prints $u = 20 \exp(x_1^6 / 6 + x_2)$ (p. 1992, checked on the rendered page), with $f = 2000 x_1^4 \exp(x_1^6 / 3 + 2 x_2)$, which is $\det D^2 u$ only for the exponent $x_2$.
+The catalogue follows the paper; the survey's entry needs the correction, which is JC's to make in the research repository.
+
+## Finding 5: T26b's boundary is a polygon here
+
+The 2D paper uses isoparametric elements on the disk; our cells are straight, so the domain is the inscribed polygon and the data are read on it.
+This adds an $O(h^2)$ geometric error, below the $L^2$ errors of $k = 2$ at the printed $h$ but not those of $k = 3$; curved elements are #112.
+
+## Finding 6: the order of the sparse factorisation decides the cost
+
+A first set of runs, at commits 6ca6501 to 45a2069, factored each Newton system with SuperLU in the minimum degree order of $A^T + A$, which suits the symmetric pattern of the $C^0$ interior penalty matrices but not SuperLU's partial pivoting.
+On the Jacobian of T2 at $n = 64$ (`c0ip-lu-orderings.log` in the logs dir, with its script) that order took $48.0$ s and $4.24 \times 10^7$ nonzeros in the factors, against $2.6$ s and $7.0 \times 10^6$ for SciPy's default, COLAMD, which `MomentNewton` uses since b0bf668; at $n = 361$ a Newton step with COLAMD takes $406$ s on T2 (`c0ip-time-t2-n361.log`, script `c0ip-time-t2.py`).
+The two sets agree: of the $104$ rows both finished, all $104$ converged or failed alike, and the $22$ that converged agree in the three norms to a relative $4 \times 10^{-9}$.
+The old CSVs and logs are kept on a100server (`c0ip-mmd-ordering/` in the data and logs dirs), and their MLflow runs are in the same experiments, told apart by their commit tags.
+
+## Finding 7: on fine meshes the regularised stages stop at the cap
+
+The tolerance $10^{-10}$ on the relative step applies to every stage, and the stages with $\varepsilon > 0$ solve a fourth-order problem, conditioned like $h^{-4}$, so on fine meshes their steps presumably stop shrinking above it, at the rounding level.
+On T3 the first stage takes $4$ steps at $h = 1/32$, $13$ at $h = 1/64$ and stops at the cap of $20$ at $h = 1/128$, while the later stages converge in $4$ or $5$; the run converges, since only the last stage, at $\varepsilon = 0$, decides it, and the exact-start rows reach the same discrete solution.
+Only the cost suffers: on the finest meshes the regularised stages can take $20$ steps each where a few would do.
+A looser tolerance for those stages would change `MomentNewton` and is left to JC.
