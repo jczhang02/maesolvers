@@ -20,7 +20,7 @@ print(evaluate(smooth)["max"])
 ## The scheme
 
 The points (`point_cloud(domain, n, clearance, boundary_density)`): the grid points $x_0 + h k$ over the bounding box, with $n$ cells across its shorter side ($h = 1/n$ on the unit square and on the half disc, ADR 0001), that lie in the open domain at least `clearance` $\times h$ from its boundary; and boundary points, with $M = \lceil c h^{-3/2} \rceil + 2$ for `boundary_density` $c$: on a straight side $M$ points per length $2$, ends included, and on a circle $4M$ points equally spaced in angle.
-On the half disc $x > 0$, $\lvert x \rvert < 1$, at $h = 2^{-3}$ this is the cloud of the paper's Figure 3: $81$ grid points, $93$ points on the side and $187$ on the arc.
+On the half disc $x > 0$, $\lvert x \rvert < 1$, at $h = 2^{-3}$ this is the cloud of the paper's Figure 3: $81$ grid points, $93$ points on the side and $187$ on the arc, the arc's two ends shared with the side, $278$ boundary points in all.
 The grid points carry the unknowns; the boundary points carry the Dirichlet data, the paper's eq. (25).
 
 The directions: $K$ frames, $K = \lceil h^{-1/4} \rceil$ unless `frames` is given, $d\theta = \pi / (2K)$, and the $2K$ directions $\nu_m$ at the angles $m\,d\theta$, $m = 1, \dots, 2K$; frame $j$ is $\lbrace \nu_j, \nu_{j+K} \rbrace$, two directions a right angle apart, and the last frame is the axes.
@@ -76,4 +76,4 @@ The preset takes the scheme's parameters flat: `FDMeshfree(n=128, frames=5)` is 
 - It declares `rhs_gradient` and not `rhs_u`: the scheme is monotone in $u$ only where $F$ does not depend on $u$.
   For an $F$ of $\nabla u$ that decreases as some $\lvert p_i \rvert$ grows, the scheme is consistent but not monotone.
 - The directions are few, $2K$ with $K = \lceil h^{-1/4} \rceil$ ($K = 5$ at $n = 361$), and a stencil's neighbours lie off its line near the boundary, so the scheme is far less accurate than the grid schemes on smooth solutions: the paper's own errors on T59 and T60 fall by a factor of only $2$ to $3$ from $h = 2^{-3}$ to $2^{-7}$.
-- The boundary is resolved at the spacing $h^{3/2}$, so the boundary has more points than the grid at coarse $h$: $278$ against $81$ at $h = 2^{-3}$.
+- The boundary is resolved at a spacing of order $h^{3/2}$, so the boundary has more points than the grid at coarse $h$: $278$ against $81$ at $h = 2^{-3}$.

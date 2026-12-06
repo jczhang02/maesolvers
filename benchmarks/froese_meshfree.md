@@ -6,10 +6,18 @@ The examples are those of its Section 6.4 on the half of the unit disc where $x 
 **Level (ADR 0002): order of magnitude on all four columns of Table 1.**
 Ours are $0.916$ to $1.069$ times the $20$ printed errors, and the least-squares orders differ from the paper's by at most $0.035$ (the $L^1$ column).
 At $h = 2^{-3}$, on the point cloud of the paper's Figure 3, three of the four columns agree to the printed digits; T60's error there is $1.934 \times 10^{-1}$ against $1.94 \times 10^{-1}$, and at the finer $h$ ours are up to $8.4$% from the paper's, so the level is not exact.
-The paper's printed $d\theta \approx 2\pi h^{1/4}$ leaves no direction at all; its errors on T59 step where $\lceil h^{-1/4} \rceil$ steps, and ours do with that many frames, while one frame more misses the paper by a factor of $2$ (Finding 1).
+The paper's printed $d\theta \approx 2\pi h^{1/4}$ leaves no direction at all; its errors on T59 step where $\lceil h^{-1/4} \rceil$ steps, and ours do with that many frames, while with one frame more ours are $0.235$ to $0.717$ times the paper's, outside the factor $2$ at the three finest $h$ (Finding 1).
 
-This file is written in two steps.
-The reading of the paper below was fixed and committed before any run of Table 1 (commit 16fecd4), so that it does not depend on the errors; the results, the levels and the findings follow the runs.
+The reading of the paper below was committed (16fecd4) before the runs of the receipt, but not before every error had been seen.
+A standalone prototype of the scheme, not in the repo, ran the three examples at the five $h$ before that commit, with Table 1 at hand (log `froese-prototype.log` in `/jczhang02/maesolvers-data/logs/` on a100server, an extract of the session that ran it).
+The number of frames $\lceil h^{-1/4} \rceil$ and the clearance $h/2$ were in its first run, before any error was seen.
+Three choices were made after it, with its errors in view:
+
+- the boundary points: its first cloud had $234$ of them at $h = 2^{-3}$ and gave $9.909 \times 10^{-2}$ on T59; we then counted those of Figure 3, $278$, which gave $9.449 \times 10^{-2}$, and made that count the default;
+- the continuation of the determinant below zero in the residual: without it Newton did not converge from the Poisson start on T60 and the non-continuous example at $h = 2^{-3}$, nor on T60 at $2^{-5}$; it changes no root of the scheme, so no error of a converged run;
+- the $L^1$ norm, chosen among six readings computed at $h = 2^{-3}$ to $2^{-6}$ (Finding 3); the $L^1$ error at $2^{-7}$ was not computed before.
+
+Neither of the two choices that change an error decides the level: the text's boundary count and the area-weighted $L^1$ norm stay at the order-of-magnitude level (the section on the readings the paper leaves open, and Finding 3).
 
 ## Reading of the paper, fixed before the runs
 
@@ -35,6 +43,7 @@ The defaults of `Meshfree` are the reading; the level of each column is judged o
   One row per variant, example and $h = 2^{-k}$, $k = 3, \dots, 7$: the number $K$ of frames, the search radius, the grid and boundary points and the grid points dropped, $\lVert u - u^h \rVert_\infty$ over the cloud (`linf`) and over the grid points (`linf_grid`), the $L^1$ error, the published values and the ratios, Newton's steps and largest final residual, and the seconds.
 - Every row is one MLflow run in `maesolvers-froese_meshfree-T59`, `maesolvers-froese_meshfree-T60` or `maesolvers-froese_meshfree-noncontinuous`, named `<variant>-k=<k>`, with the row's numbers as metrics and Newton's residual at every step.
 - `comparison.csv`, the rows of `FDMeshfree` (the section on the shared test set).
+- `tests/test_reproduction.py` pins the six cells that agree with the printed digits: T59 at $h = 2^{-3}$, T60 at $2^{-4}$, and the non-continuous example at $2^{-3}$ and $2^{-4}$ in both norms; `tests/test_meshfree.py` pins our four errors at $2^{-3}$ to four digits.
 
 Newton converged in every row, from the Poisson start, to a largest residual of at most $7.2 \times 10^{-10}$ under the defaults: in $2$ to $30$ steps on T59, $11$ to $31$ on T60 and $9$ to $42$ on the non-continuous example, at most $48$ seconds at $h = 2^{-7}$ ($25423$ grid points, $17384$ boundary points, $K = 4$).
 No grid point was dropped for want of a stencil in any row.
@@ -53,6 +62,7 @@ $\lVert u - u^h \rVert_\infty$ under the defaults; $K$ is the number of frames, 
 | order | | | | $0.367$ | $0.385$ | | $0.284$ | $0.292$ | |
 
 Both columns are at the order-of-magnitude level: every ratio lies in $[0.916, 1.069]$, and the orders differ by $0.018$ and $0.008$.
+The orders between consecutive $h$ differ from the paper's by at most $0.07$ on T60; on T59 they are $0.01, 0.50, -0.04, 1.23$ against the paper's $0.03, 0.52, 0.02, 1.01$, $0.22$ apart at the last step, so on T59 the level rests on ADR 0002's orders being read as least-squares slopes over all five $h$, as in the other comparison files.
 The paper's T59 errors fall in steps, little from $2^{-3}$ to $2^{-4}$ and from $2^{-5}$ to $2^{-6}$, by $1.43$ and $2.02$ times at the other two refinements; ours fall by $1.00$, $1.42$, $0.97$ and $2.35$ times, with the same steps (Finding 1).
 
 ## Table 1, the non-continuous example: order of magnitude
@@ -122,7 +132,8 @@ It changes T60 and the non-continuous example by less than $0.1$% at every $h$ a
 The paper does not define its $\lVert u - u^h \rVert_1$.
 Read as $h^2 \sum \lvert u - u^h \rvert$ over the grid points, ours is $0.999$ and $0.998$ times the paper's at $h = 2^{-3}$ and $2^{-4}$.
 Read as the mean over the grid points times the area $\pi/2$ of the half disc, which differs from the first reading by the area the grid points leave uncovered near the boundary, it would be $1.240$ and $1.118$ times the paper's there (from the same rows: $h^2$ times the number of grid points is $1.266$ and $1.402$).
-We keep the first reading; its ratio falls to $0.917$ at $h = 2^{-7}$, and we have no reading that explains the drift, which is within the level.
+We chose the first reading from these values, which the prototype computed at $h = 2^{-3}$ to $2^{-6}$ before the reading was committed; its ratio falls to $0.917$ at $h = 2^{-7}$, and we have no reading that explains the drift.
+The level does not depend on the choice: under the area-weighted reading ours would be $0.929$ to $1.240$ times the paper's at the five $h$, with the order $0.383$ against the paper's $0.277$, still the order-of-magnitude level.
 
 ## Finding 4: the printed $a_4$ has a typo
 
