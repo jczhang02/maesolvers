@@ -907,7 +907,7 @@ assert TransportICNN().supports(density_problem)
 result = FDTransport(n=32).solve(density_problem)
 nodes = result.nodes[result.interior]
 gradient = gradient_fd(result.u, nodes, step=result.info["h"][0])
-print(np.max(np.linalg.norm(gradient - transport_map(nodes), axis=-1)))  # about 0.007
+print(np.max(np.linalg.norm(gradient - transport_map(nodes), axis=-1)))  # about 0.026
 assert not DeepRitzSplitting().supports(density_problem)
 try:
     DeepRitzSplitting().solve(density_problem)
