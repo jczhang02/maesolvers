@@ -714,7 +714,8 @@ def test_the_preset_converges_at_first_order_with_a_density(problem):
             warnings.simplefilter("error")
             result = FDTransport(n=n).solve(problem)
         assert result.info["converged"] and result.info["start_converged"]
-        assert abs(result.info["u_anchor"]) < 1e-2
+        # u(x_0) absorbs the discrete imbalance, first order as on T16
+        assert abs(result.info["u_anchor"]) < 4.0 / n
         gradients.append(_gradient_error(result, exact_gradient)["gradient_max"])
         values.append(evaluate(result)["max"])
     for errors in (gradients, values):
