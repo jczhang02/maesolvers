@@ -579,6 +579,13 @@ def _paper_equation(problem, scheme, u):
     return accurate.ravel(), np.minimum(ma1, ma2).ravel(), (ma2 < ma1).ravel()
 
 
+def _uniform_filter_argument(problem, scheme, u):
+    """``MA_A - MA_M`` without the right-hand sides, the uniform density's."""
+    grid = scheme.discretize(problem)
+    uniform = dataclasses.replace(grid, density=None)
+    return scheme._accurate(uniform, u) - scheme._monotone(uniform, u)[0]
+
+
 def _noisy_exact(scheme, problem, scale=1e-3, seed=0):
     grid = scheme.discretize(problem)
     rng = np.random.default_rng(seed)
@@ -614,6 +621,20 @@ def test_the_residual_with_a_density_is_the_papers(interior, epsilon):
         assert info["monotone_fraction"] == pytest.approx(np.mean(np.abs(x) > 1.0))
         if epsilon is not None:  # the filter takes both branches
             assert 0.0 < info["monotone_fraction"] < 1.0
+
+
+def test_the_monotone_fraction_with_a_density_reads_the_equations_filter():
+    probe = SecondBoundary(n=8)
+    u = _noisy_exact(probe, DENSITY)
+    accurate, monotone, _ = _paper_equation(DENSITY, probe, u)
+    gap = np.abs(accurate - monotone)
+    width = float(np.median(gap))  # half the nodes on each side of the kink
+    expected = np.mean(gap > width)
+    uniform = np.abs(_uniform_filter_argument(DENSITY, probe, u))
+    assert np.mean(uniform > width) != pytest.approx(expected)  # the test can tell
+    scheme = SecondBoundary(n=8, epsilon=width)
+    info = scheme.solution(scheme.discretize(DENSITY), u).info
+    assert info["monotone_fraction"] == pytest.approx(expected)
 
 
 def transport_problem_with(problem, g, gradient=None):
