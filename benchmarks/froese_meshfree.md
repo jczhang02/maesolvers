@@ -19,7 +19,7 @@ Three choices were made after it, with its errors in view:
 
 Neither of the two choices that change an error decides the level: the text's boundary count and the area-weighted $L^1$ norm stay at the order-of-magnitude level (the section on the readings the paper leaves open, and Finding 3).
 
-## Reading of the paper, fixed before the runs
+## Reading of the paper, committed before the receipt runs
 
 The defaults of `Meshfree` are the reading; the level of each column is judged on them alone, and any other reading is reported as a labelled sensitivity, not as the result.
 
@@ -140,3 +140,18 @@ The level does not depend on the choice: under the area-weighted reading ours wo
 The coefficients $a_1$ to $a_4$ of the second difference (p. 24) are the meshfree preprint's solution (10) of its system (8), $\sum a_j C_j = \sum a_j S_j = 0$ and $\tfrac12 \sum a_j C_j^2 = 1$.
 In the paper the denominators of $a_1$ to $a_3$ are one expression, and that of $a_4$ has $C_1 S_4$ where theirs has $C_1^2 S_4$; that makes $a_4$ not scale as $1/h^2$ when the stencil is scaled by $h$, as every coefficient of a second difference must.
 `second_difference_weights` takes the common denominator; `tests/test_meshfree.py` checks that the weights are nonnegative and solve (8), so the difference is exact on linear functions and on $\tfrac12 (x \cdot \nu)^2$.
+
+## The preset on the shared test set
+
+`FDMeshfree` with its defaults on $n = 361$, in `comparison.csv` (commit 3209552, log `froese-comparison.log`; MLflow runs `comparison n=361` in `maesolvers-fdmeshfree-T1`, `-T2`, `-T20` and `-T8`; `comparison.md`, Finding 18).
+These rows carry no ADR 0002 level: the paper has no table on these problems.
+
+| Problem | $K$ | unknowns | max error | Newton steps | converged | seconds |
+|---|---|---|---|---|---|---|
+| T1 | $5$ | $129600$ | $5.72 \times 10^{-4}$ | $13$ | yes | $2074$ |
+| T2 | $5$ | $129600$ | $1.09 \times 10^{-3}$ | $19$ | yes | $2645$ |
+| T20 | $5$ | $129600$ | $4.37 \times 10^{-4}$ | $51$ | yes | $3157$ |
+| T8 | $4$ | $101780$ | $1.70 \times 10^{-9}$ | $9$ | yes | $50$ |
+
+On the disk of T8, $h = 2/361$ across the diameter, so $K = \lceil (361/2)^{1/4} \rceil = 4$; on the unit square $K = \lceil 361^{1/4} \rceil = 5$.
+T12 (transport), T9 and T10 (3D and 4D) are unsupported.

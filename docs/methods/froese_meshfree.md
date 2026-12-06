@@ -75,5 +75,7 @@ The preset takes the scheme's parameters flat: `FDMeshfree(n=128, frames=5)` is 
 - Only 2D, with a `Dirichlet` boundary, on a `Box`, a `Disk` or a `HalfDisk`; `solve` raises `UnsupportedProblemError` for a transport boundary (T12), a 3D box (T9) or another domain.
 - It declares `rhs_gradient` and not `rhs_u`: the scheme is monotone in $u$ only where $F$ does not depend on $u$.
   For an $F$ of $\nabla u$ that decreases as some $\lvert p_i \rvert$ grows, the scheme is consistent but not monotone.
-- The directions are few, $2K$ with $K = \lceil h^{-1/4} \rceil$ ($K = 5$ at $n = 361$), and a stencil's neighbours lie off its line near the boundary, so the scheme is far less accurate than the grid schemes on smooth solutions: the paper's own errors on T59 and T60 fall by a factor of only $2$ to $3$ from $h = 2^{-3}$ to $2^{-7}$.
+- The directions are few, $2K$ with $K = \lceil h^{-1/4} \rceil$ ($K = 5$ at $n = 361$ on the unit square), and a second difference along a direction that no grid line follows takes neighbours off its line.
+  On the smooth T1 at $n = 361$ its max error is $5.72 \times 10^{-4}$, next to `FDMonotone`'s $4.40 \times 10^{-4}$ and about $1000$ times the standard 9-point scheme's; on the quadratic T8 it is $1.70 \times 10^{-9}$ at its points ([`benchmarks/comparison.md`](../../benchmarks/comparison.md), Finding 18).
+- Every Newton step factors a new Jacobian of the wide stencils: at $n = 361$ the runs on the unit square took $2074$ s to $3157$ s on one thread.
 - The boundary is resolved at a spacing of order $h^{3/2}$, so the boundary has more points than the grid at coarse $h$: $278$ against $81$ at $h = 2^{-3}$.
