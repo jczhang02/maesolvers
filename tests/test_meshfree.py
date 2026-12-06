@@ -127,6 +127,14 @@ def test_the_clearance_and_the_density_set_the_cloud():
     # Every lattice point inside the half disk; M = ceil(22.6) + 2 = 25.
     assert interior.sum() == 89 and (~interior).sum() == 25 + 49
     assert len(np.unique(nodes, axis=0)) == len(nodes)
+    # Both pieces of the boundary keep the grid points away: x >= 3h/2 too.
+    nodes, interior, h = point_cloud(HalfDisk(), 8, clearance=1.5)
+    grid = nodes[interior]
+    assert np.all(grid[:, 0] >= 1.5 * h) and np.all(
+        np.linalg.norm(grid, axis=-1) <= 1 - 1.5 * h + 1e-12
+    )
+    nodes, interior, _ = point_cloud(Box((0, 0), (1, 1)), 8, clearance=1.5)
+    assert interior.sum() == 25  # the nodes 2h to 6h along each axis
 
 
 def test_the_box_cloud_has_the_inner_grid_and_its_sides():
