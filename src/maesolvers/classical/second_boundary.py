@@ -17,14 +17,19 @@ square they solve the Monge-Ampere equation with a monotone or a filtered
 scheme, ``MA[u] = f + u(x_0)``: the value of ``u`` at one node ``x_0`` added
 to the right-hand side picks one of the solutions, which differ by a constant
 (their Section 3). A domain that is not the square itself is embedded in it
-with ``f`` extended by zero (their Section 2.3).
+with ``f`` extended by zero (their Section 2.3). With a target density ``g``
+(``Transport.density``, ADR 0009) the right-hand side is ``f / g(grad u)``,
+with ``grad u`` from centred differences: along the axes in the accurate
+operator, and along each frame's own directions in that frame's term of the
+monotone operator (their Section 3.2).
 
 Every unknown is a node value, the ``(n + 1)^2`` nodes of the square grid in
 the flat order of :class:`~maesolvers.classical.grid.BoxGrid`; the nodes of
 the boundary ring carry the boundary equation, the interior nodes the
 Monge-Ampere equation. The numerical kernels are module-level pure functions:
 :func:`uniform_directions`, :func:`face_normals`, :func:`admissible`,
-:func:`upwind_gradient` and :func:`directional_second_differences`.
+:func:`upwind_gradient`, :func:`directional_second_differences`,
+:func:`directional_first_differences` and :func:`frame_gradients`.
 :class:`SecondBoundary` composes them with the kernels of the monotone and
 filtered schemes into a :class:`~maesolvers.classical.schemes.Scheme` that
 :class:`~maesolvers.classical.iterations.Newton` solves.
@@ -32,8 +37,10 @@ filtered schemes into a :class:`~maesolvers.classical.schemes.Scheme` that
 
 from __future__ import annotations
 
+import functools
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import ClassVar, Literal, cast
+from typing import ClassVar, Literal, NamedTuple, cast
 
 import numpy as np
 import scipy.sparse as sp
@@ -53,6 +60,8 @@ from maesolvers.classical.grid import (
 )
 from maesolvers.classical.monotone import (
     angular_resolution,
+    frame_jacobian,
+    frame_values,
     monotone_jacobian,
     monotone_kappa,
     monotone_operator,
@@ -62,10 +71,14 @@ from maesolvers.classical.monotone import (
 from maesolvers.classical.schemes import Scheme, monge_ampere, monge_ampere_jacobian
 from maesolvers.core._params import integer, positive
 from maesolvers.core.boundary import Transport
-from maesolvers.core.domains import Box, Domain
+from maesolvers.core.domains import Box, Domain, Field
 from maesolvers.core.problem import Problem, f_of_x
 from maesolvers.core.solver import Solution, UnsupportedProblemError
-from maesolvers.core.transport import knows_support_function, support_function
+from maesolvers.core.transport import (
+    knows_support_function,
+    support_function,
+    target_density_gradient,
+)
 
 _ROUND = 1e-12
 """Components of a direction below this in size are set to zero."""
@@ -265,6 +278,99 @@ def directional_second_differences(
     return sp.csr_matrix((v, (r, c)), shape=shape), full
 
 
+def directional_first_differences(
+    grid: BoxGrid, direction: tuple[int, int]
+) -> tuple[sp.csr_matrix, np.ndarray]:
+    """Centred first difference along a grid direction at the interior nodes, on all nodes.
+
+    ``(u(x + nu h) - u(x - nu h)) / (2 |nu| h)`` for the index offsets
+    ``nu``, the derivative of ``u`` along the unit vector ``nu / |nu|``,
+    where both ends are nodes of the grid (Benamou-Froese-Oberman 2014,
+    Section 3.1: ``D_x1``, ``D_x2``, ``D_v`` and ``D_v-perp``); the row of a
+    node whose arm leaves the grid is zero, and the mask says where, the
+    same mask as :func:`directional_second_differences`.
+
+    Parameters
+    ----------
+    grid
+        A 2D grid with square cells.
+    direction
+        Index offsets ``(a, b)``, not both zero.
+
+    Returns
+    -------
+    tuple
+        ``(D, full)``: ``D`` of shape ``((n - 1)^2, (n + 1)^2)``, from the
+        values at all nodes to the differences at the interior nodes, and
+        ``full``, shape ``((n - 1)^2,)``, True where both arms end at a node.
+
+    Raises
+    ------
+    ValueError
+        If the grid is not 2D with square cells.
+    """
+    h = _spacing(grid)
+    index = grid.interior_index
+    full = (reach(index, grid.n, direction) == 1.0) & (
+        reach(index, grid.n, tuple(-k for k in direction)) == 1.0
+    )
+    centre = np.flatnonzero(grid.interior)
+    rows = np.arange(len(centre))[full]
+    step = grid.offset(direction)
+    scale = 1.0 / (2.0 * float(np.sqrt(np.dot(direction, direction))) * h)
+    r = np.concatenate([rows, rows])
+    c = np.concatenate([centre[full] + step, centre[full] - step])
+    v = np.concatenate([np.full(len(rows), scale), np.full(len(rows), -scale)])
+    shape = (len(centre), len(grid.nodes))
+    return sp.csr_matrix((v, (r, c)), shape=shape), full
+
+
+def frame_gradients(grid: BoxGrid, frames: np.ndarray) -> sp.csr_matrix:
+    """Return the gradient that each frame of directions measures, at the interior nodes.
+
+    For a frame of orthogonal index offsets ``nu_1``, ``nu_2`` with unit
+    vectors ``e_k = nu_k / |nu_k|``, ``grad u = D_1 u e_1 + D_2 u e_2``,
+    with ``D_k`` the centred first difference along ``nu_k``
+    (:func:`directional_first_differences`). Benamou-Froese-Oberman 2014
+    (Section 3.2) evaluate the right-hand side ``f / g(grad u)`` of each
+    term of their monotone operator at this gradient: ``(D_x1 u, D_x2 u)``
+    in the axis frame and ``((D_v u + D_v-perp u) / sqrt 2, (D_v u -
+    D_v-perp u) / sqrt 2)`` in the diagonal one; wider frames follow the
+    same rule. Each gradient is exact on affine functions where both
+    frames' arms stay in the grid.
+
+    Parameters
+    ----------
+    grid
+        A 2D grid with square cells.
+    frames
+        Shape ``(frames, 2, 2)`` of int, as
+        :func:`~maesolvers.classical.monotone.stencil_frames` returns.
+
+    Returns
+    -------
+    scipy.sparse.csr_matrix
+        Shape ``(2 frames m, (n + 1)^2)``, ``m = (n - 1)^2``: row
+        ``(p 2 + c) m + i`` is component ``c`` of frame ``p``'s gradient at
+        interior node ``i``, the layout of
+        :func:`~maesolvers.classical.monotone.frame_jacobian`'s operators.
+
+    Raises
+    ------
+    ValueError
+        If the grid is not 2D with square cells.
+    """
+    blocks = []
+    for frame in np.asarray(frames, dtype=int):
+        parts = [
+            directional_first_differences(grid, (int(a), int(b)))[0] for a, b in frame
+        ]
+        unit = frame / np.linalg.norm(frame, axis=1, keepdims=True)
+        for axis in range(2):
+            blocks.append(unit[0, axis] * parts[0] + unit[1, axis] * parts[1])
+    return sp.csr_matrix(sp.vstack(blocks))
+
+
 @dataclass(frozen=True, eq=False)
 class SecondBoundaryGrid:
     """One problem discretised by :class:`SecondBoundary`, its working context.
@@ -293,7 +399,7 @@ class SecondBoundaryGrid:
     kappa
         The slope of :func:`~maesolvers.classical.monotone.frame_values`
         below zero, :func:`~maesolvers.classical.monotone.monotone_kappa` of
-        ``f``, shape ``(m,)``.
+        ``f`` (of ``reference`` with a target density), shape ``(m,)``.
     floor
         The monotone Jacobian floor, ``jacobian_floor / (2 h^2)``.
     width
@@ -311,6 +417,23 @@ class SecondBoundaryGrid:
     neumann_operator
         Shape ``(ring, (n + 1)^2)``: the upwind ``grad u . n_x`` of
         :meth:`SecondBoundary.solve_laplace`.
+    density
+        The target density ``g`` (``Transport.density``), or None for the
+        uniform density; the fields below are None with it.
+    density_gradient
+        ``grad g`` at points of shape ``(k, 2)``:
+        :func:`~maesolvers.core.transport.target_density_gradient` of the
+        problem's boundary condition.
+    gradient
+        Shape ``(2 m, (n + 1)^2)``: the centred ``D_x1`` and ``D_x2`` at the
+        interior nodes, stacked, the gradient of the accurate operator.
+    frame_gradient
+        Shape ``(2 pairs m, (n + 1)^2)``: :func:`frame_gradients` of the
+        pairs of the monotone stencil.
+    reference
+        ``f / g(y_0(x))`` at the interior nodes, with ``y_0`` the start map
+        of :meth:`SecondBoundary.solve_laplace`: the reference right-hand
+        side of :meth:`SecondBoundary.rhs`.
     """
 
     box_grid: BoxGrid
@@ -330,6 +453,11 @@ class SecondBoundaryGrid:
     owner: np.ndarray
     neumann_data: np.ndarray
     neumann_operator: sp.csr_matrix
+    density: Field | None = None
+    density_gradient: Callable[[np.ndarray], np.ndarray] | None = None
+    gradient: sp.csr_matrix | None = None
+    frame_gradient: sp.csr_matrix | None = None
+    reference: np.ndarray | None = None
 
     @property
     def interior(self) -> np.ndarray:
@@ -358,6 +486,20 @@ class SecondBoundary(Scheme):
     embedded in it, with ``f`` zero at the nodes outside the closed domain
     (their Section 2.3). A subclass that overrides :meth:`interior_operator`
     and :meth:`interior_jacobian` puts another scheme inside the square.
+
+    The scheme declares the equation form ``target_density`` (ADR 0009):
+    with ``Transport(target, density=g)`` the right-hand side is
+    ``f / g(grad u)``, evaluated inside each term the paper's operators
+    compare (their Section 3.2 and 3.3): in each frame of the monotone
+    operator before the minimum, at the gradient of that frame's centred
+    differences (:func:`frame_gradients`), and in the standard 9-point
+    operator at the centred ``(D_x1 u, D_x2 u)``, before the filter. The
+    Jacobian adds the derivative ``f grad g / g^2`` of ``-f / g``, with
+    ``grad g`` from ``Transport.density_gradient`` or central differences
+    (:func:`~maesolvers.core.transport.target_density_gradient`). The
+    monotone part is then monotone only where the second differences of
+    the frame dominate the centred first differences, as in the paper
+    (their eq. (7); ``docs/methods/bfo2014.md``).
 
     Parameters
     ----------
@@ -399,7 +541,11 @@ class SecondBoundary(Scheme):
         ``(Transport,)``.
     dims : tuple of int
         ``(2,)``.
+    forms : frozenset of str
+        ``{"target_density"}``.
     """
+
+    forms = frozenset({"target_density"})
 
     domains: ClassVar[tuple[type, ...]] = (Domain,)
     boundaries: ClassVar[tuple[type, ...]] = (Transport,)
@@ -508,7 +654,8 @@ class SecondBoundary(Scheme):
             If :meth:`supports` is False.
         ValueError
             If ``f`` is negative or not finite at an interior node of the
-            domain.
+            domain, or a target density is not positive and finite at the
+            start map ``y_0`` of the interior nodes.
         """
         if not self.supports(problem):
             raise UnsupportedProblemError(
@@ -556,6 +703,24 @@ class SecondBoundary(Scheme):
             np.asarray(box_grid.box.hi) - np.asarray(box_grid.box.lo)
         )
         start_map = 0.5 * (tlo + thi) + (nodes[ring] - centre) * stretch
+        density = problem.boundary.density
+        slope = gradient = frame_gradient = reference = None
+        if density is None:
+            kappa = monotone_kappa(f)
+        else:
+            start_inside = 0.5 * (tlo + thi) + (nodes[interior] - centre) * stretch
+            g = np.asarray(density(start_inside), dtype=float)
+            if g.shape != f.shape or not np.all(np.isfinite(g)) or np.any(g <= 0):
+                raise ValueError(
+                    f"SecondBoundary needs a target density positive and finite "
+                    f"on all of R^2, and {problem.name}'s takes values from "
+                    f"{np.min(g)} to {np.max(g)} at the start map of the nodes"
+                )
+            reference = f / g
+            kappa = monotone_kappa(reference)
+            slope = functools.partial(target_density_gradient, problem.boundary)
+            gradient = frame_gradients(box_grid, np.array([[(1, 0), (0, 1)]]))
+            frame_gradient = frame_gradients(box_grid, stencil_frames(self.stencil))
         return SecondBoundaryGrid(
             box_grid=box_grid,
             inside=inside,
@@ -566,7 +731,7 @@ class SecondBoundary(Scheme):
             dxy=d[0, 1],
             directional=sp.csr_matrix(sp.vstack([part[0] for part in parts])),
             available=full[:, 0] & full[:, 1],
-            kappa=monotone_kappa(f),
+            kappa=kappa,
             floor=self.jacobian_floor / (2.0 * h * h),
             width=width,
             upwind=upwind_gradient(box_grid, ring[owner], directions[which]),
@@ -574,6 +739,11 @@ class SecondBoundary(Scheme):
             owner=owner,
             neumann_data=np.sum(start_map * normal, axis=1),
             neumann_operator=upwind_gradient(box_grid, ring, normal),
+            density=density,
+            density_gradient=slope,
+            gradient=gradient,
+            frame_gradient=frame_gradient,
+            reference=reference,
         )
 
     def _directions(self, target: Domain) -> np.ndarray:
@@ -585,7 +755,15 @@ class SecondBoundary(Scheme):
         return uniform_directions(self.directions)
 
     def rhs(self, grid: SecondBoundaryGrid) -> np.ndarray:
-        """Return ``f`` at the interior nodes and zero on the boundary ring.
+        """Return the reference right-hand side at the interior nodes, zero on the ring.
+
+        ``f`` for the uniform target density. With a target density ``g``
+        it is ``f / g(y_0(x))``, the right-hand side at the start map
+        ``y_0`` of :meth:`solve_laplace`, the affine map of the square onto
+        the target's bounding box: Newton's Poisson start
+        ``laplace u = 2 sqrt(rhs)`` is then the paper's
+        ``laplace u = k sqrt(f / g(y_0))`` (Section 5.3), and Newton
+        scales its tolerance by it.
 
         Parameters
         ----------
@@ -598,7 +776,7 @@ class SecondBoundary(Scheme):
             Shape ``((n + 1)^2,)``.
         """
         out = np.zeros(len(grid.interior))
-        out[grid.interior] = grid.f
+        out[grid.interior] = grid.f if grid.reference is None else grid.reference
         return out
 
     def interior_operator(self, grid: SecondBoundaryGrid, v: np.ndarray) -> np.ndarray:
@@ -611,7 +789,12 @@ class SecondBoundary(Scheme):
         standard 9-point ``u_xx u_yy - u_xy^2``. With
         :meth:`interior_jacobian`, the hook a subclass overrides to put
         another scheme inside the square; the right-hand side, the anchor
-        ``u(x_0)`` and the boundary ring stay as they are.
+        ``u(x_0)`` and the boundary ring stay as they are. The hooks serve
+        the uniform target density: with a target density the right-hand
+        side enters each term before the minimum and the filter, so
+        :meth:`residual` and :meth:`jacobian` do not call them, and a
+        subclass, which declares no equation form of its own (ADR 0009),
+        refuses such a problem.
 
         Parameters
         ----------
@@ -675,6 +858,64 @@ class SecondBoundary(Scheme):
         """Return the standard 9-point ``u_xx u_yy - u_xy^2`` at the interior nodes."""
         return monge_ampere(grid.dxx @ v, grid.dyy @ v, grid.dxy @ v)
 
+    def _weighted(self, grid: SecondBoundaryGrid, v: np.ndarray) -> _Weighted:
+        """Return the interior equation with a target density, before ``- u(x_0)``.
+
+        Benamou-Froese-Oberman 2014, Sections 3.2 and 3.3: each frame's
+        term of the monotone operator less ``f / g`` at that frame's
+        gradient, the minimum over the frames, and the standard operator
+        less ``f / g`` at the centred gradient, filtered.
+        """
+        density = cast(Field, grid.density)
+        m = len(grid.f)
+        pairs = len(grid.available)
+        d = (grid.directional @ v).reshape(pairs, 2, m)
+        gradient = cast(sp.csr_matrix, grid.frame_gradient) @ v
+        points = np.moveaxis(gradient.reshape(pairs, 2, m), 1, -1)
+        terms = frame_values(d, grid.kappa) - grid.f / _evaluate(density, points)
+        values = np.where(grid.available, terms, np.inf)
+        monotone, active = values.min(axis=0), values.argmin(axis=0)
+        centred = (cast(sp.csr_matrix, grid.gradient) @ v).reshape(2, m).T
+        accurate = self._accurate(grid, v) - grid.f / _evaluate(density, centred)
+        value = (
+            monotone
+            if grid.width is None
+            else filtered_value(accurate, monotone, grid.width)
+        )
+        return _Weighted(
+            value, monotone, accurate, d, active, points[active, np.arange(m)], centred
+        )
+
+    def _weighted_jacobian(
+        self, grid: SecondBoundaryGrid, v: np.ndarray
+    ) -> sp.csr_matrix:
+        """Return a generalised Jacobian of :meth:`_weighted`'s value.
+
+        Each row differentiates the frame that attains the minimum (Danskin's
+        theorem), its right-hand side through ``f grad g / g^2`` at that
+        frame's gradient, and, for the filtered interior, Froese and
+        Oberman's combination of it with the standard operator's.
+        """
+        parts = self._weighted(grid, v)
+        m = len(grid.f)
+        rows = monotone_jacobian(
+            parts.d, parts.active, grid.kappa, grid.floor, grid.directional
+        )
+        weights = np.zeros((len(grid.available), 2, m))
+        weights[parts.active, :, np.arange(m)] = _source_slope(grid, parts.chosen)
+        monotone = sp.csr_matrix(
+            rows + frame_jacobian(cast(sp.csr_matrix, grid.frame_gradient), weights)
+        )
+        if grid.width is None:
+            return monotone
+        uxx, uyy, uxy = grid.dxx @ v, grid.dyy @ v, grid.dxy @ v
+        source = _source_slope(grid, parts.centred).T[None]
+        accurate = monge_ampere_jacobian(
+            uxx, uyy, uxy, grid.dxx, grid.dyy, grid.dxy
+        ) + frame_jacobian(cast(sp.csr_matrix, grid.gradient), source)
+        slope = filter_slope((parts.accurate - parts.monotone) / grid.width)
+        return filtered_jacobian(slope, monotone, accurate)
+
     def _boundary(
         self, grid: SecondBoundaryGrid, v: np.ndarray
     ) -> tuple[np.ndarray, np.ndarray]:
@@ -690,7 +931,11 @@ class SecondBoundary(Scheme):
         """Return the residual of every node's equation, in flat node order.
 
         ``MA[v] - f - u(x_0)`` at the interior nodes, with ``MA``
-        :meth:`interior_operator`; the boundary equation on the ring.
+        :meth:`interior_operator`; the boundary equation on the ring. With a
+        target density ``g`` the interior equation is the paper's: the
+        filtered combination of ``MA_A[v] - f / g`` and ``min over frames
+        of (MA_frame[v] - f / g)``, each ``g`` at the gradient of its own
+        centred differences, less ``u(x_0)``.
 
         Parameters
         ----------
@@ -705,7 +950,12 @@ class SecondBoundary(Scheme):
             Shape ``((n + 1)^2,)``.
         """
         out = np.empty(len(v))
-        out[grid.interior] = self.interior_operator(grid, v) - grid.f - v[grid.anchor]
+        if grid.density is None:
+            out[grid.interior] = (
+                self.interior_operator(grid, v) - grid.f - v[grid.anchor]
+            )
+        else:
+            out[grid.interior] = self._weighted(grid, v).value - v[grid.anchor]
         out[~grid.interior] = self._boundary(grid, v)[0]
         return out
 
@@ -715,7 +965,10 @@ class SecondBoundary(Scheme):
         The interior rows are :meth:`interior_jacobian`, with ``-1`` in the
         column of ``x_0``. A ring row is the upwind
         difference of the direction that attains the maximum
-        (Benamou-Froese-Oberman 2014, Section 4.3.1).
+        (Benamou-Froese-Oberman 2014, Section 4.3.1). With a target density
+        an interior row also carries the derivative of ``-f / g(grad u)``,
+        ``f grad g / g^2`` times the centred differences of the gradient
+        (their Sections 4.3.1 and 4.3.3).
 
         Parameters
         ----------
@@ -729,7 +982,10 @@ class SecondBoundary(Scheme):
         scipy.sparse.csc_matrix
             Shape ``((n + 1)^2, (n + 1)^2)``.
         """
-        rows = self.interior_jacobian(grid, v)
+        if grid.density is None:
+            rows = self.interior_jacobian(grid, v)
+        else:
+            rows = self._weighted_jacobian(grid, v)
         m = len(grid.f)
         anchor = sp.csr_matrix(
             (np.full(m, -1.0), (np.arange(m), np.full(m, grid.anchor))),
@@ -793,7 +1049,8 @@ class SecondBoundary(Scheme):
             ``residual_max``, ``u_anchor`` (``u(x_0)``, zero for exact
             mass balance) and, for the filtered interior, ``filter_width``
             and ``monotone_fraction``, the share of interior nodes where
-            ``|MA_A - MA_M| > eps``.
+            ``|MA_A - MA_M| > eps`` (with a target density, each less its
+            right-hand side ``f / g``).
         """
         box_grid, inside = grid.box_grid, grid.inside
         h = box_grid.h[0]
@@ -803,7 +1060,11 @@ class SecondBoundary(Scheme):
             "u_anchor": float(v[grid.anchor]),
         }
         if grid.width is not None:
-            x = (self._accurate(grid, v) - self._monotone(grid, v)[0]) / grid.width
+            if grid.density is None:
+                x = (self._accurate(grid, v) - self._monotone(grid, v)[0]) / grid.width
+            else:
+                parts = self._weighted(grid, v)
+                x = (parts.accurate - parts.monotone) / grid.width
             info["filter_width"] = grid.width
             info["monotone_fraction"] = float(np.mean(np.abs(x) > 1.0))
         return Solution(
@@ -815,6 +1076,38 @@ class SecondBoundary(Scheme):
             unknowns=int(v.size),
             info=info,
         )
+
+
+class _Weighted(NamedTuple):
+    """The interior equation with a target density and what its Jacobian needs."""
+
+    value: np.ndarray
+    """The filtered (or monotone) equation, before ``- u(x_0)``."""
+    monotone: np.ndarray
+    """The smallest frame term ``MA_frame - f / g`` at each interior node."""
+    accurate: np.ndarray
+    """``MA_A - f / g`` at the centred gradient."""
+    d: np.ndarray
+    """The second differences of every frame, shape ``(pairs, 2, m)``."""
+    active: np.ndarray
+    """The frame that attains the minimum, shape ``(m,)``."""
+    chosen: np.ndarray
+    """The gradient of the active frame, shape ``(m, 2)``."""
+    centred: np.ndarray
+    """The centred gradient ``(D_x1 u, D_x2 u)``, shape ``(m, 2)``."""
+
+
+def _evaluate(density: Field, points: np.ndarray) -> np.ndarray:
+    """Return a density at points of shape ``(..., 2)``, through a flat batch."""
+    flat = np.asarray(density(points.reshape(-1, 2)), dtype=float)
+    return flat.reshape(points.shape[:-1])
+
+
+def _source_slope(grid: SecondBoundaryGrid, points: np.ndarray) -> np.ndarray:
+    """Return ``f grad g / g^2`` at gradients of shape ``(m, 2)``, the derivative of ``-f / g``."""
+    g = _evaluate(cast(Field, grid.density), points)
+    slope = cast(Callable[[np.ndarray], np.ndarray], grid.density_gradient)(points)
+    return (grid.f / g**2)[:, None] * slope
 
 
 def _in_node_order(

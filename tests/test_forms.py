@@ -188,9 +188,11 @@ def test_check_mass_balance_integrates_the_target_density():
 
 
 @pytest.mark.parametrize("name", sorted(SOLVERS))
-def test_every_preset_but_transport_icnn_refuses_a_target_density(name):
+def test_every_preset_but_transport_icnn_and_fdtransport_refuses_a_target_density(
+    name,
+):
     solver = SOLVERS[name]()
-    if name == "TransportICNN":
+    if name in ("TransportICNN", "FDTransport"):
         assert solver.supports(DENSITY) and solver.supports(DENSITY_WITH_GRADIENT)
         assert solver.handled_forms() == {"target_density"}
         return
@@ -362,16 +364,22 @@ class _DensityNewton(Newton):
     forms = frozenset({"target_density"})
 
 
+@dataclass(frozen=True, kw_only=True)
+class _PlainNewton(Newton):
+    """A subclass of Newton, to which Newton's declaration does not pass."""
+
+
 def test_an_iteration_handles_the_forms_of_its_class_its_scheme_and_its_start():
     scheme, plain = _DensityScheme(), _TransportScheme()
     assert scheme.supports(DENSITY) and not plain.supports(DENSITY)
-    assert not Newton(scheme=scheme).supports(DENSITY)
+    assert Newton(scheme=scheme).supports(DENSITY)  # Newton declares it (#99)
+    assert not _PlainNewton(scheme=scheme).supports(DENSITY)
     assert _DensityNewton(scheme=scheme).supports(DENSITY)
     assert not _DensityNewton(scheme=plain).supports(DENSITY)
     assert _DensityNewton(scheme=plain).supports(T12)
     declared_start = _DensityNewton(scheme=scheme)
     assert _DensityNewton(scheme=scheme, start=declared_start).supports(DENSITY)
-    plain_start = Newton(scheme=scheme)
+    plain_start = _PlainNewton(scheme=scheme)
     composed = _DensityNewton(scheme=scheme, start=plain_start)
     assert composed.handled_forms() == frozenset()
     assert not composed.supports(DENSITY)
