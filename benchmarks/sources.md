@@ -26,7 +26,7 @@ The odd $N$ values ($21$, $41$, ...; $31$, $63$, $127$, $255$) suggest $N$ point
 The check that decided it: the standard-scheme max error for (a) at $N = 31$ is $7.14 \times 10^{-5}$, which tells $h = 1/(N-1)$ apart from $h = 1/N$ or $h = 1/(N+1)$.
 One table does not follow $h = L/N$: on $[-1, 1]^2$, BFO 2010 Table 7 matches our solvers at $n = N - 1$ cells (`standard_fd.md`, Finding 3).
 Froese-Oberman 2013 (section 5 below) counts nodes too, in every table: its values match $n = N - 1$ cells (`filtered.md`, Finding 1).
-Froese 2017 (section 19) is the one source that states its spacing, "a uniform Cartesian grid with spacing $h$", with $h = 2^{-3}$ to $2^{-7}$; on its half disc that is $n = 1/h$ cells across the shorter side of the bounding box.
+Froese 2017 (section 19) states its spacing $h$ directly, "a uniform Cartesian grid with spacing $h$", with $h = 2^{-3}$ to $2^{-7}$; on its half disc that is $n = 1/h$ cells across the shorter side of the bounding box, and the fit agrees: T59 at $h = 2^{-3}$ is $9.449 \times 10^{-2}$ against the printed $9.45 \times 10^{-2}$ (`froese_meshfree.md`).
 
 ## 1. Benamou, Froese, Oberman (2010)
 
