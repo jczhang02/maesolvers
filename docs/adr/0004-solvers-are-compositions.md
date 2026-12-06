@@ -10,8 +10,8 @@ Not every pair is valid; an iteration checks in `check` that its scheme provides
 ## Addendum (December 2026)
 
 The adaptive Deep Ritz splitting of Caboussat-Leclercq-Peruso 2026 (#109, issue #47) is a neural solver with more parts.
-`SplittingSolver`, a subclass of `NeuralSolver`, keeps the network, the loss, the sampler and the optimizer, and adds three part slots: `projection` (base `Projection`, the local step of the least-squares splitting, `MongeAmpereProjection`), `start` (the `Loss` of the start's training, `PoissonRitzLoss`, or `None` to start from the network as built) and `resampler` (base `Resampler`, which redraws the interior collocation points during a training, `VoronoiResampler`, or `None`).
-A second optimizer part, `pretrain`, or `None`, takes the first epochs of every training before `optimizer`.
+`SplittingSolver`, a subclass of `NeuralSolver`, keeps the network, the loss, the sampler and the optimizer, and adds three part slots: `projection` (base `Projection`, the local step of the least-squares splitting, `MongeAmpereProjection`), `start` (the `Loss` of the start's training, `PoissonRitzLoss`, or None to start from the network as built) and `resampler` (base `Resampler`, which redraws the interior collocation points during a training, `VoronoiResampler`, or None).
+A second optimizer part, `pretrain`, or None, takes the first epochs of every training before `optimizer`.
 The schedule's parameters (`iterations`, `epochs`, `refine_epochs`, `epoch_steps`) are not parts; they give the step budget, so `max_steps` is not a parameter of this solver.
 The loss of the linear step is a loss part like any other (`RitzLoss`); it reads the projected Hessians and the resampler's quadrature weights from two optional fields of `Batch`, `hessian_target` and `weights`, which the other losses ignore.
 `supports` asks the three new parts too, and the preset `DeepRitzSplitting` names the parts of the paper (`docs/methods/deep_ritz_splitting.md`).

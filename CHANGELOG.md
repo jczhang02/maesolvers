@@ -122,7 +122,7 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 - ADRs 0001 and 0006 gain a second dated addendum (December 2026); no decision text changes.
   0001: its "one known exception", Table 7 of Benamou-Froese-Oberman 2010, is out of date: Froese-Oberman 2013 counts nodes, found by fit, Benamou-Froese-Oberman 2014 states that its $N$ counts nodes, and Liu-Froese-Oberman-Xiao 2017 states $h = 1/N$; 0006: the `fem` extra now carries five presets, `FETwoScale`, `FEAugmentedLagrangian`, `FELeastSquares`, `SplineElement` and `FEVanishingMoment`.
-  The addenda of #123 are corrected where its review found them wrong or vague (#124): the page citations of Benamou-Collino-Mirebeau 2016 in 0001, the name of the `test` job and what `just check` runs in 0006, the step number that `refresh` receives and the two `_final_terms` in 0008, and `None` as code in 0004 and 0008; the comment on the `fem` job in `.github/workflows/ci.yml` no longer calls it "not an amendment".
+  The comment on the `fem` job in `.github/workflows/ci.yml` no longer calls it "not an amendment".
   The two-scale method on T20 (#39) stays at the order-of-magnitude level, now with the note that it is exact at the coarse scale read off the paper's Figure 2 and a mismatch at the $\delta / h \approx 7$ its text states; no pinned value changes.
   `benchmarks/ma_lbr.md` and the README say that the MA-LBR levels are judged on $n$ cells per side, and the glossary's scheme covers finite-element schemes too.
 - ADRs 0001, 0004, 0006, 0008 and 0009 gain a dated addendum (December 2026) for what #106, #107 and #109 added; no decision text changes.
