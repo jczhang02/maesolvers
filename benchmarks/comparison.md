@@ -116,7 +116,7 @@ At $n = 361$ the damped Newton iteration of `FDFiltered` stops after $14$, $21$ 
 
 On T20, $f = 0$ on the disk $\lvert x - x_0 \rvert < 0.2$, where the exact Hessian is $0$; the centred discrete Hessian of every classical preset has a negative smallest eigenvalue at $3.4$% (`FDPoisson`) to $10.9$% (`FDMixed`) of the interior nodes (`FDMultigrid` $5.7$%, after cycles that do not converge, Finding 7; `FDMALBR` $9.0$%, after a Newton iteration that does not converge, Finding 10), as `monotone17.md` (Finding 6) and `filtered.md` record for single presets.
 `DirichletICNN` is convex by construction ($0$ on every problem); `PenaltyMLP` penalises only negative $u_{xx}$ and $u_{yy}$ and has non-convex points on T1, T2 and T20.
-`DirichletKAN` has no convexity term at all: its median non-convex fraction is $0.048$% on T1, $11.7$% on T2 and $39.6$% on T20, the largest of any preset on T20 (`kan.md`, Finding 3); `CPINN` has none on T1, $8.81$% on T20 and $63.9$% on T2, the largest on T2 after `FEVanishingMoment`'s $83$% (Findings 14 and 16).
+`DirichletKAN` has no convexity term at all: its median non-convex fraction is $0.048$% on T1, $11.7$% on T2 and $39.6$% on T20, the largest of any preset on T20 (`kan.md`, Finding 3); `CPINN` has none on T1, $8.81$% on T20 and $63.9$% on T2, the largest on T2 after `FEC0IP`'s $87.5$% and `FEVanishingMoment`'s $83$% (Findings 14, 16 and 17).
 On T2, `FDNewton` reaches its known non-convex root ($1.09$% of the nodes, `standard_fd.md`, Finding 2); the monotone, hybrid, filtered and MA-LBR schemes have $10$ non-convex nodes ($0.0077$%), while `FDPoisson` and `FDMultigrid` have none (`FDMultigrid` had $6$ when it stopped after two cycles, `multigrid.md`, Finding 4).
 In one solve of `FDMonotone` outside this receipt, not recorded, these nodes lay within four grid steps of the corner $(1, 1)$, where the gradient blows up.
 `FDSemiLagrangian`'s $8.8$% on T20 (smallest eigenvalue $-2.5 \times 10^{-2}$) measures its Hessian fit, not its solution: its discrete Hessian is the least-squares fit of a symmetric matrix to its second differences along $64$ directions, and a fit to nonnegative differences can be indefinite (one unit difference and the others $0$ fit the eigenvalues $-1/64$ and $3/64$), worst where they are nearly all $0$, in the flat disk and next to kinks.
@@ -124,6 +124,7 @@ At its root every second difference is at least $-8.1 \times 10^{-4}$ (a trace o
 So its cell in the non-convex column is not comparable with the other classical presets' centred Hessians; #73 proposes the Hessian of the maximising frame instead.
 `FETwoScale`'s $5.1$% on T20 (smallest eigenvalue $-2.1 \times 10^{-2}$) and its $87$ nodes ($0.067$%) on T2 are fits of the same kind: P1 has no Hessian, and its `node_hessian` is the least-squares fit to the second differences along its $2 D = 32$ directions at the coarse scale (`docs/methods/two_scale.md`).
 `FEVanishingMoment` is not convex at $4$ of the $12100$ interior vertices on T20 ($0.033$%), by the Hessian degrees of freedom of its Argyris solution, and at none on T1 (Finding 14).
+`FEC0IP` is not convex at $21.1$% of the vertices on T20 and $87.5$% on T2, both at iterates that did not converge, and at none on T1 and T8 (Finding 17).
 
 ### Finding 4: no neural seed meets the threshold on T2, and only `CPINN`'s on T20
 
@@ -214,7 +215,7 @@ Its vertex Hessians are convex, but their smallest eigenvalue is $0.080$, agains
 On T20 its error is $1.50 \times 10^{-3}$ in $45$ steps ($4603$ s), with $4$ non-convex interior vertices (Finding 3).
 On T2 the levels converge down to $\varepsilon = 2.5 \times 10^{-3}$ in $3$ to $5$ steps each, and Newton diverges at $1.25 \times 10^{-3}$: its update grows to $2.71 \times 10^{3}$ by the $20$th step, so the run stops at `max_iter` (`converged` False, `\*`) on an iterate whose error is $1.33 \times 10^{2}$, $83$% of its interior vertices non-convex.
 T2's $f$ blows up at the corner $(1, 1)$, which the paper's analysis, for smooth data, does not cover; the preset's Newton step is undamped.
-It is the slowest classical or finite-element preset per problem, though at $n = 111$ where most presets run at $n = 361$: each of its Newton steps assembles and factorises a sparse Jacobian in $111109$ unknowns.
+It is the slowest classical or finite-element preset per problem but `FEC0IP` (Finding 17), though at $n = 111$ where most presets run at $n = 361$: each of its Newton steps assembles and factorises a sparse Jacobian in $111109$ unknowns.
 
 ### Finding 15: `OlikerPrussnerNewton` is the most accurate preset on T8 and T20, and stops unconverged on T2
 
@@ -237,7 +238,7 @@ Its runs trained on GPUs (Receipt), so its times measure an A100 shared by ten r
 T8's solution is quadratic, so the elements hold it; the error is the polygon's: the data $g = 0$ of the circle are read on the inscribed polygon, and the error falls like $h^2$, from $4.07 \times 10^{-3}$ at $n = 8$ to $1.48 \times 10^{-5}$ at $n = 128$ (`c0ip-t8check.log` and its script in the logs dir, a scratch run of the code of b0bf668).
 On T20 it stops after $56$ steps with `converged` False, its last stage at the cap of $20$ steps, with an error of $1.22 \times 10^{-2}$ and a non-convex Hessian at $21$% of the vertices; on T2, whose Hessian is unbounded at the corner $(1, 1)$, it runs all $80$ steps of its four stages, every stage to the cap, `converged` False, with an error of $10.8$ and a non-convex Hessian at $87.5$% of the vertices, a known limit (`docs/methods/c0ip.md`).
 On T9 at $n = 16$ it runs all $85$ steps of its five stages, `converged` False, with an error of $12.8$, as the reproduction finds on T9 from $n = 8$ on (`c0ip.md`, 3D Table 1).
-Each Newton step factors a new Jacobian with SuperLU: at $n = 361$ a step took $235$ s to $307$ s on one thread of a shared server, so its rows are the slowest of the classical presets, $7975$ s on T8 to $22573$ s on T2.
+Each Newton step factors a new Jacobian with SuperLU: at $n = 361$ a step took $235$ s to $307$ s on one thread of a shared server, so its rows are the slowest of the classical and finite-element presets, $7975$ s on T8 to $22573$ s on T2.
 The papers' first iterate would not help: from $\lvert x \rvert^2$ the first stage converges at most on the coarsest meshes (`c0ip.md`, Finding 1).
 
 ## Rerun
