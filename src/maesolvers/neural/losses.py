@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 from maesolvers.core._params import boolean, integer, nonnegative, positive
 from maesolvers.core.boundary import Dirichlet, Transport
 from maesolvers.core.domains import Domain, Field, GradientField
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import RHS, Problem
 from maesolvers.core.solver import DeclaresForms
 
 if TYPE_CHECKING:
@@ -40,7 +40,9 @@ class Batch:
     interior
         Shape ``(M, d)``: the interior collocation points.
     f
-        Shape ``(M,)``: the right-hand side at ``interior``.
+        Shape ``(M,)``: the right-hand side at ``interior``; NaN when the
+        problem's ``f`` is an :class:`~maesolvers.core.problem.RHS`, which
+        depends on ``u`` and is evaluated from ``rhs`` instead.
     boundary
         Shape ``(K, d)``: the boundary collocation points.
     g
@@ -49,7 +51,7 @@ class Batch:
         it there fails instead of fitting made-up data.
     f_boundary
         Shape ``(K,)``: the right-hand side at ``boundary``, for a loss that
-        also evaluates the equation there.
+        also evaluates the equation there; NaN for an ``RHS``, as ``f``.
     target
         The target set of a
         :class:`~maesolvers.core.boundary.Transport` problem, for a loss on
@@ -91,6 +93,12 @@ class Batch:
         computes them again, such as the coefficients of a linearised
         equation (:class:`CordesLoss`); None until a loss sets them, and in
         the batch the solver builds to report the trained network's loss.
+    rhs
+        The problem's :class:`~maesolvers.core.problem.RHS`
+        ``F(x, u, grad u)``, for a loss that declares its forms and
+        evaluates it at every evaluation through
+        :func:`maesolvers.neural.functional.rhs_values`; None for a
+        right-hand side of ``x`` alone. Not a tensor.
     """
 
     interior: "torch.Tensor"
@@ -105,6 +113,7 @@ class Batch:
     density: "Field | None" = None
     density_gradient: "GradientField | None" = None
     frozen: "Mapping[str, torch.Tensor] | None" = None
+    rhs: "RHS | None" = None
 
     def to(self, device: "torch.device | str") -> "Batch":
         """Return the batch with every tensor on ``device``; the other fields stay.
@@ -245,6 +254,19 @@ class PenaltyLoss(Loss):
     over the interior points. The terms are logged as ``equation``,
     ``convexity`` and, when ``B > 0``, ``boundary``.
 
+    The loss declares the equation forms ``rhs_u`` and ``rhs_gradient``
+    (ADR 0009). For a problem whose ``f`` is an
+    :class:`~maesolvers.core.problem.RHS` the equation term has
+    ``F(x_j, u(x_j), grad u(x_j))`` for ``f(x_j)``, at every point of the
+    sum, with ``u`` and ``grad u`` from the pass that computes the Hessian
+    (:func:`~maesolvers.neural.functional.derivatives`) and ``F`` evaluated
+    at every evaluation of the loss
+    (:func:`~maesolvers.neural.functional.rhs_values`): its torch version
+    when the RHS has one, else its linearisation at the detached current
+    values, exact in value and in the first derivative in the network's
+    parameters. A subclass handles the forms only if it declares them
+    itself.
+
     Parameters
     ----------
     convexity_weight
@@ -266,6 +288,8 @@ class PenaltyLoss(Loss):
         without boundary points, so at the first training step, before any
         update, or with ``B > 0`` without Dirichlet data.
     """
+
+    forms = frozenset({"rhs_u", "rhs_gradient"})
 
     convexity_weight: float = 1e4
     boundary_weight: float = 0.0
@@ -336,7 +360,11 @@ class PenaltyLoss(Loss):
         if self.equation_at_boundary:
             points = torch.cat([points, batch.boundary])
             f = torch.cat([f, batch.f_boundary])
-        hess = functional.hessian(u, points)
+        if batch.rhs is None:
+            hess = functional.hessian(u, points)
+        else:
+            values, gradient, hess = functional.derivatives(u, points)
+            f = functional.rhs_values(batch.rhs, points, values, gradient)
         interior = hess[: batch.interior.shape[0]]
         terms = {
             "equation": functional.monge_ampere_residual(hess, f).pow(2).sum(),

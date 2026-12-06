@@ -34,7 +34,7 @@ from maesolvers.core._params import integer, positive
 from maesolvers.core._params import points as _points
 from maesolvers.core.boundary import Transport
 from maesolvers.core.domains import Box, Disk, Domain, Ellipse, Field, SupportFunction
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import Problem, f_of_x
 
 _MAX_BISECTION_STEPS = 100
 """Cap on the bisection steps of the ellipse foot point, which needs at most 64."""
@@ -490,7 +490,7 @@ def check_mass_balance(
             "not Transport: mass balance does not apply"
         )
     if mass is None:
-        mass = integrate(problem.domain, problem.f, points)
+        mass = integrate(problem.domain, f_of_x(problem), points)
     if boundary.density is None:
         target, what = volume(boundary.target), "the target's volume"
     else:

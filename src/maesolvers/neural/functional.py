@@ -15,6 +15,7 @@ import numpy as np
 import torch
 
 from maesolvers.core.domains import Domain, Field
+from maesolvers.core.problem import RHS
 from maesolvers.core.transport import closest_boundary_point
 
 Function = Callable[[torch.Tensor], torch.Tensor]
@@ -147,6 +148,152 @@ def linearised(field: Field, gradient: Field, x: torch.Tensor) -> torch.Tensor:
     value_t = torch.as_tensor(value, dtype=x.dtype, device=x.device)
     slope_t = torch.as_tensor(slope, dtype=x.dtype, device=x.device)
     return value_t + ((x - x0) * slope_t).sum(dim=-1)
+
+
+def linearised_rhs(
+    rhs: RHS, x: torch.Tensor, u: torch.Tensor, p: torch.Tensor
+) -> torch.Tensor:
+    """Evaluate a numpy right-hand side ``F(x, u, p)``, differentiable through its linearisation.
+
+    ADR 0009's linearisation at the detached values ``u0``, ``p0``::
+
+        F(x, u0, p0) + F_u(x, u0, p0) (u - u0) + F_p(x, u0, p0) . (p - p0)
+
+    with ``F_u`` and ``F_p`` from :meth:`RHS.derivatives
+    <maesolvers.core.problem.RHS.derivatives>` (given, or central
+    differences). At ``u = u0``, ``p = p0`` its value is ``F`` and its
+    derivative in ``u`` and ``p``, and through them in a network's
+    parameters, is that of ``F``, exactly when the derivatives are given
+    and to the central differences' error otherwise; its second derivatives
+    are not those of ``F``. A loss calls it at every evaluation, as
+    :func:`linearised` for a target density; ``x`` carries no derivative.
+    Each call copies the arguments to the CPU and the values back.
+
+    Parameters
+    ----------
+    rhs
+        The problem's :class:`~maesolvers.core.problem.RHS`.
+    x
+        Points of shape ``(M, d)``.
+    u
+        The network's values there, shape ``(M,)``, with their graph.
+    p
+        Its gradients there, shape ``(M, d)``, with their graph.
+
+    Returns
+    -------
+    torch.Tensor
+        Shape ``(M,)``, on the device and in the dtype of ``u``.
+
+    Raises
+    ------
+    ValueError
+        If the shapes disagree, or ``F`` or a given derivative returns
+        another shape.
+    """
+    u0, p0 = u.detach(), p.detach()
+    arguments = [t.detach().cpu().double().numpy() for t in (x, u0, p0)]
+    value = rhs.values(*arguments)
+    du, dp = rhs.derivatives(*arguments)
+
+    def tensor(array: np.ndarray) -> torch.Tensor:
+        return torch.as_tensor(array, dtype=u.dtype, device=u.device)
+
+    return tensor(value) + tensor(du) * (u - u0) + (tensor(dp) * (p - p0)).sum(dim=-1)
+
+
+def rhs_values(
+    rhs: RHS, x: torch.Tensor, u: torch.Tensor, p: torch.Tensor
+) -> torch.Tensor:
+    """Evaluate a right-hand side ``F(x, u, p)`` for a loss.
+
+    ``RHS.torch_function`` when it is given, with its full graph (the fast
+    path, and the one with the second derivatives of ``F``); otherwise the
+    numpy ``F`` through :func:`linearised_rhs`.
+
+    Parameters
+    ----------
+    rhs
+        The problem's :class:`~maesolvers.core.problem.RHS`.
+    x
+        Points of shape ``(M, d)``.
+    u
+        Values there, shape ``(M,)``.
+    p
+        Gradients there, shape ``(M, d)``.
+
+    Returns
+    -------
+    torch.Tensor
+        Shape ``(M,)``.
+
+    Raises
+    ------
+    ValueError
+        If ``torch_function`` returns another shape, or as
+        :func:`linearised_rhs` raises.
+    """
+    if rhs.torch_function is None:
+        return linearised_rhs(rhs, x, u, p)
+    out = rhs.torch_function(x, u, p)
+    if tuple(out.shape) != tuple(u.shape):
+        raise ValueError(
+            f"RHS.torch_function returned shape {tuple(out.shape)} for points of "
+            f"shape {tuple(x.shape)}"
+        )
+    return out
+
+
+def derivatives(
+    u: Function, x: torch.Tensor, create_graph: bool = True
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Values, gradient and Hessian of ``u`` at each point, from one pass.
+
+    The pass of :func:`hessian`, which computes ``u`` and its gradient on the
+    way, returning them too: what a loss needs whose right-hand side
+    depends on ``u`` and ``grad u`` (:func:`rhs_values`). The Hessian
+    equals that of :func:`hessian` bit for bit.
+
+    Parameters
+    ----------
+    u
+        A twice differentiable function of the points, such as a network.
+    x
+        Points of shape ``(M, d)``; not changed.
+    create_graph
+        Keep the graph of the second derivatives, as in :func:`hessian`; the
+        values and the gradient keep theirs always.
+
+    Returns
+    -------
+    tuple of torch.Tensor
+        Shapes ``(M,)``, ``(M, d)`` and ``(M, d, d)``.
+    """
+    x = x.detach().requires_grad_(True)
+    m, d = x.shape
+    with torch.enable_grad():
+        values = u(x)
+        (grad,) = torch.autograd.grad(
+            values.sum(), x, create_graph=True, allow_unused=True
+        )
+        if grad is None:  # u does not depend on x
+            return values, x.new_zeros(m, d), x.new_zeros(m, d, d)
+        if not grad.requires_grad:  # u is affine in x
+            return values, grad, x.new_zeros(m, d, d)
+        rows = [
+            torch.autograd.grad(
+                grad[:, i].sum(),
+                x,
+                create_graph=create_graph,
+                retain_graph=True,
+                allow_unused=True,
+            )[0]
+            for i in range(d)
+        ]
+    hess = torch.stack(
+        [x.new_zeros(m, d) if row is None else row for row in rows], dim=1
+    )
+    return values, grad, hess
 
 
 def nearest_squared_distances(

@@ -38,11 +38,17 @@ from maesolvers import (
     CATALOGUE,
     T1,
     T2,
+    T3,
     T7,
     T9,
     T16,
     T20,
+    T32,
+    T33,
+    T34,
+    AugmentedLagrangian,
     Box,
+    Dirichlet,
     FDFiltered,
     FDHybrid,
     FDMixed,
@@ -51,10 +57,17 @@ from maesolvers import (
     FDNewton,
     FDPoisson,
     FDTransport,
+    FETwoScale,
+    FEVanishingMoment,
+    LeastSquaresSplitting,
+    MixedP1,
     Newton,
+    OlikerPrussner,
     Problem,
     T20c,
+    T34b,
 )
+from maesolvers.classical.oliker_prussner import local_solves, subgradient_measure
 from maesolvers.metrics import evaluate, gradient_fd, gradient_map_error
 
 PUBLISHED_T1 = {31: 7.14e-5, 63: 1.73e-5}
@@ -386,3 +399,169 @@ def test_mixed_scheme_matches_chen_wan_lin_2018(case):
         if published is not None:
             mantissa, power = published
             assert f"{value / 10.0**power:.3f}" == mantissa
+
+
+# Dean-Glowinski, Comput. Methods Appl. Mech. Engrg. 195 (2006), Tables 1 to 5,
+# 7 and 8 at h = 1/32: the lumped norm (70) over the interior vertices of the
+# error and of D^2_h psi - p, on the uniform triangulation of Fig. 2. The
+# paper starts from -laplace psi = sqrt f: on the convex T1, T3 and T33 that
+# is start="concave"; its sphere is concave, so on T32 it is start="convex".
+# Table 2's error and Tables 7 and 8's second column miss the printed digits
+# by 1% or less, and Table 6 is a mismatch: findings in
+# benchmarks/dean_glowinski.md, not pinned.
+_DG_RADIUS2 = (np.sqrt(2.0) + 0.1) ** 2
+
+
+def _dg_sphere(x):
+    return -np.sqrt(_DG_RADIUS2 - np.sum(x**2, axis=-1))
+
+
+DG2006_SPHERE = Problem(
+    "T32-R1.514",
+    Box((0.0, 0.0), (1.0, 1.0)),
+    lambda x: _DG_RADIUS2 / (_DG_RADIUS2 - np.sum(x**2, axis=-1)) ** 2,
+    Dirichlet(_dg_sphere),
+    exact=_dg_sphere,
+)
+DG2006 = {  # (table, problem, r or tau, start, rule): (steps, error, gap) as printed
+    ("1", "T1", 1.0, "concave", 100): (100, "2.6e-05", "2.8e-05"),
+    ("2", "T32", 1.0, "convex", "tol"): (78, None, "9.48e-07"),
+    ("3", "T32-R1.514", 1.0, "convex", "tol"): (117, "2.20e-05", "9.68e-07"),
+    ("4", "T3", 1.0, "concave", 160): (160, "5.56e-05", "9.91e-07"),
+    ("5", "T1", 0.01, "concave", 286): (286, "5.704e-03", "1.217e-03"),
+    ("7", "T3", 0.025, "concave", 306): (306, "4.862e-03", None),
+    ("8", "T33", 0.02, "concave", 265): (265, "3.991e-03", None),
+}
+
+
+def _printed(value, printed):
+    """Whether ``value`` rounds to the printed ``printed``, such as ``"2.6e-05"``."""
+    digits = len(printed.split("e")[0]) - 2
+    return f"{value:.{digits}e}" == printed
+
+
+@pytest.mark.fem
+@pytest.mark.parametrize("case", sorted(DG2006), ids=lambda case: f"table-{case[0]}")
+def test_dean_glowinski_2006_tables_at_h_1_32(case):
+    pytest.importorskip("skfem")
+    table, name, parameter, start, rule = case
+    problem = {"T1": T1, "T3": T3, "T32": T32, "T33": T33}.get(name, DG2006_SPHERE)
+    if rule == "tol":
+        tol, max_iter = 1e-6, 1000  # (93), Remark 6.1
+    else:
+        tol, max_iter = 0.0, rule
+    common: dict[str, Any] = {
+        "mixed": MixedP1(n=32),
+        "tol": tol,
+        "max_iter": max_iter,
+        "start": start,
+    }
+    if table in ("1", "2", "3", "4"):
+        solver = AugmentedLagrangian(r=parameter, **common)
+    else:
+        solver = LeastSquaresSplitting(tau=parameter, **common)
+    result = solver.solve(problem)
+    steps, error, gap = DG2006[case]
+    assert result.info["iterations"] == steps
+    assert problem.exact is not None and result.values is not None
+    assert result.nodes is not None and result.interior is not None
+    difference = (result.values - problem.exact(result.nodes))[result.interior]
+    lumped = np.sqrt(np.sum((1 / 32) ** 2 * difference**2))  # A_k / 3 = h^2
+    if error is not None:
+        assert _printed(lumped, error), lumped
+    if gap is not None:
+        assert _printed(result.info["gap"], gap), result.info["gap"]
+
+
+# Nochetto-Ntogkas-Zhang, Math. Comp. 88 (2019), Table 1 (bottom), the
+# discontinuous Hessian T20: the L-infinity error at the vertices of the P1
+# mesh with h = 1/N, with the coarse scale delta of the paper's Figure 2 and
+# the angle step (sqrt(2) h)^(2/5) that gives its number of points
+# (benchmarks/two_scale.md). Graded order of magnitude: every printed N agrees
+# to the printed digits only at the radius 6.45 h_7, not across the spread
+# 6.42 h_7 to 6.47 h_7 measured from the figure (Finding 2). N = 32 and 64
+# agree across that spread, so they are pinned. Needs the fem extra.
+NNZ2019_T20 = {32: 4.0e-3, 64: 1.9e-3}
+
+
+@pytest.mark.fem
+@pytest.mark.parametrize("n,printed", sorted(NNZ2019_T20.items()))
+def test_two_scale_degenerate_example_matches_nochetto_ntogkas_zhang(n, printed):
+    pytest.importorskip("skfem")
+    h, h7 = 1.0 / n, 2.0**-7
+    delta = 6.45 * h7 * (h / h7) ** 0.8
+    theta = (math.sqrt(2.0) * h) ** 0.4
+    result = FETwoScale(n=n, delta=delta, theta=theta).solve(T20)
+    assert result.info["converged"]
+    assert result.info["points"] - 4 == {32: 20, 64: 28}[n]  # the paper's P
+    assert float(f"{evaluate(result)['max']:.1e}") == printed
+
+
+# Feng-Neilan, J. Sci. Comput. 47 (2011), Table 1, Test 1a: FEVanishingMoment's
+# L2, H1 and H2 errors on T1 (full norms, integrated as run_feng_neilan.errors
+# does) agree to the printed digits at every eps > 0 (benchmarks/feng_neilan.md).
+# At the paper's h = 0.009 (n = 111, 111109 unknowns) one level of the
+# continuation takes over two minutes on one thread, so only the first, eps =
+# 0.75 from the Poisson start, is pinned, and behind the slow marker: CI skips
+# it, `pytest --slow -k feng_neilan` runs it. The eps = 0 row (a mismatch),
+# Test 1b (order of magnitude) and Table 2 (a mismatch) are not pinned.
+FN2011_TEST1A = {0.75: ("1.09e-01", "5.29e-01", "3.40e+00")}  # L2, H1, H2
+
+
+@pytest.mark.fem
+@pytest.mark.slow
+@pytest.mark.parametrize("epsilon", sorted(FN2011_TEST1A))
+def test_vanishing_moment_matches_feng_neilan_table_1_test_1a(epsilon):
+    pytest.importorskip("skfem")
+    runner = _load_runner("run_feng_neilan")
+    solver = FEVanishingMoment(n=runner.TABLE1_N, epsilon=epsilon)
+    grid = solver.setup(T1)
+    ((level, trace),) = solver.levels(T1, grid)  # no schedule level above 0.75
+    assert level == epsilon and trace.converged
+    measured = runner.errors(grid.basis, grid.dofs(trace.state), runner.T1_EXACT)
+    for norm, printed in zip(("l2", "h1", "h2"), FN2011_TEST1A[epsilon], strict=True):
+        assert _printed(measured[norm], printed), (norm, measured[norm])
+
+
+# Feng-Neilan (2011), Table 3: the max error on T1 with h = sqrt(eps), order of
+# magnitude from its second row on (benchmarks/feng_neilan.md; the first row
+# is a mismatch, Finding 6). evaluate's max is over the vertices, the column
+# "at the vertices" there; at n = round(eps^(-1/2)) = 9 it and the max over the
+# quadrature points both round to the printed value, and the run takes seconds.
+FN2011_TABLE3 = {0.0125: (9, 2.49e-2)}  # eps: (n, printed max error)
+
+
+@pytest.mark.fem
+@pytest.mark.parametrize("epsilon", sorted(FN2011_TABLE3))
+def test_vanishing_moment_matches_feng_neilan_table_3(epsilon):
+    pytest.importorskip("skfem")
+    n, printed = FN2011_TABLE3[epsilon]
+    result = FEVanishingMoment(n=n, epsilon=epsilon).solve(T1)
+    assert result.info["converged"] and result.info["stop"] == "converged"
+    assert float(f"{evaluate(result)['max']:.2e}") == printed
+
+
+# Oliker-Prussner, Numer. Math. 54 (1988), Table 2, column m: the runs of the
+# first algorithm until successive values differ by less than 5e-6, from the
+# envelope of the boundary data, on the 25 nodes of Fig. 2 (Examples 3 and 4),
+# with the masses of the exact nodal values and the neighbours of Section 2.4
+# (benchmarks/oliker_prussner.md, Finding 2). They agree to the printed digits;
+# Examples 1 and 2 (29 and 30 against 31) and Table 1 are order of magnitude and
+# not pinned.
+OLIKER_PRUSSNER_TABLE2_M = [(T34, 82), (T34b, 68)]
+
+
+@pytest.mark.parametrize(("problem", "expected"), OLIKER_PRUSSNER_TABLE2_M)
+def test_the_first_algorithm_matches_oliker_prussner_table_2_m(problem, expected):
+    nodes, boundary = OlikerPrussner(n=8, layout="rings").nodes(problem)
+    assert len(nodes) == 25 and problem.exact is not None
+    masses = subgradient_measure(nodes, problem.exact(nodes), boundary)
+    scheme = OlikerPrussner(n=8, layout="rings", masses=tuple(masses[~boundary]))
+    grid = scheme.discretize(problem)
+    z = grid.full(scheme.initial(grid))
+    updates: list[float] = []
+    while not updates or (updates[-1] >= 5e-6 and len(updates) < 200):
+        new = local_solves(nodes, z, boundary, masses)
+        updates.append(float(np.max(np.abs(new - z))))
+        z = new
+    assert len(updates) == expected

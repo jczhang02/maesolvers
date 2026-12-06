@@ -23,11 +23,11 @@ import scipy.sparse as sp
 from scipy.interpolate import CloughTocher2DInterpolator
 from scipy.sparse.linalg import factorized
 
-from maesolvers.classical.grid import BoxGrid, second_differences
+from maesolvers.classical.grid import BoxGrid, second_differences, stencil
 from maesolvers.core._params import integer
 from maesolvers.core.boundary import Dirichlet
 from maesolvers.core.domains import Box, CutQuarterDisk, Disk, Domain, Ellipse, Field
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import RHS, Problem
 from maesolvers.core.solver import DeclaresForms, Solution, UnsupportedProblemError
 
 
@@ -136,6 +136,35 @@ def difference_operators(
     """
     d = second_differences(n, (hx, hy))
     return d[0, 0], d[1, 1], d[0, 1]
+
+
+def first_difference_operators(
+    n: int, hx: float, hy: float
+) -> tuple[sp.csr_matrix, sp.csr_matrix]:
+    """Centred first differences on a grid of ``n`` by ``n`` cells.
+
+    ``D_x u = (u(i + 1, j) - u(i - 1, j)) / (2 hx)`` and the same along y,
+    exact on quadratics, in the node order of :func:`difference_operators`.
+
+    Parameters
+    ----------
+    n
+        Cells per side, at least 2.
+    hx, hy
+        Spacing along x and y.
+
+    Returns
+    -------
+    tuple of scipy.sparse.csr_matrix
+        ``D_x``, ``D_y``, each of shape ``((n - 1)^2, (n + 1)^2)``: from the
+        values at all nodes to the differences at the interior nodes.
+    """
+    eye = np.eye(2, dtype=int)
+    dx, dy = (
+        stencil(n, np.stack([eye[k], -eye[k]]), [0.5 / h, -0.5 / h])
+        for k, h in enumerate((hx, hy))
+    )
+    return dx, dy
 
 
 def monge_ampere(uxx: np.ndarray, uyy: np.ndarray, uxy: np.ndarray) -> np.ndarray:
@@ -355,7 +384,12 @@ def shortley_weller_operators(domain: Domain, n: int) -> ShortleyWellerOperators
     ValueError
         If no grid node carries an unknown.
     """
-    nodes, interior, h, t, columns = _shortley_weller_layout(domain, n)
+    return _shortley_weller_second(_shortley_weller_layout(domain, n))
+
+
+def _shortley_weller_second(layout: _ShortleyWellerLayout) -> ShortleyWellerOperators:
+    """Build the operators of :func:`shortley_weller_operators` on a layout."""
+    nodes, interior, h, t, columns = layout
     k, m = int(np.count_nonzero(interior)), int(np.count_nonzero(~interior))
 
     def directional(index: int, scale: float) -> sp.csr_matrix:
@@ -376,6 +410,68 @@ def shortley_weller_operators(domain: Domain, n: int) -> ShortleyWellerOperators
     dxy = (directional(2, cross) - directional(3, cross)).tocsr()
     dxy.eliminate_zeros()  # the centre of D_xy cancels at a full stencil
     return ShortleyWellerOperators(nodes, interior, dxx, dyy, dxy, np.min(t, axis=0))
+
+
+def shortley_weller_first_differences(
+    domain: Domain, n: int
+) -> tuple[sp.csr_matrix, sp.csr_matrix]:
+    """First differences on the grid of :func:`shortley_weller_operators`.
+
+    At each node with an unknown the derivative along the axis ``v`` is that
+    of the parabola through ``u_-``, ``u_P``, ``u_+`` at ``-b v``, 0, ``a v``,
+    the same three points as the second difference (the neighbours, or the
+    boundary crossings next to the boundary):
+
+        D_v u = (b^2 u_+ - (b^2 - a^2) u_P - a^2 u_-) / (a b (a + b)),
+
+    exact for quadratics; ``u_x = D_(1,0) / hx`` and ``u_y = D_(0,1) / hy``.
+    Where ``a = b = 1`` these are the centred differences of
+    :func:`first_difference_operators`.
+
+    Parameters
+    ----------
+    domain
+        A 2D domain.
+    n
+        Cells per side of the grid over ``domain.bbox``, at least 2.
+
+    Returns
+    -------
+    tuple of scipy.sparse.csr_matrix
+        ``D_x``, ``D_y``, each of shape ``(k, k + m)``: from the values at the
+        nodes of :func:`shortley_weller_operators` to the differences at the
+        ``k`` nodes with unknowns.
+
+    Raises
+    ------
+    ValueError
+        If no grid node carries an unknown.
+    """
+    return _shortley_weller_first(_shortley_weller_layout(domain, n))
+
+
+def _shortley_weller_first(
+    layout: _ShortleyWellerLayout,
+) -> tuple[sp.csr_matrix, sp.csr_matrix]:
+    """Build the operators of :func:`shortley_weller_first_differences` on a layout."""
+    nodes, interior, h, t, columns = layout
+    k = int(np.count_nonzero(interior))
+
+    def directional(index: int, scale: float) -> sp.csr_matrix:
+        """``scale * D_v`` for the axis ``_SW_DIRECTIONS[index]``."""
+        a, b = t[2 * index], t[2 * index + 1]
+        values = np.concatenate(
+            [b / (a * (a + b)), (a - b) / (a * b), -a / (b * (a + b))]
+        )
+        cols = np.concatenate(
+            [columns[2 * index], np.arange(k), columns[2 * index + 1]]
+        )
+        rows = np.tile(np.arange(k), 3)
+        out = sp.csr_matrix((scale * values, (rows, cols)), shape=(k, len(nodes)))
+        out.eliminate_zeros()  # the centre cancels where a = b
+        return out
+
+    return directional(0, 1.0 / h[0]), directional(1, 1.0 / h[1])
 
 
 def _crossing(domain: Domain, start: np.ndarray, step: np.ndarray) -> np.ndarray:
@@ -416,7 +512,11 @@ class Grid:
     interior
         Boolean, one per node: the nodes that carry unknowns.
     f
-        The right-hand side at the unknowns.
+        The right-hand side at the unknowns: ``f`` for a problem whose ``f``
+        is a :data:`~maesolvers.core.domains.Field`; for an
+        :class:`~maesolvers.core.problem.RHS`, ``F`` at the discrete harmonic
+        function with the Dirichlet data, the reference that
+        :meth:`Standard9.rhs` returns.
     row_scale
         The factor of each equation in :meth:`Standard9.residual`, one per
         unknown: the ``min_step`` of :func:`shortley_weller_operators`, 1 on
@@ -433,6 +533,13 @@ class Grid:
     interpolant
         What :attr:`interpolate` builds: ``"spline(k)"`` for the tensor
         spline of degree ``k`` on a box, ``"clough_tocher"`` otherwise.
+    rhs
+        The problem's :class:`~maesolvers.core.problem.RHS`, evaluated at the
+        unknowns by :meth:`Standard9.residual`; None for a ``Field``.
+    first
+        ``(ax, ay, bx, by)``: the blocks of :func:`first_difference_operators`
+        or :func:`shortley_weller_first_differences` on the unknowns and on
+        the boundary values; built for an ``RHS`` only, None otherwise.
     """
 
     h: tuple[float, float]
@@ -450,6 +557,10 @@ class Grid:
     laplace: Callable[[np.ndarray], np.ndarray]
     interpolate: Callable[[np.ndarray], Field]
     interpolant: str
+    rhs: RHS | None = None
+    first: tuple[sp.csc_matrix, sp.csc_matrix, sp.csc_matrix, sp.csc_matrix] | None = (
+        None
+    )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -465,6 +576,15 @@ class Standard9(Scheme):
     consistent but not monotone: its discrete equation has non-convex roots as
     well, and which root a solve reaches depends on the iteration
     (``benchmarks/standard_fd.md``, Finding 2).
+
+    A right-hand side ``F(x, u, grad u)``, an
+    :class:`~maesolvers.core.problem.RHS` (ADR 0009), is evaluated at the
+    unknowns with ``grad u`` from first differences on the same stencil
+    arms: centred on a box, the Shortley-Weller parabola's next to a curved
+    boundary (:func:`shortley_weller_first_differences`). The scheme
+    declares the forms ``rhs_u`` and ``rhs_gradient``; an iteration solves
+    them only if it declares them too, as :class:`Newton
+    <maesolvers.classical.iterations.Newton>` does.
 
     Parameters
     ----------
@@ -488,7 +608,11 @@ class Standard9(Scheme):
         ``(Dirichlet,)``.
     dims : tuple of int
         ``(2,)``.
+    forms : frozenset of str
+        ``{"rhs_u", "rhs_gradient"}``.
     """
+
+    forms = frozenset({"rhs_u", "rhs_gradient"})
 
     domains: ClassVar[tuple[type, ...]] = (Box, Disk, Ellipse, CutQuarterDisk)
     boundaries: ClassVar[tuple[type, ...]] = (Dirichlet,)
@@ -551,9 +675,13 @@ class Standard9(Scheme):
             )
         assert isinstance(problem.boundary, Dirichlet)  # supports guarantees it
         n, box_grid = self.n, BoxGrid(problem.domain.bbox, self.n)
+        rhs = problem.f if isinstance(problem.f, RHS) else None
+        first = None
         if isinstance(problem.domain, Box):
             nodes, interior = box_grid.nodes, box_grid.interior
             dxx, dyy, dxy = difference_operators(n, *box_grid.h)
+            if rhs is not None:
+                first = first_difference_operators(n, *box_grid.h)
             row_scale = np.ones(np.count_nonzero(interior))
             degree = min(self.spline_degree, n)  # a spline needs degree + 1 knots
             interpolant = f"spline({degree})"
@@ -562,9 +690,10 @@ class Standard9(Scheme):
                 return box_grid.interpolant(values, degree)
 
         else:
-            nodes, interior, dxx, dyy, dxy, row_scale = shortley_weller_operators(
-                problem.domain, n
-            )
+            layout = _shortley_weller_layout(problem.domain, n)
+            nodes, interior, dxx, dyy, dxy, row_scale = _shortley_weller_second(layout)
+            if rhs is not None:
+                first = _shortley_weller_first(layout)
             interpolant = "clough_tocher"
 
             def interpolate(values: np.ndarray) -> Field:
@@ -573,26 +702,58 @@ class Standard9(Scheme):
         (axx, bxx), (ayy, byy), (axy, bxy) = (
             (d[:, interior].tocsc(), d[:, ~interior].tocsc()) for d in (dxx, dyy, dxy)
         )
+        boundary_values = problem.boundary.g(nodes[~interior])
+        laplace = factorized((axx + ayy).tocsc())
+        blocks = None
+        source = problem.f
+        if not isinstance(source, RHS):
+            f = source(nodes[interior])
+        else:
+            assert first is not None  # built above for an RHS
+            (ax, bx), (ay, by) = (
+                (d[:, interior].tocsc(), d[:, ~interior].tocsc()) for d in first
+            )
+            blocks = (ax, ay, bx, by)
+            # The reference right-hand side: F at the discrete harmonic function
+            # with the boundary data, from which an iteration may start.
+            harmonic = laplace(-((bxx + byy) @ boundary_values))
+            gradient = np.stack(
+                [
+                    ax @ harmonic + bx @ boundary_values,
+                    ay @ harmonic + by @ boundary_values,
+                ],
+                axis=-1,
+            )
+            f = source.values(nodes[interior], harmonic, gradient)
         return Grid(
             h=(box_grid.h[0], box_grid.h[1]),
             nodes=nodes,
             interior=interior,
-            f=problem.f(nodes[interior]),
+            f=f,
             row_scale=row_scale,
-            boundary_values=problem.boundary.g(nodes[~interior]),
+            boundary_values=boundary_values,
             axx=axx,
             ayy=ayy,
             axy=axy,
             bxx=bxx,
             byy=byy,
             bxy=bxy,
-            laplace=factorized((axx + ayy).tocsc()),
+            laplace=laplace,
             interpolate=interpolate,
             interpolant=interpolant,
+            rhs=rhs,
+            first=blocks,
         )
 
     def rhs(self, grid: Grid) -> np.ndarray:
         """Return the right-hand side ``f`` at the unknowns.
+
+        For an :class:`~maesolvers.core.problem.RHS`, which depends on the
+        unknowns, ``F`` at the discrete harmonic function with the Dirichlet
+        data, the reference from which :class:`Newton
+        <maesolvers.classical.iterations.Newton>` starts and against which it
+        scales its tolerance; :meth:`residual` evaluates ``F`` at the
+        unknowns it is given.
 
         Parameters
         ----------
@@ -604,6 +765,48 @@ class Standard9(Scheme):
         numpy.ndarray
         """
         return grid.f
+
+    def first_derivatives(
+        self, grid: Grid, v: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """``u_x``, ``u_y`` at the interior nodes, for a problem whose ``f`` is an RHS.
+
+        Centred differences on a box, the Shortley-Weller parabola's next to
+        a curved boundary (:func:`shortley_weller_first_differences`).
+
+        Parameters
+        ----------
+        grid
+            From :meth:`discretize`.
+        v
+            The unknowns.
+
+        Returns
+        -------
+        tuple of numpy.ndarray
+
+        Raises
+        ------
+        ValueError
+            If the problem's ``f`` is a ``Field``: the scheme builds the first
+            differences only for an ``RHS``.
+        """
+        if grid.first is None:
+            raise ValueError(
+                "Standard9 builds first differences only for a problem whose f "
+                "is an RHS"
+            )
+        ax, ay, bx, by = grid.first
+        ub = grid.boundary_values
+        return ax @ v + bx @ ub, ay @ v + by @ ub
+
+    def _rhs_arguments(
+        self, grid: Grid, v: np.ndarray
+    ) -> tuple[RHS, np.ndarray, np.ndarray, np.ndarray]:
+        """Return the RHS and its arguments ``x``, ``u``, ``p`` at the unknowns ``v``."""
+        assert grid.rhs is not None  # the callers check
+        gradient = np.stack(self.first_derivatives(grid, v), axis=-1)
+        return grid.rhs, grid.nodes[grid.interior], v, gradient
 
     def second_derivatives(
         self, grid: Grid, v: np.ndarray
@@ -636,7 +839,9 @@ class Standard9(Scheme):
         the node's Shortley-Weller stencil: the weights there grow like
         ``1 / t``, and so does the rounding error of the equation, which would
         otherwise keep a residual tolerance out of reach. Scaling an equation
-        changes neither its roots nor a Newton direction.
+        changes neither its roots nor a Newton direction. For an
+        :class:`~maesolvers.core.problem.RHS`, ``f`` is ``F(x, v, grad v)``
+        at the unknowns, ``grad v`` by :meth:`first_derivatives`.
 
         Parameters
         ----------
@@ -649,12 +854,22 @@ class Standard9(Scheme):
         -------
         numpy.ndarray
         """
+        if grid.rhs is None:
+            return grid.row_scale * (
+                monge_ampere(*self.second_derivatives(grid, v)) - grid.f
+            )
+        rhs, x, u, p = self._rhs_arguments(grid, v)
         return grid.row_scale * (
-            monge_ampere(*self.second_derivatives(grid, v)) - grid.f
+            monge_ampere(*self.second_derivatives(grid, v)) - rhs.values(x, u, p)
         )
 
     def jacobian(self, grid: Grid, v: np.ndarray) -> sp.csc_matrix:
         """Jacobian of :meth:`residual` with respect to the unknowns.
+
+        For an :class:`~maesolvers.core.problem.RHS` it adds
+        ``-t (diag(F_u) + diag(F_px) A_x + diag(F_py) A_y)``, with ``A_x`` and
+        ``A_y`` the first differences on the unknowns and ``F_u``, ``F_p``
+        from :meth:`RHS.derivatives <maesolvers.core.problem.RHS.derivatives>`.
 
         Parameters
         ----------
@@ -669,9 +884,21 @@ class Standard9(Scheme):
         """
         t = grid.row_scale
         uxx, uyy, uxy = self.second_derivatives(grid, v)
-        return monge_ampere_jacobian(
+        jacobian = monge_ampere_jacobian(
             t * uxx, t * uyy, t * uxy, grid.axx, grid.ayy, grid.axy
         )
+        if grid.rhs is None:
+            return jacobian
+        rhs, x, u, p = self._rhs_arguments(grid, v)
+        du, dp = rhs.derivatives(x, u, p)
+        assert grid.first is not None  # _rhs_arguments needs it
+        ax, ay, _, _ = grid.first
+        return (
+            jacobian
+            - sp.diags(t * du)
+            - sp.diags(t * dp[:, 0]) @ ax
+            - sp.diags(t * dp[:, 1]) @ ay
+        ).tocsc()
 
     def solve_laplace(self, grid: Grid, rhs: np.ndarray) -> np.ndarray:
         """Solve ``laplace u = rhs`` with the Dirichlet data for the unknowns.

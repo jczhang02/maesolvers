@@ -157,6 +157,6 @@ The $13$ runs that the stopped CPU run finished (commit 0257ee1, the same seeds)
 The ratios run from $0.21$ to $2.71$, small beside the factor of ten and more by which a spike of Finding 2 moves a seed's final error; on T2 both devices end non-convex on $42$% to $98$% of the grid.
 The CPU runs' MLflow records stay as they are, and none of their numbers is in `comparison.csv`.
 
-`CPINN` meets the success threshold of the table on T1 and T20 in every seed, and on T20, where $f = 0$ on a disk and the solution is only $C^1$, it is the one neural preset that does (`comparison.md`, Finding 12); its error there is about six times that of `FDPoisson`, and the trained networks are non-convex on $4.5$% to $10.9$% of the grid.
+`CPINN` meets the success threshold of the table on T1 and T20 in every seed, and on T20, where $f = 0$ on a disk and the solution is only $C^1$, it is the one neural preset that does (`comparison.md`, Finding 16); its error there is about six times that of `FDPoisson`, and the trained networks are non-convex on $4.5$% to $10.9$% of the grid.
 On T2, whose gradient blows up at the corner $(1, 1)$, it fails in every seed: the max errors are $0.11$ to $0.93$, against a threshold of $1.41 \times 10^{-2}$, and the networks are non-convex on $48$% to $96$% of the grid, so the training has left the convex solution.
 We did not look into why; the linearised operator is elliptic only where the network is convex (`docs/methods/c_pinn.md`, Known limits), and $f$ grows without bound toward the corner.

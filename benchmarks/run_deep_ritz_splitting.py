@@ -74,6 +74,7 @@ import numpy as np
 from scipy.stats import beta, fisher_exact
 
 from maesolvers import T1, T8, DeepRitzSplitting, Problem, T1b, T2b, tracking
+from maesolvers.core import f_of_x
 from maesolvers.metrics import shared_grid
 from maesolvers.neural.solver import Accelerator
 from maesolvers.neural.splitting import (
@@ -513,7 +514,7 @@ def poisson_start(n: int = 400) -> None:
         exact = problem.exact
         assert exact is not None
         u = exact(grid.reshape(-1, 2)).reshape(n + 1, n + 1)
-        rhs = 2.0 * np.sqrt(problem.f(grid[1:-1, 1:-1].reshape(-1, 2)))
+        rhs = 2.0 * np.sqrt(f_of_x(problem)(grid[1:-1, 1:-1].reshape(-1, 2)))
         rhs = rhs.reshape(n - 1, n - 1)
         rhs[0, :] -= u[0, 1:-1] / h**2
         rhs[-1, :] -= u[-1, 1:-1] / h**2

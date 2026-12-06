@@ -9,11 +9,25 @@ degree 1 or 2 on it; :func:`poisson` solves the Poisson equation, the start
 of a Monge-Ampere iteration; and :func:`solution` turns a finite-element
 function into the :class:`~maesolvers.core.solver.Solution` a solver's
 ``finalize`` returns, with the mesh vertices as the result's nodes and
-:func:`interpolant` as its ``u``.
+:func:`interpolant` as its ``u``. :func:`argyris_basis` puts the Argyris
+elements, ``C^1`` and of degree 5, on a mesh of triangles, and
+:func:`argyris_solution` turns an Argyris function into a ``Solution``.
+
+The methods built on it: :class:`TwoScale`, the two-scale scheme of Nochetto,
+Ntogkas and Zhang (2019) on P1 elements, and :class:`FETwoScale`, its preset
+under Newton (:mod:`maesolvers.fem.two_scale`);
+:mod:`maesolvers.fem.dean_glowinski`, the mixed P1 approximation of
+Dean-Glowinski 2006 (:class:`MixedP1`) with its two iterations,
+:class:`AugmentedLagrangian` and :class:`LeastSquaresSplitting`, and their
+presets :class:`FEAugmentedLagrangian` and :class:`FELeastSquares`; and
+:class:`FEVanishingMoment`, the vanishing moment method of Feng-Neilan 2011,
+the scheme :class:`ArgyrisMoment` under the iteration
+:class:`MomentContinuation` (:mod:`maesolvers.fem.moment`).
 
 Importing this package needs no scikit-fem: scikit-fem, in the ``fem`` extra,
-is imported when one of these names is first used, which raises an
-ImportError that names the extra without it.
+is imported when one of the infrastructure's names is first used, or when a
+method discretises a problem or starts a solve, which raises an ImportError
+that names the extra without it.
 """
 
 from __future__ import annotations
@@ -21,12 +35,34 @@ from __future__ import annotations
 import importlib
 from typing import TYPE_CHECKING, Any
 
+from maesolvers.fem.dean_glowinski import (
+    AugmentedLagrangian,
+    FEAugmentedLagrangian,
+    FELeastSquares,
+    LeastSquaresSplitting,
+    MixedP1,
+)
+from maesolvers.fem.two_scale import FETwoScale, TwoScale
+
 if TYPE_CHECKING:
+    from maesolvers.fem.argyris import argyris_basis, argyris_solution
     from maesolvers.fem.functions import interpolant, solution
     from maesolvers.fem.linear import poisson
     from maesolvers.fem.meshes import box_mesh, disk_mesh, domain_mesh, lagrange_basis
 
 __all__ = [
+    "ArgyrisMoment",
+    "AugmentedLagrangian",
+    "FEAugmentedLagrangian",
+    "FELeastSquares",
+    "FETwoScale",
+    "FEVanishingMoment",
+    "LeastSquaresSplitting",
+    "MixedP1",
+    "MomentContinuation",
+    "TwoScale",
+    "argyris_basis",
+    "argyris_solution",
     "box_mesh",
     "disk_mesh",
     "domain_mesh",
@@ -44,6 +80,8 @@ _MODULES = {
     "interpolant": "functions",
     "solution": "functions",
     "poisson": "linear",
+    "argyris_basis": "argyris",
+    "argyris_solution": "argyris",
 }
 """The module of each public name, imported on first use."""
 
@@ -52,6 +90,13 @@ HINT = (
     '"maesolvers[fem] @ git+https://github.com/jczhang02/maesolvers"'
 )
 """The message of the ImportError raised without the ``fem`` extra."""
+
+# The methods import without scikit-fem; HINT is defined before them, which use it.
+from maesolvers.fem.moment import (  # noqa: E402
+    ArgyrisMoment,
+    FEVanishingMoment,
+    MomentContinuation,
+)
 
 
 def __getattr__(name: str) -> Any:

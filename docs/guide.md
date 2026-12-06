@@ -173,7 +173,7 @@ from scipy.sparse.linalg import factorized
 
 from maesolvers import Box, BoxGrid, Dirichlet, IterativeSolver, Solution
 from maesolvers.classical.schemes import difference_operators
-from maesolvers.core import integer, positive
+from maesolvers.core import f_of_x, integer, positive
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -206,7 +206,7 @@ class MyPoisson(IterativeSolver):
             laplace=laplace,
             solve=factorized(laplace[:, inner].tocsc()),
             g=np.where(inner, 0.0, problem.boundary.g(grid.nodes)),
-            f=problem.f(grid.nodes[inner]),
+            f=f_of_x(problem)(grid.nodes[inner]),  # an RHS never gets here
         )
 
     def poisson(self, context, rhs):
@@ -325,6 +325,7 @@ A new iteration that calls other scheme methods lists them in its own `requires`
 A scheme subclasses `Scheme`, carries its own `@dataclass(frozen=True, kw_only=True)` decorator, so its fields are its parameters (an iteration checks this as the base class checks a solver), and implements `supports`, `discretize`, `rhs` and `solution`, plus the methods the iterations it serves require.
 `Standard9` in `maesolvers/classical/schemes.py` is the model to follow; `docs/methods/standard9.md` describes its mathematics.
 A scheme in HJB form, a maximum over policies of linear operators, runs under `PolicyIteration` if it provides `policy_system(grid, v)`, which returns the sparse matrix $A$ and the vector $F$ of the optimal policy at $v$ (so that $A v - F$ is the residual), and `solve_laplace(grid, rhs)`; `MixedHJB` in `maesolvers/classical/mixed.py` is the model (`docs/methods/chen_wan_lin2018.md`).
+Under `Newton` a scheme may also provide `solve_linear(grid, matrix, rhs)`, which then solves each step's linear system in place of `spsolve`; `TwoScale` does, since its Jacobian is an M-matrix with wide rows, where a sparse LU factorisation fills in (`docs/methods/two_scale.md`).
 
 ### Grids in any dimension
 
@@ -382,6 +383,7 @@ from dataclasses import dataclass
 from typing import ClassVar
 
 from maesolvers import T8, Box, Dirichlet, Disk, Solver, Trace, fem
+from maesolvers.core import f_of_x
 from maesolvers.metrics import evaluate
 
 
@@ -400,7 +402,7 @@ class PoissonStart(Solver):
 
     def run(self, problem, basis, callbacks):
         def source(x):
-            return problem.dim * problem.f(x) ** (1 / problem.dim)
+            return problem.dim * f_of_x(problem)(x) ** (1 / problem.dim)
 
         dofs = fem.poisson(basis, source, problem.boundary.g)
         return Trace(dofs, iterations=1, converged=True)
@@ -422,6 +424,14 @@ The error comes from the curved boundary, and it is a limit of straight-edged el
 The mesh covers the inscribed polygon, and T8's data $g = 0$ holds on the circle but not on the polygon's edges, where the solution dips to about $-c^2 / 8$ at the midpoint of an edge of length $c$: so the error is of order $h^2$ for P1 and P2 alike, and P2, which reads $g$ at the edges' midpoints, puts a quadratic bump of that height on each boundary cell, whose Hessian is of order $1$.
 The vertex Hessians next to the circle average it in, and `eigmin` stays near $2/3$ however fine the mesh (`benchmarks/fem_poisson.md`, Finding 2).
 Where $g$ is the exact solution continued inside, as for a quadratic in `tests/test_fem.py`, P2 is exact on the disk too, and the Poisson solve converges at order $2$ (P1) and $3$ (P2) on the box, the disk and the cube.
+
+The two-scale method is a finite-element solver built this way: `TwoScale` is a `Scheme` part on these meshes with P1 elements, which `Newton` solves, and `FETwoScale` is the preset (`docs/methods/two_scale.md`).
+The presets `FEAugmentedLagrangian` and `FELeastSquares` (Dean-Glowinski 2006) are built this way from the part `MixedP1`, which puts P1 elements and a discrete Hessian at the vertices on `domain_mesh`, and an iteration, `AugmentedLagrangian` or `LeastSquaresSplitting`: `FEAugmentedLagrangian(n=64)` is `AugmentedLagrangian(mixed=MixedP1(n=64))` ([`docs/methods/dean_glowinski.md`](methods/dean_glowinski.md)).
+The spline element method of Awanou 2015 is a scheme and two iterations on the same pattern, with its own Bernstein-Bezier splines of any degree instead of scikit-fem's elements: `SplineSpace(n, degree, smoothness)` on a 2D or 3D box, `SubharmonicIteration` and `VanishingMomentNewton` on it, and the preset `SplineElement` ([`docs/methods/awanou_splines.md`](methods/awanou_splines.md)).
+`SubharmonicIteration(scheme=SplineSpace(n=8, smoothness=1), a=2.0)` is the BFO iteration on $C^1$ quintics; a scheme of your own runs under either iteration if it has the methods the iteration's `requires` names.
+
+The vanishing moment method of Feng and Neilan needs $C^1$ elements: `argyris_basis(mesh)` puts the Argyris quintics on a mesh of triangles, in scaled local coordinates, and `argyris_solution(basis, dofs)` turns an Argyris function into a `Solution` whose `node_hessian` is its Hessian degrees of freedom at the vertices.
+Its preset `FEVanishingMoment` solves a problem like any other solver, and `MomentContinuation.levels` yields its solution at each $\varepsilon$ of the continuation ([`docs/methods/feng_neilan.md`](methods/feng_neilan.md)).
 
 ## Neural solvers (needs the `neural` extra)
 
@@ -990,3 +1000,56 @@ assert all(
 ```
 
 `TransportICNN(adam_steps=2000)` trains with Adam alone, the other row of the paper's Table 2; `docs/methods/icnn.md` gives the parameters and `benchmarks/icnn.md` the reproduction on T12.
+
+## A right-hand side in $u$ and $\nabla u$
+
+`Problem.f` may be an `RHS`, a right-hand side $F(x, u, \nabla u)$ (ADR 0009), such as prescribed Gaussian curvature $K$, $\det D^2 u = K (1 + \lvert \nabla u \rvert^2)^{(d + 2)/2}$.
+An `RHS` holds the numpy function `function(x, u, p)`, with `x` of shape `(..., d)`, `u` of shape `(...)` and `p` of shape `(..., d)`, and declares in `depends` what it depends on besides $x$: `"u"`, `"gradient"` or both, never neither, since a right-hand side of $x$ alone stays a plain function.
+It gives the problem the equation forms `rhs_u` and `rhs_gradient` of that dependence, and, like a target density, only a solver that declares them solves it: `FDNewton`, and `PenaltyMLP` and `DirichletICNN` through their `PenaltyLoss` (whose default start can fail where $f(x)$ trains, Findings 3 and 4 of `benchmarks/equation_forms_rhs.md`).
+Optional `derivative_u` and `derivative_p` give $F_u$ and $F_p$, which Newton's Jacobian and the neural linearisation need; without them both take central differences (`RHS.derivatives`).
+The example is test problem 2 of #97: the sphere $u = -\sqrt{R^2 - \lvert x \rvert^2}$ of radius $R = 2$ over the unit square, whose Gaussian curvature is $1 / R^2$.
+
+```python
+import numpy as np
+
+from maesolvers import RHS, Box, Dirichlet, FDNewton, FDPoisson, PenaltyMLP, Problem
+from maesolvers.core import equation_forms
+from maesolvers.metrics import evaluate
+
+R = 2.0
+
+
+def sphere(x):
+    return -np.sqrt(R**2 - np.sum(x**2, axis=-1))
+
+
+def curvature(x, u, p):  # K (1 + |p|^2)^2 with K = 1 / R^2
+    return (1 + np.sum(p**2, axis=-1)) ** 2 / R**2
+
+
+def curvature_p(x, u, p):  # F_p, optional
+    return 4 * (1 + np.sum(p**2, axis=-1))[..., None] * p / R**2
+
+
+sphere_problem = Problem(
+    "sphere",
+    Box((0.0, 0.0), (1.0, 1.0)),
+    RHS(curvature, depends={"gradient"}, derivative_p=curvature_p),
+    Dirichlet(sphere),
+    exact=sphere,
+)
+print(equation_forms(sphere_problem))  # frozenset({'rhs_gradient'})
+result = FDNewton(n=32).solve(sphere_problem)
+assert f"{evaluate(result)['max']:.2e}" == "4.35e-06"  # second order, as on T1
+assert PenaltyMLP().supports(sphere_problem)
+assert not FDPoisson().supports(sphere_problem)  # the Poisson iteration declares none
+```
+
+`Standard9` evaluates $F$ at the unknowns with $\nabla u$ from first differences on the arms of its stencil, and its Jacobian gains $-\operatorname{diag}(F_u) - \sum_k \operatorname{diag}(F_{p_k}) D_k$; Newton starts from $\Delta u = 2 \sqrt{F}$ with $F$ taken at the discrete harmonic function with the boundary data (`docs/methods/standard9.md`).
+`PenaltyLoss` evaluates $F$ at every evaluation of the loss, at the $u$ and $\nabla u$ of the pass that computes the Hessian: the numpy $F$ through its linearisation at the detached current values, $F + F_u (u - u_0) + F_p \cdot (p - p_0)$ (`functional.linearised_rhs`), which has the value and the first derivative in the network's parameters of $F$, all that the optimizers use.
+Pass `torch_function`, the same $F$ written in torch, and the loss uses it instead, with its second derivatives too.
+A transport problem's `f` is the source density, so `Problem` refuses an `RHS` there; its target density goes on `Transport(target, density=g)`.
+
+Code that calls `problem.f(x)`, such as a solver of your own, narrows `f` first: `f_of_x(problem)` from `maesolvers.core` returns `f` and raises `TypeError` for an `RHS`.
+A solver that declares no form never meets an `RHS`, because `solve` refuses the problem first, so for it the narrowing only tells the type checkers what holds.
+A loss of your own that declares `rhs_u` or `rhs_gradient` reads the `RHS` from `batch.rhs` (None for a right-hand side of $x$ alone) and evaluates it with `functional.rhs_values(batch.rhs, points, u, grad_u)`; `batch.f` is NaN for an `RHS` problem, since it depends on $u$.

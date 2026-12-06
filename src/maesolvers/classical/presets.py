@@ -21,18 +21,20 @@ from maesolvers.classical.iterations import (
     PoissonIteration,
     PolicyIteration,
     SchemeIteration,
+    SweepNewton,
 )
 from maesolvers.classical.malbr import MALBR
 from maesolvers.classical.mixed import MixedHJB
 from maesolvers.classical.monotone import Monotone17, stencil_dimension
 from maesolvers.classical.multigrid import Multigrid
+from maesolvers.classical.oliker_prussner import Adjacency, Layout, OlikerPrussner
 from maesolvers.classical.schemes import Standard9
 from maesolvers.classical.second_boundary import SecondBoundary
 from maesolvers.classical.semilagrangian import SemiLagrangian
 from maesolvers.classical.standard_box import StandardBox
 from maesolvers.core._params import integer
 from maesolvers.core.domains import Box
-from maesolvers.core.problem import Problem
+from maesolvers.core.problem import Problem, equation_forms
 from maesolvers.core.solver import UnsupportedProblemError
 from maesolvers.core.transport import can_check_mass_balance, check_mass_balance
 
@@ -81,7 +83,10 @@ class FDNewton(_Standard9Preset, Newton):
     ``FDNewton(n=n, spline_degree=k, ...)`` is
     ``Newton(scheme=Standard9(n=n, spline_degree=k), ...)``. On a singular
     problem it may converge to a non-convex discrete root
-    (``benchmarks/standard_fd.md``, Finding 2).
+    (``benchmarks/standard_fd.md``, Finding 2). It declares the equation
+    forms ``rhs_u`` and ``rhs_gradient`` (ADR 0009), so it solves a problem
+    whose ``f`` is an :class:`~maesolvers.core.problem.RHS`
+    ``F(x, u, grad u)`` (``benchmarks/equation_forms_rhs.md``).
 
     Parameters
     ----------
@@ -103,6 +108,8 @@ class FDNewton(_Standard9Preset, Newton):
         cells per side takes degree ``n``. On a curved domain the solution
         off the nodes is the Clough-Tocher interpolant, whatever the degree.
     """
+
+    forms = frozenset({"rhs_u", "rhs_gradient"})
 
     start: None = field(default=None, init=False, repr=False)
 
@@ -163,9 +170,14 @@ class _SquareBoxCheck(_IterationBase, Generic[_SquareSchemeT]):
         UnsupportedProblemError
             If the scheme does not support the problem; the message names the
             equal sides when the preset declares the problem's domain,
-            boundary and dimension.
+            boundary and dimension and handles its equation forms, and the
+            forms it does not handle otherwise (ADR 0009).
         """
-        if self._declares(problem) and not self.scheme.supports(problem):
+        if (
+            self._declares(problem)
+            and equation_forms(problem) <= self.handled_forms()
+            and not self.scheme.supports(problem)
+        ):
             raise UnsupportedProblemError(
                 f"{type(self).__name__} does not support {problem.name}: "
                 f"{type(self.scheme).__name__} needs a Box with equal sides"
@@ -908,3 +920,77 @@ class FDMALBR(_MALBRPreset, Newton):
     """
 
     max_iter: int = 200
+
+
+@dataclass(frozen=True, kw_only=True)
+class _OlikerPrussnerPreset(_IterationBase):
+    """The fields and support of a preset on :class:`OlikerPrussner`.
+
+    Listed first among a preset's bases, so its ``__post_init__`` builds the
+    scheme from the flat fields before the iteration checks it.
+    """
+
+    domains: ClassVar[tuple[type, ...]] = OlikerPrussner.domains
+    boundaries: ClassVar[tuple[type, ...]] = OlikerPrussner.boundaries
+    dims: ClassVar[tuple[int, ...] | None] = OlikerPrussner.dims
+
+    scheme: OlikerPrussner = field(init=False, repr=False)
+    n: int = OlikerPrussner.n
+    layout: Layout = OlikerPrussner.layout
+    adjacency: Adjacency = OlikerPrussner.adjacency
+    jacobian_floor: float = OlikerPrussner.jacobian_floor
+
+    def __post_init__(self) -> None:
+        scheme = OlikerPrussner(
+            n=self.n,
+            layout=self.layout,
+            adjacency=self.adjacency,
+            jacobian_floor=self.jacobian_floor,
+        )
+        object.__setattr__(self, "scheme", scheme)
+        for name in ("n", "layout", "adjacency", "jacobian_floor"):
+            object.__setattr__(self, name, getattr(scheme, name))
+        super().__post_init__()
+
+
+@dataclass(frozen=True, kw_only=True)
+class OlikerPrussnerNewton(_OlikerPrussnerPreset, SweepNewton):
+    """The discretisation of Oliker and Prussner (1988) solved by Newton with runs.
+
+    ``OlikerPrussnerNewton(n=n, ...)`` is ``SweepNewton(scheme=
+    OlikerPrussner(n=n, ...), ...)``: the measure of the subdifferential of
+    the convex envelope of the nodal values, with the masses
+    ``f(x_i) |V_i|`` on the Voronoi cells of a lattice of nodes, solved by
+    Newton's method with the Jacobian of Lemma 4.1 from the Poisson start,
+    and, where it fails, by the runs of local solves of the paper's first
+    algorithm from the envelope of its last iterate until every node is a
+    strict corner (Lemma 4.3), then Newton again: the paper's second
+    algorithm, from another start (``benchmarks/oliker_prussner.md``). The
+    solution is the envelope, piecewise linear on the faces of the lower
+    hull; it has no Hessian.
+
+    Parameters
+    ----------
+    n
+        Cells per side of the domain's bounding box (``h = 1/n`` on the unit
+        square, ADR 0001), at least 2, as in :class:`OlikerPrussner`.
+    layout
+        ``"lattice"`` or ``"rings"``, as in :class:`OlikerPrussner`.
+    adjacency
+        ``"edges"`` or ``"triangulation"``, the neighbours of a run, as in
+        :class:`OlikerPrussner`.
+    jacobian_floor
+        The weight of the Voronoi Laplacian added to the Jacobian, as in
+        :class:`OlikerPrussner`.
+    max_iter
+        Most Newton steps in each round.
+    tol
+        Stop when ``max |residual| <= tol * max(1, max |f|)``, the residual
+        ``(measure - mu_i) / |V_i|``.
+    sweeps
+        Most runs of local solves in a fallback.
+    fallbacks
+        Most fallbacks.
+    """
+
+    start: None = field(default=None, init=False, repr=False)

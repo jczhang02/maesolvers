@@ -16,6 +16,7 @@ from maesolvers import (  # noqa: E402
     CPINN,
     LBFGS,
     MLP,
+    RHS,
     T1,
     Adam,
     Box,
@@ -27,6 +28,7 @@ from maesolvers import (  # noqa: E402
     TransfiniteDirichlet,
     UniformSampler,
 )
+from maesolvers.core import f_of_x  # noqa: E402
 from maesolvers.metrics import evaluate  # noqa: E402
 from maesolvers.neural import Batch, Collocation, Loss, _torch  # noqa: E402
 from maesolvers.neural import functional as F  # noqa: E402
@@ -59,7 +61,7 @@ def _batch(points: np.ndarray, f: np.ndarray) -> Batch:
 
 def _t1_batch(m: int = 50, seed: int = 0) -> Batch:
     points = np.random.default_rng(seed).uniform(0.0, 1.0, size=(m, 2))
-    return _batch(points, T1.f(points))
+    return _batch(points, f_of_x(T1)(points))
 
 
 def _t1_exact(x):
@@ -216,7 +218,24 @@ def test_a_batch_moves_its_frozen_tensors():
     assert batch.frozen is not None and batch.frozen["weight"].device.type == "cpu"
 
 
+def test_moving_or_preparing_a_batch_keeps_its_rhs():
+    rhs = RHS(lambda x, u, p: np.exp(u), depends={"u"})
+    batch = dataclasses.replace(_t1_batch(), rhs=rhs)
+    assert batch.to("meta").rhs is rhs
+    prepared = CordesLoss(warmup_steps=1).prepare(_Function(_t1_exact), batch, 0)
+    assert prepared.frozen is not None and prepared.rhs is rhs
+
+
 # The Cordes loss
+
+
+def test_the_cordes_loss_declares_no_form_so_cpinn_refuses_an_rhs():
+    """ADR 0009: the linearisation freezes ``f(x)``, so ``F(x, u, grad u)`` is refused."""
+    rhs = RHS(lambda x, u, p: np.exp(u), depends={"u"})
+    problem = Problem("rhs_u", T1.domain, rhs, T1.boundary)
+    assert CordesLoss().handled_forms() == frozenset()
+    assert CordesLoss().supports(T1) and not CordesLoss().supports(problem)
+    assert not CPINN().supports(problem)
 
 
 def test_the_warm_up_freezes_the_poisson_equation():

@@ -114,6 +114,37 @@ It stops when the max residual is at most `tol` $\cdot \max (1, \max \lvert f \r
 On T1 it needs $3$ steps at $n = 8$ and $16$, and $4$ at every $n$ tried from $24$ to $361$.
 Nothing in the iteration prefers the convex root, so on a singular problem it may converge to a non-convex one.
 
+## A right-hand side in $u$ and $\nabla u$
+
+`Standard9` and `Newton` declare the equation forms `rhs_u` and `rhs_gradient` (ADR 0009), so `FDNewton` solves $\det D^2 u = F(x, u, \nabla u)$ when `problem.f` is an `RHS`; `PoissonIteration`, and so `FDPoisson`, declares neither and refuses it.
+The equation at an interior node is $(D_{xx} u)(D_{yy} u) - (D_{xy} u)^2 = F(x, u, D_x u, D_y u)$, with first differences on the same arms as the second ones.
+On a box they are the centred differences
+
+$$
+D_x u = (u_{i+1,j} - u_{i-1,j}) / (2 h_x)
+$$
+
+and on a curved domain, through the values at $-b v$, $0$ and $a v$ along an axis $v$, the derivative at $0$ of the parabola of the Shortley-Weller section:
+
+$$
+D^1_v u = \frac{b^2 \thinspace u(P + a v) - (b^2 - a^2) u(P) - a^2 \thinspace u(P - b v)}{a b (a + b)}
+$$
+
+with $u_x = D^1_{(1,0)} u / h_x$ and $u_y = D^1_{(0,1)} u / h_y$; it is the centred difference at $a = b = 1$, exact for quadratics, and second-order consistent at every node.
+`shortley_weller_first_differences(domain, n)` and `first_difference_operators(n, hx, hy)` in `maesolvers.classical.schemes` return the operators; the scheme builds them only for an `RHS`, so on a right-hand side of $x$ alone it runs the code of the sections above, bit for bit.
+
+Newton's Jacobian gains the derivatives of $F$, row-scaled by $t$ like the rest of the equation:
+
+$$
+J = \operatorname{diag}(D_{yy} u) D_{xx} + \operatorname{diag}(D_{xx} u) D_{yy} - 2 \operatorname{diag}(D_{xy} u) D_{xy} - \operatorname{diag}(F_u) - \operatorname{diag}(F_{p_x}) D_x - \operatorname{diag}(F_{p_y}) D_y
+$$
+
+with $F_u$ and $F_p$ from `RHS.derivative_u` and `RHS.derivative_p`, or from central differences of $F$ when they are not given (`RHS.derivatives`).
+Newton needs one $F$ before it has an iterate, for its start $\Delta u_0 = 2 \sqrt{F}$ and the scale $\max (1, \max \lvert F \rvert)$ of its tolerance: `Standard9.rhs` returns $F$ at the discrete harmonic function with the Dirichlet data and at its first differences, which `Grid.f` holds.
+The residual and the Jacobian evaluate $F$ at the current iterate at every step.
+
+On test problems 2 and 3 of #97, the sphere $u = -\sqrt{R^2 - \lvert x \rvert^2}$ written with $F = (1 + \lvert p \rvert^2)^2 / R^2$ on the unit square and with $F = (-u)^{-4}$ on the disk of radius $0.5$, `FDNewton` converges at second order, the order it shows on T1; at $R = \sqrt 2$, T2's solution, it reaches a non-convex discrete root whose error does not fall with $n$, as on T2, with errors $1.1$ to $2.5$ times T2's (`benchmarks/equation_forms_rhs.md`, Finding 1).
+
 ## Source papers
 
 - J.-D. Benamou, B. D. Froese, A. M. Oberman, "Two numerical methods for the elliptic Monge-Ampere equation", ESAIM: M2AN 44 (2010) 737-758, doi 10.1051/m2an/2010017: the scheme and the Poisson iteration (M2); Table 7 is reproduced on T7.
@@ -131,7 +162,7 @@ Nothing in the iteration prefers the convex root, so on a singular problem it ma
 | `PoissonIteration` | `max_iter` | $10000$ | most steps |
 | `PoissonIteration` | `tol` | $10^{-12}$ | largest change at a node between two iterates |
 | `Newton` | `max_iter` | $50$ | most steps |
-| `Newton` | `tol` | $10^{-10}$ | largest residual, relative to $\max (1, \max \lvert f \rvert)$ |
+| `Newton` | `tol` | $10^{-10}$ | largest residual, relative to $\max (1, \max \lvert f \rvert)$, $f$ the reference `Standard9.rhs` for an `RHS` |
 
 The presets take the scheme's parameters flat: `FDPoisson(n=128, tol=1e-10)` is `PoissonIteration(scheme=Standard9(n=128), tol=1e-10)`, and `FDNewton(n=128)` is `Newton(scheme=Standard9(n=128))`.
 
@@ -145,7 +176,9 @@ The presets take the scheme's parameters flat: `FDPoisson(n=128, tol=1e-10)` is 
 - `FDNewton` reaches a non-convex discrete solution on T2 at every $n$ and on T7 from $n = 40$ on: its residual converges, but its error does not decrease with $n$ (Finding 2 of `benchmarks/standard_fd.md`).
   Report `FDPoisson`, not `FDNewton`, as the literature's "standard finite differences".
   On T2, which non-convex root Newton reaches depends on rounding (Finding 4).
+  Written with $F(p) = (1 + \lvert p \rvert^2)^2 / 2$, T2's solution fares worse: non-convex from $n = 16$ on, with errors up to $2.5$ times those on T2 (Finding 1 of `benchmarks/equation_forms_rhs.md`).
 - Newton's default `tol` $= 10^{-10}$, relative to $\max f$, meets the rounding floor of the nine-point stencil near $n = 512$: on T1 it still converges on the box, by $10$ percent, but not on the inscribed disk, whose $\max f$ is half as large (Finding 3 of `benchmarks/shortley_weller.md`); pass a larger `tol` there.
+  With an `RHS` the scale is the reference $\max (1, \max \lvert F \rvert)$, often $1$: at $n = 512$ Newton stops unconverged on test problem 2 of #97, whose reference $F$ is below $1$, with errors still of order $2$ (Finding 2 of `benchmarks/equation_forms_rhs.md`).
 - The Poisson iteration converges slowly on problems whose solution is singular at the boundary: T7 at $n = 140$ needs about $15000$ steps, more than the default `max_iter`, so pass `max_iter=100_000` there.
 - On T2 the error converges at about order $h^{0.5}$, against $h^2$ on T1, and the spline overshoots near the corner, so `max_grid` exceeds the node error at coarse $n$.
 
