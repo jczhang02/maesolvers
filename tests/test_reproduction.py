@@ -46,11 +46,14 @@ from maesolvers import (
     T32,
     T33,
     T34,
+    T59,
+    T60,
     AugmentedLagrangian,
     Box,
     Dirichlet,
     FDFiltered,
     FDHybrid,
+    FDMeshfree,
     FDMixed,
     FDMonotone,
     FDMultigrid,
@@ -59,6 +62,7 @@ from maesolvers import (
     FDTransport,
     FETwoScale,
     FEVanishingMoment,
+    HalfDisk,
     LeastSquaresSplitting,
     MixedP1,
     Newton,
@@ -565,3 +569,44 @@ def test_the_first_algorithm_matches_oliker_prussner_table_2_m(problem, expected
         updates.append(float(np.max(np.abs(new - z))))
         z = new
     assert len(updates) == expected
+
+
+# Froese, arXiv 1601.06315v4 (2017), Table 1: the meshfree scheme through the
+# preset FDMeshfree on the half disk, h = 1/n, at the cells that agree with the
+# printed digits inside an order-of-magnitude table (benchmarks/froese_meshfree.md).
+# The max error is over the cloud, the L1 error h^2 times the sum over the grid
+# points (Finding 3). The non-continuous example has T60's equation and solution
+# with the data g = u + x / 4.
+def _froese_noncontinuous_data(x):
+    return -np.sqrt(np.maximum(1.0 - np.sum(x**2, axis=-1), 0.0)) + x[..., 0] / 4.0
+
+
+FROESE_NONCONTINUOUS = Problem(
+    "non-continuous",
+    HalfDisk(),
+    T60.f,
+    Dirichlet(_froese_noncontinuous_data),
+    exact=T60.exact,
+)
+FROESE2017_TABLE1 = [  # (problem, n, norm, error as printed)
+    (T59, 8, "max", 9.45e-2),
+    (T60, 16, "max", 1.61e-1),
+    (FROESE_NONCONTINUOUS, 8, "max", 3.55e-1),
+    (FROESE_NONCONTINUOUS, 16, "max", 3.33e-1),
+    (FROESE_NONCONTINUOUS, 8, "l1", 2.12e-1),
+    (FROESE_NONCONTINUOUS, 16, "l1", 1.83e-1),
+]
+
+
+@pytest.mark.parametrize(("problem", "n", "norm", "printed"), FROESE2017_TABLE1)
+def test_the_meshfree_scheme_matches_froese_table_1(problem, n, norm, printed):
+    result = FDMeshfree(n=n).solve(problem)
+    assert result.info["converged"] and result.info["frames"] == 2
+    exact = problem.exact
+    assert exact is not None
+    errors = np.abs(np.asarray(result.values) - exact(np.asarray(result.nodes)))
+    if norm == "max":
+        error = float(np.max(errors))
+    else:
+        error = float(np.sum(errors[np.asarray(result.interior)])) / n**2
+    assert float(f"{error:.2e}") == printed

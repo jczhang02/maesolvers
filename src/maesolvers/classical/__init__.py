@@ -19,7 +19,9 @@ by lattice basis reduction, and :class:`OlikerPrussnerNewton` for the
 geometric discretisation :class:`OlikerPrussner` of Oliker-Prussner 1988,
 the measure of the subdifferential at unstructured nodes, under
 :class:`SweepNewton`, Newton's method that falls back on the runs of local
-solves :class:`NodalSweep`. A new scheme
+solves :class:`NodalSweep`, and :class:`FDMeshfree` for the meshfree monotone
+scheme :class:`Meshfree` of Froese 2017 on a point cloud, with the
+prescribed Gaussian curvature equation, under :class:`Newton`. A new scheme
 subclasses :class:`Scheme`, a new iteration :class:`SchemeIteration`;
 :class:`BoxGrid` is the grid of ``n`` cells per
 side over a box in any dimension, with its operators in
@@ -40,6 +42,7 @@ from maesolvers.classical.iterations import (
     SweepNewton,
 )
 from maesolvers.classical.malbr import MALBR
+from maesolvers.classical.meshfree import Meshfree
 from maesolvers.classical.mixed import MixedHJB
 from maesolvers.classical.monotone import Monotone17
 from maesolvers.classical.multigrid import Multigrid
@@ -48,6 +51,7 @@ from maesolvers.classical.presets import (
     FDMALBR,
     FDFiltered,
     FDHybrid,
+    FDMeshfree,
     FDMixed,
     FDMonotone,
     FDMultigrid,
@@ -68,6 +72,7 @@ __all__ = [
     "BoxGrid",
     "FDFiltered",
     "FDHybrid",
+    "FDMeshfree",
     "FDMixed",
     "FDMonotone",
     "FDMultigrid",
@@ -78,6 +83,7 @@ __all__ = [
     "Filtered",
     "Howard",
     "Hybrid",
+    "Meshfree",
     "MixedHJB",
     "Monotone17",
     "Multigrid",

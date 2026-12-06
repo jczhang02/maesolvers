@@ -205,7 +205,9 @@ def test_the_forms_of_a_problem_with_an_rhs():
     assert equation_forms(CAP) == {"rhs_u"}
     assert equation_forms(MIXED_SQUARE) == {"rhs_u", "rhs_gradient"}
     for problem in CATALOGUE.values():
-        assert equation_forms(problem) == frozenset(), problem.name
+        # T60 is the one catalogue problem whose f is an RHS of grad u.
+        expected = {"rhs_gradient"} if problem.name == "T60" else frozenset()
+        assert equation_forms(problem) == expected, problem.name
 
 
 def test_f_of_x_narrows_a_field_and_refuses_an_rhs():
@@ -226,22 +228,30 @@ def test_a_transport_problem_takes_a_field_not_an_rhs():
 
 # The gate
 
-SOLVING = {"FDNewton", "PenaltyMLP", "DirichletICNN"}
-"""The presets that declare both forms: FDNewton and the two on PenaltyLoss."""
+SOLVING = {
+    "FDNewton": {"rhs_u", "rhs_gradient"},
+    "PenaltyMLP": {"rhs_u", "rhs_gradient"},
+    "DirichletICNN": {"rhs_u", "rhs_gradient"},
+    "FDMeshfree": {"rhs_gradient"},
+}
+"""The presets that declare a form of an RHS: FDNewton and the two on
+PenaltyLoss both, FDMeshfree ``rhs_gradient`` alone."""
 
 
 @pytest.mark.parametrize(
     "problem", [CURVATURE, CAP, MIXED_SQUARE], ids=lambda p: p.name
 )
 @pytest.mark.parametrize("name", sorted(SOLVERS))
-def test_only_fdnewton_and_the_penalty_loss_presets_take_an_rhs(name, problem):
+def test_only_the_declaring_presets_take_an_rhs(name, problem):
     solver = SOLVERS[name]()
-    if name in SOLVING:
-        assert rhs_of(problem).forms <= solver.handled_forms()
+    handled = SOLVING.get(name, set())
+    assert solver.handled_forms() & {"rhs_u", "rhs_gradient"} == handled
+    forms = rhs_of(problem).forms
+    if forms <= handled:
         assert solver.supports(problem)
         return
     assert not solver.supports(problem)
-    form = sorted(rhs_of(problem).forms)[0]
+    form = sorted(forms - handled)[0]
     with pytest.raises(UnsupportedProblemError, match=f"form {form}"):
         solver.solve(problem)
 

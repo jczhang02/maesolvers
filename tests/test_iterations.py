@@ -26,6 +26,7 @@ from maesolvers import (
     DirichletKAN,
     FDFiltered,
     FDHybrid,
+    FDMeshfree,
     FDMixed,
     FDMonotone,
     FDMultigrid,
@@ -280,6 +281,7 @@ def test_the_registry_lists_the_presets_read_only():
         "FEVanishingMoment": FEVanishingMoment,
         "OlikerPrussnerNewton": OlikerPrussnerNewton,
         "FEC0IP": FEC0IP,
+        "FDMeshfree": FDMeshfree,
         "PenaltyMLP": PenaltyMLP,
         "DirichletICNN": DirichletICNN,
         "DeepRitzSplitting": DeepRitzSplitting,
@@ -296,6 +298,7 @@ def test_the_registry_lists_the_presets_read_only():
     [
         FDFiltered,
         FDHybrid,
+        FDMeshfree,
         FDMixed,
         FDMonotone,
         FDMultigrid,

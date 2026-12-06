@@ -6,7 +6,8 @@ shape ``(...)``. Every domain is a frozen dataclass that satisfies the
 and :class:`ConvexPolygon` also satisfy
 :class:`BoundarySampling` and :class:`BoundaryDistance`, the capabilities the
 neural solvers need;
-:class:`Ellipse`, a transport target, satisfies :class:`BoundarySampling`.
+:class:`Ellipse`, a transport target, satisfies :class:`BoundarySampling`;
+:class:`DiskUnionSquare` and :class:`HalfDisk` satisfy neither.
 """
 
 from __future__ import annotations
@@ -595,6 +596,42 @@ class DiskUnionSquare:
         x = points(x, 2)
         square = np.all((x > 0.0) & (x < 1.0), axis=-1)
         return (np.sum(x**2, axis=-1) < 1.0) | square
+
+
+@dataclass(frozen=True)
+class HalfDisk:
+    """The half of the unit disk where ``x > 0``.
+
+    The domain of Froese 2017 (arXiv 1601.06315, Section 6.4): the set
+    ``x > 0, x^2 + y^2 < 1``, with a straight side on the y axis from
+    ``(0, -1)`` to ``(0, 1)`` and the arc of the unit circle through
+    ``(1, 0)``. It is convex and has no parameters. It has the four members
+    of :class:`Domain` only: no :class:`BoundarySampling` and no
+    :class:`BoundaryDistance`.
+    """
+
+    @property
+    def dim(self) -> int:
+        """Space dimension, always 2."""
+        return 2
+
+    @property
+    def bbox(self) -> Box:
+        """The box ``[0, 1] x [-1, 1]``."""
+        return Box((0.0, -1.0), (1.0, 1.0))
+
+    def _margins(self, x: np.ndarray) -> np.ndarray:
+        """Shape ``(..., 2)``: the two defining inequalities as ``margin > 0``."""
+        x = points(x, 2)
+        return np.stack([x[..., 0], 1.0 - np.sum(x**2, axis=-1)], axis=-1)
+
+    def contains(self, x: np.ndarray) -> np.ndarray:
+        """Whether each point lies in the closed half disk."""
+        return np.all(self._margins(x) >= 0.0, axis=-1)
+
+    def interior(self, x: np.ndarray) -> np.ndarray:
+        """Whether each point lies in the open half disk."""
+        return np.all(self._margins(x) > 0.0, axis=-1)
 
 
 @dataclass(frozen=True)

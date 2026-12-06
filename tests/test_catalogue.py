@@ -6,8 +6,10 @@ Four independent checks:
   there with numpy float64 and printed to 12 significant digits;
 - for every problem with an exact solution, ``det D^2 u`` by central finite
   differences of ``u`` (a stencil written here, not the library's) against
-  ``f``, at random interior points away from the sets where ``u`` is not
-  smooth; and the Dirichlet data against ``u`` on the boundary;
+  ``f``, or against ``F(x, u, grad u)`` with the gradient by central
+  differences for T60, whose ``f`` is an RHS, at random interior points away
+  from the sets where ``u`` is not smooth; and the Dirichlet data against
+  ``u`` on the boundary;
 - values worked out by hand at special points of the catalogue-only problems;
 - the gradient of ``u`` maps the domain onto a set whose area is the integral
   of ``f``: onto the target for the transport problems, and for T1 and the
@@ -34,11 +36,13 @@ from maesolvers.core import (
     DiskUnionSquare,
     Ellipse,
     Ellipsoid,
+    HalfDisk,
     Result,
     Transport,
     UnsupportedProblemError,
     f_of_x,
 )
+from maesolvers.core.problem import RHS
 from maesolvers.metrics import evaluate, shared_grid
 
 # The catalogue as a whole
@@ -80,6 +84,8 @@ def test_catalogue_is_keyed_by_t_id():
         "T39",
         "T40",
         "T46",
+        "T59",
+        "T60",
     ]
     assert all(problem.name == key for key, problem in CATALOGUE.items())
 
@@ -102,7 +108,7 @@ def test_every_problem_is_exported_at_the_top_level():
 @pytest.mark.parametrize("name", list(CATALOGUE))
 def test_fields_reject_points_of_the_wrong_dimension(name):
     problem = CATALOGUE[name]
-    fields = [f_of_x(problem), problem.exact]
+    fields = [None if isinstance(problem.f, RHS) else f_of_x(problem), problem.exact]
     if isinstance(problem.boundary, Dirichlet):
         fields.append(problem.boundary.g)
     for field in filter(None, fields):
@@ -331,6 +337,11 @@ HAND_VALUES = [
         2.0 * 1.5 * 1.0,
     ),
     ("T46", (np.pi,) * 3, 1.5 * np.pi**2, 1.0),
+    # u = |-x sin(pi/10) + y cos(pi/10)|: on the kink, and at (0, 1) and
+    # (1, 0), where it is cos(pi/10) and sin(pi/10); f = 0.
+    ("T59", (np.cos(np.pi / 10), np.sin(np.pi / 10)), 0.0, 0.0),
+    ("T59", (0.0, 1.0), np.cos(np.pi / 10), 0.0),
+    ("T59", (1.0, 0.0), np.sin(np.pi / 10), 0.0),
 ]
 
 
@@ -341,6 +352,42 @@ def test_hand_computed_values(name, point, u, f):
     assert problem.exact is not None
     assert problem.exact(x) == pytest.approx(u, rel=1e-12, abs=1e-15)
     assert f_of_x(problem)(x) == pytest.approx(f, rel=1e-12, abs=1e-15)
+
+
+@pytest.mark.parametrize(
+    ("point", "u", "p", "f"),
+    [
+        # At (0.6, 0): u = -0.8, grad u = x / (-u) = (0.75, 0), and
+        # (1 + |p|^2)^2 = 1.5625^2 = 1 / 0.64^2, det D^2 u = 1 / u^4.
+        ((0.6, 0.0), -0.8, (0.75, 0.0), 1.5625**2),
+        # At (0.3, 0.4): |x| = 1/2, u = -sqrt(3)/2, |p|^2 = 1/3, F = 16/9.
+        (
+            (0.3, 0.4),
+            -np.sqrt(0.75),
+            (0.3 / np.sqrt(0.75), 0.4 / np.sqrt(0.75)),
+            16 / 9,
+        ),
+        ((0.5, 0.0), -np.sqrt(0.75), (0.5 / np.sqrt(0.75), 0.0), 16 / 9),
+    ],
+)
+def test_t60_is_the_hemisphere_of_unit_curvature(point, u, p, f):
+    problem = CATALOGUE["T60"]
+    assert isinstance(problem.domain, HalfDisk)
+    rhs = problem.f
+    assert isinstance(rhs, RHS) and rhs.forms == {"rhs_gradient"}
+    x, p = np.array(point), np.array(p)
+    assert present(problem.exact)(x) == pytest.approx(u, rel=1e-14)
+    assert rhs.values(x, np.array(u), p) == pytest.approx(f, rel=1e-14)
+    _, derivative = rhs.derivatives(x, np.array(u), p)
+    np.testing.assert_allclose(derivative, 4.0 * (1.0 + p @ p) * p, rtol=1e-14)
+    # The determinant, 1 / u^4, is F at the exact gradient.
+    assert f == pytest.approx(1.0 / u**4, rel=1e-14)
+
+
+def test_t59_and_t60_are_on_the_half_disk():
+    for name in ("T59", "T60"):
+        assert CATALOGUE[name].domain == HalfDisk()
+    assert CATALOGUE["T59"].f is not None and not isinstance(CATALOGUE["T59"].f, RHS)
 
 
 @pytest.mark.parametrize("name", ["T34", "T34b"])
@@ -387,9 +434,8 @@ def test_f_and_exact_are_finite_on_the_shared_grid_away_from_singular_points(nam
     if singular is not None:
         grid = grid[np.any(grid != singular, axis=-1)]
     with np.errstate(all="raise"):
-        assert np.all(np.isfinite(f_of_x(problem)(grid))) and np.all(
-            f_of_x(problem)(grid) >= 0
-        )
+        f = _f_at_the_exact_solution(problem, grid)
+        assert np.all(np.isfinite(f)) and np.all(f >= 0)
         if problem.exact is not None:
             assert np.all(np.isfinite(problem.exact(grid)))
 
@@ -425,8 +471,19 @@ KINKS = {
     "T20c": ((0.0, 0.0), 0.1),
 }
 
-# Lines where D u jumps: x1 = value.
-KINK_LINES = {"T40": 0.0}
+# Lines where D u jumps: normal . x = value.
+KINK_LINES = {
+    "T40": ((1.0, 0.0), 0.0),
+    "T59": ((-np.sin(np.pi / 10), np.cos(np.pi / 10)), 0.0),
+}
+
+
+def _f_at_the_exact_solution(problem, p):
+    """``f`` at points ``p``, or ``F(x, u, grad u)`` at the exact solution for an RHS."""
+    if not isinstance(problem.f, RHS):
+        return f_of_x(problem)(p)
+    u = present(problem.exact)
+    return problem.f.values(p, u(p), _gradient(u, p))
 
 
 def _smooth_interior_points(problem, rng, count=300, margin=0.05):
@@ -444,7 +501,8 @@ def _smooth_interior_points(problem, rng, count=300, margin=0.05):
         r = np.linalg.norm(p - center, axis=-1)
         keep &= np.abs(r - radius) > margin
     if problem.name in KINK_LINES:
-        keep &= np.abs(p[:, 0] - KINK_LINES[problem.name]) > margin
+        normal, value = KINK_LINES[problem.name]
+        keep &= np.abs(p @ np.array(normal) - value) > margin
     p = p[keep]
     assert len(p) >= count
     return p[:count]
@@ -464,7 +522,7 @@ def test_exact_solution_satisfies_the_equation(name):
     scale = max(1.0, float(np.max(np.abs(exact(p)))))
     assert np.allclose(
         _hessian_det(problem.exact, p),
-        f_of_x(problem)(p),
+        _f_at_the_exact_solution(problem, p),
         rtol=1e-4,
         atol=1e-6 * scale**2,
     )
@@ -498,6 +556,15 @@ def _boundary_points(domain, rng, count=400):
             [
                 np.hstack([np.ones_like(s), s]),  # the side x = 1
                 np.hstack([s, np.ones_like(s)]),  # the side y = 1
+                np.stack([np.cos(t), np.sin(t)], axis=-1),  # the arc
+            ]
+        )
+    if isinstance(domain, HalfDisk):
+        s = rng.uniform(-1.0, 1.0, count)
+        t = rng.uniform(-np.pi / 2, np.pi / 2, count)
+        return np.concatenate(
+            [
+                np.stack([np.zeros_like(s), s], axis=-1),  # the side on the y axis
                 np.stack([np.cos(t), np.sin(t)], axis=-1),  # the arc
             ]
         )

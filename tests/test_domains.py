@@ -14,6 +14,7 @@ from maesolvers.core import (
     Domain,
     Ellipse,
     Ellipsoid,
+    HalfDisk,
 )
 from maesolvers.core.domains import _allocate
 
@@ -31,6 +32,7 @@ HEXAGON = ConvexPolygon(((1, -1), (1, 0), (0, 1), (-1, 1), (-1, 0), (0, -1)))
         Ellipsoid((0, 0, 0), (1, 0.5, 0.5)),
         CutQuarterDisk(),
         DiskUnionSquare(),
+        HalfDisk(),
         HEXAGON,
     ],
 )
@@ -123,6 +125,33 @@ def test_ellipsoid_membership_and_bbox():
     assert ellipsoid.contains(np.full((4, 5, 3), (1.0, 0.0, -1.0))).shape == (4, 5)
     with pytest.raises(ValueError, match="shape"):
         ellipsoid.contains(np.zeros((2, 2)))
+
+
+def test_half_disk_is_the_right_half_of_the_unit_disk():
+    domain = HalfDisk()
+    assert domain.dim == 2 and domain.bbox == Box((0, -1), (1, 1))
+    # The straight side x = 0 and the arc are boundary, the rest inside.
+    edge = np.array([[0.0, 0.5], [0.0, -1.0], [1.0, 0.0], [0.6, 0.8]])
+    assert np.all(domain.contains(edge)) and not np.any(domain.interior(edge))
+    # Neither capability of the neural solvers: they do not claim it.
+    assert not isinstance(domain, BoundarySampling)
+    assert not isinstance(domain, BoundaryDistance)
+
+
+@pytest.mark.parametrize(
+    ("point", "inside"),
+    [
+        ((0.5, 0.0), True),
+        ((0.1, -0.9), True),
+        ((-0.1, 0.0), False),  # the left half
+        ((0.8, 0.7), False),  # outside the circle
+        ((0.5, 1.0), False),
+    ],
+)
+def test_half_disk_membership(point, inside):
+    domain = HalfDisk()
+    assert domain.contains(np.array(point)) == inside
+    assert domain.interior(np.array(point)) == inside
 
 
 @pytest.mark.parametrize(
