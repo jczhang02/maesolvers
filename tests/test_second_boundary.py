@@ -644,16 +644,21 @@ def test_the_jacobian_with_a_density_is_the_derivative_of_the_residual(
     u = _noisy_exact(scheme, problem, seed=1)
     parts = scheme._weighted(grid, u)
     assert np.any(parts.active > 0) and np.any(parts.active == 0)
-    if epsilon is not None:
-        branch = np.abs(parts.accurate - parts.monotone) / epsilon
-        assert np.any(branch > 2.0) and np.any(branch < 1.0)
+    rows = np.ones(u.size, dtype=bool)
+    if grid.width is not None:
+        # Froese and Oberman's Jacobian is the derivative off the band 1 < |x| < 2
+        branch = np.abs(parts.accurate - parts.monotone) / grid.width
+        rows[grid.interior] = (branch < 0.99) | (branch > 2.01)
+        if epsilon is not None:  # both sides of the filter
+            assert np.any(branch > 2.01) and np.any(branch < 0.99)
     rng = np.random.default_rng(2)
     step = rng.standard_normal(u.size)
     eps = 1e-7
     difference = (
         scheme.residual(grid, u + eps * step) - scheme.residual(grid, u - eps * step)
     ) / (2.0 * eps)
-    assert np.allclose(scheme.jacobian(grid, u) @ step, difference, atol=1e-4)
+    jacobian = scheme.jacobian(grid, u) @ step
+    assert np.allclose(jacobian[rows], difference[rows], atol=1e-4)
 
 
 def test_a_density_of_one_is_the_uniform_density():
