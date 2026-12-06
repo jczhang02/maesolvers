@@ -3,8 +3,8 @@
 B. D. Froese, "Convergent approximation of non-continuous surfaces of
 prescribed Gaussian curvature", arXiv 1601.06315 (2017), Section 6, with the
 stencils of B. D. Froese, "Meshfree finite difference approximations for
-functions of the eigenvalues of the Hessian", Numer. Math. 138 (2018),
-Section 3 (arXiv 1512.06287). The points are the nodes of a uniform grid of
+functions of the eigenvalues of the Hessian", arXiv 1512.06287v1 (2015),
+Section 3, the paper's reference [17]. The points are the nodes of a uniform grid of
 spacing ``h`` inside the domain and points on its boundary, much closer
 together there. At an interior point and a direction ``nu``, the stencil is
 one neighbour in each quadrant of the axes ``nu``, ``nu^perp``, the one that
@@ -98,7 +98,7 @@ def search_radius(h: float, dtheta: float) -> float:
 
     Within ``delta`` of a point at least ``delta`` from the boundary, a grid
     of spacing ``h`` has a point in every wedge of angle ``dtheta`` (Froese
-    2018, Lemma 10).
+    2015, Lemma 10).
 
     Parameters
     ----------
@@ -262,7 +262,7 @@ def quadrant_neighbours(
     ``theta``, a neighbour ``x`` within ``radius`` has the coordinates
     ``C = (x - x0) . nu`` and ``S = (x - x0) . nu^perp``; the quadrants are
     the angles ``[0, pi/2)``, ``[pi/2, pi)``, ``[pi, 3 pi/2)`` and
-    ``[3 pi/2, 2 pi)`` from ``nu`` (Froese 2018, eq. (7)), so a neighbour on
+    ``[3 pi/2, 2 pi)`` from ``nu`` (Froese 2015, eq. (7)), so a neighbour on
     the line lies in the first or the third. In each quadrant the neighbour
     with the least ``sin^2`` of its angle to the line is chosen, the nearest
     on a tie (the paper's rule). Where the neighbour of the first quadrant
@@ -341,7 +341,7 @@ def second_difference_weights(c: np.ndarray, s: np.ndarray) -> np.ndarray:
     """Return the weights ``a_j`` of the monotone second difference along ``nu``.
 
     ``D_nu nu u(x0) = sum_j a_j (u(x_j) - u(x0))`` for the stencil of
-    :func:`quadrant_neighbours`, with the coefficients of Froese 2018,
+    :func:`quadrant_neighbours`, with the coefficients of Froese 2015,
     eq. (10) (Froese 2017, p. 24): the solution of
     ``sum a_j C_j = sum a_j S_j = 0`` and ``sum a_j C_j^2 / 2 = 1``, so the
     difference is exact on ``(x . nu)^2 / 2`` and on linear functions. Every
@@ -461,7 +461,7 @@ class MeshfreeGrid:
         Shape ``(N,)``: the grid points, which carry the unknowns.
     dropped
         Grid points left out because a stencil found no neighbour in a
-        quadrant (Froese 2018, Section 4.1).
+        quadrant (Froese 2015, Section 4.1).
     f
         The right-hand side at the unknowns: ``f`` for a
         :data:`~maesolvers.core.domains.Field`; for an
@@ -532,8 +532,9 @@ class Meshfree(Scheme):
     of this residual exactly when it is a root of the paper's
     ``max(-det^+ + F, -lambda_1)``: both need ``lambda_1^h >= 0``, and then
     no second difference is negative and the continuation is not used. The
-    continuation makes the residual decrease below zero, so that Newton's
-    steps reach the root; without it, Newton stalled on T60.
+    continuation keeps the residual strictly increasing in a negative
+    second difference, where the paper's product is flat, so that its
+    Jacobian there is not zero and Newton's steps have a direction.
 
     The scheme is monotone when ``F`` does not decrease as any ``|p_i|``
     grows, as for prescribed Gaussian curvature,

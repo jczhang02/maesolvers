@@ -1,7 +1,7 @@
 # Comparison table: every preset on the shared test set
 
 The comparison table (GLOSSARY: 对比表) runs every preset of `maesolvers.SOLVERS` with its defaults on the shared test set T1, T2, T20, T8, T12, T9, T10, and measures each run with `evaluate` (ADR 0007).
-It carries no published numbers; those are in the reproduction tables (`standard_fd.md`, `monotone17.md`, `monotone19.md`, `hybrid.md`, `filtered.md`, `multigrid.md`, `bfo2014.md`, `chen_wan_lin2018.md`, `feng_jensen2017.md`, `ma_lbr.md`, `two_scale.md`, `kan.md`, `penalty_mlp.md`, `icnn.md`, `deep_ritz_splitting.md`, `dean_glowinski.md`, `c_pinn.md`, `c0ip.md`).
+It carries no published numbers; those are in the reproduction tables (`standard_fd.md`, `monotone17.md`, `monotone19.md`, `hybrid.md`, `filtered.md`, `multigrid.md`, `bfo2014.md`, `chen_wan_lin2018.md`, `feng_jensen2017.md`, `ma_lbr.md`, `two_scale.md`, `kan.md`, `penalty_mlp.md`, `icnn.md`, `deep_ritz_splitting.md`, `dean_glowinski.md`, `c_pinn.md`, `c0ip.md`, `froese_meshfree.md`).
 README's section "Comparison" shows the tables; this file says how they were made and what they show.
 
 ## Receipt
