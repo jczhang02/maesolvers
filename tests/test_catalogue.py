@@ -377,8 +377,8 @@ def test_t60_is_the_hemisphere_of_unit_curvature(point, u, p, f):
     assert isinstance(rhs, RHS) and rhs.forms == {"rhs_gradient"}
     x, p = np.array(point), np.array(p)
     assert present(problem.exact)(x) == pytest.approx(u, rel=1e-14)
-    assert rhs.values(x, np.float64(u), p) == pytest.approx(f, rel=1e-14)
-    _, derivative = rhs.derivatives(x, np.float64(u), p)
+    assert rhs.values(x, np.array(u), p) == pytest.approx(f, rel=1e-14)
+    _, derivative = rhs.derivatives(x, np.array(u), p)
     np.testing.assert_allclose(derivative, 4.0 * (1.0 + p @ p) * p, rtol=1e-14)
     # The determinant, 1 / u^4, is F at the exact gradient.
     assert f == pytest.approx(1.0 / u**4, rel=1e-14)
