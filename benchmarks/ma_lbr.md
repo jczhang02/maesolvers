@@ -112,7 +112,7 @@ With the $\tfrac12$ of T20 it is figure only: from $n = 20$ on, $1.02$ to $1.27$
 
 ## Finding 1: the paper's $n$ counts the interior nodes per side
 
-ADR 0001 reads the papers' $N$ as cells per side, and none of them states it; this paper's "$n \times n$" grid fits $n + 1$ cells, $n \times n$ interior nodes, the size of the set $X$ that carries its unknowns.
+ADR 0001 reads the papers' $N$ as cells per side, which the papers it was decided on do not state; this paper's "$n \times n$" grid fits $n + 1$ cells, $n \times n$ interior nodes, the size of the set $X$ that carries its unknowns.
 On T2 that grid is within $2$% of the $L^\infty$ curve at every $n$ from $6$ to $200$ (ratios $0.98$ to $1.01$), where $n$ cells are $27$% above it at $n = 6$ and still $5$% above at $n = 30$; and the root mean square over the interior nodes is within $3$% of the $L^2$ curve at every $n$, where the $h$-weighted norm on $n$ cells is $14$% above it at $n = 6$.
 On T24, $n + 1$ cells are within $3$% from $n = 15$ on, $n$ cells only from $n = 20$ within $10$%.
 At $n \le 10$ the cone's curve lies between the two grids, ours being $0.46$ to $0.75$ times it on $n + 1$ cells and $1.56$ to $1.74$ times it on $n$ cells: there $\delta = 0.1$ is about one cell, so the error is that of an unresolved peak, and $x_0$ is a node on an even number of cells only.
