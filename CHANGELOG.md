@@ -143,6 +143,9 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ### Documentation
 
+- The first December 2026 addenda of ADRs 0001, 0004, 0006 and 0008 are corrected (#124); no decision text changes.
+  0001: it cites the pages of Benamou-Collino-Mirebeau 2016 (pp. 2744, 2767 and 2768), says that reading its grid as $h \mathbb{Z}^2$ takes the rotation as the identity and the offset as zero, which its experiments do not state, and that the Poisson-start rows of T24 run on $h = 1/n$ only; 0004 and 0008 write `None` as code; 0006: the neural job is `test`, and `just check` runs CI's lint, type and test steps but not its two import checks or the guard against CUDA wheels; 0008: `refresh` gets the step's number within the training, from $1$, and the loss terms in `Result.info` come from the override `SplittingSolver._final_terms`.
+  `CLAUDE.md` now reads a paper's $N$ as cells per side, $h = 1/N$, unless a fit to its published numbers shows otherwise, and checks a paper's own statement of its grid by the same fit (Chen-Wan-Lin 2018 states $N + 1$ cells per side and its tables fit $N$), where it said that no paper states its grid.
 - ADRs 0001 and 0006 gain a second dated addendum (December 2026); no decision text changes.
   0001: its "one known exception", Table 7 of Benamou-Froese-Oberman 2010, is out of date: Froese-Oberman 2013 counts nodes, found by fit, Benamou-Froese-Oberman 2014 states that its $N$ counts nodes, and Liu-Froese-Oberman-Xiao 2017 states $h = 1/N$; 0006: the `fem` extra now carries five presets, `FETwoScale`, `FEAugmentedLagrangian`, `FELeastSquares`, `SplineElement` and `FEVanishingMoment`.
   The comment on the `fem` job in `.github/workflows/ci.yml` no longer calls it "not an amendment".
