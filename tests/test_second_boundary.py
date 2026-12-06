@@ -704,6 +704,9 @@ def test_the_start_takes_f_over_g_at_the_start_map():
     rhs = scheme.rhs(grid)
     assert np.allclose(rhs[grid.interior], expected)
     assert np.all(rhs[~grid.interior] == 0.0)
+    # The slope of the monotone terms below zero scales with f / g, not f.
+    scale = np.maximum(np.maximum(expected, np.mean(expected)), 1.0)
+    assert np.allclose(grid.kappa, np.sqrt(scale))
     u = Newton(scheme=scheme).initial_guess(problem, grid)
     k = ((grid.dxx + grid.dyy) @ u) / (2.0 * np.sqrt(expected))
     assert np.allclose(k, k[0])  # laplace u = k sqrt(f / g(y_0)), the paper's
