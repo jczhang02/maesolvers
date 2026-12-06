@@ -11,3 +11,12 @@ Benamou-Collino-Mirebeau 2016, the paper of the MA-LBR scheme (#107, issue #43),
 Section 1 (p. 2744) discretises a domain $\Omega$ on $\Omega \cap h R (\xi + \mathbb{Z}^2)$, with a rotation $R$ and an offset $\xi$, and its unknowns are the set $X$ of these nodes; on the open square $]0, 1[^2$ of its experiments (Section 4, p. 2767), with $R$ the identity and $\xi = 0$, which the paper does not state, $X$ is the set of the grid nodes $h \mathbb{Z}^2$ inside the square, $n \times n$ nodes when $h = 1/(n + 1)$, and its Figures 7 and 8 fit that grid, $n + 1$ cells per side: on T2 ours on that grid is within $2$% of the paper's $L^\infty$ curve at every $n$ from $6$ to $200$, and on $n$ cells $27$% above it at $n = 6$ (`benchmarks/ma_lbr.md`, Finding 1).
 `MALBR(n)` keeps this ADR's `n`, cells per side.
 `benchmarks/ma_lbr.md` runs T24, T2 and the flat test on both grids, $h = 1/n$ and $h = 1/(n + 1)$, T23 and the Poisson-start rows of T24 on $h = 1/n$ only, and judges its levels on $h = 1/n$, where they hold at every $n$.
+
+## Addendum (December 2026): the known exceptions
+
+"The one known exception is Table 7 of Benamou-Froese-Oberman 2010" is out of date, and so is "never state the spacing" for the finite-difference papers compared since.
+Froese-Oberman 2013 (SIAM J. Numer. Anal.) counts nodes, found by fit, not stated: with $n = N - 1$ cells every value of the standard column of its Table 4.2 is ours to the printed digits, on all four of its problems, and with $n = N$ none is, so `benchmarks/filtered.md` compares it at $n = N - 1$ (Finding 1 there).
+Benamou-Froese-Oberman 2014 states that its $N$ counts nodes, "the number of grid points $N_X$ along each dimension" (Section 5.2.1, p. 117), so $h = 1/(N - 1)$ on the unit square of its Table 1, where the max column is ours to the printed digits at every $N$ (`benchmarks/bfo2014.md`, Finding 1).
+Liu-Froese-Oberman-Xiao 2017 states this ADR's convention, $x_i = i h$ with $h = 1/N$ and $i = 0, \ldots, N$ (Section 2; `benchmarks/sources.md`, section 6).
+So four papers are known exceptions: Benamou-Froese-Oberman 2010 (Table 7), Froese-Oberman 2013 and Benamou-Collino-Mirebeau 2016 (the addendum above), found by fit, and Benamou-Froese-Oberman 2014, stated.
+The decision stands: `n` is cells per side in every grid method, and `filtered.md`, `bfo2014.md` and `ma_lbr.md` state the grid at which each of their levels is judged.
