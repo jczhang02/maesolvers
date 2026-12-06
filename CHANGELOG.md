@@ -136,6 +136,11 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ### Documentation
 
+- ADRs 0001 and 0006 gain a second dated addendum (December 2026); no decision text changes.
+  0001: its "one known exception", Table 7 of Benamou-Froese-Oberman 2010, is out of date: Froese-Oberman 2013 counts nodes, found by fit, Benamou-Froese-Oberman 2014 states that its $N$ counts nodes, and Liu-Froese-Oberman-Xiao 2017 states $h = 1/N$; 0006: the `fem` extra now carries five presets, `FETwoScale`, `FEAugmentedLagrangian`, `FELeastSquares`, `SplineElement` and `FEVanishingMoment`.
+  The comment on the `fem` job in `.github/workflows/ci.yml` no longer calls it "not an amendment".
+  The two-scale method on T20 (#39) stays at the order-of-magnitude level, now with the note that it is exact at the coarse scale read off the paper's Figure 2 and a mismatch at the $\delta / h \approx 7$ its text states; no pinned value changes.
+  `benchmarks/ma_lbr.md` and the README say that the MA-LBR levels are judged on $n$ cells per side, and the glossary's scheme covers finite-element schemes too.
 - ADRs 0001, 0004, 0006, 0008 and 0009 gain a dated addendum (December 2026) for what #106, #107 and #109 added; no decision text changes.
   0001: the MA-LBR paper's $n \times n$ grid fits $n + 1$ cells per side, $h = 1/(n + 1)$, which the paper does not state; 0004: the part slots of `SplittingSolver` (`projection`, `start`, `resampler`, and the optimizer `pretrain`); 0006: the third CI job, with the `fem` extra alone; 0008: training in stages on the shared loop, through the keyword arguments of `train` and its `refresh` hook; 0009: `Projection` declares equation forms, and a `SplittingSolver` handles those its loss, its projection and its start all declare.
 - ADR 0009 extends the `Problem` of ADR 0007: `Transport` will take a target density $g$ and `Problem.f` a right-hand side $F(x, u, \nabla u)$, and every solver refuses the equation forms it does not declare.
