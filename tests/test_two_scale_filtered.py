@@ -336,6 +336,34 @@ def test_newton_on_the_accurate_scheme_recovers_the_quadratic():
     assert measured["nonconvex_fraction"] == 0.0
 
 
+def test_the_accurate_solve_laplace_is_the_p1_galerkin_solve_with_the_lumped_load():
+    # As TwoScale's: on the box mesh P1 with the lumped mass is the 5-point
+    # Laplacian, exact on a quadratic, laplace q = 1 + 3 = 4, whose nonzero
+    # Dirichlet data enter through the lifting.
+    scheme = TwoScaleAccurate(n=8)
+    grid = scheme.discretize(QUADRATIC)
+    v = scheme.solve_laplace(grid, np.full(grid.f.size, 4.0))
+    np.testing.assert_allclose(v, _unknowns(grid, _quadratic(HESSIAN)), atol=1e-12)
+    # The monotone part's solve, on the same vertices with T1's curved data
+    monotone = TwoScale(n=8)
+    grid, other = scheme.discretize(T1), monotone.discretize(T1)
+    rhs = 2.0 * np.sqrt(grid.f)
+    np.testing.assert_allclose(
+        scheme.solve_laplace(grid, rhs), monotone.solve_laplace(other, rhs), rtol=1e-12
+    )
+
+
+def test_newton_on_the_accurate_scheme_starts_from_laplace_u_equal_to_two_sqrt_f():
+    scheme = TwoScaleAccurate(n=8)
+    grid = scheme.discretize(T1)
+    start = Newton(scheme=scheme).initial_guess(T1, grid)
+    monotone = TwoScale(n=8)
+    other = monotone.discretize(T1)
+    np.testing.assert_allclose(
+        start, monotone.solve_laplace(other, 2.0 * np.sqrt(other.f)), rtol=1e-12
+    )
+
+
 def test_the_accurate_jacobian_matches_finite_differences():
     scheme = TwoScaleAccurate(n=10, delta=0.3, theta=np.pi / 6)
     grid = scheme.discretize(T1)
