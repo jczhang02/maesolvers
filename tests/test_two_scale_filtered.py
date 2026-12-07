@@ -170,7 +170,7 @@ def test_the_filter_slopes_are_the_derivatives_and_take_the_identity_at_corners(
 def test_the_filter_at_sigma_one_is_froese_obermans_unchanged():
     x = np.linspace(-3.0, 3.0, 6001)
     a = np.abs(x)
-    old = np.sign(x) * np.where(a <= 1.0, a, np.where(a <= 2.0, 2.0 - a, 0.0))
+    old = np.sign(x) * np.clip(np.minimum(a, 2.0 - a), 0.0, None)  # 0.4.0's, verbatim
     np.testing.assert_array_equal(filter_function(x), old)
     np.testing.assert_array_equal(tsf.two_scale_filter(x, 1.0), old)
     old_slope = np.where(a <= 1.0, 1.0, np.where(a < 2.0, -1.0, 0.0))
@@ -324,6 +324,16 @@ def test_newton_on_the_accurate_scheme_recovers_the_quadratic():
     assert result.info["converged"]
     measured = evaluate(result)
     assert measured["max"] < 1e-9 and measured["max_grid"] < 1e-9
+    # The quadratic function's Hessian, and its average at every vertex
+    np.testing.assert_allclose(
+        present(result.hessian)(np.array([[0.3, 0.6]]))[0], HESSIAN, atol=1e-6
+    )
+    node_hessian = present(result.node_hessian)
+    assert node_hessian.shape == (81, 2, 2)
+    np.testing.assert_allclose(
+        node_hessian, np.broadcast_to(HESSIAN, (81, 2, 2)), atol=1e-6
+    )
+    assert measured["nonconvex_fraction"] == 0.0
 
 
 def test_the_accurate_jacobian_matches_finite_differences():
