@@ -6,7 +6,7 @@ README's section "Comparison" shows the tables; this file says how they were mad
 
 ## Receipt
 
-- `comparison.csv`, one row per run: one per classical preset and problem, one per neural preset, problem and seed, and one row with status `unsupported` and the reason for each pair a preset does not support ($275$ runs and $82$ unsupported pairs).
+- `comparison.csv`, one row per run: one per classical preset and problem, one per neural preset, problem and seed, and one row with status `unsupported` and the reason for each pair a preset does not support ($278$ runs and $86$ unsupported pairs).
   The columns are the fields of `evaluate`, the run's `converged`, `stop` (neural), `device`, `gpu` and `shared` (for a run on a GPU, its model and how many runs shared it), `threads`, `cpu` (the CPU's model name), `commit` and `hparams` (the preset's `hparams` as JSON); `comparison.py` lists them and the statuses.
 - Written on a100server by `run_comparison.py` in one run of every preset at commit a717d42 on the branch of PR #76 (issue #34), clean checkout, in $5006$ s of wall time: `just remote-bg comparison-0-2 env CUDA_VISIBLE_DEVICES= python benchmarks/run_comparison.py --out /jczhang02/maesolvers-data/data/comparison-0.2.csv`, then copied here; its log is `/jczhang02/maesolvers-data/logs/comparison-0-2.log` on a100server. The rows of two presets removed since were dropped from the CSV; no run was repeated.
   The runs took $16$ worker processes, each with one CPU thread (`OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS` and torch's threads set to $1$), neural runs first, on a machine shared with other jobs.
@@ -41,6 +41,8 @@ README's section "Comparison" shows the tables; this file says how they were mad
   Two first launches of all five problems in one session, at 6ca6501, with the old factorisation order of `c0ip.md` (Finding 6), and at b0bf668, with T9 at $n = 20$, were stopped; their runs are in the same experiments, marked `KILLED`.
 - The `FDMeshfree` rows were added with the preset (issue #44), at commit 3209552 of the branch `feat/froese-meshfree`, clean checkout, all four problems at $n = 361$, so no pair needed `GRIDS`: `just remote-bg froese-comparison python benchmarks/run_comparison.py --solvers FDMeshfree --workers 8 --out /jczhang02/maesolvers-data/data/feat-froese-meshfree-comparison.csv`, on a copy of this CSV, in $3161$ s of wall time (log `froese-comparison.log`).
   `run_comparison.py --solvers FDMeshfree --merge` took its seven rows, the four runs and the unsupported T12, T9 and T10, into this CSV; every other row of the copy came back unchanged, and no other row was rerun (Finding 18).
+- The `FETwoScaleFiltered` rows were added with the preset (issues #130 and #39), at commit 4444ac3 of the branch `feat/two-scale-filtered`, clean checkout, T1, T2 and T20 at $n = 360$ (`PRESET_GRIDS`, Settings): `just remote-bg tsf-comparison python benchmarks/run_comparison.py --solvers FETwoScaleFiltered --workers 8 --out /jczhang02/maesolvers-data/data/feat-two-scale-filtered-comparison.csv`, on a copy of this CSV, in $791$ s of wall time (log `tsf-comparison.log`; the first launch, at 0cee670, stopped before any run because `run_comparison.py` built the preset at $n = 361$, which it refuses, log `tsf-comparison-r0.log`).
+  `run_comparison.py --solvers FETwoScaleFiltered --merge` took its seven rows, the three runs and the unsupported T8, T12, T9 and T10, into this CSV; no other row was rerun (Finding 19).
 - Every run is one MLflow run in the experiment `maesolvers-<preset in lower case>-<problem>` (for example `maesolvers-fdnewton-T1`, `maesolvers-dirichleticnn-T9`), named `comparison n=361` or `comparison seed=<s>` (`comparison seed=<s> accelerator=gpu` for `CPINN`) and tagged `benchmark=comparison`; the neural runs carry their training curves.
   The runs of the earlier receipts are in the same experiments under the same names, told apart by their commit tag.
 - `comparison.py` writes README's tables from the CSV (`just comparison-table`), with notes derived from the rows (the grid steps, the seeds, the machine, the commits, the reasons), and `tests/test_comparison.py` checks that README is current and that the CSV covers every preset on every problem of the shared test set, with seeds $0$ to $9$ for a neural preset, $n = 361$ for a classical one, the reason `unsupported_reason` gives for an unsupported pair, and the `hparams` the preset has now.
@@ -106,6 +108,7 @@ The $61$ rows rerun above took $0.13$ (`FDMALBR` on T1) to $1.57$ (`FDMultigrid`
   Nine pairs run on other grids, `GRIDS` in `comparison.py`: `FDMonotone` on T9 at $n = 31$, the largest $N$ of the 3D paper table (SIAM Table 4), with $h = 1/n$ and $27000$ unknowns, a minute on one thread; $n = 361$ would be $46656000$ unknowns for a scheme that factorises a 3D Laplacian at every Newton step.
   `SplineElement` on T1, T2 and T20 at $n = 16$ and on T9 at $n = 2$, the smallest $h$ of the paper's tables for its configuration (its docstring in `comparison.py`).
   `FEVanishingMoment` on T1, T2 and T20 at $n = 111$, the paper's finest mesh ($h = 0.009$, `feng_neilan.md`), with $111109$ unknowns, $4413$ s to $4796$ s on one thread on a loaded server; the Argyris space on $n$ cells has $6 (n + 1)^2 + 3 n^2 + 2 n$ degrees of freedom, about $1.18 \times 10^6$ at $n = 361$, and each Newton step factorises its Jacobian.
+  `FETwoScaleFiltered` runs every problem at $n = 360$, the even neighbour of $361$ (`PRESET_GRIDS` in `comparison.py`): its quadratic elements live on the mesh of $n / 2$ cells per side, and its constructor refuses an odd $n$.
   `FEC0IP` runs on T9 at $n = 16$, $35937$ unknowns: at $n = 20$, the largest $1/h$ of the 3D paper's Table 1, one Newton step took $684$ s, and on T9 its Newton's method does not converge from $n = 8$ on, so a run there would take its $85$ steps, about $16$ hours (`c0ip.md`).
 - Neural presets: seeds $0$ to $9$ with every other setting at the preset's default (ADR 0008); the error is taken on the shared evaluation grid ($201 \times 201$ in 2D, $51^3$ for T9, $21^4$ for T10).
   A cell gives the median and the $5$% to $95$% band of the max error over the seeds, then the number of successful seeds.
@@ -150,6 +153,7 @@ Every value the reproduction receipts share with this one agrees to all digits, 
 - `CPINN` on T1, seeds $0$ to $9$: `c_pinn_t1.csv` (the column `grid_max`), every seed's shared-grid max error, the runs of Table 4.8 on one A100 at commit 0257ee1, before the merge of `main` that this receipt's commit includes.
 
 `FEC0IP` has no value to agree with: its receipt, `c0ip.csv`, runs the papers' problems and T1 at $n \le 32$, none of them at the grids of this table.
+Neither has `FETwoScaleFiltered`: its receipt, `two_scale_filtered.csv`, runs $n = 32$ to $512$, powers of $2$, with the paper's constants of each example.
 
 One receipt differs by design: `icnn_t12.csv` trained `TransportICNN` on T12 on a GPU, and this table on the CPU, the preset's default.
 The two devices round differently, and $1800$ L-BFGS steps carry the difference into the result: the CPU seeds' max error of $u$ is $0.79$ to $1.80$ times the GPU seeds' (median $1.7 \times 10^{-3}$ here, $2.0 \times 10^{-3}$ there), the same distribution, not the same numbers.
@@ -306,6 +310,14 @@ On T2 it is $1.09 \times 10^{-3}$, $3.4$ times `FDMonotone`'s $3.26 \times 10^{-
 On T8, whose solution is quadratic, it is $1.70 \times 10^{-9}$ at the points of the cloud and $6.96 \times 10^{-6}$ on the evaluation grid, through the Clough-Tocher interpolant between the points (`max_grid`).
 The scheme has no Hessian, so the non-convex fraction is n/a, as for `OlikerPrussnerNewton`.
 Every Newton step factors the Jacobian of the wide stencils anew, $2074$ s for the $13$ steps on T1, so its rows on the square take $2074$ s to $3157$ s: the third longest classical run on T1, after `FEC0IP` and `FEVanishingMoment`, the fifth on T2 and the fourth on T20.
+
+### Finding 19: `FETwoScaleFiltered` improves on `FETwoScale` on T1 and T20, not on T2, and stops unconverged on T1
+
+`FETwoScaleFiltered` at $n = 360$, with its defaults, the constants of the paper's smooth example ($\delta_a = h^{1/2}$, $\theta_a = 3.5 h^{2/3}$, $\tau = 6 e^2 h$, $\sigma = 10^{-4}$) and the nonsymmetric filter on T20, where $f$ vanishes, reaches $9.74 \times 10^{-5}$ on T1, $2.84 \times 10^{-3}$ on T2 and $1.58 \times 10^{-4}$ on T20, against `FETwoScale`'s $5.49 \times 10^{-4}$, $2.84 \times 10^{-3}$ and $3.66 \times 10^{-4}$ at $n = 361$ (Finding 12).
+On T2 the two agree to three digits, as the filtered scheme's error equals the monotone operator's in the reproduction (`two_scale.md`, Finding 11).
+On T1 Newton stops after $85$ steps, when no halved step decreases the max residual, so the cell is marked `\*`; the reproduction finds such stops on T1 from every start (`two_scale.md`, Finding 9), and its error at $n = 360$ lies between the reproduction's at $n = 256$ and $512$.
+On T2 it converges in $42$ steps and on T20 in $17$; its runs take $787$ s, $328$ s and $172$ s on one thread of a shared server, against `FETwoScale`'s $175$ s, $280$ s and $183$ s.
+Its non-convex fractions, $0.011$%, $1.13$% and $9.15$%, measure the same Hessian fit as `FETwoScale`'s (Finding 3).
 
 ## Rerun
 
