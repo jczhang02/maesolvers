@@ -499,6 +499,26 @@ def test_the_filtered_operator_is_t_m_plus_tau_f_of_the_difference(symmetric):
 
 
 @pytest.mark.parametrize("symmetric", [True, False])
+def test_the_band_holds_the_arguments_where_the_filter_falls(symmetric):
+    # With sigma = 0.5 the arguments fall on both sides of the band; F~ is 0
+    # on (1, 1.5), so its band is (-1.5, -1) only.
+    probe = _filtered(n=10, sigma=0.5, symmetric=symmetric)
+    rng = np.random.default_rng(6)
+    v0 = _unknowns(probe.discretize(T1).accurate, T1.exact)
+    v = v0 + 0.02 * rng.normal(size=v0.size)
+    scheme = dataclasses.replace(probe, tau=_spread_tau(probe, T1, v))
+    grid = scheme.discretize(T1)
+    s = scheme.arguments(grid, v)[2]
+    below = (s > -1.5) & (s < -1.0)
+    above = (s > 1.0) & (s < 1.5)
+    assert below.any() and above.any()
+    info = scheme.solution(grid, v).info
+    assert info["band"] == int(np.count_nonzero(below | above if symmetric else below))
+    identity = (np.abs(s) <= 1) if symmetric else ((s >= -1) & (s <= 0))
+    assert info["active"] == int(np.count_nonzero(~identity))
+
+
+@pytest.mark.parametrize("symmetric", [True, False])
 def test_the_filtered_jacobian_matches_finite_differences_in_every_piece(symmetric):
     probe = _filtered(n=10, sigma=0.5, symmetric=symmetric)
     rng = np.random.default_rng(7)
