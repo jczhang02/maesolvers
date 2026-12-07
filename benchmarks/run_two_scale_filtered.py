@@ -35,7 +35,8 @@ delta_a = (2 h)^(1/2) on T1 and T2, and delta_a = delta_m and h^(1/2) on
 T20; theta_a = 2.667 h^0.62 on T1 and T2, which keeps Table 1's P and gives
 D = 6 frames at h = 2^-5 where the main rule gives 5.
 
-Every solve is one MLflow run in maesolvers-two_scale_filtered-<problem>
+Every solve is one MLflow run in maesolvers-two_scale_filtered-<problem>,
+with the parameters setting and first_iterate besides the solver's,
 unless --no-mlflow is given. The ladders run in --processes worker
 processes (default 12), so set one thread each. Run it on a100server from
 the repository root::
@@ -336,7 +337,7 @@ def run_ladder(ladder: Ladder) -> list[dict[str, Any]]:
             run_name = f"n={n} operator={operator} setting={setting}"
             with tracking.run(
                 f"maesolvers-two_scale_filtered-{name}",
-                {"start": start, "setting": setting},
+                {"first_iterate": start, "setting": setting},
                 run_name=run_name,
             ):
                 result = solver.solve(problem, callbacks=[logger])
