@@ -4,10 +4,11 @@ Each test pins one part of the default path of ``FETwoScaleFiltered`` and of
 ``Newton`` on ``TwoScaleAccurate`` with a check that a plausible slip there
 fails: the quadratic function on the mesh of size ``2 h`` and its weights,
 the five-point second differences of eq. (1.5), the min over frames of the
-accurate operator, the filters of eqs. (2.2) and (2.5) and their slopes, the
+accurate operator, its Poisson start, the spacing of each axis on a
+non-square box, the filters of eqs. (2.2) and (2.5) and their slopes, the
 choice between them, the filter scale, the semi-smooth Jacobian, the linear
-solve, the solution fields, the preset's wiring and the constants of the
-run script.
+solve, the solution fields with the filter's band, the preset's wiring and
+the constants of the run script.
 """
 
 import dataclasses
@@ -411,6 +412,42 @@ def test_the_accurate_solution_holds_the_quadratic_and_the_fine_vertices():
     assert (info["frames"], info["points"]) == (frames, 8 * frames)
     assert info["delta"] == 0.3 and info["h"] == (1 / n, 1 / n)
     assert info["residual_max"] < 1e-9 and info["unknowns"] == (n - 1) ** 2
+
+
+RECTANGLE = Box((0.0, 0.0), (2.0, 1.0))
+STRETCHED = np.diag([2.0, 1.0])
+ON_RECTANGLE = Problem(
+    "quadratic on a rectangle",
+    RECTANGLE,
+    _constant(np.linalg.det(STRETCHED)),
+    Dirichlet(_quadratic(STRETCHED, slope=(0.1, 0.0), constant=0.0)),
+    exact=_quadratic(STRETCHED, slope=(0.1, 0.0), constant=0.0),
+)
+"""A non-square box, ``h = (1/8, 1/16)`` at ``n = 16``: every stencil value
+depends on the spacing of each axis."""
+
+
+def test_a_non_square_box_takes_the_spacing_of_each_axis():
+    n = 16
+    nodes = np.asarray(box_mesh(RECTANGLE, n).p, dtype=float).T
+    u = _quadratic([[2.0, 0.7], [0.7, -1.0]])
+    points = np.random.default_rng(9).uniform(0.0, 1.0, size=(100, 2)) * (2.0, 1.0)
+    index, weights = tsf.p2_weights(RECTANGLE, n, nodes, points)
+    np.testing.assert_allclose(
+        np.sum(weights * u(nodes)[index], axis=1), u(points), atol=1e-10
+    )
+    scheme = TwoScaleAccurate(n=n, delta=0.3, theta=np.pi / 12)
+    grid = scheme.discretize(ON_RECTANGLE)
+    assert grid.h == (1 / 8, 1 / 16)
+    exact = ON_RECTANGLE.exact
+    assert exact is not None
+    np.testing.assert_allclose(
+        scheme.operator(grid, _unknowns(grid, exact)), 2.0, atol=1e-9
+    )
+    for solver in (Newton(scheme=scheme, max_iter=50), FETwoScaleFiltered(n=n)):
+        result = solver.solve(ON_RECTANGLE)
+        assert result.info["converged"]
+        assert evaluate(result)["max"] < 1e-9
 
 
 def test_solve_linear_is_the_krylov_solve_with_a_budget(monkeypatch):
