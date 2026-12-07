@@ -30,6 +30,7 @@ from maesolvers.fem import (
     FEAugmentedLagrangian,
     FELeastSquares,
     FETwoScale,
+    FETwoScaleFiltered,
     FEVanishingMoment,
 )
 from maesolvers.fem.splines import SplineElement
@@ -64,6 +65,7 @@ SOLVERS: Mapping[str, type[Solver]] = MappingProxyType(
             OlikerPrussnerNewton,
             FEC0IP,
             FDMeshfree,
+            FETwoScaleFiltered,
             PenaltyMLP,
             DirichletICNN,
             TransportICNN,

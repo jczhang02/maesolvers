@@ -4,6 +4,18 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ## Unreleased
 
+### Added
+
+- `TwoScaleAccurate` and `TwoScaleFiltered`, the accurate operator $T_{\varepsilon,a}$ and the filtered two-scale scheme $T_{\varepsilon,f}$ of Nochetto-Ntogkas 2019 (SIAM J. Sci. Comput. 41), and the preset `FETwoScaleFiltered`, `Newton` on `TwoScaleFiltered`, in `SOLVERS` after `FDMeshfree`, so the comparison table gains a column (#130, #39); all three are exported from `maesolvers` and `maesolvers.fem` and need the `fem` extra to solve.
+  `TwoScaleAccurate(n, delta, theta)` takes the min over frames of the five-point second differences (1.5) of the continuous piecewise quadratic function on the mesh of $n / 2$ cells per side whose red refinement is `TwoScale`'s mesh, with the same unknowns; `TwoScaleFiltered(monotone, accurate, tau, sigma, symmetric)` is $T_{\varepsilon,m} + \tau F((T_{\varepsilon,a} - T_{\varepsilon,m}) / \tau)$ with the filter $F_\sigma$ (2.2), or the nonsymmetric $\widetilde F_\sigma$ (2.5) where $f$ touches zero, and the semi-smooth Jacobian $\operatorname{diag}(1 - F') J_m + \operatorname{diag}(F') J_a$.
+  Both take a 2D `Box` with Dirichlet data and an even `n`, and no equation form beyond $f(x)$ (ADR 0009); the defaults are the paper's smooth example ($\delta_a = h^{1/2}$, $\theta_a = 3.5 h^{2/3}$, $\tau = 6 e^2 h$, $\sigma = 10^{-4}$).
+  The kernels `p2_weights`, `five_point_operators`, `two_scale_filter`, `two_scale_filter_slope`, `default_accurate_delta`, `default_accurate_theta` and `default_tau` live in `maesolvers.fem.two_scale_filtered`.
+  `benchmarks/two_scale.md` compares both with the paper's Tables 1 to 4, with the receipt `two_scale_filtered.csv` written by `run_two_scale_filtered.py`.
+
+### Changed
+
+- `filter_function(x, sigma=1.0)` and `filter_slope(x, sigma=1.0)` in `maesolvers.classical.filtered` take the width $\sigma$ of the filter's band, the $F_\sigma$ of Nochetto-Ntogkas (2.2); at the default they are Froese-Oberman's filter and its slope as before, bit for bit.
+
 ## 0.4.0 (2026-12-06)
 
 This release covers the roadmaps of 0.3 and 0.4, whose merges interleave, so no 0.3.0 was tagged: the finite-element family on scikit-fem behind the new `fem` extra (`FETwoScale`, `FEAugmentedLagrangian`, `FELeastSquares`, `SplineElement`, `FEVanishingMoment` and `FEC0IP`), the Oliker-Prussner discretisation (`OlikerPrussnerNewton`), the MA-LBR scheme (`FDMALBR`), the meshfree scheme of Froese 2017 (`FDMeshfree`) and three neural presets, `DirichletKAN`, `DeepRitzSplitting` and `CPINN`.

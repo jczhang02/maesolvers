@@ -242,7 +242,8 @@ def tasks(
     for problem_id in problems:
         problem = CATALOGUE[problem_id]
         for name in solvers:
-            solver = SOLVERS[name](**preset_options(name, options))
+            # on the pair's own grid, which a preset may need (an even n, say)
+            solver = SOLVERS[name](**preset_options(name, options, problem_id))
             if not solver.supports(problem):
                 unsupported.append(
                     {

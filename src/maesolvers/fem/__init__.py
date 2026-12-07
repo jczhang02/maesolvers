@@ -15,7 +15,11 @@ elements, ``C^1`` and of degree 5, on a mesh of triangles, and
 
 The methods built on it: :class:`TwoScale`, the two-scale scheme of Nochetto,
 Ntogkas and Zhang (2019) on P1 elements, and :class:`FETwoScale`, its preset
-under Newton (:mod:`maesolvers.fem.two_scale`);
+under Newton (:mod:`maesolvers.fem.two_scale`); the accurate two-scale
+operator :class:`TwoScaleAccurate` of Nochetto-Ntogkas 2019 on quadratic
+elements, the filtered scheme :class:`TwoScaleFiltered` that combines it
+with :class:`TwoScale`, and its preset :class:`FETwoScaleFiltered`
+(:mod:`maesolvers.fem.two_scale_filtered`);
 :mod:`maesolvers.fem.dean_glowinski`, the mixed P1 approximation of
 Dean-Glowinski 2006 (:class:`MixedP1`) with its two iterations,
 :class:`AugmentedLagrangian` and :class:`LeastSquaresSplitting`, and their
@@ -47,6 +51,11 @@ from maesolvers.fem.dean_glowinski import (
     MixedP1,
 )
 from maesolvers.fem.two_scale import FETwoScale, TwoScale
+from maesolvers.fem.two_scale_filtered import (
+    FETwoScaleFiltered,
+    TwoScaleAccurate,
+    TwoScaleFiltered,
+)
 
 if TYPE_CHECKING:
     from maesolvers.fem.argyris import argyris_basis, argyris_solution
@@ -62,12 +71,15 @@ __all__ = [
     "FEAugmentedLagrangian",
     "FELeastSquares",
     "FETwoScale",
+    "FETwoScaleFiltered",
     "FEVanishingMoment",
     "LeastSquaresSplitting",
     "MixedP1",
     "MomentContinuation",
     "MomentNewton",
     "TwoScale",
+    "TwoScaleAccurate",
+    "TwoScaleFiltered",
     "argyris_basis",
     "argyris_solution",
     "box_mesh",

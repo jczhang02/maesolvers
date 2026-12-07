@@ -38,16 +38,22 @@ _ACCURATE_NEEDS = ("residual", "jacobian")
 _MONOTONE_NEEDS = ("residual", "jacobian", "solve_laplace")
 
 
-def filter_function(x: np.ndarray) -> np.ndarray:
-    """Return the filter ``S`` of Froese-Oberman (2013), eq. (1.3).
+def filter_function(x: np.ndarray, sigma: float = 1.0) -> np.ndarray:
+    """Return the filter ``S`` of Froese-Oberman (2013), eq. (1.3), or its ``F_sigma``.
 
     ``S(x) = x`` for ``|x| <= 1``, ``sign(x) (2 - |x|)`` for
     ``1 <= |x| <= 2``, and 0 for ``|x| >= 2``: continuous, odd, bounded by 1.
+    With ``sigma``, the filter ``F_sigma`` of Nochetto-Ntogkas (2019),
+    eq. (2.2): ``x`` for ``|x| <= 1``, ``sign(x) (1 + sigma - |x|) / sigma``
+    for ``1 <= |x| <= 1 + sigma`` and 0 beyond, which is ``S`` at the
+    default ``sigma = 1``.
 
     Parameters
     ----------
     x
         Any shape.
+    sigma
+        The width of the band where the filter falls from 1 to 0, positive.
 
     Returns
     -------
@@ -55,28 +61,33 @@ def filter_function(x: np.ndarray) -> np.ndarray:
         Same shape.
     """
     x = np.asarray(x, dtype=float)
-    return np.sign(x) * np.clip(np.minimum(np.abs(x), 2.0 - np.abs(x)), 0.0, None)
+    a = np.abs(x)
+    return np.sign(x) * np.clip(np.minimum(a, (1.0 + sigma - a) / sigma), 0.0, None)
 
 
-def filter_slope(x: np.ndarray) -> np.ndarray:
+def filter_slope(x: np.ndarray, sigma: float = 1.0) -> np.ndarray:
     """Return the derivative ``S'`` of :func:`filter_function`.
 
-    1 for ``|x| <= 1``, -1 for ``1 < |x| < 2`` and 0 for ``|x| >= 2``: at
-    ``|x| = 1`` it takes 1, the accurate side, and at ``|x| = 2`` it takes 0,
-    the monotone side.
+    1 for ``|x| <= 1``, ``-1 / sigma`` for ``1 < |x| < 1 + sigma`` and 0 for
+    ``|x| >= 1 + sigma``: at ``|x| = 1`` it takes 1, the accurate side, and at
+    ``|x| = 1 + sigma`` it takes 0, the monotone side. At the default
+    ``sigma = 1``, Froese and Oberman's ``S``, the band is ``1 < |x| < 2``
+    and its slope -1.
 
     Parameters
     ----------
     x
         Any shape.
+    sigma
+        As in :func:`filter_function`.
 
     Returns
     -------
     numpy.ndarray
-        Same shape, values in ``{-1, 0, 1}``.
+        Same shape, values in ``{-1 / sigma, 0, 1}``.
     """
     a = np.abs(np.asarray(x, dtype=float))
-    return np.where(a <= 1.0, 1.0, np.where(a < 2.0, -1.0, 0.0))
+    return np.where(a <= 1.0, 1.0, np.where(a < 1.0 + sigma, -1.0 / sigma, 0.0))
 
 
 def filter_width(h: float, dtheta: float, divisor: float = 10.0) -> float:
