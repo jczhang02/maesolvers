@@ -284,6 +284,7 @@ A neural cell is over seeds $0$ to $9$: the median, the $5$% to $95$% band and t
 The non-convex fraction and the time of a neural cell are medians over the seeds that did not fail.
 Every run took $1$ CPU thread and ran on the device `cpu`, except those of `CPINN`, which ran on the device `cuda` (NVIDIA A100-SXM4-40GB), $10$ runs at a time on one GPU; CPU: Intel(R) Xeon(R) Platinum 8358 CPU @ 2.60GHz.
 The times of `CPINN` are times on a GPU, not comparable with those of the presets on the CPU.
+The runs come from $14$ commits: a time is that of the row's own run, at the commit `comparison.csv` records for it, so times compare only roughly across presets.
 A cell with a reason marks a preset that does not support the problem: `Transport only` on T1, T2, T20, T8, T9 and T10; `not on a Disk` on T8; `Dirichlet only` on T12; `2D only` on T9 and T10; `2D/3D only` on T10.
 <!-- comparison table end -->
 

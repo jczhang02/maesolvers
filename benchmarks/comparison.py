@@ -456,6 +456,22 @@ def _devices(runs: Sequence[Mapping[str, str]]) -> list[str]:
     return lines
 
 
+def _times(runs: Sequence[Mapping[str, str]]) -> list[str]:
+    """The note on where the times come from, when ``runs`` span several commits.
+
+    Each preset's rows were added at the commit of its own run, so the times
+    were measured at different dates; none, while one run wrote every row.
+    """
+    commits = {row["commit"] for row in runs}
+    if len(commits) < 2:
+        return []
+    return [
+        f"The runs come from {math_span(str(len(commits)))} commits: a time is that "
+        "of the row's own run, at the commit `comparison.csv` records for it, so "
+        "times compare only roughly across presets."
+    ]
+
+
 def notes(groups: Mapping[tuple[str, str], Sequence[Mapping[str, str]]]) -> list[str]:
     """The notes under the tables, each derived from the rows it describes."""
     runs = [r for rows in groups.values() for r in rows if r["status"] != "unsupported"]
@@ -491,6 +507,7 @@ def notes(groups: Mapping[tuple[str, str], Sequence[Mapping[str, str]]]) -> list
         "The non-convex fraction and the time of a neural cell are medians over the "
         "seeds that did not fail.",
         *devices,
+        *_times(runs),
         "A cell with a reason marks a preset that does not support the problem: "
         + "; ".join(f"{_quoted(r)} on {_listing(p)}" for r, p in reasons.items())
         + ".",
