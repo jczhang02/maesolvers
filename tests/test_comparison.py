@@ -298,6 +298,22 @@ def test_notes_derive_from_the_rows():
     assert len(notes) == 5
 
 
+def test_notes_say_where_the_times_come_from_when_the_rows_span_commits():
+    rows = [
+        _classical(commit="aaa"),
+        *({**row, "commit": "aaa"} for row in _seeds([1e-3, 2e-3])),
+        _classical(problem="T2", commit="bbb"),
+    ]
+    notes = comparison.notes(comparison.group(map(_machine, rows)))
+    assert notes[4] == (
+        "The runs come from $2$ commits: a time is that of the row's own run, at the "
+        "commit `comparison.csv` records for it, so times compare only roughly "
+        "across presets."
+    )
+    assert notes[5].startswith("A cell with a reason")
+    assert len(notes) == 6
+
+
 def test_notes_need_one_machine():
     rows = [_machine(_classical()), {**_machine(_classical(problem="T2")), "cpu": "B"}]
     with pytest.raises(ValueError, match="mixes cpu"):
