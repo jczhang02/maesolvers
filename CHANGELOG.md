@@ -4,6 +4,12 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ## Unreleased
 
+## 0.4.0 (2026-12-06)
+
+This release covers the roadmaps of 0.3 and 0.4, whose merges interleave, so no 0.3.0 was tagged: the finite-element family on scikit-fem behind the new `fem` extra (`FETwoScale`, `FEAugmentedLagrangian`, `FELeastSquares`, `SplineElement`, `FEVanishingMoment` and `FEC0IP`), the Oliker-Prussner discretisation (`OlikerPrussnerNewton`), the MA-LBR scheme (`FDMALBR`), the meshfree scheme of Froese 2017 (`FDMeshfree`) and three neural presets, `DirichletKAN`, `DeepRitzSplitting` and `CPINN`.
+It adds the equation forms of ADR 0009, a target density on transport problems and a right-hand side $F(x, u, \nabla u)$, removes the QS-PINN presets, and lets the default stencil of `FDMonotone` follow the dimension.
+The comparison table gains a column for each new preset and keeps the rows of every preset from its own run; `Problem`, `Result` and `evaluate` keep the fields of 0.1 (ADR 0007), with `Problem` extended as ADR 0009 allows.
+
 ### Added
 
 - `FDMeshfree`, the meshfree monotone scheme of Froese 2017 (arXiv 1601.06315) for prescribed Gaussian curvature, a preset in `SOLVERS` after `FEC0IP`, so the comparison table gains a column (#44).
@@ -28,7 +34,6 @@ Every change to the public interface is listed here; 0.x may break the interface
   The kernels `hessian_operators` and `least_squares_step` need numpy and scipy only, and so does importing the module; a solve without scikit-fem raises the `ImportError` that names the `fem` extra.
   `benchmarks/dean_glowinski.md` compares them with the paper's Tables 1 to 8, and the comparison table gains their columns.
 - T32 and T33 in the catalogue, from the survey and Dean-Glowinski 2006: the smooth sphere $-\sqrt{4 - \lvert x \rvert^2}$ ($R = 2$, Tables 2 and 6) and $\lvert x \rvert^{5/3}$ with $f = \frac{50}{27} \lvert x \rvert^{-2/3}$, infinite at the corner $(0, 0)$ (Table 8), both on $(0, 1)^2$ with Dirichlet data; neither is in the shared test-set specification yet.
-
 - `OlikerPrussner(n=64, layout="lattice", masses=None, adjacency="edges", jacobian_floor=1e-3)`, the discretisation of Oliker-Prussner 1988 on unstructured 2D nodes with Dirichlet data, on a `Box`, a `Disk` or a `ConvexPolygon` (issue #42).
   The nodal values stand for their lower convex envelope, and the equation at an interior node is that the area of the envelope's subdifferential there equals the mass $f(x_i) \lvert V_i \rvert$ on its Voronoi cell, or the `masses` given; `residual` divides by $\lvert V_i \rvert$, `jacobian` is Lemma 4.1's matrix plus `jacobian_floor` times the Voronoi Laplacian.
   `layout="lattice"` takes `lattice_nodes(domain, n)` (on a box the nodes of `BoxGrid(box, n)`), `layout="rings"` the paper's hexagonal nodes, `ring_nodes(polygon, n)`; `Result.nodes` has shape $(M, 2)$, and the solution has no Hessian.
@@ -129,6 +134,13 @@ Every change to the public interface is listed here; 0.x may break the interface
 - `Filtered.handled_forms()` is the intersection of the forms of `Filtered`, `accurate` and `monotone`, so `check` names a form that one of its two schemes does not declare.
   The presets on a square box (`FDMonotone`, `FDHybrid`, `FDFiltered`, `FDMixed`, `FDMALBR`) name a form they do not handle before saying their scheme needs a Box with equal sides.
 - `PenaltyMLP` and `DirichletICNN` declare `ConvexPolygon` among their domains, as their parts already support it; no result on another domain changes.
+- `NeuralSolver` and the training loop gain hooks for solvers that train in stages, with no change to an existing solve: `maesolvers.neural._training.train` takes an optional loss, optimizer, step budget, data refresh and step offset, and `NeuralSolver._final_terms` computes the loss terms that `Result.info` records.
+- `Monotone17(stencil=None)` is the default: the problem's dimension decides, $17$ points in 2D and the $19$-point scheme in 3D, so `FDMonotone(n=31).solve(T9)` runs without `stencil=19` (issue #27).
+  Every 2D result is unchanged bit for bit (`Monotone17().resolve(2)` is the 17-point scheme); `Monotone17.stencil` and `FDMonotone.stencil` (and so `hparams`) read `None` until a stencil is given, `Monotone17.dim` is `None` then, `Monotone17.angular_resolution` raises `ValueError` then, and the new `Monotone17.resolve(dim)` returns the scheme with the stencil of a dimension.
+  `Hybrid`, `Filtered`, `FDHybrid` and `FDFiltered` keep their $17$-point default, as their standard scheme is 2D.
+  With an explicit `stencil=17` a 3D problem is still refused.
+- The notes under the comparison table say that a time is that of its row's own run, at the commit `comparison.csv` records for it, so that times compare only roughly across presets; `notes` in `benchmarks/comparison.py` adds the note when the runs span more than one commit.
+  Every row stays as each preset's own run wrote it, as the release audit in `benchmarks/comparison.md` finds (#41, #48).
 
 ### Removed
 
@@ -138,16 +150,9 @@ Every change to the public interface is listed here; 0.x may break the interface
   The rows of the two presets leave `benchmarks/comparison.csv` (no run was repeated), `benchmarks/qs_pinn.md`, `benchmarks/qs_pinn.csv`, `benchmarks/run_qs_pinn.py` and `docs/methods/qs_pinn.md` are deleted, and the entries QS form and reference point leave the glossary.
   A script that imports a removed name fails with `ImportError`; the 0.2.0 entries below are history and unchanged.
 
-### Changed
-
-- `NeuralSolver` and the training loop gain hooks for solvers that train in stages, with no change to an existing solve: `maesolvers.neural._training.train` takes an optional loss, optimizer, step budget, data refresh and step offset, and `NeuralSolver._final_terms` computes the loss terms that `Result.info` records.
-- `Monotone17(stencil=None)` is the default: the problem's dimension decides, $17$ points in 2D and the $19$-point scheme in 3D, so `FDMonotone(n=31).solve(T9)` runs without `stencil=19` (issue #27).
-  Every 2D result is unchanged bit for bit (`Monotone17().resolve(2)` is the 17-point scheme); `Monotone17.stencil` and `FDMonotone.stencil` (and so `hparams`) read `None` until a stencil is given, `Monotone17.dim` is `None` then, `Monotone17.angular_resolution` raises `ValueError` then, and the new `Monotone17.resolve(dim)` returns the scheme with the stencil of a dimension.
-  `Hybrid`, `Filtered`, `FDHybrid` and `FDFiltered` keep their $17$-point default, as their standard scheme is 2D.
-  With an explicit `stencil=17` a 3D problem is still refused.
-
 ### Documentation
 
+- The second December 2026 addendum of ADR 0006 counts six presets in the `fem` extra, `FEC0IP` (#141) beside the five it named; no decision text changes.
 - The first December 2026 addenda of ADRs 0001, 0004, 0006 and 0008 are corrected (#124); no decision text changes.
   0001: it cites the pages of Benamou-Collino-Mirebeau 2016 (pp. 2744, 2767 and 2768), says that reading its grid as $h \mathbb{Z}^2$ takes the rotation as the identity and the offset as zero, which its experiments do not state, and that the Poisson-start rows of T24 run on $h = 1/n$ only; 0004 and 0008 write `None` as code; 0006: the neural job is `test`, and `just check` runs CI's lint, type and test steps but not its two import checks or the guard against CUDA wheels; 0008: `refresh` gets the step's number within the training, from $1$, and the loss terms in `Result.info` come from the override `SplittingSolver._final_terms`.
   `CLAUDE.md` now reads a paper's $N$ as cells per side, $h = 1/N$, unless a fit to its published numbers shows otherwise, and checks a paper's own statement of its grid by the same fit (Chen-Wan-Lin 2018 states $N + 1$ cells per side and its tables fit $N$), where it said that no paper states its grid.
