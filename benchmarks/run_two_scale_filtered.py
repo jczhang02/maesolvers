@@ -251,8 +251,9 @@ def paper_start(scheme: Any, context: Any, previous: Field | None) -> np.ndarray
     """The paper's first iterate: ``previous`` at the unknowns, else Galerkin.
 
     Without ``previous`` the P1 Galerkin solution of ``laplace u = sqrt(2 f)``
-    (Sections 4.3 and 4.5); with it, the previous mesh's quadratic function
-    at the vertices of this mesh (Section 3.2, "Initialization").
+    (Section 4.5 for the start, the right-hand side from the two-scale paper);
+    with it, the previous mesh's quadratic function at the vertices of this
+    mesh (Section 4.5).
     """
     if previous is None:
         return scheme.solve_laplace(context, np.sqrt(2.0 * scheme.rhs(context)))

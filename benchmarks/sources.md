@@ -1062,7 +1062,7 @@ Table 3 (p. B305), caption: "Discontinuous Hessian, $\tau = 0.62\, h^{2/5}$. The
 
 The rows at $h = 2^{-5}$ of the $T_{\varepsilon,a}$ column are not in Table 1.
 Experiment 1 (p. B304), T1: "This choice is motivated by the theoretical truncation error of $T_{\varepsilon,m}$ for the corresponding choice of $\delta_m$. For this example we use the original, symmetric, filter $F_\sigma$ with $\sigma = 10^{-4}$. This falls under the existence and convergence results of section 6, since $f(x) = (1 + \lvert x \rvert^2) e^{\lvert x \rvert^2} \ge e > \tau$ in $\Omega$ for all values of $h$ that are used in Table 2. We observe a small active set, with relative size around 1%-2% for all refinements."
-On $\Omega = [0, 1]^2$ that $f$ is $1$ at the origin, so $f \ge 1$, not $e$; and $\tau = 6 e^2 / 32 = 1.39$ at $h = 2^{-5}$, so $\tau > \min f$ in the first row, outside the condition $\tau \le f_0$ of Lemma 6.2, and $\tau < 1$ from $h = 2^{-6}$.
+On $\Omega = [0, 1]^2$ that $f$ is $1$ at the origin, so $f \ge 1$, not $e$; and $\tau = 6 e^2 / 32 = 1.39$ at $h = 2^{-5}$, so $\tau > \min f$ in the first row, outside the condition $\tau < f_0$ of Lemma 6.2, and $\tau < 1$ from $h = 2^{-6}$.
 Figure 2 (p. B305), the active set at $h = 2^{-8}$: "The active set is concentrated on the upper corner and, less, on the lower and left side."
 The text (p. B304): "We observe the aforementioned boundary layer effect, especially close to the upper-right corner, where $u$ and its derivatives are larger."
 Experiment 2 (p. B304), T20: "we choose $\tau = 0.62\, h^{2/5}$ ... We use the nonsymmetric filter $\widetilde F_\sigma$ with $\sigma = 10^{-4}$ in (2.5)."

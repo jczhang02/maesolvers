@@ -740,7 +740,7 @@ class TwoScaleAccurate(Scheme):
         :data:`~maesolvers.fem.two_scale.KRYLOV_BUDGET` steps, then as many
         restarted GMRES steps, then a sparse LU factorisation
         (:func:`~maesolvers.classical._linear.solve_m_matrix`); the paper
-        solves these systems by conjugate gradients (Section 3.2).
+        suggests conjugate gradients for these systems (Section 3.2).
 
         Parameters
         ----------
@@ -879,8 +879,8 @@ class TwoScaleFiltered(Scheme):
     nonsymmetric filter, where ``T_a`` is below ``T_m`` by at most ``tau``),
     the monotone one where they differ by more than ``(1 + sigma) tau``.
     ``|T_f - T_m| <= tau``, so the scheme is almost monotone, and its
-    solutions converge to the viscosity solution as ``tau`` goes to zero
-    (Theorem 6.6); they need not be unique (Remark 6.3).
+    solutions converge to the viscosity solution on a uniformly convex domain
+    (Theorem 6.7); they need not be unique (Remark 6.3).
 
     Parameters
     ----------
