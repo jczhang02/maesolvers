@@ -172,3 +172,23 @@ These are single timings on a loaded server: at $h = 2^{-6}$ the whole solve cam
 The Jacobian has at most $13$ nonzeros per row (the centre and the three vertices around each of the four ends of the active frame), but they reach $\delta / h$ cells away, so SuperLU fills in; BiCGSTAB with Jacobi scaling (`TwoScale.solve_linear`, through `solve_m_matrix`) solves the same system to a relative residual of $2.3 \times 10^{-10}$ a thousand times faster.
 Most of the solve is then `discretize`, which locates the $4 D$ stencil ends of every vertex in the mesh (scikit-fem's element finder) and assembles the second differences once.
 In the receipt a solve takes $17$ s to $30$ s at $h = 2^{-8}$ and $116$ s to $163$ s at $h = 2^{-9}$; the paper reports $90$ s at $h = 2^{-7}$ for T1 in MATLAB, $3$% of it for locating the points and $42.7$% for the linear solves.
+
+## The accurate operator and the filtered scheme: SISC Tables 1 to 4
+
+`Newton` on `TwoScaleAccurate`, the accurate operator $T_{\varepsilon,a}$ (1.6), and `FETwoScaleFiltered`, `Newton` on `TwoScaleFiltered`, the filtered scheme $T_{\varepsilon,f}$ (1.7), against the other columns of the SISC paper's Tables 1 to 4 (`sources.md`, section 12).
+
+### Constants and start, fixed before the runs
+
+The paper prints the number of points $P = 8 (D - 1)$ of $T_{\varepsilon,a}$ at $h = 2^{-6}$ to $2^{-9}$ (Table 1), the filter scale $\tau$ and $\sigma$, and neither $\delta_a$ nor $\theta_a$.
+The rules below were set in the script of the first run of the two operators, `tsf-probe1` at commit 9f57281 (the script and its log are `tsf-probe1.py` and `tsf-probe1.log` in the logs directory of the data directory), and not changed after it; that run already printed $2.481 \times 10^{-4}$ for $T_{\varepsilon,a}$ on T20 at $h = 2^{-6}$, the printed $2.48 \times 10^{-4}$, so the T20 rule was seen to match one cell before it was frozen, and the variants below show how much rides on it.
+
+- $T_{\varepsilon,m}$ inside $T_{\varepsilon,f}$: the main setting above, $\delta_m = h^{1/2}$ and $\theta_m = (\pi / 2) (\sqrt 2 h)^{1/2}$ on T1 and T2, $\delta_m = 6.45 h_7 (h / h_7)^{4/5}$ and $\theta_m = (\sqrt 2 h)^{2/5}$ on T20.
+- $T_{\varepsilon,a}$ on T1 and T2: $\delta_a = h^{1/2}$, Remark 5.9's "optimal choice", and $\theta_a = 3.5 h^{2/3}$, which gives the printed $D = 8$, $12$, $19$, $29$ at $h = 2^{-6}$ to $2^{-9}$; these are `TwoScaleAccurate`'s defaults.
+  The printed $P$ fix $\theta_a$ only to an interval at each $h$ and say nothing at $h = 2^{-5}$, where this rule gives $D = 5$; the variant $\theta_a = 2.667 h^{0.62}$ gives the same $P$ at $h = 2^{-6}$ to $2^{-9}$ and $D = 6$ at $h = 2^{-5}$.
+- $T_{\varepsilon,a}$ on T20: the rules of $T_{\varepsilon,m}$ at the size $2 h$ of the quadratic elements' mesh, $\delta_a = 6.45 h_7 (2 h / h_7)^{4/5}$ and $\theta_a = (2 \sqrt 2 h)^{2/5}$, since the printed $D = 6$, $8$, $10$, $13$ of $T_{\varepsilon,a}$ at $h$ are those of $T_{\varepsilon,m}$ at $2 h$; $\delta_a / h = 9.78$, $11.2$, $12.9$, $14.8$ at $h = 2^{-6}$ to $2^{-9}$.
+  The paper says nothing of $\delta_a$ on T20; the variants take $\delta_a = \delta_m$ and $\delta_a = h^{1/2}$.
+- The filter: Table 2 on T1, $\tau = 6 e^2 h$ with the symmetric $F_\sigma$ (2.2); Table 3 on T20, $\tau = 0.62\, h^{2/5}$ with the nonsymmetric $\widetilde F_\sigma$ (2.5); Table 4 on T2, $\tau = 13 e^2 h^{2/5}$ with $F_\sigma$, since $f \ge 1/2$; $\sigma = 10^{-4}$ throughout.
+- Start: the paper's (Section 4.5): on T1 and T20 the P1 Galerkin solution of $\Delta u_0 = \sqrt{2 f}$ at $h = 2^{-5}$, and on each finer mesh the previous mesh's quadratic function at the new vertices, so the five rows of a column form one chain; on T2 $\Delta u_0 = \sqrt{2 f}$ at every $h$.
+  `FETwoScaleFiltered` and `Newton` start from $\Delta u_0 = 2 \sqrt f$ at every $h$; the variant `start=2sqrt(f)` runs that.
+- Solver: the Newton iteration of $T_{\varepsilon,m}$ above (the step halved on the max residual, stopped at a max residual of $10^{-10} \max(1, \max f)$, at most $200$ steps), with the generalised Jacobian $\operatorname{diag}(1 - F') J_m + \operatorname{diag}(F') J_a$, $F' \in \{1, 0, -1/\sigma\}$, the slopes of the filter treated like the min of the frames; the linear systems by BiCGSTAB with Jacobi scaling, then GMRES, then LU (`solve_m_matrix`).
+- Norm: the max error at the vertices, the paper's for $T_{\varepsilon,f}$ (Section 4.2); for $T_{\varepsilon,a}$ the paper takes $\lVert u - u^2_\varepsilon \rVert_{L^\infty(\Omega)}$ (Section 3.1), which `max_err_half` approximates on the vertices of the mesh of $2 n$ cells per side, four points per edge of a quadratic element.

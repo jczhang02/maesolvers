@@ -978,15 +978,16 @@ So the constants below depart from the literal statement wherever it contradicts
 ## 12. Nochetto, Ntogkas, SIAM J. Sci. Comput. (2019)
 
 R. H. Nochetto, D. Ntogkas, "Convergent two-scale filtered scheme for the Monge-Ampere equation", SIAM J. Sci. Comput. 41(2) (2019) B295-B319, doi 10.1137/18M1191634.
-Read: local journal PDF (Zotero item 5F4XNECW, attachment G22RDHWY); the tables and the sentences below were checked against rendered images of pp. B302, B304, B305, B308 and B311.
+Read: local journal PDF (Zotero item 5F4XNECW, attachment G22RDHWY); the tables, the filters and the sentences below were checked against rendered images of pp. B300 to B302, B304, B305, B308 and B311, and the sentences from pp. B303, B309 and B312 against the PDF's text layer.
 Our values next to these are in `two_scale.md`.
 
 Operators: $T_{\varepsilon,m}$ (1.4) is the monotone operator of section 11 ((2.4) of the Math. Comp. paper, the paper's reference [25]), at a coarse scale $\delta_m$ and an angle step $\theta_m$ on continuous piecewise linear functions; it is `FETwoScale`.
 $T_{\varepsilon,a}$ (1.6), the accurate operator, takes the same min over frames of five-point second differences (1.5) of continuous piecewise quadratic functions on a mesh of size $2 h$ with the same nodes, at its own $\delta_a$ and $\theta_a$; the filtered scheme $T_{\varepsilon,f}$ (1.7) combines the two through a filter function of their difference over a scale $\tau$.
-Neither $T_{\varepsilon,a}$ nor $T_{\varepsilon,f}$ is implemented here; only the $T_{\varepsilon,m}$ columns are transcribed.
+$T_{\varepsilon,a}$ is `TwoScaleAccurate` and $T_{\varepsilon,f}$ is `TwoScaleFiltered`, solved by `FETwoScaleFiltered`; the columns of all three are transcribed below, and our values next to them are in `two_scale.md` and `two_scale_filtered.csv`.
 
 Grid: $\Omega = [0, 1]^2$, "$N = 4225$, $h = 2^{-6}$" to "$N = 263169$, $h = 2^{-9}$", so $N = (n + 1)^2$ vertices with $n = 1/h$ cells per side, as in section 11.
-Norm: "$L^\infty$ error" in the tables; Section 3.1 compares $\lVert u - u^1_\varepsilon \rVert_{L^\infty(\Omega)}$, and Section 4.2 "the $\ell^\infty$-norm of the difference between $\mathbf{U}_\varepsilon$ and $u$ at the nodes".
+Norm: "$L^\infty$ error" in the tables; Section 3.1 compares $\lVert u - u^1_\varepsilon \rVert_{L^\infty(\Omega)}$ and $\lVert u - u^2_\varepsilon \rVert_{L^\infty(\Omega)}$, "where $u^1_\varepsilon \in \mathbb{V}^1_h$ solves (1.4) and $u^2_\varepsilon \in \mathbb{V}^2_{2h}$ solves (1.6), whence the number of degrees of freedom is the same in both examples", and Section 4.2 "the $\ell^\infty$-norm of the difference between $\mathbf{U}_\varepsilon$ and $u$ at the nodes".
+Mesh (Section 3.1): "Since $\Omega$ is polygonal, the computational domain $\Omega_h = \Omega$ and the isoparametric maps of $\mathcal{T}^2_{2h}$ for boundary elements are simply affine."
 
 ### Table 1, $T_{\varepsilon,m}$ column, T1 and T20
 
@@ -1026,6 +1027,90 @@ These are the values of section 11's Table 2.
   Read as $\delta_m = 2.44\, h^{4/5}$, it gives $\delta / h = 2.44 \cdot 2^{7/5} = 6.44$ at $h = 2^{-7}$, inside the $6.42$ to $6.47$ of Figure 2 (section 11); our main setting, $6.45\, h_7 (h / h_7)^{4/5}$, is $2.444\, h^{4/5}$.
   `two_scale.csv` runs both readings (`two_scale.md`, Finding 2).
 - At $h = 2^{-9}$ the paper prints no $P$, $\delta_m$ or $\theta_m$ for $T_{\varepsilon,m}$; we extend the rules of section 11, which give $\delta / h = 22.6$ and $D = 20$ frames on T1, $\delta / h = 8.51$ and $D = 17$ on T20.
+
+### Table 1, $T_{\varepsilon,a}$ columns, T1 and T20
+
+The caption is quoted above; $P = 8(D - 1)$ counts the stencil ends $x_i \pm \delta_a v_j$ and $x_i \pm \frac{\delta_a}{2} v_j$ of $D$ frames, as section 11's $P = 4(D - 1)$ counts three-point ends, and the Newton steps are those of $T_{\varepsilon,a}$.
+
+| $h$ | T1, $P$ | T1, $T_{\varepsilon,a}$ | T1, Newton | T20, $P$ | T20, $T_{\varepsilon,a}$ | T20, Newton |
+|---|---|---|---|---|---|---|
+| $2^{-6}$ | $56$ | $1.91 \times 10^{-4}$ | $6$ | $40$ | $2.48 \times 10^{-4}$ | $9$ |
+| $2^{-7}$ | $88$ | $8.60 \times 10^{-5}$ | $5$ | $56$ | $1.51 \times 10^{-4}$ | $12$ |
+| $2^{-8}$ | $144$ | $4.17 \times 10^{-5}$ | $5$ | $72$ | $8.34 \times 10^{-5}$ | $14$ |
+| $2^{-9}$ | $224$ | $2.42 \times 10^{-5}$ | $7$ | $96$ | $5.31 \times 10^{-5}$ | $20$ |
+
+So $D = 8, 12, 19, 29$ on T1 and $D = 6, 8, 10, 13$ on T20.
+The text (p. B302): "For the smooth case, we observe that the accurate operator exhibits a significant improvement beyond one order of magnitude. Although there is no theoretical result to support this fact, it can be formally explained by the regularity of the solution and the higher order operator consistency error in Lemma 5.8", and on T20, "We also notice, in contrast to [25], an increase in the number of Newton iterations with each refinement for $T_{\varepsilon,a}$. This may be attributed to the lack of monotonicity of $T_{\varepsilon,a}$."
+
+### Tables 2 and 3, the filtered scheme, T1 and T20
+
+Table 2 (p. B304), caption: "Smooth Hessian, $\tau = 6 e^2 h$. The $L^\infty$ error for $T_{\varepsilon,f}$ is up to an order of magnitude smaller than $T_{\varepsilon,m}$. Active set is the number of nodes where the low-accuracy operator $T_{\varepsilon,m}$ dominates. The number of Newton iterations for the filtered scheme is also displayed."
+Table 3 (p. B305), caption: "Discontinuous Hessian, $\tau = 0.62\, h^{2/5}$. The $L^\infty$ error for $T_{\varepsilon,f}$ is about one order of magnitude better than that of $T_{\varepsilon,m}$ and slightly better than of $T_{\varepsilon,a}$. The latter is explained in Figure 3."
+
+| Table | $h$ | $T_{\varepsilon,m}$ | $T_{\varepsilon,a}$ | $T_{\varepsilon,f}$ | $T_{\varepsilon,f}$ Newton | Active set |
+|---|---|---|---|---|---|---|
+| 2, T1 | $2^{-5}$ | $5.4 \times 10^{-3}$ | $5.16 \times 10^{-4}$ | $1.01 \times 10^{-3}$ | $6$ | $17$ |
+| 2, T1 | $2^{-6}$ | $2.8 \times 10^{-3}$ | $1.91 \times 10^{-4}$ | $3.16 \times 10^{-4}$ | $6$ | $57$ |
+| 2, T1 | $2^{-7}$ | $1.5 \times 10^{-3}$ | $8.60 \times 10^{-5}$ | $1.20 \times 10^{-4}$ | $6$ | $214$ |
+| 2, T1 | $2^{-8}$ | $7.8 \times 10^{-4}$ | $4.17 \times 10^{-5}$ | $5.00 \times 10^{-5}$ | $7$ | $918$ |
+| 2, T1 | $2^{-9}$ | $6.4 \times 10^{-4}$ | $2.42 \times 10^{-5}$ | $1.99 \times 10^{-5}$ | $8$ | $5035$ |
+| 3, T20 | $2^{-5}$ | $4.0 \times 10^{-3}$ | $5.67 \times 10^{-4}$ | $5.50 \times 10^{-4}$ | $5$ | $22$ |
+| 3, T20 | $2^{-6}$ | $1.9 \times 10^{-3}$ | $2.48 \times 10^{-4}$ | $2.48 \times 10^{-4}$ | $8$ | $8$ |
+| 3, T20 | $2^{-7}$ | $9.0 \times 10^{-4}$ | $1.51 \times 10^{-4}$ | $1.40 \times 10^{-4}$ | $12$ | $248$ |
+| 3, T20 | $2^{-8}$ | $5.7 \times 10^{-4}$ | $8.34 \times 10^{-5}$ | $7.58 \times 10^{-5}$ | $14$ | $1904$ |
+| 3, T20 | $2^{-9}$ | $3.83 \times 10^{-4}$ | $5.31 \times 10^{-5}$ | $4.89 \times 10^{-5}$ | $16$ | $10825$ |
+
+The rows at $h = 2^{-5}$ of the $T_{\varepsilon,a}$ column are not in Table 1.
+Experiment 1 (p. B304), T1: "This choice is motivated by the theoretical truncation error of $T_{\varepsilon,m}$ for the corresponding choice of $\delta_m$. For this example we use the original, symmetric, filter $F_\sigma$ with $\sigma = 10^{-4}$. This falls under the existence and convergence results of section 6, since $f(x) = (1 + \lvert x \rvert^2) e^{\lvert x \rvert^2} \ge e > \tau$ in $\Omega$ for all values of $h$ that are used in Table 2. We observe a small active set, with relative size around 1%-2% for all refinements."
+On $\Omega = [0, 1]^2$ that $f$ is $1$ at the origin, so $f \ge 1$, not $e$; and $\tau = 6 e^2 / 32 = 1.39$ at $h = 2^{-5}$, so $\tau > \min f$ in the first row, outside the condition $\tau \le f_0$ of Lemma 6.2, and $\tau < 1$ from $h = 2^{-6}$.
+Figure 2 (p. B305), the active set at $h = 2^{-8}$: "The active set is concentrated on the upper corner and, less, on the lower and left side."
+The text (p. B304): "We observe the aforementioned boundary layer effect, especially close to the upper-right corner, where $u$ and its derivatives are larger."
+Experiment 2 (p. B304), T20: "we choose $\tau = 0.62\, h^{2/5}$ ... We use the nonsymmetric filter $\widetilde F_\sigma$ with $\sigma = 10^{-4}$ in (2.5)."
+Figure 3 and the text (p. B305): "the circle of discontinuity of the Hessian dominates the active set and is precisely the set of nodes where the accurate operator exhibits the biggest error"; at $h = 2^{-7}$ (Figure 4) the active set "includes the layer $\delta_m$, away from the circle of discontinuity, the center of the domain, where $f = 0$ and the problem degenerates, and a small boundary layer at the corners".
+
+### Table 4, the filtered scheme, T2
+
+Caption (p. B308): "Unbounded $f$, $\tau = 13 e^2 h^{2/5}$. The $L^\infty$ error for $T_{\varepsilon,f}$ is slightly better than that of $T_{\varepsilon,m}$, but one order of magnitude better than $T_{\varepsilon,a}$."
+
+| $h$ | $T_{\varepsilon,m}$ | $T_{\varepsilon,a}$ | $T_{\varepsilon,f}$ | Newton, $T_{\varepsilon,a}$ | Newton, $T_{\varepsilon,f}$ | Active set |
+|---|---|---|---|---|---|---|
+| $2^{-5}$ | $8.3 \times 10^{-3}$ | $6.4 \times 10^{-2}$ | $4.5 \times 10^{-3}$ | $20$ | $13$ | $6$ |
+| $2^{-6}$ | $5.0 \times 10^{-3}$ | $4.6 \times 10^{-2}$ | $2.9 \times 10^{-3}$ | $13$ | $36$ | $19$ |
+| $2^{-7}$ | $3.3 \times 10^{-3}$ | $3.3 \times 10^{-2}$ | $3.1 \times 10^{-3}$ | $33$ | $49$ | $89$ |
+| $2^{-8}$ | $2.0 \times 10^{-3}$ | $2.3 \times 10^{-2}$ | $1.9 \times 10^{-3}$ | $75$ | $51$ | $336$ |
+
+The text (p. B308): "we choose the same parameters as for the smooth example, due to the high regularity of $u$ away from the boundary ... We also follow [25] in terms of the initial guess; i.e., we use the solution of $\Delta u_0 = (d! f)^{1/d}$ ... Lastly, we choose $\tau \approx 13 e^2 h^{2/5}$. This is a large parameter which, we observe numerically, allows for the accurate operator to take over away from the singular corner."
+The paper does not say which filter Table 4 uses; $f = 2 / (2 - \lvert x \rvert^2)^2 \ge 1/2$ does not touch zero, so the convention after (2.5) gives $F_\sigma$.
+
+### The filter
+
+(2.1) and (1.7): $A[\mathbf{U}_\varepsilon](x_i) := T_{\varepsilon,a}[u^2_\varepsilon](x_i) - T_{\varepsilon,m}[u^1_\varepsilon](x_i)$ and $T_{\varepsilon,f}[\mathbf{U}_\varepsilon](x_i) := T_{\varepsilon,m}[u^1_\varepsilon](x_i) + \tau F(A[\mathbf{U}_\varepsilon](x_i) / \tau) = f(x_i)$, where $u^1_\varepsilon$ and $u^2_\varepsilon$ are the piecewise linear and the piecewise quadratic functions with the nodal values $\mathbf{U}_\varepsilon$.
+(2.2), the symmetric filter:
+
+$$
+F_\sigma(s) := \begin{cases} s, & \lvert s \rvert \le 1, \\ 0, & \lvert s \rvert \ge 1 + \sigma, \\ -\frac{s}{\sigma} + \frac{1 + \sigma}{\sigma}, & 1 < s < 1 + \sigma, \\ -\frac{s}{\sigma} - \frac{1 + \sigma}{\sigma}, & -1 - \sigma < s < -1. \end{cases}
+$$
+
+(2.5), the nonsymmetric filter, equal to $F_\sigma$ for $s \le 0$ and to $0$ for $s > 0$:
+
+$$
+\widetilde F_\sigma(s) := \begin{cases} s, & -1 \le s \le 0, \\ -\frac{s}{\sigma} - \frac{1 + \sigma}{\sigma}, & -1 - \sigma \le s \le -1, \\ 0, & \text{otherwise}. \end{cases}
+$$
+
+The convention (p. B301): "(2.2) is used in (1.7) whenever the right-hand side $f(x) \ge f_0 > 0$ for all $x \in \Omega$, whereas (2.5) is our choice provided $f$ touches zero. We emphasize that this decision depends on $f$ but not on the space location $x$."
+At $\sigma = 1$, $F_\sigma$ is the filter $S$ of section 5 (Froese-Oberman 2013), `filter_function`.
+Section 4.1 (p. B303): "In practice, we take $\sigma = 10^{-4}$, which leads to such a tiny window for the last two cases in (2.2) that they do not occur in practice ... The use of semismooth Newton for the range $1 \le \lvert s \rvert \le 1 + \sigma$ is however questionable ... we observe computationally that the semismooth Newton becomes very slow and for very fine meshes it does not even converge [for $\sigma = 1$] ... For any fixed value of $\sigma$, we still employ a semismooth Newton iteration and treat all the corners of the filter $F_\sigma$ similarly to the min and max functions in [25]. Moreover, using $\sigma = 10^{-4}$ the likelihood of $\lvert T_{\varepsilon,a}[u^2_\varepsilon](x_i) - T_{\varepsilon,m}[u^1_\varepsilon](x_i) \rvert \in [1, 1 + \sigma]$ is rather small and indeed it rarely occurs in practice."
+The active set is, in the paper's words, "the region where the monotone operator dominates" (p. B303) and "the number of nodes where the low-accuracy operator $T_{\varepsilon,m}$ dominates" (Table 2); we count the nodes where the filter is not the identity, $\lvert A / \tau \rvert > 1$ (with $A / \tau > 0$ too for $\widetilde F_\sigma$), and report those in the band $1 < \lvert A / \tau \rvert < 1 + \sigma$ apart.
+
+### The constants of $T_{\varepsilon,a}$, the start and the solver
+
+- Remark 5.9 (p. B312): "for a smooth function $u \in C^{5,1}(\Omega)$ Lemma 5.8 gives a consistency error of order $h^2$, instead of only order $h$, which corresponds again to the optimal choice $\delta_a = h^{1/2}$."
+- The paper prints neither $\delta_a$ nor $\theta_a$, only $P$; Section 4.4 (p. B309): "we may choose $\delta_m$ and $\theta_m$ as well as $\delta_a$ and $\theta_a$ (with some modifications) on the basis of [26, Theorem 5.3] ... Note that the ensuing constants are not accessible in either case."
+  On T20 the printed $D = 6, 8, 10, 13$ of $T_{\varepsilon,a}$ at $h$ are section 11's $D$ of $T_{\varepsilon,m}$ at $2 h$, the size of the quadratic elements' mesh; on T1 they are not ($D = 5$ there at $h = 2^{-5}$ against $8$ at $h = 2^{-6}$).
+  The rules we fixed are in `two_scale.md`.
+- Start, Section 4.5 (p. B309): "To construct the initial guess, we solve a Laplace problem on the coarsest mesh and, for each subsequent refinement, we interpolate the solution of (1.7) on the previous mesh. This is an efficient choice from [25], suggested earlier in [18], that we preserve for both the accurate and filtered schemes. To achieve this, we need to interpolate a quadratic function on a finer mesh. We thus create the new mesh $\mathcal{T}^2_h$ at the end of each iteration and use the searching and interpolation capabilities of FELICITY to associate each node of $\mathcal{T}^2_h$ with a simplex of $\mathcal{T}^2_{2h}$ and interpolate $u^2_\varepsilon$ in $\mathcal{T}^2_h$."
+  The Laplace problem is section 11's $\Delta u_0 = \sqrt{2 f}$; on T2 that start at every $h$ (Table 4's text above).
+- The Newton iteration is section 11's (Section 4.1 above); Section 3.2 (p. B302) on the linear solver: "The monotone operator $T_{\varepsilon,m}$ in [25] was implemented using a direct solver for the linear system, i.e., the MATLAB backslash operator. However, for very fine meshes which yield many directions an iterative method like conjugate gradient may be more appropriate. The situation is more critical for the accurate operator $T_{\varepsilon,a}$ due to its wider stencil."
 
 ## 13. Dean, Glowinski, Comput. Methods Appl. Mech. Engrg. (2006)
 
