@@ -537,6 +537,9 @@ def test_the_preset_is_newton_on_the_filtered_scheme():
         accurate=TwoScaleAccurate(n=12, delta=0.35, theta=0.5),
         tau=0.2,
     )
+    other = FETwoScaleFiltered(n=12, sigma=0.01, symmetric=True)
+    assert (other.scheme.sigma, other.scheme.symmetric) == (0.01, True)
+    assert other.setup(T20).symmetric is True  # where the default would take F~
     assert preset.max_iter == 200 and preset.start is None
     assert preset.hparams["init_args"] == {
         "n": 12,
