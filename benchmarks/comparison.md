@@ -43,8 +43,59 @@ README's section "Comparison" shows the tables; this file says how they were mad
   `run_comparison.py --solvers FDMeshfree --merge` took its seven rows, the four runs and the unsupported T12, T9 and T10, into this CSV; every other row of the copy came back unchanged, and no other row was rerun (Finding 18).
 - Every run is one MLflow run in the experiment `maesolvers-<preset in lower case>-<problem>` (for example `maesolvers-fdnewton-T1`, `maesolvers-dirichleticnn-T9`), named `comparison n=361` or `comparison seed=<s>` (`comparison seed=<s> accelerator=gpu` for `CPINN`) and tagged `benchmark=comparison`; the neural runs carry their training curves.
   The runs of the earlier receipts are in the same experiments under the same names, told apart by their commit tag.
-- `comparison.py` writes README's tables from the CSV (`just comparison-table`), with notes derived from the rows (the grid steps, the seeds, the machine, the reasons), and `tests/test_comparison.py` checks that README is current and that the CSV covers every preset on every problem of the shared test set, with seeds $0$ to $9$ for a neural preset, $n = 361$ for a classical one, the reason `unsupported_reason` gives for an unsupported pair, and the `hparams` the preset has now.
+- `comparison.py` writes README's tables from the CSV (`just comparison-table`), with notes derived from the rows (the grid steps, the seeds, the machine, the commits, the reasons), and `tests/test_comparison.py` checks that README is current and that the CSV covers every preset on every problem of the shared test set, with seeds $0$ to $9$ for a neural preset, $n = 361$ for a classical one, the reason `unsupported_reason` gives for an unsupported pair, and the `hparams` the preset has now.
   A new preset, a preset whose support or defaults change, fails that test until `run_comparison.py` runs again.
+
+## Release audit (0.4.0)
+
+For the 0.4.0 release (#41, #48) JC decided that the rows each preset's PR added stay, and that only rows an audit shows stale are rerun.
+The audit lists, for each preset, the files its default path imports and those that changed between the commit of its rows and 060e042, `main` when the audit started, and checks at 060e042 on a100server whether the preset's results changed.
+Every preset has changed files, so the diff alone keeps none; every check came back equal, so no row is stale, and `comparison.csv` is unchanged.
+
+- Files: the modules of the preset's parts, read from its fields (a `Filtered` scheme holds a monotone part, so `FDFiltered` reaches `classical/monotone.py`), closed over their imports inside `maesolvers`, with the module that defines the preset, `catalogue.py`, `metrics.py` and `tracking.py` (paths under `src/maesolvers/`), and the runner, `benchmarks/comparison.py` and `benchmarks/run_comparison.py`; `git diff <row commit> 060e042 -- <files>` names the changed ones.
+- Rows run again as checks: `run_comparison.py` at 060e042, clean checkout, with the table's settings (one thread a worker, every preset on the CPU), wrote scratch CSVs, `/jczhang02/maesolvers-data/data/release-0-4-0-check-<part>.csv` on a100server, in the sessions `rel040-chk-<part>` (logs `rel040-chk-<part>.log`); each row was compared with this CSV on every column but `time` and `commit`, `hparams` included, by preset, problem and seed, and a check is equal when every such field agrees to all its digits.
+  `rel040-chk-fd` reran all $30$ rows of the nine finite-difference presets of a717d42 and ea81238 in $414$ s with $16$ workers; the other sessions ran the cheapest rows of each preset, those the table below names.
+  Their runs are in MLflow with the table's runs, told apart by the commit tag 060e042.
+- A/B of two commits, for the presets one of whose rows takes hours, `DirichletKAN` (about $5$ h a seed), `CPINN` (about $2$ h a seed, on a GPU) and `FEC0IP` ($2.2$ h to $6.3$ h a row): as #125 and #148 did, one script (`rel040_ab_digest.py` in the logs dir) solved a reduced problem from a `git archive` of the rows' commit and from one of 060e042, on one CPU thread, and printed the SHA-256 of the solution on the shared grid, of the node values and of the metrics of every step, with every field of `evaluate` but `time` to $17$ digits (logs `rel040-ab-<preset>-<commit>.log`); the two outputs of each pair are identical.
+  `CPINN` ran on the CPU here, so that the rounding of a GPU can neither hide nor fake a difference; its $1050$ steps pass the warm-up of $1000$ and the freezing of its first linearisation.
+  The A/B runs log nothing to MLflow: they produce digests, not numbers for a table.
+- Supporting evidence, each for its own PR only: #125 hashed `FDNewton` on T1, T8, T2 and T1's solution on a disk at $n = 16$ to $512$ from 169abcb and from its branch (`rhs-bitwise-main-169abcb.txt` and `rhs-bitwise-branch-69f1944.txt`, identical); #126 ran `check_2d_bit_for_bit.py` on `FDNewton`, `FDPoisson`, `FDMonotone`, `FDHybrid` and `FDFiltered` at $n \le 25$ (`two-scale-bitforbit.log`: $912$ arrays, $0$ differ); #148 hashed $52$ `FDTransport` solves with the uniform density (`fdt99-bitwise-main-89a685c.txt` and `fdt99-bitwise-branch-c43b8ba.txt`, identical).
+- What changed: most of the presets' own modules changed in docstrings and in reading `problem.f` through `f_of_x(problem)` (#125), which returns `problem.f` for a `Field`; `classical/monotone.py` gained the default stencil of #89, `classical/filtered.py` the forms of #125, `classical/second_boundary.py` the target density of #148, and the shared modules what later presets and the equation forms of ADR 0009 need.
+  `catalogue.py` defines the shared test set as it did at 300dbc7 and later; at the earlier commits T2's `_sphere_solution` took no squared radius, which now defaults to `2.0` where it read `2`, the same floats (the checks on T2 agree).
+  The checks, not this reading, decide the verdicts.
+- A preset checked on some of its rows keeps the others too: they run the same code on other problems or seeds.
+
+In the table, R stands for the runner, `benchmarks/comparison.py` and `benchmarks/run_comparison.py`; S for R, `catalogue.py`, `classical/_linear.py`, `classical/iterations.py`, `classical/presets.py`, `classical/schemes.py`, `core/_params.py`, `core/boundary.py`, `core/domains.py`, `core/problem.py`, `core/solver.py`, `metrics.py` and `tracking.py`; N for R, `catalogue.py`, `core/_params.py`, `core/boundary.py`, `core/domains.py`, `core/problem.py`, `core/solver.py`, `core/transport.py`, `metrics.py`, `tracking.py` and `neural/` `_bfgs.py`, `_torch.py`, `_training.py`, `functional.py`, `losses.py`, `networks.py`, `presets.py`, `samplers.py` and `solver.py`.
+
+| Preset | Rows' commit | Changed files of its path | Verdict | Evidence |
+|---|---|---|---|---|
+| `FDNewton` | a717d42 | S | keep | T1, T2, T20, T8 rerun, equal |
+| `FDPoisson` | a717d42 | S | keep | T1, T2, T20, T8 rerun, equal |
+| `FDMonotone` | a717d42; ea81238 for T9 | S and `classical/monotone.py`; since ea81238 the same files but `metrics.py` | keep | T1, T2, T20, T9 rerun, equal |
+| `FDHybrid` | a717d42 | S, `classical/hybrid.py`, `classical/monotone.py` | keep | T1, T2, T20 rerun, equal |
+| `FDFiltered` | a717d42 | S, `classical/filtered.py`, `classical/monotone.py` | keep | T1, T2, T20 rerun, equal |
+| `FDMixed` | a717d42 | S, `classical/mixed.py` | keep | T1, T2, T20 rerun, equal |
+| `FDMultigrid` | a717d42 | S, `classical/standard_box.py` | keep | T1, T2, T20, T9 rerun, equal |
+| `FDTransport` | a717d42 | S, `classical/filtered.py`, `classical/monotone.py`, `classical/second_boundary.py`, `core/transport.py` | keep | T12 rerun, equal |
+| `FDSemiLagrangian` | a717d42 | S, `classical/semilagrangian.py` | keep | T1, T2, T20, T8 rerun, equal |
+| `FDMALBR` | 9ec7827 | S but `core/_params.py`, `metrics.py`, `tracking.py`; `classical/malbr.py`, `classical/monotone.py` | keep | T1 rerun, equal |
+| `FETwoScale` | 8b6fcc1 | R, `catalogue.py`, `classical/_linear.py`, `classical/iterations.py`, `classical/schemes.py`, `classical/semilagrangian.py`, `core/domains.py`, `core/problem.py`, `fem/two_scale.py` | keep | T1, T8 rerun, equal |
+| `FEAugmentedLagrangian` | e4f660b | R, `catalogue.py`, `core/domains.py`, `core/problem.py`, `fem/dean_glowinski.py` | keep | T1, T8 rerun, equal |
+| `FELeastSquares` | e4f660b | as `FEAugmentedLagrangian` | keep | T1, T8 rerun, equal |
+| `SplineElement` | 4988b3a | R, `catalogue.py`, `classical/_linear.py`, `classical/iterations.py`, `classical/schemes.py`, `core/domains.py`, `core/problem.py`, `fem/splines.py` | keep | T1, T2, T20, T9 rerun, equal |
+| `FEVanishingMoment` | 4a1019c | R, `catalogue.py`, `classical/_linear.py`, `classical/iterations.py`, `classical/schemes.py`, `core/domains.py`, `core/problem.py`, `fem/argyris.py`, `fem/moment.py` | keep | T1 rerun, equal |
+| `OlikerPrussnerNewton` | 1b153ca | R, `catalogue.py`, `classical/_linear.py`, `classical/iterations.py`, `classical/oliker_prussner.py`, `classical/presets.py`, `classical/schemes.py`, `core/domains.py`, `core/problem.py` | keep | T1, T8 rerun, equal |
+| `FEC0IP` | b0bf668; 025db41 for T9, with the same `src/` | R, `catalogue.py`, `classical/_linear.py`, `classical/iterations.py`, `classical/schemes.py`, `core/domains.py`, `core/problem.py`, `fem/c0ip.py` | keep | A/B of b0bf668 and 060e042 at $n = 8$ on T1, T2, T20, T8 and $n = 4$ on T9, identical |
+| `FDMeshfree` | 3209552 | `classical/iterations.py`, `classical/meshfree.py`, `classical/presets.py` | keep | docstrings and the class variable `forms`, which decides support only; T8 rerun, equal |
+| `PenaltyMLP` | a717d42 | N | keep | T1 seeds $0$ and $1$ rerun, equal |
+| `DirichletICNN` | a717d42 | N | keep | T1 seeds $0$ and $1$ rerun, equal |
+| `TransportICNN` | a717d42 | N | keep | T12 seeds $0$ and $1$ rerun, equal |
+| `DirichletKAN` | d4a8a71 | N but `core/_params.py`, `metrics.py`, `tracking.py`, `neural/_bfgs.py` | keep | A/B of d4a8a71 and 060e042, T1, seed $0$, $300$ steps, identical |
+| `DeepRitzSplitting` | 300dbc7 | N but `core/_params.py`, `metrics.py`, `tracking.py`, `neural/_bfgs.py`; `neural/splitting.py` | keep | T1 seeds $0$ and $1$ rerun, equal |
+| `CPINN` | 41177cb | `benchmarks/comparison.py`, `catalogue.py`, `core/domains.py`, `core/problem.py`, `core/transport.py`, `neural/functional.py`, `neural/losses.py`, `neural/solver.py` | keep | A/B of 41177cb and 060e042 on the CPU, T1, seed $0$, $1050$ steps, identical |
+
+Times: a time is that of its row's own run, at the commit the CSV records, and the rows come from $14$ commits, so the times of different presets compare only roughly; README's notes say so (`_times` in `comparison.py`, which adds the note when the runs span more than one commit).
+The $53$ rows rerun above took $0.13$ (`FDMALBR` on T1) to $1.57$ (`FDMultigrid` on T1, $1.2$ s against $0.77$ s) times the times of the same rows (median $1.09$), the same work, to the last digit, at another date.
 
 ## Settings
 
@@ -147,6 +198,7 @@ The time median on T10 ($146$ s) is short because most seeds stop early, not bec
 At $n = 361$ (`FDMonotone` on T9 at $n = 31$: $47$ s, $27000$ unknowns) the classical presets take $0.77$ s (`FDMultigrid` on T1) to $258$ s (`FDMixed` on T20) on one thread, but for `FDMALBR`, $548$ s to $3598$ s on a loaded server (Finding 10), and `OlikerPrussnerNewton`, $44$ s to $3503$ s (Finding 15), with $129600$ unknowns on the square and $102328$ on the disk, `FDMeshfree`, $50$ s (T8) to $3157$ s (T20), with $129600$ and $101780$ unknowns (Finding 18), and `FETwoScale`, $103$ s to $280$ s on a loaded server (Finding 12), `FEVanishingMoment`, $4413$ s to $4796$ s at $n = 111$ with $111109$ unknowns (Finding 14), `FEC0IP`, $7975$ s (T8) to $22573$ s (T2) with $522729$ unknowns on the square (Finding 17), and `FDMultigrid` $163$ s on T9, with $46656000$ unknowns; the neural presets take $345$ s to $1186$ s per seed (medians), but for `DeepRitzSplitting`, $1154$ s to $1861$ s on a loaded server (Finding 11), and for `DirichletKAN`, $1.85 \times 10^4$ s to $1.89 \times 10^4$ s for its $10000$ Adam steps on $10^4$ grid points, on one thread with $30$ seeds at a time and other jobs on the server's $60$ CPUs, and except where their seeds stop early: `DirichletICNN` on T10 ($146$ s, Finding 5); `TransportICNN` runs its full $2000$ steps on T12 in $171$ s.
 On T1, T2 and T20 the neural presets' median errors are two to four orders of magnitude above the best classical preset's, but for `CPINN` on T1 ($1.66 \times 10^{-6}$, three times `FDPoisson`'s $5.28 \times 10^{-7}$) and T20 ($9.33 \times 10^{-5}$, six times `FDPoisson`'s $1.59 \times 10^{-5}$), whose $40000$ steps take $7168$ s to $7235$ s per seed (medians) on an A100 shared by ten runs, GPU times that do not compare with the others (Finding 16).
 The cheapest accurate classical preset differs by problem: `FDPoisson` on T1 ($2.5$ s, $5.28 \times 10^{-7}$), `FDHybrid` on T2 ($4.18 \times 10^{-5}$ in $129$ s, against $5.41 \times 10^{-3}$ for `FDPoisson`), `FDPoisson` on T20 ($1.59 \times 10^{-5}$ in $33$ s).
+These times come from each preset's own run at its own commit, and the reruns of the 0.4.0 audit took $0.13$ to $1.57$ times them, so they rank presets only roughly (Release audit).
 
 ### Finding 7: `FDMultigrid` is the classical preset that runs T9 at $n = 361$, and the fastest on the square; it does not converge on T20
 
@@ -176,6 +228,7 @@ Their MLflow runs (`comparison n=361` in `maesolvers-fdmalbr-<problem>`, at 9ec7
 On T1 the first of the $3$ steps ends $502.6$ s after the run opens, and the other two take $22.6$ s and $24.8$ s, in a run of $554.9$ s; on T2 the first ends at $1101.3$ s, and the other two take $21.9$ s and $19.9$ s, in a run of $1147.6$ s.
 So on T1 and T2 the start `FDMonotone`, with the setup and the first step, takes more than nine tenths of the time.
 It takes nine to ten times as long as `FDMonotone`'s own rows, $52.3$ s on T1 and $121.6$ s on T2, the same solver with the same parameters on one thread (at a717d42); we put the difference down to the load, which no run records.
+The rerun of the 0.4.0 audit at 060e042 gave the same row to every digit in $69.2$ s, against $56.4$ s for `FDMonotone`'s rerun on T1 in the same hour (Release audit).
 The steps on `MALBR` were faster at another time too: on T1 from `Newton`'s Poisson start (commit cefc3be, in MLflow), on other iterates, the steps after the first took $6.3$ s to $8.6$ s each, against $22.6$ s and $24.8$ s here.
 On T20 the steps on `MALBR` take most of the time instead: the first ends at $983.0$ s, and the other $22$ take $26$ s to $312$ s each, in a run of $3604.3$ s.
 From the Poisson start T1 and T2 took $75.5$ s and $174.0$ s (`Result.info["time"]`), with the same errors to nine digits, but on T20 that run did not finish in an hour (`ma_lbr.md`, Finding 2).
