@@ -29,7 +29,8 @@ Each row at h = 2^-6 to 2^-9 of T1 and T20 asserts that the number of points
 P = 8 (D - 1) of the accurate operator is Table 1's, and each row of the
 main setting at h = 2^-5 to 2^-8 that the monotone operator's P = 4 (D - 1)
 is the Math. Comp. paper's. With --variants it also runs: the library's
-start, laplace u = 2 sqrt(f) at every h, which is FETwoScaleFiltered's;
+start, laplace u = 2 sqrt(f) at every h, which is FETwoScaleFiltered's, and
+laplace u = sqrt(2 f) at every h on T1 and T20, Table 4's start;
 delta_a = (2 h)^(1/2) on T1 and T2, and delta_a = delta_m and h^(1/2) on
 T20; theta_a = 2.667 h^0.62 on T1 and T2, which keeps Table 1's P and gives
 D = 6 frames at h = 2^-5 where the main rule gives 5.
@@ -155,7 +156,7 @@ def accurate_scales(problem: str, setting: str, n: int) -> tuple[float, float]:
     h = 1.0 / n
     if problem == "T20":
         theta = (2.0 * math.sqrt(2.0) * h) ** 0.4  # theta_m at 2 h
-        if setting in ("paper", "start=2sqrt(f)"):
+        if setting in MAIN_CONSTANTS:
             return FIGURE_RADIUS * H7 * (2.0 * h / H7) ** 0.8, theta  # delta_m at 2 h
         if setting == "delta_a=delta_m":
             return monotone_scales(problem, n)[0], theta
@@ -163,7 +164,7 @@ def accurate_scales(problem: str, setting: str, n: int) -> tuple[float, float]:
             return math.sqrt(h), theta
     else:
         theta = 3.5 * h ** (2.0 / 3.0)
-        if setting in ("paper", "start=2sqrt(f)"):
+        if setting in MAIN_CONSTANTS:
             return math.sqrt(h), theta
         if setting == "delta_a=(2h)^(1/2)":
             return math.sqrt(2.0 * h), theta
@@ -182,9 +183,24 @@ def filter_scale(problem: str, n: int) -> float:
     }[problem]
 
 
+MAIN_CONSTANTS = ("paper", "start=2sqrt(f)", "start=sqrt(2f)")
+"""The settings that change only the start."""
+
 SETTINGS = {
-    "T1": ("paper", "start=2sqrt(f)", "delta_a=(2h)^(1/2)", "theta_a=2.667h^0.62"),
-    "T20": ("paper", "start=2sqrt(f)", "delta_a=delta_m", "delta_a=h^(1/2)"),
+    "T1": (
+        "paper",
+        "start=2sqrt(f)",
+        "start=sqrt(2f)",
+        "delta_a=(2h)^(1/2)",
+        "theta_a=2.667h^0.62",
+    ),
+    "T20": (
+        "paper",
+        "start=2sqrt(f)",
+        "start=sqrt(2f)",
+        "delta_a=delta_m",
+        "delta_a=h^(1/2)",
+    ),
     "T2": ("paper", "start=2sqrt(f)", "delta_a=(2h)^(1/2)", "theta_a=2.667h^0.62"),
 }
 ONLY_COARSEST = ("theta_a=2.667h^0.62",)
@@ -309,7 +325,7 @@ def run_ladder(ladder: Ladder) -> list[dict[str, Any]]:
         solver = solver_of(name, operator, setting, n)
         if setting == "start=2sqrt(f)":
             start = "laplace 2 sqrt(f)"  # Newton's own first iterate
-        elif name == "T2" or previous is None:
+        elif name == "T2" or previous is None or setting == "start=sqrt(2f)":
             start = "laplace sqrt(2 f)"
             solver = started(solver, None)
         else:
@@ -357,7 +373,7 @@ def ladder_ns(name: str, setting: str) -> tuple[int, ...]:
     """The cells per side of a ladder's rows."""
     if setting in ONLY_COARSEST:
         return NS[name][:1]
-    if setting not in ("paper", "start=2sqrt(f)"):
+    if setting not in MAIN_CONSTANTS:
         return NS[name][:4]  # the variants stop at h = 2^-8
     return NS[name]
 
