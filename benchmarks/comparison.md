@@ -1,7 +1,7 @@
 # Comparison table: every preset on the shared test set
 
 The comparison table (GLOSSARY: 对比表) runs every preset of `maesolvers.SOLVERS` with its defaults on the shared test set T1, T2, T20, T8, T12, T9, T10, and measures each run with `evaluate` (ADR 0007).
-It carries no published numbers; those are in the reproduction tables (`standard_fd.md`, `monotone17.md`, `monotone19.md`, `hybrid.md`, `filtered.md`, `multigrid.md`, `bfo2014.md`, `chen_wan_lin2018.md`, `feng_jensen2017.md`, `ma_lbr.md`, `two_scale.md`, `kan.md`, `penalty_mlp.md`, `icnn.md`, `deep_ritz_splitting.md`, `dean_glowinski.md`, `c_pinn.md`, `c0ip.md`, `froese_meshfree.md`).
+It carries no published numbers; those are in the reproduction tables (`standard_fd.md`, `monotone17.md`, `monotone19.md`, `hybrid.md`, `filtered.md`, `multigrid.md`, `bfo2014.md`, `chen_wan_lin2018.md`, `feng_jensen2017.md`, `ma_lbr.md`, `two_scale.md`, `kan.md`, `penalty_mlp.md`, `icnn.md`, `deep_ritz_splitting.md`, `dean_glowinski.md`, `awanou_splines.md`, `feng_neilan.md`, `oliker_prussner.md`, `c_pinn.md`, `c0ip.md`, `froese_meshfree.md`).
 README's section "Comparison" shows the tables; this file says how they were made and what they show.
 
 ## Receipt
@@ -53,9 +53,11 @@ The audit lists, for each preset, the files its default path imports and those t
 Every preset has changed files, so the diff alone keeps none; every check came back equal, so no row is stale, and `comparison.csv` is unchanged.
 
 - Files: the modules of the preset's parts, read from its fields (a `Filtered` scheme holds a monotone part, so `FDFiltered` reaches `classical/monotone.py`), closed over their imports inside `maesolvers`, with the module that defines the preset, `catalogue.py`, `metrics.py` and `tracking.py` (paths under `src/maesolvers/`), and the runner, `benchmarks/comparison.py` and `benchmarks/run_comparison.py`; `git diff <row commit> 060e042 -- <files>` names the changed ones.
-- Rows run again as checks: `run_comparison.py` at 060e042, clean checkout, with the table's settings (one thread a worker, every preset on the CPU), wrote scratch CSVs, `/jczhang02/maesolvers-data/data/release-0-4-0-check-<part>.csv` on a100server, in the sessions `rel040-chk-<part>` (logs `rel040-chk-<part>.log`); each row was compared with this CSV on every column but `time` and `commit`, `hparams` included, by preset, problem and seed, and a check is equal when every such field agrees to all its digits.
+  The closure leaves out the packages' `__init__.py` files and `registry.py`, and does not follow the imports of `classical/presets.py` and `neural/presets.py`, which import every preset's parts; the checks run all of them.
+- Rows run again as checks: `run_comparison.py` at 060e042, clean checkout, with the table's settings (one thread a worker, on the CPU, where every preset but `CPINN` ran its rows), wrote scratch CSVs, `/jczhang02/maesolvers-data/data/release-0-4-0-check-<part>.csv` on a100server, in the sessions `rel040-chk-<part>` (logs `rel040-chk-<part>.log`); each row was compared with this CSV on every column but `time` and `commit`, `hparams` included, by preset, problem and seed, and a check is equal when every such field agrees to all its digits.
   `rel040-chk-fd` reran all $30$ rows of the nine finite-difference presets of a717d42 and ea81238 in $414$ s with $16$ workers; the other sessions ran the cheapest rows of each preset, those the table below names.
-  Their runs are in MLflow with the table's runs, told apart by the commit tag 060e042.
+  `rel040-chk-nn2` ran at 552b288, this branch, whose `src/` and `run_comparison.py` are those of 060e042 (`comparison.py` gained only the note on times), the neural presets of a717d42 and 300dbc7 on T8's disk and T9's cube, whose sampling, ansatz and boundary distance T1 does not reach.
+  Their runs are in MLflow with the table's runs, told apart by the commit tag, 060e042 or 552b288.
 - A/B of two commits, for the presets one of whose rows takes hours, `DirichletKAN` (about $5$ h a seed), `CPINN` (about $2$ h a seed, on a GPU) and `FEC0IP` ($2.2$ h to $6.3$ h a row): as #125 and #148 did, one script (`rel040_ab_digest.py` in the logs dir) solved a reduced problem from a `git archive` of the rows' commit and from one of 060e042, on one CPU thread, and printed the SHA-256 of the solution on the shared grid, of the node values and of the metrics of every step, with every field of `evaluate` but `time` to $17$ digits (logs `rel040-ab-<preset>-<commit>.log`); the two outputs of each pair are identical.
   `CPINN` ran on the CPU here, so that the rounding of a GPU can neither hide nor fake a difference; its $1050$ steps pass the warm-up of $1000$ and the freezing of its first linearisation.
   The A/B runs log nothing to MLflow: they produce digests, not numbers for a table.
@@ -84,18 +86,18 @@ In the table, R stands for the runner, `benchmarks/comparison.py` and `benchmark
 | `FELeastSquares` | e4f660b | as `FEAugmentedLagrangian` | keep | T1, T8 rerun, equal |
 | `SplineElement` | 4988b3a | R, `catalogue.py`, `classical/_linear.py`, `classical/iterations.py`, `classical/schemes.py`, `core/domains.py`, `core/problem.py`, `fem/splines.py` | keep | T1, T2, T20, T9 rerun, equal |
 | `FEVanishingMoment` | 4a1019c | R, `catalogue.py`, `classical/_linear.py`, `classical/iterations.py`, `classical/schemes.py`, `core/domains.py`, `core/problem.py`, `fem/argyris.py`, `fem/moment.py` | keep | T1 rerun, equal |
-| `OlikerPrussnerNewton` | 1b153ca | R, `catalogue.py`, `classical/_linear.py`, `classical/iterations.py`, `classical/oliker_prussner.py`, `classical/presets.py`, `classical/schemes.py`, `core/domains.py`, `core/problem.py` | keep | T1, T8 rerun, equal |
+| `OlikerPrussnerNewton` | 1b153ca | R, `catalogue.py`, `classical/_linear.py`, `classical/iterations.py`, `classical/oliker_prussner.py`, `classical/presets.py`, `classical/schemes.py`, `core/domains.py`, `core/problem.py` | keep | T1, T8 rerun, equal; on T2 the run reaches the fallback (`NodalSweep`, `oliker_prussner.md`), whose code has not changed since 1b153ca, and `SweepNewton` gained a docstring and `forms`, which decides support only |
 | `FEC0IP` | b0bf668; 025db41 for T9, with the same `src/` | R, `catalogue.py`, `classical/_linear.py`, `classical/iterations.py`, `classical/schemes.py`, `core/domains.py`, `core/problem.py`, `fem/c0ip.py` | keep | A/B of b0bf668 and 060e042 at $n = 8$ on T1, T2, T20, T8 and $n = 4$ on T9, identical |
 | `FDMeshfree` | 3209552 | `classical/iterations.py`, `classical/meshfree.py`, `classical/presets.py` | keep | docstrings and the class variable `forms`, which decides support only; T8 rerun, equal |
-| `PenaltyMLP` | a717d42 | N | keep | T1 seeds $0$ and $1$ rerun, equal |
-| `DirichletICNN` | a717d42 | N | keep | T1 seeds $0$ and $1$ rerun, equal |
-| `TransportICNN` | a717d42 | N | keep | T12 seeds $0$ and $1$ rerun, equal |
+| `PenaltyMLP` | a717d42 | N | keep | T1 and T8, seeds $0$ and $1$, rerun, equal |
+| `DirichletICNN` | a717d42 | N | keep | T1, T8 and T9, seeds $0$ and $1$, rerun, equal |
+| `TransportICNN` | a717d42 | N | keep | T12, seeds $0$ and $1$, rerun, equal |
 | `DirichletKAN` | d4a8a71 | N but `core/_params.py`, `metrics.py`, `tracking.py`, `neural/_bfgs.py` | keep | A/B of d4a8a71 and 060e042, T1, seed $0$, $300$ steps, identical |
-| `DeepRitzSplitting` | 300dbc7 | N but `core/_params.py`, `metrics.py`, `tracking.py`, `neural/_bfgs.py`; `neural/splitting.py` | keep | T1 seeds $0$ and $1$ rerun, equal |
+| `DeepRitzSplitting` | 300dbc7 | N but `core/_params.py`, `metrics.py`, `tracking.py`, `neural/_bfgs.py`; `neural/splitting.py` | keep | T1 and T8, seeds $0$ and $1$, rerun, equal |
 | `CPINN` | 41177cb | `benchmarks/comparison.py`, `catalogue.py`, `core/domains.py`, `core/problem.py`, `core/transport.py`, `neural/functional.py`, `neural/losses.py`, `neural/solver.py` | keep | A/B of 41177cb and 060e042 on the CPU, T1, seed $0$, $1050$ steps, identical |
 
 Times: a time is that of its row's own run, at the commit the CSV records, and the rows come from $14$ commits, so the times of different presets compare only roughly; README's notes say so (`_times` in `comparison.py`, which adds the note when the runs span more than one commit).
-The $53$ rows rerun above took $0.13$ (`FDMALBR` on T1) to $1.57$ (`FDMultigrid` on T1, $1.2$ s against $0.77$ s) times the times of the same rows (median $1.09$), the same work, to the last digit, at another date.
+The $61$ rows rerun above took $0.13$ (`FDMALBR` on T1) to $1.57$ (`FDMultigrid` on T1, $1.2$ s against $0.77$ s) times the times of the same rows (median $1.08$), the same work, to the last digit, at another date.
 
 ## Settings
 
