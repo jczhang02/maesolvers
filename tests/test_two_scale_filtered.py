@@ -1,0 +1,612 @@
+"""The accurate operator and the filtered scheme of Nochetto-Ntogkas 2019.
+
+Each test pins one part of the default path of ``FETwoScaleFiltered`` and of
+``Newton`` on ``TwoScaleAccurate`` with a check that a plausible slip there
+fails: the quadratic function on the mesh of size ``2 h`` and its weights,
+the five-point second differences of eq. (1.5), the min over frames of the
+accurate operator, the filters of eqs. (2.2) and (2.5) and their slopes, the
+choice between them, the filter scale, the semi-smooth Jacobian, the linear
+solve, the solution fields, the preset's wiring and the constants of the
+run script.
+"""
+
+import dataclasses
+import importlib.util
+import math
+from pathlib import Path
+
+import numpy as np
+import pytest
+import scipy.sparse as sp
+from narrow import present
+
+skfem = pytest.importorskip("skfem")
+
+from maesolvers import (  # noqa: E402
+    SOLVERS,
+    T1,
+    T2,
+    T8,
+    T9,
+    T20,
+    Box,
+    Dirichlet,
+    FETwoScale,
+    FETwoScaleFiltered,
+    Newton,
+    Problem,
+    TwoScale,
+    TwoScaleAccurate,
+    TwoScaleFiltered,
+    UnsupportedProblemError,
+    from_config,
+)
+from maesolvers.classical.filtered import filter_function, filter_slope  # noqa: E402
+from maesolvers.fem import box_mesh, lagrange_basis  # noqa: E402
+from maesolvers.fem import two_scale as ts  # noqa: E402
+from maesolvers.fem import two_scale_filtered as tsf  # noqa: E402
+from maesolvers.metrics import evaluate  # noqa: E402
+
+pytestmark = pytest.mark.fem
+
+UNIT = Box((0.0, 0.0), (1.0, 1.0))
+HESSIAN = np.diag([1.0, 3.0])
+
+
+def _quadratic(hessian, slope=(0.3, -0.2), constant=0.1):
+    """The field x . H x / 2 + slope . x + constant."""
+    hessian, slope = np.asarray(hessian), np.asarray(slope)
+
+    def u(x):
+        x = np.asarray(x, dtype=float)
+        return (
+            0.5 * np.einsum("...i,ij,...j->...", x, hessian, x) + x @ slope + constant
+        )
+
+    return u
+
+
+def _constant(value):
+    return lambda x: np.full(np.shape(x)[:-1], float(value))
+
+
+QUADRATIC = Problem(
+    "quadratic",
+    UNIT,
+    _constant(np.linalg.det(HESSIAN)),
+    Dirichlet(_quadratic(HESSIAN)),
+    exact=_quadratic(HESSIAN),
+)
+"""A quadratic with a diagonal Hessian: the quadratic elements hold it exactly,
+and the axis frame attains the min over frames, ``det H = 3``."""
+
+
+def _load(name: str):
+    """benchmarks/<name>.py as a module."""
+    path = Path(__file__).parent.parent / "benchmarks" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _unknowns(grid, field):
+    return field(grid.nodes[grid.interior])
+
+
+def _skfem_p2(n):
+    """The P2 basis on the coarse mesh of n / 2 cells and its dofs on the fine vertices."""
+    nodes = np.asarray(box_mesh(UNIT, n).p, dtype=float).T
+    basis = lagrange_basis(box_mesh(UNIT, n // 2), 2)
+    where = np.rint(np.asarray(basis.doflocs, dtype=float).T * n).astype(int)
+    table = tsf._lookup(UNIT, n, nodes)
+    return nodes, basis, table[where[:, 0], where[:, 1]]
+
+
+def _filtered(n=10, tau=None, sigma=tsf.SIGMA, symmetric=None, **accurate):
+    return TwoScaleFiltered(
+        monotone=TwoScale(n=n, delta=0.25, theta=np.pi / 6),
+        accurate=TwoScaleAccurate(
+            n=n, **({"delta": 0.3, "theta": np.pi / 5} | accurate)
+        ),
+        tau=tau,
+        sigma=sigma,
+        symmetric=symmetric,
+    )
+
+
+# The filters -------------------------------------------------------------------
+
+
+SIGMA = 0.1
+"""A band wide enough to put points inside it."""
+
+
+def test_the_symmetric_filter_is_eq_2_2():
+    s = np.array([0.0, 0.4, -0.7, 1.0, -1.0, 1.05, -1.05, 1.1, -1.1, 1.5, -3.0])
+    expected = [0.0, 0.4, -0.7, 1.0, -1.0, 0.5, -0.5, 0.0, 0.0, 0.0, 0.0]
+    np.testing.assert_allclose(tsf.two_scale_filter(s, SIGMA), expected, atol=1e-12)
+    # The paper's band at its sigma
+    assert tsf.SIGMA == 1e-4
+    np.testing.assert_allclose(
+        tsf.two_scale_filter([1.00005, -1.00005, 1.0002]), [0.5, -0.5, 0.0], atol=1e-9
+    )
+
+
+def test_the_nonsymmetric_filter_is_eq_2_5():
+    s = np.array([0.0, 0.4, -0.7, 1.0, -1.0, 1.05, -1.05, -1.1, -3.0])
+    expected = [0.0, 0.0, -0.7, 0.0, -1.0, 0.0, -0.5, 0.0, 0.0]
+    np.testing.assert_allclose(
+        tsf.two_scale_filter(s, SIGMA, symmetric=False), expected, atol=1e-12
+    )
+
+
+def test_the_filter_slopes_are_the_derivatives_and_take_the_identity_at_corners():
+    s = np.array([0.0, 0.5, -0.5, 1.0, -1.0, 1.05, -1.05, 1.1, -1.1, 2.0])
+    np.testing.assert_array_equal(
+        tsf.two_scale_filter_slope(s, SIGMA),
+        [1, 1, 1, 1, 1, -10, -10, 0, 0, 0],
+    )
+    np.testing.assert_array_equal(
+        tsf.two_scale_filter_slope(s, SIGMA, symmetric=False),
+        [1, 0, 1, 0, 1, 0, -10, 0, 0, 0],
+    )
+    t = np.linspace(-1.3, 1.3, 2601)
+    t = t[np.min(np.abs(np.abs(t)[:, None] - [0.0, 1.0, 1.1]), axis=1) > 1e-3]
+    for symmetric in (True, False):
+        step = 1e-7
+        numeric = (
+            tsf.two_scale_filter(t + step, SIGMA, symmetric)
+            - tsf.two_scale_filter(t - step, SIGMA, symmetric)
+        ) / (2 * step)
+        np.testing.assert_allclose(
+            tsf.two_scale_filter_slope(t, SIGMA, symmetric), numeric, atol=1e-5
+        )
+
+
+def test_the_filter_at_sigma_one_is_froese_obermans_unchanged():
+    x = np.linspace(-3.0, 3.0, 6001)
+    a = np.abs(x)
+    old = np.sign(x) * np.where(a <= 1.0, a, np.where(a <= 2.0, 2.0 - a, 0.0))
+    np.testing.assert_array_equal(filter_function(x), old)
+    np.testing.assert_array_equal(tsf.two_scale_filter(x, 1.0), old)
+    old_slope = np.where(a <= 1.0, 1.0, np.where(a < 2.0, -1.0, 0.0))
+    np.testing.assert_array_equal(filter_slope(x), old_slope)
+
+
+# The quadratic function and the five-point differences ---------------------------
+
+
+def test_the_p2_weights_are_scikit_fems_quadratic_interpolant():
+    n = 8
+    nodes, basis, dofs = _skfem_p2(n)
+    rng = np.random.default_rng(0)
+    values = rng.normal(size=len(nodes))
+    points = rng.uniform(0.0, 1.0, size=(200, 2))
+    points[:20] = rng.integers(0, 2 * n + 1, size=(20, 2)) / (2 * n)  # on edges
+    index, weights = tsf.p2_weights(UNIT, n, nodes, points)
+    ours = np.sum(weights * values[index], axis=1)
+    theirs = basis.probes(points.T) @ values[dofs]
+    np.testing.assert_allclose(ours, theirs, atol=1e-12)
+    np.testing.assert_allclose(weights.sum(axis=1), 1.0, atol=1e-12)
+    assert np.any(weights < 0)
+
+
+def test_the_p2_weights_reproduce_quadratics_at_any_vertex_order():
+    n = 6
+    nodes = np.asarray(box_mesh(UNIT, n).p, dtype=float).T
+    order = np.random.default_rng(1).permutation(len(nodes))
+    u = _quadratic([[2.0, 0.7], [0.7, -1.0]])
+    points = np.random.default_rng(2).uniform(0.0, 1.0, size=(100, 2))
+    index, weights = tsf.p2_weights(UNIT, n, nodes[order], points)
+    np.testing.assert_allclose(
+        np.sum(weights * u(nodes[order])[index], axis=1), u(points), atol=1e-12
+    )
+
+
+def test_the_p2_weights_need_an_even_n_and_the_box_vertices():
+    nodes = np.asarray(box_mesh(UNIT, 6).p, dtype=float).T
+    with pytest.raises(ValueError, match="even"):
+        tsf.p2_weights(UNIT, 5, nodes, nodes)
+    with pytest.raises(ValueError, match="box mesh"):
+        tsf.p2_weights(UNIT, 4, nodes, nodes)
+    with pytest.raises(ValueError, match="box mesh"):
+        tsf.p2_weights(UNIT, 6, nodes[:-1], nodes)
+
+
+def test_the_five_point_rows_are_eq_1_5_on_the_quadratic_function():
+    n = 8
+    nodes, basis, dofs = _skfem_p2(n)
+    interior = np.flatnonzero(np.min(np.minimum(nodes, 1.0 - nodes), axis=1) > 0.0)
+    rng = np.random.default_rng(5)
+    unknown = rng.choice(interior, size=12, replace=False)
+    centre = nodes[unknown]
+    reach = 0.9 * np.min(np.minimum(centre, 1.0 - centre), axis=1)
+    directions = ts.two_scale_directions(np.pi / 5)
+    values = rng.normal(size=len(nodes))
+    rows = tsf.five_point_operators(UNIT, n, nodes, unknown, directions, reach)
+    assert rows.shape == (len(directions) * 12, len(nodes))
+    np.testing.assert_allclose(rows.sum(axis=1), 0.0, atol=1e-8)
+    ours = (rows @ values).reshape(len(directions), 12)
+    for j, v in enumerate(directions):
+
+        def u(t, v=v):
+            points = centre + t * reach[:, None] * v
+            return basis.probes(points.T) @ values[dofs]
+
+        formula = (
+            -u(1.0) + 16 * u(0.5) - 30 * values[unknown] + 16 * u(-0.5) - u(-1.0)
+        ) / (3 * reach**2)
+        np.testing.assert_allclose(ours[j], formula, rtol=1e-10, atol=1e-8)
+
+
+def test_the_five_point_differences_are_exact_on_quadratics_of_any_reach():
+    n = 8
+    nodes = np.asarray(box_mesh(UNIT, n).p, dtype=float).T
+    unknown = np.flatnonzero(np.min(np.minimum(nodes, 1.0 - nodes), axis=1) > 0.0)
+    centre = nodes[unknown]
+    reach = np.min(np.minimum(centre, 1.0 - centre), axis=1) * np.linspace(
+        0.3, 1.0, len(unknown)
+    )
+    hessian = np.array([[2.0, 0.7], [0.7, -1.0]])
+    directions = ts.two_scale_directions(0.4)
+    rows = tsf.five_point_operators(UNIT, n, nodes, unknown, directions, reach)
+    d = (rows @ _quadratic(hessian)(nodes)).reshape(len(directions), -1)
+    expected = np.einsum("ki,ij,kj->k", directions, hessian, directions)
+    np.testing.assert_allclose(
+        d, np.repeat(expected[:, None], len(unknown), 1), atol=1e-8
+    )
+
+
+# The accurate operator -----------------------------------------------------------
+
+
+def test_the_accurate_scheme_supports_only_a_2d_box_with_dirichlet_data():
+    scheme = TwoScaleAccurate(n=8)
+    assert scheme.supports(T1) and scheme.supports(T20) and scheme.supports(T2)
+    assert not scheme.supports(T8) and not scheme.supports(T9)
+    with pytest.raises(UnsupportedProblemError, match="T8"):
+        scheme.discretize(T8)
+    assert not _filtered(n=8).supports(T8)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "match"),
+    [("n", 7, "even"), ("n", 0, "n"), ("delta", 0.0, "delta"), ("theta", 2.0, "theta")],
+)
+def test_the_accurate_scheme_checks_its_parameters(field, value, match):
+    with pytest.raises(ValueError, match=match):
+        TwoScaleAccurate(**{field: value})
+
+
+def test_the_accurate_defaults_are_remark_5_9_and_table_1s_points():
+    assert tsf.default_accurate_delta(1 / 64) == pytest.approx(1 / 8)
+    assert tsf.default_accurate_theta(1 / 64) == pytest.approx(3.5 / 16)
+    h = 1 / 50
+    assert TwoScaleAccurate(n=50).scales(T1) == pytest.approx(
+        (h, h**0.5, 3.5 * h ** (2 / 3))
+    )
+    assert TwoScaleAccurate(n=50, delta=0.3, theta=0.2).scales(T1) == (h, 0.3, 0.2)
+
+
+@pytest.mark.parametrize(
+    ("n", "points"), [(32, None), (64, 56), (128, 88), (256, 144), (512, 224)]
+)
+def test_the_default_theta_a_has_the_points_of_table_1_top(n, points):
+    frames = len(ts.two_scale_directions(tsf.default_accurate_theta(1 / n))) // 2
+    assert 8 * (frames - 1) == (32 if points is None else points)
+
+
+def test_the_accurate_operator_is_det_d2u_on_a_quadratic():
+    scheme = TwoScaleAccurate(n=8, delta=0.3, theta=np.pi / 7)
+    grid = scheme.discretize(QUADRATIC)
+    v = _unknowns(grid, _quadratic(HESSIAN))
+    np.testing.assert_allclose(scheme.operator(grid, v), 3.0, atol=1e-9)
+    np.testing.assert_allclose(scheme.residual(grid, v), 0.0, atol=1e-9)
+    a, b = ts._frames(scheme.second_differences(grid, v))
+    assert np.max(ts.two_scale_values(a, b)) > 3.5  # a max over frames would differ
+
+
+def test_the_reach_is_delta_a_or_the_distance_to_the_boundary():
+    grid = TwoScaleAccurate(n=10, delta=0.25).discretize(T1)
+    x = grid.nodes[grid.interior]
+    distance = np.min(np.minimum(x, 1.0 - x), axis=1)
+    np.testing.assert_allclose(grid.reach, np.minimum(0.25, distance), atol=1e-12)
+
+
+def test_newton_on_the_accurate_scheme_recovers_the_quadratic():
+    result = Newton(scheme=TwoScaleAccurate(n=8, delta=0.3, theta=np.pi / 7)).solve(
+        QUADRATIC
+    )
+    assert result.info["converged"]
+    measured = evaluate(result)
+    assert measured["max"] < 1e-9 and measured["max_grid"] < 1e-9
+
+
+def test_the_accurate_jacobian_matches_finite_differences():
+    scheme = TwoScaleAccurate(n=10, delta=0.3, theta=np.pi / 6)
+    grid = scheme.discretize(T1)
+    rng = np.random.default_rng(3)
+    v = _unknowns(grid, T1.exact) + 0.01 * rng.normal(size=grid.f.size)
+    jacobian = scheme.jacobian(grid, v).toarray()
+    assert np.any(jacobian - np.diag(np.diag(jacobian)) < 0)  # not an M-matrix
+    e = 1e-7
+    for k in rng.choice(grid.f.size, size=12, replace=False):
+        step = np.zeros_like(v)
+        step[k] = e
+        fd = (scheme.residual(grid, v + step) - scheme.residual(grid, v - step)) / (
+            2 * e
+        )
+        np.testing.assert_allclose(jacobian[:, k], fd, atol=1e-4 * np.abs(fd).max())
+
+
+def test_the_accurate_scheme_is_higher_order_than_the_monotone_one_on_t1():
+    errors = [evaluate(Newton(scheme=TwoScaleAccurate(n=n)).solve(T1)) for n in (8, 16)]
+    monotone = evaluate(FETwoScale(n=16).solve(T1))
+    assert errors[1]["max"] < errors[0]["max"] / 2
+    assert errors[1]["max"] < monotone["max"] / 5
+
+
+def test_the_accurate_solution_holds_the_quadratic_and_the_fine_vertices():
+    n = 8
+    scheme = TwoScaleAccurate(n=n, delta=0.3, theta=np.pi / 5)
+    result = Newton(scheme=scheme).solve(T1)
+    nodes = present(result.nodes)
+    assert nodes.shape == ((n + 1) ** 2, 2)
+    values = present(result.values)
+    np.testing.assert_allclose(result.u(nodes), values, atol=1e-12)
+    boundary = ~present(result.interior)
+    assert isinstance(T1.boundary, Dirichlet)
+    np.testing.assert_allclose(values[boundary], T1.boundary.g(nodes[boundary]))
+    # u is the quadratic function of the values on the coarse mesh
+    fine, basis, dofs = _skfem_p2(n)
+    np.testing.assert_array_equal(fine, nodes)
+    points = np.random.default_rng(4).uniform(0.0, 1.0, size=(50, 2))
+    np.testing.assert_allclose(
+        result.u(points), basis.probes(points.T) @ values[dofs], atol=1e-12
+    )
+    info = result.info
+    frames = math.ceil(np.pi / 2 / (np.pi / 5))
+    assert (info["frames"], info["points"]) == (frames, 8 * frames)
+    assert info["delta"] == 0.3 and info["h"] == (1 / n, 1 / n)
+    assert info["residual_max"] < 1e-9 and info["unknowns"] == (n - 1) ** 2
+
+
+def test_solve_linear_is_the_krylov_solve_with_a_budget(monkeypatch):
+    seen = []
+
+    def fake(matrix, rhs, budget=None):
+        seen.append(budget)
+        return rhs
+
+    monkeypatch.setattr(tsf, "solve_m_matrix", fake)
+    accurate = TwoScaleAccurate(n=4)
+    filtered = _filtered(n=4)
+    grid = filtered.discretize(T1)
+    for x in (
+        accurate.solve_linear(grid.accurate, sp.eye(3), np.ones(3)),
+        filtered.solve_linear(grid, sp.eye(3), np.ones(3)),
+    ):
+        assert x.tolist() == [1, 1, 1]
+    assert seen == [ts.KRYLOV_BUDGET, ts.KRYLOV_BUDGET]
+
+
+# The filtered scheme -------------------------------------------------------------
+
+
+def test_the_filtered_scheme_checks_its_parts():
+    with pytest.raises(ValueError, match="one mesh"):
+        TwoScaleFiltered(monotone=TwoScale(n=8), accurate=TwoScaleAccurate(n=10))
+    with pytest.raises(TypeError):
+        TwoScaleFiltered(
+            monotone=TwoScaleAccurate(n=8),  # ty: ignore[invalid-argument-type]
+            accurate=TwoScaleAccurate(n=8),
+        )
+    for field, value in (("tau", 0.0), ("sigma", -1.0)):
+        with pytest.raises(ValueError, match=field):
+            _filtered(**{field: value})
+
+
+def test_the_default_tau_is_6_e2_h_and_a_given_tau_is_kept():
+    assert tsf.default_tau(0.5) == pytest.approx(3.0 * math.e**2)
+    assert _filtered(n=10).discretize(T1).tau == pytest.approx(6 * math.e**2 / 10)
+    assert _filtered(n=10, tau=0.3).discretize(T1).tau == 0.3
+
+
+def test_the_filter_is_symmetric_where_f_is_positive_unless_told():
+    assert _filtered(n=8).discretize(T1).symmetric is True
+    assert _filtered(n=8).discretize(T2).symmetric is True
+    assert _filtered(n=8).discretize(T20).symmetric is False  # f = 0 in a disk
+    assert _filtered(n=8, symmetric=False).discretize(T1).symmetric is False
+    assert _filtered(n=8, symmetric=True).discretize(T20).symmetric is True
+
+
+def _spread_tau(scheme, problem, v, target=1.2):
+    """A tau that puts the filter's arguments around ``target``."""
+    grid = scheme.discretize(problem)
+    tm, ta, _ = scheme.arguments(grid, v)
+    return float(np.median(np.abs(ta - tm))) / target
+
+
+@pytest.mark.parametrize("symmetric", [True, False])
+def test_the_filtered_operator_is_t_m_plus_tau_f_of_the_difference(symmetric):
+    probe = _filtered(n=10, sigma=0.5, symmetric=symmetric)
+    rng = np.random.default_rng(6)
+    v0 = _unknowns(probe.discretize(T1).accurate, T1.exact)
+    v = v0 + 0.02 * rng.normal(size=v0.size)
+    tau = _spread_tau(probe, T1, v)
+    scheme = dataclasses.replace(probe, tau=tau)
+    grid = scheme.discretize(T1)
+    tm = TwoScale(n=10, delta=0.25, theta=np.pi / 6)
+    ta = TwoScaleAccurate(n=10, delta=0.3, theta=np.pi / 5)
+    m = tm.operator(tm.discretize(T1), v)
+    a = ta.operator(ta.discretize(T1), v)
+    s = (a - m) / tau
+    np.testing.assert_allclose(
+        scheme.operator(grid, v),
+        m + tau * tsf.two_scale_filter(s, 0.5, symmetric),
+        rtol=1e-12,
+    )
+    identity = (np.abs(s) <= 1) if symmetric else ((s >= -1) & (s <= 0))
+    off = np.abs(s) >= 1.5 if symmetric else (s >= 1e-12) | (s <= -1.5)
+    assert identity.any() and off.any()
+    np.testing.assert_allclose(scheme.operator(grid, v)[identity], a[identity])
+    np.testing.assert_allclose(scheme.operator(grid, v)[off], m[off])
+    np.testing.assert_allclose(
+        scheme.residual(grid, v), scheme.operator(grid, v) - grid.monotone.f
+    )
+
+
+@pytest.mark.parametrize("symmetric", [True, False])
+def test_the_filtered_jacobian_matches_finite_differences_in_every_piece(symmetric):
+    probe = _filtered(n=10, sigma=0.5, symmetric=symmetric)
+    rng = np.random.default_rng(7)
+    v0 = _unknowns(probe.discretize(T1).accurate, T1.exact)
+    v = v0 + 0.02 * rng.normal(size=v0.size)
+    scheme = dataclasses.replace(probe, tau=_spread_tau(probe, T1, v))
+    grid = scheme.discretize(T1)
+    s = scheme.arguments(grid, v)[2]
+    slope = tsf.two_scale_filter_slope(s, 0.5, symmetric)
+    assert {1.0, 0.0, -2.0} <= set(slope.tolist())  # every piece occurs
+    jacobian = scheme.jacobian(grid, v).toarray()
+    e = 1e-7
+    for k in rng.choice(v.size, size=20, replace=False):
+        step = np.zeros_like(v)
+        step[k] = e
+        fd = (scheme.residual(grid, v + step) - scheme.residual(grid, v - step)) / (
+            2 * e
+        )
+        np.testing.assert_allclose(jacobian[:, k], fd, atol=1e-4 * np.abs(fd).max())
+
+
+def test_the_filtered_solution_reports_both_operators_and_the_active_set():
+    scheme = _filtered(n=8, tau=0.5)
+    solver = Newton(scheme=scheme)
+    result = solver.solve(T20)
+    info = result.info
+    grid = scheme.discretize(T20)
+    _, _, s = scheme.arguments(grid, present(result.values)[grid.accurate.interior])
+    identity = (s >= -1) & (s <= 0)
+    assert info["active"] == int(np.count_nonzero(~identity)) > 0
+    assert info["symmetric"] is False and info["tau"] == 0.5
+    assert info["sigma"] == tsf.SIGMA and 0 <= info["band"] <= info["active"]
+    assert (info["frames_m"], info["frames_a"]) == (3, 3)
+    assert (info["delta_m"], info["delta_a"]) == (0.25, 0.3)
+    assert info["residual_max"] < 1e-8 and info["converged"]
+    # The fields are the accurate part's: its quadratic function of the values
+    accurate = scheme.accurate.solution(
+        grid.accurate, present(result.values)[grid.accurate.interior]
+    )
+    points = np.random.default_rng(8).uniform(0.0, 1.0, size=(30, 2))
+    np.testing.assert_allclose(result.u(points), accurate.u(points), atol=1e-14)
+    assert present(result.nodes).shape == (81, 2)
+
+
+def test_newton_on_the_filtered_scheme_starts_from_the_monotone_poisson_solve():
+    scheme = _filtered(n=8)
+    grid = scheme.discretize(T1)
+    start = Newton(scheme=scheme).initial_guess(T1, grid)
+    np.testing.assert_allclose(
+        start,
+        scheme.monotone.solve_laplace(grid.monotone, 2.0 * np.sqrt(grid.monotone.f)),
+    )
+
+
+# The preset --------------------------------------------------------------------
+
+
+def test_the_preset_is_newton_on_the_filtered_scheme():
+    preset = FETwoScaleFiltered(
+        n=12, delta=0.3, theta=0.4, delta_a=0.35, theta_a=0.5, tau=0.2, tol=1e-9
+    )
+    assert preset.scheme == TwoScaleFiltered(
+        monotone=TwoScale(n=12, delta=0.3, theta=0.4),
+        accurate=TwoScaleAccurate(n=12, delta=0.35, theta=0.5),
+        tau=0.2,
+    )
+    assert preset.max_iter == 200 and preset.start is None
+    assert preset.hparams["init_args"] == {
+        "n": 12,
+        "delta": 0.3,
+        "theta": 0.4,
+        "delta_a": 0.35,
+        "theta_a": 0.5,
+        "tau": 0.2,
+        "sigma": 1e-4,
+        "symmetric": None,
+        "max_iter": 200,
+        "tol": 1e-9,
+    }
+    assert SOLVERS["FETwoScaleFiltered"] is FETwoScaleFiltered
+    a = preset.solve(T20)
+    b = Newton(scheme=preset.scheme, max_iter=200, tol=1e-9).solve(T20)
+    np.testing.assert_array_equal(present(a.values), present(b.values))
+    assert a.info["symmetric"] is False
+
+
+def test_the_preset_defaults_are_the_smooth_examples():
+    preset = FETwoScaleFiltered(n=16)
+    grid = preset.setup(T1)
+    h = 1 / 16
+    assert grid.tau == pytest.approx(6 * math.e**2 * h) and grid.symmetric
+    assert grid.monotone.delta == pytest.approx(h**0.5)
+    assert grid.monotone.theta == pytest.approx(ts.default_theta(h))
+    assert grid.accurate.delta == pytest.approx(h**0.5)
+    assert grid.accurate.theta == pytest.approx(3.5 * h ** (2 / 3))
+    assert preset.scheme.sigma == 1e-4
+
+
+def test_the_preset_and_its_parts_come_back_from_their_configs():
+    pytest.importorskip("jsonargparse")  # the cli extra, absent in the fem-only job
+    preset = FETwoScaleFiltered(n=12, delta_a=0.3, tau=0.4, symmetric=False)
+    assert from_config(preset.hparams) == preset
+    parts = Newton(scheme=_filtered(n=12, tau=0.3), max_iter=7)
+    assert from_config(parts.hparams) == parts
+
+
+def test_the_preset_refuses_a_start_and_an_odd_n():
+    with pytest.raises(TypeError):
+        FETwoScaleFiltered(start=FETwoScale())  # ty: ignore[unknown-argument]
+    with pytest.raises(ValueError, match="even"):
+        FETwoScaleFiltered(n=9)
+
+
+def test_the_preset_converges_on_t20_and_the_error_falls_with_h():
+    coarse = FETwoScaleFiltered(n=16, tau=0.62 * 16**-0.4).solve(T20)
+    fine = FETwoScaleFiltered(n=32, tau=0.62 * 32**-0.4).solve(T20)
+    assert coarse.info["converged"] and fine.info["converged"]
+    assert evaluate(fine)["max"] < 0.6 * evaluate(coarse)["max"]
+    assert evaluate(fine)["max"] < 2e-3
+
+
+# The run script ----------------------------------------------------------------
+
+
+def test_the_run_script_has_the_points_of_table_1_and_the_papers_values():
+    run = _load("run_two_scale_filtered")
+    for name in run.PROBLEMS:
+        for setting in run.SETTINGS[name]:
+            for n in run.ladder_ns(name, setting):
+                run.check_points(name, setting, n)
+    assert run.ACCURATE["T1"][512] == (2.42e-5, 7, 224)
+    assert run.ACCURATE["T20"][64] == (2.48e-4, 9, 40)
+    assert run.FILTERED["T1"][512] == (1.99e-5, 8, 5035)
+    assert run.FILTERED["T20"][512] == (4.89e-5, 16, 10825)
+    assert run.FILTERED["T2"][256] == (1.9e-3, 51, 336)
+
+
+def test_the_run_script_takes_t20s_monotone_rules_at_2h_for_the_accurate_operator():
+    run = _load("run_two_scale_filtered")
+    for n in (64, 128):
+        assert run.accurate_scales("T20", "paper", n) == pytest.approx(
+            run.monotone_scales("T20", n // 2)
+        )
+        assert run.accurate_scales("T1", "paper", n) == pytest.approx(
+            (tsf.default_accurate_delta(1 / n), tsf.default_accurate_theta(1 / n))
+        )
+    assert run.filter_scale("T1", 64) == pytest.approx(tsf.default_tau(1 / 64))
+    assert run.filter_scale("T20", 32) == pytest.approx(0.62 * 32**-0.4)
+    assert run.filter_scale("T2", 32) == pytest.approx(13 * math.e**2 * 32**-0.4)
+    solver = run.solver_of("T20", "filtered", "paper", 32)
+    assert solver.scheme.symmetric is False and solver.scheme.sigma == 1e-4
