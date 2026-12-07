@@ -15,6 +15,6 @@ The neural job, `test` in `.github/workflows/ci.yml`, which takes torch on CPU f
 
 ## Addendum (December 2026): the finite-element solvers
 
-The first addendum's "no solver yet" held when #106 merged and no longer does: the `fem` extra now carries five presets in `SOLVERS`, `FETwoScale` (#126, issue #39), `FEAugmentedLagrangian` and `FELeastSquares` (#128, issue #40), `SplineElement` (#127, issue #38) and `FEVanishingMoment` (#132, issue #36).
+The first addendum's "no solver yet" held when #106 merged and no longer does: the `fem` extra now carries six presets in `SOLVERS`, `FETwoScale` (#126, issue #39), `FEAugmentedLagrangian` and `FELeastSquares` (#128, issue #40), `SplineElement` (#127, issue #38), `FEVanishingMoment` (#132, issue #36) and `FEC0IP` (#141, issue #37).
 Each imports with numpy and scipy alone, so `import maesolvers` and the registry still need no extra, and needs scikit-fem to solve, raising an `ImportError` that names the `fem` extra without it.
 Their tests are marked `fem`, so the `fem` job runs them with scikit-fem and without torch, lightning or jsonargparse.
