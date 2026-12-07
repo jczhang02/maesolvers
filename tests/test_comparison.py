@@ -173,6 +173,11 @@ def test_a_pair_of_grids_takes_its_own_n_only_at_the_tables_grid():
     assert comparison.preset_options("FDMonotone", options, "T1") == {"n": 361}
     assert comparison.preset_options("FDMonotone", options) == {"n": 361}
     assert comparison.preset_options("FDMonotone", {"n": 8}, "T9") == {"n": 8}
+    for problem in (None, "T1", "T9"):  # an even n for every problem
+        assert comparison.preset_options("FETwoScaleFiltered", options, problem) == {
+            "n": 360
+        }
+    assert comparison.preset_options("FETwoScaleFiltered", {"n": 64}) == {"n": 64}
 
 
 def test_with_parts_swaps_the_named_part_and_keeps_every_other_field():
@@ -449,7 +454,7 @@ def test_csv_covers_every_preset_on_the_shared_test_set():
         if isinstance(solver, NeuralSolver):
             assert [r["seed"] for r in rows] == [str(s) for s in comparison.SEEDS]
         else:
-            n = comparison.GRIDS.get((name, problem_id), comparison.N)
+            n = comparison.grid(name, problem_id)
             assert len(rows) == 1 and rows[0]["n"] == str(n), (problem_id, name)
         device = {"gpu": "cuda"}.get(comparison.ACCELERATORS.get(name, ""), "cpu")
         assert {r["device"] for r in rows if r["status"] == "ok"} <= {device}, (
@@ -496,6 +501,16 @@ def test_tasks_give_a_run_per_seed_neural_first_and_the_unsupported_rows():
         {"solver": name, "problem": "T9", "status": "unsupported", "reason": "2D only"}
         for name in ("FDNewton", "PenaltyMLP")
     ]
+
+
+def test_tasks_build_each_preset_on_its_pairs_grid():
+    # FETwoScaleFiltered refuses the table's odd n = 361; its pairs take 360.
+    options = {"n": comparison.N, "max_steps": None}
+    runs, unsupported = run_comparison.tasks(
+        ["FETwoScaleFiltered"], ["T1", "T9"], [0], options, False
+    )
+    assert [run[:3] for run in runs] == [("FETwoScaleFiltered", "T1", None)]
+    assert [row["problem"] for row in unsupported] == ["T9"]
 
 
 def test_share_counts_the_runs_of_an_invocation_on_its_gpu():

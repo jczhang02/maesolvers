@@ -56,9 +56,6 @@ GRIDS: dict[tuple[str, str], int] = {
     ("FEVanishingMoment", "T2"): 111,
     ("FEVanishingMoment", "T20"): 111,
     ("FEC0IP", "T9"): 16,
-    ("FETwoScaleFiltered", "T1"): 360,
-    ("FETwoScaleFiltered", "T2"): 360,
-    ("FETwoScaleFiltered", "T20"): 360,
 }
 """The classical pairs that run on another grid than :data:`N`: ``FDMonotone`` on
 T9, the 19-point scheme, at the largest N of the 3D paper table (31 cells,
@@ -73,10 +70,13 @@ million unknowns); and ``FEC0IP`` on T9 at ``1/h = 16`` of Brenner-Neilan 2012,
 Table 1 (35,937 unknowns with quadratic elements; 361 cells would be 377
 million): at the table's largest, 20 cells, one Newton step took 684 s on
 a100server, and from 8 cells on the second stage of the schedule does not
-converge, so a run takes 85 steps, about 16 hours (benchmarks/c0ip.md); and
-``FETwoScaleFiltered`` at 360 cells, the even neighbour of 361: its quadratic
-elements live on the mesh of ``n / 2`` cells, whose red refinement is its P1
-mesh, so ``n`` must be even."""
+converge, so a run takes 85 steps, about 16 hours (benchmarks/c0ip.md)."""
+PRESET_GRIDS: dict[str, int] = {"FETwoScaleFiltered": 360}
+"""The classical presets that take another grid than :data:`N` on every problem,
+where :data:`GRIDS` names no grid for the pair: ``FETwoScaleFiltered`` at 360
+cells, the even neighbour of 361, since its quadratic elements live on the mesh
+of ``n / 2`` cells, whose red refinement is its P1 mesh, and its constructor
+refuses an odd ``n``."""
 ACCELERATORS: dict[str, str] = {"CPINN": "gpu"}
 """The presets that train on another accelerator than their default, the CPU:
 ``CPINN`` on a GPU. A step takes its network's Hessian at 10000 points, and its
@@ -133,6 +133,15 @@ oscillation ``max u - min u`` of the exact solution on the shared evaluation
 grid, which a constant added to ``u`` does not change."""
 
 
+def grid(name: str, problem: str | None = None) -> int:
+    """The table's grid of the preset ``name`` on the problem of T id ``problem``.
+
+    The pair's in :data:`GRIDS`, else the preset's in :data:`PRESET_GRIDS`,
+    else :data:`N`.
+    """
+    return GRIDS.get((name, problem or ""), PRESET_GRIDS.get(name, N))
+
+
 def preset_options(
     name: str, options: Mapping[str, Any], problem: str | None = None
 ) -> dict[str, Any]:
@@ -140,15 +149,16 @@ def preset_options(
 
     The runner's options (the grid ``n``, the neural ``max_steps``, the
     ``seed``) go to every preset whose signature has them (ADR 0005), and
-    only there; an option of value None is left out. For the problem's T id
-    ``problem``, the table's grid ``n = N`` becomes the pair's in :data:`GRIDS`.
+    only there; an option of value None is left out. The table's grid
+    ``n = N`` becomes :func:`grid` of the preset and the problem's T id
+    ``problem``.
     A preset of :data:`ACCELERATORS` gets its ``accelerator`` there unless
     ``options`` gives one.
     """
     parameters = inspect.signature(SOLVERS[name]).parameters
     chosen = {k: v for k, v in options.items() if k in parameters and v is not None}
-    if problem is not None and chosen.get("n") == N and (name, problem) in GRIDS:
-        chosen["n"] = GRIDS[name, problem]
+    if chosen.get("n") == N:
+        chosen["n"] = grid(name, problem)
     if name in ACCELERATORS and "accelerator" in parameters:
         chosen.setdefault("accelerator", ACCELERATORS[name])
     return chosen
