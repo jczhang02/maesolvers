@@ -26,7 +26,15 @@ from scipy.sparse.linalg import factorized
 from maesolvers.classical.grid import BoxGrid, second_differences, stencil
 from maesolvers.core._params import integer
 from maesolvers.core.boundary import Dirichlet
-from maesolvers.core.domains import Box, CutQuarterDisk, Disk, Domain, Ellipse, Field
+from maesolvers.core.domains import (
+    Box,
+    CutQuarterDisk,
+    Disk,
+    DiskUnionSquare,
+    Domain,
+    Ellipse,
+    Field,
+)
 from maesolvers.core.problem import RHS, Problem
 from maesolvers.core.solver import DeclaresForms, Solution, UnsupportedProblemError
 
@@ -603,7 +611,9 @@ class Standard9(Scheme):
     Attributes
     ----------
     domains : tuple of type
-        ``(Box, Disk, Ellipse, CutQuarterDisk)``.
+        ``(Box, Disk, Ellipse, CutQuarterDisk, DiskUnionSquare)``, convex
+        domains, since the Shortley-Weller crossings are looked for once on
+        each grid segment.
     boundaries : tuple of type
         ``(Dirichlet,)``.
     dims : tuple of int
@@ -614,7 +624,13 @@ class Standard9(Scheme):
 
     forms = frozenset({"rhs_u", "rhs_gradient"})
 
-    domains: ClassVar[tuple[type, ...]] = (Box, Disk, Ellipse, CutQuarterDisk)
+    domains: ClassVar[tuple[type, ...]] = (
+        Box,
+        Disk,
+        Ellipse,
+        CutQuarterDisk,
+        DiskUnionSquare,
+    )
     boundaries: ClassVar[tuple[type, ...]] = (Dirichlet,)
     dims: ClassVar[tuple[int, ...]] = (2,)
 
@@ -642,8 +658,9 @@ class Standard9(Scheme):
         Returns
         -------
         bool
-            True for a 2D :class:`Box`, :class:`Disk`, :class:`Ellipse` or
-            :class:`CutQuarterDisk` with a :class:`Dirichlet` boundary.
+            True for a 2D :class:`Box`, :class:`Disk`, :class:`Ellipse`,
+            :class:`CutQuarterDisk` or :class:`DiskUnionSquare` with a
+            :class:`Dirichlet` boundary.
         """
         return (
             isinstance(problem.domain, self.domains)
@@ -671,7 +688,8 @@ class Standard9(Scheme):
         if not self.supports(problem):
             raise UnsupportedProblemError(
                 f"Standard9 does not support {problem.name}: it needs a 2D Box, "
-                "Disk, Ellipse or CutQuarterDisk with a Dirichlet boundary"
+                "Disk, Ellipse, CutQuarterDisk or DiskUnionSquare with a Dirichlet "
+                "boundary"
             )
         assert isinstance(problem.boundary, Dirichlet)  # supports guarantees it
         n, box_grid = self.n, BoxGrid(problem.domain.bbox, self.n)

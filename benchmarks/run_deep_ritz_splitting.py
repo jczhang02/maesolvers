@@ -55,20 +55,20 @@ paper's row, with whether its rate lies in our interval and the two-sided
 p-value of Fisher's exact test between its ten runs and ours.
 ``--poisson-start`` prints the Hessian error of the exact solution of the
 Poisson start, a finite-difference reference (deep_ritz_splitting.md,
-Finding 3).
+Finding 3). ``--target live`` trains the preset with ``target="live"``, the
+target of a resampling projected from the network being trained (Finding
+2); it needs --out.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
-import dataclasses
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from dataclasses import dataclass
 from multiprocessing import get_context
 from pathlib import Path
-from typing import Any, TypedDict, cast
+from typing import TypedDict, cast
 
 import numpy as np
 from scipy.stats import beta, fisher_exact
@@ -81,8 +81,7 @@ from maesolvers.neural.splitting import (
     PAPER_EPOCHS,
     PAPER_REFINE_EPOCHS,
     SplittingSolver,
-    _hessians,
-    _tensor,
+    Target,
 )
 
 HERE = Path(__file__).parent
@@ -191,52 +190,13 @@ def schedule_options(
     )
 
 
-@dataclass(frozen=True, kw_only=True)
-class LiveTarget(DeepRitzSplitting):
-    """A diagnostic: each resampling projects the target from the network being trained.
-
-    The preset projects ``P^n`` from the frozen ``u^n`` at the new points,
-    as eq. (2.4) reads; here a resampling instead projects the Hessian of
-    the network at that moment, at the new points, so every resampling is
-    also a splitting step. The paper does not say which network its
-    resampling projects; this tests whether the other reading explains
-    the gap between its adaptive and uniform curves (Figure 4).
-    """
-
-    def _refresher(self, problem, stage, base, target, rng):
-        resampler = self.resampler
-        assert resampler is not None
-        count = base.interior.shape[0]
-
-        def refresh(model: Any, step: int):
-            if not self._resamples(stage, step):
-                return None
-
-            def live(points: np.ndarray) -> np.ndarray:
-                return self.projection(_hessians(model, points), problem.f(points))
-
-            def indicator(points: np.ndarray) -> np.ndarray:
-                misfit = _hessians(model, points) - target(points)
-                return np.sum(misfit**2, axis=(-2, -1))
-
-            points, weights = resampler.resample(problem.domain, count, indicator, rng)
-            return dataclasses.replace(
-                base,
-                interior=_tensor(points),
-                f=_tensor(problem.f(points)),
-                hessian_target=_tensor(live(points)),
-                weights=_tensor(weights),
-            )
-
-        return refresh
-
-
 def preset(
-    cells: int, seed: int, accelerator: Accelerator, options: Options, live: bool
+    cells: int, seed: int, accelerator: Accelerator, options: Options, target: Target
 ) -> SplittingSolver:
-    """The preset with the schedule options, or :class:`LiveTarget` with ``live``."""
-    kind = LiveTarget if live else DeepRitzSplitting
-    return kind(cells=cells, seed=seed, accelerator=accelerator, **options)
+    """The preset with the schedule options and the target of a resampling."""
+    return DeepRitzSplitting(
+        cells=cells, seed=seed, accelerator=accelerator, target=target, **options
+    )
 
 
 def exact_hessian(problem: str, x: np.ndarray) -> np.ndarray:
@@ -300,14 +260,14 @@ def run_seed(
     accelerator: Accelerator,
     name: str,
     options: Options,
-    live: bool = False,
+    target: Target = "frozen",
 ) -> list[dict]:
     """Train one run, log it to MLflow, return its rows, one per iterate."""
     import mlflow
     import torch
 
     torch.set_num_threads(1)
-    solver = preset(cells, seed, accelerator, options, live)
+    solver = preset(cells, seed, accelerator, options, target)
     logger = tracking.MLflowLogger()
     experiment = f"maesolvers-deep-ritz-splitting-{problem}"
     with tracking.run(experiment, run_name=name.format(cells, seed)) as active:
@@ -336,9 +296,7 @@ def run_seed(
                 "final_relative_hessian_error": errors[-1]["relative_hessian_error"],
             }
         )
-        mlflow.log_params(
-            {"device": result.info["device"], "target": "live" if live else "frozen"}
-        )
+        mlflow.log_params({"device": result.info["device"], "target": target})
     return [
         {
             "problem": problem,
@@ -574,7 +532,7 @@ def main() -> None:
         "--target",
         choices=("frozen", "live"),
         default="frozen",
-        help="the network a resampling projects (live: LiveTarget, a diagnostic)",
+        help="the preset's target: the network a resampling projects (Finding 2)",
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
@@ -603,13 +561,13 @@ def main() -> None:
     except ValueError as error:
         parser.error(str(error))
     changed = {k: v for k, v in options.items() if v != getattr(DeepRitzSplitting(), k)}
-    live = args.target == "live"
+    target = cast(Target, args.target)
     default = (
         args.problems == ["T1", "T1b"]
         and args.cells == [0, 30, 60, 150]
         and args.seeds == list(range(10))
         and not changed
-        and not live
+        and target == "frozen"
     )
     if not default and args.out is None:
         parser.error("the settings differ from the receipt's: give --out")
@@ -618,7 +576,7 @@ def main() -> None:
             f"{k}={'/'.join(map(str, v)) if isinstance(v, tuple) else v}"
             for k, v in changed.items()
         ]
-        + (["target=live"] if live else [])
+        + ([f"target={target}"] if target != "frozen" else [])
     )
     name = " ".join(filter(None, (args.name, "cells={} seed={}", label)))
     out = args.out or CSV
@@ -630,7 +588,7 @@ def main() -> None:
     with ProcessPoolExecutor(args.workers, mp_context=context) as pool:
         futures = [
             pool.submit(
-                run_seed, problem, cells, seed, accelerator, name, options, live
+                run_seed, problem, cells, seed, accelerator, name, options, target
             )
             for problem in args.problems
             for cells in args.cells

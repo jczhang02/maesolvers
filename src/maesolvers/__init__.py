@@ -5,7 +5,9 @@ condition, exact solution when known), a :class:`Solver` whose
 ``solve(problem)`` returns a :class:`Result` (the solution as a callable plus,
 for grid methods, the nodes, values and discrete Hessian), and
 :func:`maesolvers.metrics.evaluate`, which measures any result the same way.
-:func:`from_config` builds a solver from its configuration
+:func:`compare` runs solvers of your own and the presets of :data:`SOLVERS`
+on the test problems and gives a :class:`Comparison`, README's comparison
+table. :func:`from_config` builds a solver from its configuration
 (it needs the ``cli`` extra). The neural solvers of :mod:`maesolvers.neural`
 need the ``neural`` extra to solve, not to be imported.
 """
@@ -24,6 +26,7 @@ from maesolvers.catalogue import (
     T9,
     T10,
     T12,
+    T14,
     T16,
     T20,
     T22,
@@ -46,6 +49,8 @@ from maesolvers.catalogue import (
     T2b,
     T3b,
     T3c,
+    T15a,
+    T15b,
     T20c,
     T26b,
     T34b,
@@ -54,6 +59,7 @@ from maesolvers.classical import (
     FDMALBR,
     MALBR,
     BoxGrid,
+    ConvexExtension,
     FDFiltered,
     FDHybrid,
     FDMeshfree,
@@ -77,6 +83,7 @@ from maesolvers.classical import (
     OlikerPrussnerNewton,
     PoissonIteration,
     PolicyIteration,
+    PositiveNewton,
     Scheme,
     SchemeIteration,
     SecondBoundary,
@@ -85,6 +92,7 @@ from maesolvers.classical import (
     StandardBox,
     SweepNewton,
 )
+from maesolvers.comparison import Comparison, compare
 from maesolvers.config import from_config
 from maesolvers.core import (
     RHS,
@@ -189,6 +197,7 @@ __all__ = [
     "T9",
     "T10",
     "T12",
+    "T14",
     "T16",
     "T20",
     "T22",
@@ -213,6 +222,8 @@ __all__ = [
     "Box",
     "BoxGrid",
     "Callback",
+    "Comparison",
+    "ConvexExtension",
     "ConvexPolygon",
     "CordesLoss",
     "CutQuarterDisk",
@@ -269,6 +280,7 @@ __all__ = [
     "PoissonIteration",
     "PoissonRitzLoss",
     "PolicyIteration",
+    "PositiveNewton",
     "Problem",
     "Result",
     "RitzLoss",
@@ -290,6 +302,8 @@ __all__ = [
     "T2b",
     "T3b",
     "T3c",
+    "T15a",
+    "T15b",
     "T20c",
     "T26b",
     "T34b",
@@ -305,5 +319,6 @@ __all__ = [
     "UnsupportedProblemError",
     "VanishingMomentNewton",
     "VoronoiResampler",
+    "compare",
     "from_config",
 ]

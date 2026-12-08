@@ -11,6 +11,7 @@ import dataclasses
 
 import numpy as np
 import pytest
+from narrow import present
 from rhs import (
     CAP,
     CURVATURE,
@@ -173,6 +174,25 @@ def test_rhs_values_takes_the_torch_version_when_given():
 # The loss
 
 
+def _torch_batch(problem, rhs, u):
+    """``_batch`` with ``f`` the torch ``F`` at ``u(x)`` and ``F.gradient(u, x)``, ``rhs`` None.
+
+    The loss reads ``f`` as given when ``rhs`` is None, so this reference
+    takes ``u`` and its gradient without ``functional.derivatives`` and
+    ``functional.rhs_values``, through which the loss takes an RHS: a defect
+    in them shows in one arm only.
+    """
+    batch = _batch(problem)
+    function = present(rhs.torch_function)
+
+    def f(x):
+        return function(x, u(x), F.gradient(u, x))
+
+    return dataclasses.replace(
+        batch, f=f(batch.interior), f_boundary=f(batch.boundary), rhs=None
+    )
+
+
 @pytest.mark.parametrize("loss_name", sorted(LOSSES))
 @pytest.mark.parametrize("variant", sorted(VARIANTS))
 @pytest.mark.parametrize(("derivatives", "rtol"), [(True, 1e-12), (False, 1e-7)])
@@ -184,7 +204,7 @@ def test_the_linearised_loss_has_the_gradient_of_the_torch_loss(
     u = _module(problem)
     linear = loss(u, _batch(problem, make(derivatives=derivatives)))
     ours = _gradient(linear["loss"], u)
-    reference_terms = loss(u, _batch(problem, make(torch=True)))
+    reference_terms = loss(u, _torch_batch(problem, make(torch=True), u))
     reference = _gradient(reference_terms["loss"], u)
     assert float(linear["loss"]) == pytest.approx(
         float(reference_terms["loss"]), rel=1e-12
@@ -272,8 +292,8 @@ def test_f_is_evaluated_at_every_evaluation_of_the_loss_and_not_in_setup():
             CAP,
         ),
         # At the default init_std = 1 the first |grad u| is near 5e4, where F of
-        # test problem 2 grows like |p|^4: the first loss is near 1e38 and BFGS
-        # stalls at its first step (benchmarks/equation_forms_rhs.md).
+        # test problem 2 grows like |p|^4: the first loss is near 1e38, and BFGS
+        # takes one step and stalls at the second (benchmarks/equation_forms_rhs.md).
         (
             lambda: DirichletICNN(
                 interior_points=60, boundary_points=24, max_steps=15, init_std=0.3

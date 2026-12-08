@@ -19,12 +19,14 @@ Hessian that ``node_hessian`` reports: the share of unknowns where every
 second difference is at least ``-NONNEGATIVE_TOL``, the share of those
 where the fitted Hessian still has an eigenvalue below ``-FIT_TOL``, and
 the smallest such eigenvalue, beside ``evaluate``'s ``nonconvex_fraction``
-and ``eigmin``; and the smallest eigenvalue of the Hessian of the
-maximising frame, ``d1 s1 s1^T + d2 s2 s2^T``, whose eigenvalues are
-``d1`` and ``d2``. ``newton`` and ``howard`` rows time
-``Newton(scheme=SemiLagrangian(...))``, which factorises by LU, against
-the preset, which solves by Krylov methods first. Run it with the thread
-count fixed, as below.
+and ``eigmin``; and the same two metrics of the Hessian of the maximising
+frame, ``d1 s1 s1^T + d2 s2 s2^T``, whose eigenvalues are ``d1`` and ``d2``
+(:func:`frame_hessian`, ``evaluate`` run on the result with it as
+``node_hessian``), with the share of unknowns where ``min(d1, d2)`` is below
+0 and below ``-FIT_TOL``, a measurement for #73 that changes no receipt.
+``newton`` and ``howard`` rows time ``Newton(scheme=SemiLagrangian(...))``
+against the preset; both solve their linear systems by the scheme's
+``solve_linear`` (#72). Run it with the thread count fixed, as below.
 
 With --summary it reads the CSV instead and prints the tables of
 feng_jensen2017.md: the smallest relative error over m at each grid, with
@@ -32,14 +34,10 @@ its m, next to the paper's Figure 6, and the convergence rates in h and in
 the best k, end to end as the paper takes them and by least squares, for
 each of the three norms.
 
-The sweep (``sweep``) leaves out the solves in EXCLUDED: T40 at n = 1280,
-m = 2, and T40 turned at n = 1280, m = 2 and 4. At these narrow stencils on
-the finest grid Howard's Krylov solves take thousands of steps, and their
-budget of 10 N steps keeps the LU fallback out of reach (#72): a run at
-dde1578 took 2.5 hours for T40 at m = 2 and 3.6 hours for T40 turned at
-m = 4, and T40 turned at m = 2 was still running after 13 hours. None of
-them can be the best m at its level (feng_jensen2017.md, Receipt), so
-``--levels 8`` ends and writes the receipt's 141 rows.
+``--levels 8`` writes the receipt's 144 rows. Before #72 capped the Krylov
+steps of the scheme's linear solves (``KRYLOV_BUDGET``), the sweep left out
+T40 at n = 1280, m = 2, and T40 turned at n = 1280, m = 2 and 4, which
+took hours (feng_jensen2017.md, Receipt).
 
 Every solve is one MLflow run in maesolvers-feng_jensen2017-<problem>
 unless --no-mlflow is given. The solves run in --processes worker processes
@@ -62,6 +60,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import dataclasses
 from collections.abc import Callable
 from contextlib import nullcontext
 from multiprocessing import Pool
@@ -88,11 +87,6 @@ from maesolvers.metrics import evaluate
 HERE = Path(__file__).parent
 FACTORS = (2.0, 4.0, 8.0, 16.0, 32.0, 64.0)
 """The stencil factors m of the paper's Figures 6 to 8."""
-
-EXCLUDED = frozenset(
-    {("T40", 1280, 2.0), ("T40 turned", 1280, 2.0), ("T40 turned", 1280, 4.0)}
-)
-"""Solves (problem, n, m) the sweep leaves out: see the module docstring."""
 
 TURN = 0.3
 """Angle of the normal of the turned kink, in radians; no stencil direction is
@@ -282,17 +276,10 @@ def fe_errors(
 def sweep(levels: int) -> list[tuple[str, int, float]]:
     """The solves (problem, n, m) of ``levels`` grids, the largest grids first.
 
-    Every problem and stencil factor on ``n = 10 2^l``, ``l < levels``, but
-    the solves in :data:`EXCLUDED`.
+    Every problem and stencil factor on ``n = 10 2^l``, ``l < levels``.
     """
     grids = [10 * 2**level for level in range(levels)]
-    return [
-        (name, n, m)
-        for n in reversed(grids)
-        for name in PROBLEMS
-        for m in FACTORS
-        if (name, n, m) not in EXCLUDED
-    ]
+    return [(name, n, m) for n in reversed(grids) for name in PROBLEMS for m in FACTORS]
 
 
 def run(task: tuple[str, int, float, bool]) -> dict[str, Any]:
@@ -549,23 +536,68 @@ CHECK_TASKS: tuple[tuple[str, str, int, float], ...] = (
 comparison table's n = 361 and m = 4."""
 
 
-def fit_measures(scheme: SemiLagrangian, problem: Problem, v: np.ndarray) -> dict:
-    """The second differences at the unknowns ``v`` against their fitted Hessian."""
+def frame_hessian(
+    directions: np.ndarray, d: np.ndarray, f: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """The Hessian of the maximising frame at each unknown (#73).
+
+    ``d1 s1 s1^T + d2 s2 s2^T`` for the frame ``(s1, s2)`` that attains the
+    maximum of :func:`frame_values` at the unknown, the frame whose
+    differences ``Howard`` steps with, and ``d1``, ``d2`` the second
+    differences along it: its eigenvalues are ``d1`` and ``d2``.
+
+    Parameters
+    ----------
+    directions
+        Shape ``(D, 2)``, the scheme's stencil directions.
+    d
+        Shape ``(D, m)``, the second differences along them at the unknowns.
+    f
+        Shape ``(m,)``, the right-hand side at the unknowns.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        The Hessians, shape ``(m, 2, 2)``, and ``min(d1, d2)``, shape ``(m,)``.
+    """
+    half = len(directions) // 2
+    d1, d2 = d[:half], d[half:]
+    best = frame_values(d1, d2, f).argmax(axis=0)
+    cells = np.arange(d.shape[1])
+    first, second = d1[best, cells], d2[best, cells]
+    s1, s2 = directions[best], directions[best + half]
+    hess = first[:, None, None] * (s1[:, :, None] * s1[:, None, :]) + second[
+        :, None, None
+    ] * (s2[:, :, None] * s2[:, None, :])
+    return hess, np.minimum(first, second)
+
+
+def fit_measures(scheme: SemiLagrangian, problem: Problem, result: Any) -> dict:
+    """The second differences at the root against the fitted and the frame Hessian.
+
+    The frame Hessian (:func:`frame_hessian`) goes through ``evaluate`` in
+    place of ``node_hessian``, so its ``nonconvex_fraction`` and ``eigmin``
+    are those ``evaluate`` would report if ``solution`` returned it (#73).
+    """
     grid = scheme.discretize(problem)
+    v = result.values[result.interior]
     d = scheme.second_differences(grid, v)
     fitted = np.linalg.eigvalsh(fit_hessian(grid.directions, d))[:, 0]
     nonnegative = d.min(axis=0) >= -NONNEGATIVE_TOL
-    half = len(grid.directions) // 2
-    d1, d2 = d[:half], d[half:]
-    best = frame_values(d1, d2, grid.f).argmax(axis=0)
-    cells = np.arange(d.shape[1])
-    frame = np.minimum(d1[best, cells], d2[best, cells])
+    hess, frame = frame_hessian(grid.directions, d, grid.f)
+    node_hessian = np.full_like(result.node_hessian, np.nan)
+    node_hessian[result.interior] = hess
+    framed = evaluate(dataclasses.replace(result, node_hessian=node_hessian))
     return {
         "min_second_difference": float(d.min()),
         "nonnegative_share": float(np.mean(nonnegative)),
         "fit_negative_share": float(np.mean(fitted[nonnegative] < -FIT_TOL)),
         "fit_eigmin_nonnegative": float(fitted[nonnegative].min()),
-        "frame_eigmin": float(frame.min()),
+        "frame_nonconvex_fraction": framed["nonconvex_fraction"],
+        "frame_eigmin": framed["eigmin"],
+        "frame_negative_share": float(np.mean(frame < 0.0)),
+        "frame_negative_share_tol": float(np.mean(frame < -FIT_TOL)),
+        "frame_min_difference": float(frame.min()),
     }
 
 
@@ -589,11 +621,7 @@ def check(task: tuple[str, str, int, float], log: bool) -> dict[str, Any]:
         result = solver.solve(problem, callbacks=[logger] if logger else [])
         metrics = evaluate(result)
         assert result.values is not None and result.interior is not None
-        measured = (
-            fit_measures(scheme, problem, result.values[result.interior])
-            if kind == "fit"
-            else {}
-        )
+        measured = fit_measures(scheme, problem, result) if kind == "fit" else {}
         if log:
             import mlflow
 
@@ -605,7 +633,11 @@ def check(task: tuple[str, str, int, float], log: bool) -> dict[str, Any]:
             "nonnegative_share",
             "fit_negative_share",
             "fit_eigmin_nonnegative",
+            "frame_nonconvex_fraction",
             "frame_eigmin",
+            "frame_negative_share",
+            "frame_negative_share_tol",
+            "frame_min_difference",
         ),
         "",
     )
