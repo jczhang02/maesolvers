@@ -2,10 +2,12 @@
 
 The MA-LBR scheme (Monge-Ampere using lattice basis reduction) of Benamou, Collino and Mirebeau (2016) discretises $\det D^2 u = f$ in 2D so that the discrete operator is both monotone (degenerate elliptic) and consistent, without the trade-off between the width of the stencil and its angular resolution that the monotone wide-stencil scheme of Froese and Oberman makes.
 maesolvers ships it as the scheme `MALBR`, solved by `Newton`, and as the preset `FDMALBR` for that pair (ADR 0004).
+The paper's own solver is there as parts, with no preset: `PositiveNewton`, Newton's method damped so that the operator stays positive (footnote 2), from `ConvexExtension`, a strictly convex start built from the boundary data alone (Remark 4.1).
 Reproduction: [`benchmarks/ma_lbr.md`](../../benchmarks/ma_lbr.md).
 
 ```python
 from maesolvers import T23, T24, FDMALBR, FDMonotone, MALBR, Newton
+from maesolvers import ConvexExtension, PositiveNewton
 from maesolvers.metrics import evaluate
 
 result = FDMALBR(n=100).solve(T24)  # the preset
@@ -13,6 +15,9 @@ parts = Newton(scheme=MALBR(n=100), start=FDMonotone(n=100), max_iter=200)
 same = parts.solve(T24)  # its parts
 print(evaluate(result)["max"])  # 7.34e-05
 print(evaluate(FDMALBR(n=30).solve(T23))["max"])  # 8.9e-16: exact up to rounding
+
+start = ConvexExtension(scheme=MALBR(n=100))  # Remark 4.1
+paper = PositiveNewton(scheme=MALBR(n=100), start=start, max_iter=200)  # footnote 2
 ```
 
 ## The scheme
@@ -91,7 +96,11 @@ $\kappa$ for a negative second difference, and every derivative kept at least `j
 So `Newton` on this scheme is a semi-smooth Newton method, and $-J$ is an M-matrix pattern (positive diagonal, nonpositive off-diagonal, diagonally dominant).
 
 The paper's solver differs in three ways (Section 4, footnote 2 and Remark 4.1): it starts from the convex envelope of the boundary data (a 3D convex hull) plus $\varepsilon \lVert x \rVert^2$; it damps the step by powers of $0.7$, taking the smallest power at which the operator stays positive and the residual is a local minimum in the power; and it does not state its stopping rule.
-`FDMALBR` keeps `Newton`'s line search and rule and starts from the monotone root, so its step counts are not the paper's, and its iterates are not kept positive; `benchmarks/ma_lbr.md` compares the two.
+`ConvexExtension` is that start; its $\varepsilon$ is half the largest value at which $g - \varepsilon \lVert x \rVert^2$ is convex at the samples of every side, and the operator is positive at every node of the start.
+`PositiveNewton` is that damping, with `Newton`'s stopping rule; it takes the smallest positive power $k$ with $r(k) \le r(k + 1)$, waiving the left comparison of a two-sided minimum where the operator is not positive at $k - 1$, since the two-sided minimum admits no step from the start on T24 (`benchmarks/ma_lbr.md`, Finding 6).
+`PositiveNewton(scheme=MALBR(n=n), start=ConvexExtension(scheme=MALBR(n=n)), max_iter=200)` reaches `FDMALBR`'s root wherever it converges: on every grid of T24 and T2, in $7$ to $23$ steps on T24 against the paper's $7$ to $13$, and in $5$ to $7$ on T2, one more than the paper from $n = 70$ on (`benchmarks/ma_lbr.md`, Finding 7).
+On the flat test it runs out of its $200$ steps on $20$ of the $44$ grids, where it must shrink the step to $0.7^{37}$ to $0.7^{70}$ of Newton's to keep the operator positive at nodes where $f = 10^{-12}$ (`benchmarks/ma_lbr.md`, Finding 8).
+`FDMALBR` keeps `Newton`'s line search and its start, the monotone root, so its step counts are not the paper's, and its iterates are not kept positive.
 
 `Newton`'s own start, the Poisson start $\Delta u_0 = 2 \sqrt{f}$, is not convex enough for this scheme.
 From it the iterates have negative second differences at most nodes, where the refinement test keeps passing: the refinement descends tens of levels into the tree and the operator has kinks where a difference changes sign or the minimising superbase changes.
@@ -116,6 +125,10 @@ The Jacobian is right there: wherever the minimising superbase and the signs of 
 | `Newton` | `max_iter` | $50$ (`FDMALBR`: $200$) | most steps on `MALBR` |
 | `Newton` | `tol` | $10^{-10}$ | largest residual, relative to $\max(1, \max \lvert f \rvert)$, on `MALBR` and on the start |
 | `Newton` | `start` | `None` (`FDMALBR`: `FDMonotone(n=n)`) | the solver whose final iterate Newton starts from; `None` for the Poisson start |
+| `PositiveNewton` | `damping` | $0.7$ | the factor $\delta$ of footnote 2; the step is $\delta^k v$ |
+| `PositiveNewton` | `max_iter`, `tol`, `start` | $50$, $10^{-10}$, `None` | as for `Newton`; the paper's start is `ConvexExtension` |
+| `ConvexExtension` | `epsilon_fraction` | $1/2$ | $\varepsilon$ is this fraction of the largest value at which $g - \varepsilon \lvert x \rvert^2$ is convex at the samples of every side |
+| `ConvexExtension` | `subdivisions` | $12$ | samples of $g$ per cell along each side; $12$ holds every end of an arm of the 48-point stencil that leaves the square |
 
 The preset takes the scheme's parameters flat: `FDMALBR(n=100, boundary_width=2, tol=t)` is `Newton(scheme=MALBR(n=100, boundary_width=2), start=FDMonotone(n=100, tol=t), tol=t, max_iter=200)`; the start shares `n`, `jacobian_floor`, `spline_degree` and `tol`, and keeps `FDMonotone`'s budget of $200$ steps.
 
@@ -126,7 +139,9 @@ The preset takes the scheme's parameters flat: `FDMALBR(n=100, boundary_width=2,
 - The refinement needs room: a superbase enters only if its six arms end at interior nodes, so on a coarse grid, or next to the boundary beyond the wide stencil, a long obtuse superbase is out of reach and the consistency error returns.
 - `Result.node_hessian` is the centred 9-point Hessian of the node values (`centred_hessian`), not a quantity of the scheme; `info["superbase_width"]` is the widest superbase that attains a minimum.
 - Where $f$ vanishes on a region, `Newton`'s halving line search on the max residual can stall: on the flat test of the paper ($f = 10^{-12}$ on a disk) it stopped unconverged on $7$ of $44$ grids, twice with a max residual of order $10^{-2}$ and an error about $5$ times the trend (`benchmarks/ma_lbr.md`, Finding 4); on T20 at $n = 361$ it stops after $23$ steps, with the smallest error of the comparison table, $4.19 \times 10^{-6}$ (`benchmarks/comparison.md`, Finding 10).
-  Whether the vanishing derivatives of $h$ there or the long superbases at the edge of the region cause it is open; the paper's damped iteration, which keeps the operator positive, is not implemented.
+  The stalls depend on the start: from `ConvexExtension`, `Newton` converges on those $7$ grids and on T20 at $n = 361$, in $163$ steps to the same error, but stalls on $4$ other grids of the flat test and on T24 at $n = 70$ and $100$ (`benchmarks/ma_lbr.md`, Finding 8).
+  The paper's damping does not help there: `PositiveNewton` from `ConvexExtension` runs out of its $200$ steps on $20$ of the $44$ grids of the flat test, and on T20 at $n = 361$, where its error, $3.22 \times 10^{-5}$, is $7.7$ times the root's: to keep the operator positive where $f$ nearly or exactly vanishes it shrinks the step to $0.7^{37}$ to $0.7^{70}$ of Newton's.
+  Whether the vanishing derivatives of $h$ there or the long superbases at the edge of the region cause the stalls is open.
   The paper assumes $f > 0$ (its $\rho$, eq. (1.1)): Theorem 1.21's identity of the refined and the extensive operator needs the operator positive at every node, and at a root the operator is $f$, so where $f$ vanishes the identity is not guaranteed at the solution itself.
   Its solver assumes it too: the method "does not work satisfactorily if the density $\rho$ vanishes" (p. 2754), and p. 2768 adds that then "the Jacobian of the system (1.5) vanishes as well at the problem solution, which makes Newton's method non-applicable".
   `MALBR` accepts $f \ge 0$, so T20, where $f = 0$ on a disk, lies outside both; the flat test's $f = 10^{-12}$ on its disk is positive, but barely.

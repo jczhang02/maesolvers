@@ -1,6 +1,6 @@
 # Published finite-difference and finite-element benchmarks for the Monge-Ampere equation
 
-This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, section 10 the curves of a paper that prints figures only, sections 11 and 12 the tables of the two-scale method on finite elements, section 13 the tables of a mixed finite-element method, section 14 the tables of a spline element (finite-element) method, section 15 the finite-element tables of Feng-Neilan 2011, section 16 the tables of the first discretisation of the Monge-Ampere measure, on hexagonal nodes, sections 17 and 18 the tables of the C0 interior penalty method, and section 19 the table of a meshfree monotone scheme for prescribed Gaussian curvature.
+This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, section 10 the curves of a paper that prints figures only, sections 11 and 12 the tables of the two-scale method on finite elements, section 13 the tables of a mixed finite-element method, section 14 the tables of a spline element (finite-element) method, section 15 the finite-element tables of Feng-Neilan 2011, section 16 the tables of the first discretisation of the Monge-Ampere measure, on hexagonal nodes, sections 17 and 18 the tables of the C0 interior penalty method, section 19 the table of a meshfree monotone scheme for prescribed Gaussian curvature, and section 20 the definitions of the Gaussian transport problems of two neural papers, which show figures only for them.
 Most of the 2D Dirichlet tables share two problems, $\det D^2 u = f$ on $(0,1)^2$ with Dirichlet data from the exact solution:
 solution (a), T1: $u = \exp(\lvert x \rvert^2 / 2)$, $f = (1 + \lvert x \rvert^2) \exp(\lvert x \rvert^2)$;
 solution (b), T2: $u = -\sqrt{2 - \lvert x \rvert^2}$, $f = 2 (2 - \lvert x \rvert^2)^{-2}$, gradient unbounded at the corner $(1,1)$.
@@ -10,7 +10,7 @@ Each value was checked against a rendered image of the printed page.
 The arXiv and Numdam links are public equivalents; their tables were not checked against the journal tables.
 Values keep the printed scaling (for example $24.45 \times 10^{-5}$, not $2.445 \times 10^{-4}$).
 A "--" means the paper printed a dash: the run was not done, or it was too slow to report.
-The neural sources are transcribed next to their comparison: Nystrom-Vestberg 2023 in `penalty_mlp.md` (the penalty MLP) and `icnn.md` (the input convex network), Caboussat-Peruso 2025 in `icnn.md` (T12), Hu-Jin-Li 2025 in `kan.md` (the Legendre-KAN, Tables 4.1 to 4.8), Caboussat-Leclercq-Peruso 2026 (Table 2, T1 and T1b) in `deep_ritz_splitting.md`, and Hu-Jin-Li 2026 in `c_pinn.md` (Table 4.8, T1).
+The neural sources are transcribed next to their comparison: Nystrom-Vestberg 2023 in `penalty_mlp.md` (the penalty MLP) and `icnn.md` (the input convex network), Caboussat-Peruso 2025 in `icnn.md` (T12) and section 20 below (the definitions of T14, T15a and T15b), Hu-Jin-Li 2025 in `kan.md` (the Legendre-KAN, Tables 4.1 to 4.8), Caboussat-Leclercq-Peruso 2026 (Table 2, T1 and T1b) in `deep_ritz_splitting.md`, and Hu-Jin-Li 2026 in `c_pinn.md` (Table 4.8, T1).
 
 ## Grid convention (settled by ADR 0001)
 
@@ -1261,14 +1261,16 @@ No stopping rule is printed.
 Meshes: in 2D the unit square is divided into squares of side $h$, "each square divided into two triangles by the diagonal with negative slope" (Section 4.4); in 3D the unit cube is divided into six tetrahedra (Domain 1) or twelve (Domain 2), a partition $T_1$, refined uniformly "following a strategy introduced in [2] similar to the one of [47]" (Ong 1994) into $T_k$.
 The paper does not say which six tetrahedra; Kuhn's six around a diagonal, refined by Ong's or Bey's red refinement, are the Kuhn mesh with $2^{k-1}$ cells per side, $h = 2^{1-k}$.
 Grid: $h$ is the side of the squares or cubes, $h = 1/n$ with $n$ cells per side (ADR 0001).
-Norms: the $L^2$, $H^1$ and $H^2$ norms of $u - u_h$ (Section 2 defines the $H^m$ norm as the full norm, the sum over the derivatives of order up to $m$); Tables 1 and 2 use "Lagrange finite elements", the $C^0$ splines, and Tables 3 to 7 $C^1$ splines.
+Norms: the $L^2$, $H^1$ and $H^2$ norms of $u - u_h$ (Section 2 defines the $H^m$ norm as the full norm, the sum over the derivatives of order up to $m$); Tables 1 and 2 use "Lagrange finite elements", the $C^0$ splines.
+Tables 3 to 7 print the degree $d$ and no smoothness; that they use $C^1$ splines, the paper's $C^1$ conforming approximations, is our reading.
+Table 4 prints only $d = 3$, and Section 4.4 says that "the subharmonicity preserving iterations can be used with $C^0$ approximations", so its BFO half may be $C^0$; BFO on $C^0$ cubics drifts further from it as $h$ falls (`awanou_splines.md`, Conventions), so we read $C^1$ there too.
 Iterations: "It" is the number of iterations.
 
 Problems:
 Test 1 is T1 on $(0,1)^2$;
 Test 2 is T2 on $(0,1)^2$;
 Test 3 is $u = e^{\lvert x \rvert^2/3}$, $f = \tfrac{8}{81} (3 + 2 \lvert x \rvert^2) e^{\lvert x \rvert^2}$ on $(0,1)^3$, T35 in the catalogue (not in the shared test set);
-Test 4 is $f = 0$, $g = \lvert x - (1/2, 1/2, 1/2) \rvert$ on $(0,1)^3$ (Domain 2, Figure 3 only).
+Test 4 is $f = 0$ on $(0,1)^3$ with the printed $g(x, y, z) = \lvert x - 1/2 \rvert$ (Domain 2, Figure 3 only); its most natural reading is a wedge in the first coordinate, not the cone $\lvert x - (1/2, 1/2, 1/2) \rvert$ about the centre, but either is a reading.
 The survey's row T63 is a 2D cone, $u = \lvert x \rvert$ or $\lvert x - x_0 \rvert$ in the plane, while Test 4 is 3D, so the paper prints no table for T63.
 
 ### Table 1, BFO iteration (24), Test 1, Lagrange elements, $d = 5$
@@ -1456,7 +1458,8 @@ The examples: $z = x^2 + y^2$ on Fig. 1 (Example 1) and Fig. 2 (Example 3), and 
 The survey files both solutions under T34; we add the first as T34 and the second as T34b, neither in the shared specification yet.
 
 The first algorithm (Section 3, Appendix A `main`, p. 289): a run is "a complete sweep through all nodes one time"; at each interior node a new value is computed by `newz()` from the old values of its neighbours and stored apart (`z2`), and at the end of the run every value is replaced by its `z2` (step S3).
-The run does not lower the values onto their convex envelope; the next run's neighbours (`build_triangulation()`, `find_adj()`, step S1) are those of the envelope of the stored values.
+The run does not lower the values it stores onto their convex envelope, but the next one starts from it: its step S1 calls `build_triangulation()` and `find_adj()`, and `find_adj()` moves a value off the envelope onto it ("Also if $b_i$ does not lie on $S$, then $b_i(z)$ is changed so it does", p. 288), so the next run's values and neighbours are those of the envelope of the stored values.
+The neighbours come from a triangulation of that envelope (p. 287): "The graph of $S$ is triangulated so that all faces are recorded by giving three vertices"; `build_triangulation()` records the faces as triples and the edges at each node from them, and `find_adj()` takes a node's adjacencies from those edges; how a flat polygon is split into triangles is not printed.
 "In all examples the initial approximation was constructed using only the data on the boundary."
 Errors: $\lvert z_m - z_{m-1} \rvert_\infty$ and $\lvert z_m - \bar z \rvert_\infty$, with $z_m$ the approximation after $m$ runs and $\bar z$ "the true solution"; the max is over the nodes (the interior ones, since the boundary values are fixed).
 
@@ -1504,7 +1507,7 @@ On the quarter disk of Fig. 3 (p. 292, no table) Newton "began to diverge" after
 ## 17. Brenner, Gudi, Neilan, Sung, Math. Comp. (2011)
 
 S. C. Brenner, T. Gudi, M. Neilan, L.-Y. Sung, "$C^0$ penalty methods for the fully nonlinear Monge-Ampère equation", Math. Comp. 80(276) (2011) 1979-1995, doi 10.1090/S0025-5718-2011-02487-7.
-Read: local journal PDF (Zotero item U7QZ6BDY, whose record has no year or journal; the citation is the PDF's title page); the tables below were checked against rendered images of pp. 1992-1994.
+Read: local journal PDF (Zotero item U7QZ6BDY, whose record has no year or journal; the citation is the PDF's title page); the tables below, with their rate columns, were checked against rendered images of pp. 1992-1994.
 Our values next to these are in `c0ip.md`.
 
 Method: the $C^0$ interior penalty equations (2.7) with Lagrange elements of degree $k$ and the penalty $\sigma = 100$, solved "using the COMSOL Multiphysics software package" by Newton's method (4.1), started from the vanishing moment continuation (4.3)-(4.4) with $\varepsilon = 10^{-2}, 10^{-4}, 10^{-6}, 0$ from $u_0 = x_1^2 + x_2^2$ (Section 4.1).
@@ -1515,56 +1518,56 @@ Norms: $L^2$, the $H^1$ seminorm, and the piecewise $H^2$ seminorm $\lvert v \rv
 Problems:
 
 - Example 1 (T26): $u = 20 \exp(x_1^6/6 + x_2)$ on $(0,1)^2$; the survey prints $x_2^2$ for $x_2$, the paper's exponent is checked on the rendered p. 1992.
-  $f = 2000 x_1^4 \exp(x_1^6/3 + 2 x_2)$ vanishes on $x_1 = 0$.
+  The paper prints no $f$ for it; $f = \det D^2 u = 2000 x_1^4 \exp(x_1^6/3 + 2 x_2)$, derived from $u$, vanishes on $x_1 = 0$.
 - Example 2 (T26b): the same $u$ on the unit disk, with isoparametric elements on the curved cells.
 - Example 3 (T3): $u = (4 (x_1^2 + x_2^2))^{3/4} / 3 = (2 \sqrt 2 / 3) \lvert x \rvert^{3/2}$ on $(0,1)^2$, $f = 1 / \lvert x \rvert$, $k = 2$.
 
 ### Table 1, Example 1
 
-| $k$ | $h$ | $\lVert u - u_h \rVert_{L^2}$ | $\lvert u - u_h \rvert_{H^1}$ | $\lvert u - u_h \rvert_{H^2(\mathcal{T}_h)}$ |
-| --- | --- | --- | --- | --- |
-| $2$ | $1/8$ | $3.06 \times 10^{-3}$ | $7.69 \times 10^{-2}$ | $7.88 \times 10^{0}$ |
-| $2$ | $1/16$ | $1.62 \times 10^{-3}$ | $4.74 \times 10^{-2}$ | $6.33 \times 10^{0}$ |
-| $2$ | $1/32$ | $1.96 \times 10^{-4}$ | $1.13 \times 10^{-2}$ | $3.18 \times 10^{0}$ |
-| $2$ | $1/64$ | $2.79 \times 10^{-5}$ | $2.77 \times 10^{-3}$ | $1.59 \times 10^{0}$ |
-| $2$ | $1/128$ | $7.07 \times 10^{-6}$ | $6.88 \times 10^{-4}$ | $7.97 \times 10^{-1}$ |
-| $2$ | $1/256$ | $2.03 \times 10^{-6}$ | $1.72 \times 10^{-4}$ | $3.99 \times 10^{-1}$ |
-| $3$ | $1/8$ | $1.47 \times 10^{-4}$ | $1.87 \times 10^{-3}$ | $4.27 \times 10^{-1}$ |
-| $3$ | $1/16$ | $5.62 \times 10^{-5}$ | $9.45 \times 10^{-4}$ | $2.72 \times 10^{-1}$ |
-| $3$ | $1/32$ | $3.89 \times 10^{-6}$ | $9.51 \times 10^{-5}$ | $6.82 \times 10^{-2}$ |
-| $3$ | $1/64$ | $2.55 \times 10^{-7}$ | $1.00 \times 10^{-5}$ | $1.71 \times 10^{-2}$ |
-| $3$ | $1/128$ | $1.64 \times 10^{-8}$ | $1.13 \times 10^{-6}$ | $4.27 \times 10^{-3}$ |
-| $3$ | $1/256$ | $1.08 \times 10^{-9}$ | $1.35 \times 10^{-7}$ | $1.07 \times 10^{-3}$ |
-| $4$ | $1/8$ | $5.21 \times 10^{-6}$ | $7.99 \times 10^{-5}$ | $1.23 \times 10^{-2}$ |
-| $4$ | $1/16$ | $1.68 \times 10^{-6}$ | $3.09 \times 10^{-5}$ | $6.22 \times 10^{-3}$ |
-| $4$ | $1/32$ | $6.06 \times 10^{-8}$ | $1.79 \times 10^{-6}$ | $7.80 \times 10^{-4}$ |
-| $4$ | $1/64$ | $2.04 \times 10^{-9}$ | $1.06 \times 10^{-7}$ | $9.72 \times 10^{-5}$ |
-| $4$ | $1/128$ | $6.47 \times 10^{-11}$ | $6.52 \times 10^{-9}$ | $1.22 \times 10^{-5}$ |
+| $k$ | $h$ | $\lVert u - u_h \rVert_{L^2}$ | rate | $\lvert u - u_h \rvert_{H^1}$ | rate | $\lvert u - u_h \rvert_{H^2(\mathcal{T}_h)}$ | rate |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| $2$ | $1/8$ | $3.06 \times 10^{-3}$ |  | $7.69 \times 10^{-2}$ |  | $7.88 \times 10^{0}$ |  |
+| $2$ | $1/16$ | $1.62 \times 10^{-3}$ | $0.92$ | $4.74 \times 10^{-2}$ | $0.70$ | $6.33 \times 10^{0}$ | $0.31$ |
+| $2$ | $1/32$ | $1.96 \times 10^{-4}$ | $3.05$ | $1.13 \times 10^{-2}$ | $2.06$ | $3.18 \times 10^{0}$ | $0.99$ |
+| $2$ | $1/64$ | $2.79 \times 10^{-5}$ | $2.81$ | $2.77 \times 10^{-3}$ | $2.03$ | $1.59 \times 10^{0}$ | $1.00$ |
+| $2$ | $1/128$ | $7.07 \times 10^{-6}$ | $1.98$ | $6.88 \times 10^{-4}$ | $2.01$ | $7.97 \times 10^{-1}$ | $1.00$ |
+| $2$ | $1/256$ | $2.03 \times 10^{-6}$ | $1.80$ | $1.72 \times 10^{-4}$ | $2.00$ | $3.99 \times 10^{-1}$ | $1.00$ |
+| $3$ | $1/8$ | $1.47 \times 10^{-4}$ |  | $1.87 \times 10^{-3}$ |  | $4.27 \times 10^{-1}$ |  |
+| $3$ | $1/16$ | $5.62 \times 10^{-5}$ | $1.38$ | $9.45 \times 10^{-4}$ | $0.98$ | $2.72 \times 10^{-1}$ | $0.65$ |
+| $3$ | $1/32$ | $3.89 \times 10^{-6}$ | $3.85$ | $9.51 \times 10^{-5}$ | $3.31$ | $6.82 \times 10^{-2}$ | $2.00$ |
+| $3$ | $1/64$ | $2.55 \times 10^{-7}$ | $3.93$ | $1.00 \times 10^{-5}$ | $3.25$ | $1.71 \times 10^{-2}$ | $2.00$ |
+| $3$ | $1/128$ | $1.64 \times 10^{-8}$ | $3.96$ | $1.13 \times 10^{-6}$ | $3.14$ | $4.27 \times 10^{-3}$ | $2.00$ |
+| $3$ | $1/256$ | $1.08 \times 10^{-9}$ | $3.92$ | $1.35 \times 10^{-7}$ | $3.07$ | $1.07 \times 10^{-3}$ | $2.00$ |
+| $4$ | $1/8$ | $5.21 \times 10^{-6}$ |  | $7.99 \times 10^{-5}$ |  | $1.23 \times 10^{-2}$ |  |
+| $4$ | $1/16$ | $1.68 \times 10^{-6}$ | $1.63$ | $3.09 \times 10^{-5}$ | $1.37$ | $6.22 \times 10^{-3}$ | $0.99$ |
+| $4$ | $1/32$ | $6.06 \times 10^{-8}$ | $4.79$ | $1.79 \times 10^{-6}$ | $4.11$ | $7.80 \times 10^{-4}$ | $3.00$ |
+| $4$ | $1/64$ | $2.04 \times 10^{-9}$ | $4.89$ | $1.06 \times 10^{-7}$ | $4.07$ | $9.72 \times 10^{-5}$ | $3.01$ |
+| $4$ | $1/128$ | $6.47 \times 10^{-11}$ | $4.98$ | $6.52 \times 10^{-9}$ | $4.03$ | $1.22 \times 10^{-5}$ | $3.00$ |
 
 ### Table 2, Example 2 (unit disk)
 
-| $k$ | $h$ | $\lVert u - u_h \rVert_{L^2}$ | $\lvert u - u_h \rvert_{H^1}$ | $\lvert u - u_h \rvert_{H^2(\mathcal{T}_h)}$ |
-| --- | --- | --- | --- | --- |
-| $2$ | $1/8$ | $3.30 \times 10^{-3}$ | $1.35 \times 10^{-1}$ | $9.73 \times 10^{0}$ |
-| $2$ | $1/16$ | $1.03 \times 10^{-3}$ | $3.50 \times 10^{-2}$ | $4.90 \times 10^{0}$ |
-| $2$ | $1/32$ | $1.66 \times 10^{-4}$ | $1.01 \times 10^{-2}$ | $2.41 \times 10^{0}$ |
-| $2$ | $1/64$ | $3.06 \times 10^{-5}$ | $1.89 \times 10^{-3}$ | $1.12 \times 10^{0}$ |
-| $2$ | $1/128$ | $1.11 \times 10^{-5}$ | $4.66 \times 10^{-4}$ | $5.54 \times 10^{-1}$ |
-| $3$ | $1/8$ | $9.40 \times 10^{-4}$ | $4.91 \times 10^{-3}$ | $8.73 \times 10^{-1}$ |
-| $3$ | $1/16$ | $7.85 \times 10^{-5}$ | $5.82 \times 10^{-4}$ | $2.24 \times 10^{-1}$ |
-| $3$ | $1/32$ | $4.63 \times 10^{-6}$ | $5.66 \times 10^{-5}$ | $4.89 \times 10^{-2}$ |
-| $3$ | $1/64$ | $2.99 \times 10^{-7}$ | $6.51 \times 10^{-6}$ | $1.16 \times 10^{-2}$ |
-| $3$ | $1/128$ | $1.89 \times 10^{-8}$ | $7.91 \times 10^{-7}$ | $2.84 \times 10^{-3}$ |
+| $k$ | $h$ | $\lVert u - u_h \rVert_{L^2}$ | rate | $\lvert u - u_h \rvert_{H^1}$ | rate | $\lvert u - u_h \rvert_{H^2(\mathcal{T}_h)}$ | rate |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| $2$ | $1/8$ | $3.30 \times 10^{-3}$ |  | $1.35 \times 10^{-1}$ |  | $9.73 \times 10^{0}$ |  |
+| $2$ | $1/16$ | $1.03 \times 10^{-3}$ | $1.68$ | $3.50 \times 10^{-2}$ | $1.95$ | $4.90 \times 10^{0}$ | $0.99$ |
+| $2$ | $1/32$ | $1.66 \times 10^{-4}$ | $2.64$ | $1.01 \times 10^{-2}$ | $1.79$ | $2.41 \times 10^{0}$ | $1.02$ |
+| $2$ | $1/64$ | $3.06 \times 10^{-5}$ | $2.44$ | $1.89 \times 10^{-3}$ | $2.42$ | $1.12 \times 10^{0}$ | $1.10$ |
+| $2$ | $1/128$ | $1.11 \times 10^{-5}$ | $1.46$ | $4.66 \times 10^{-4}$ | $2.02$ | $5.54 \times 10^{-1}$ | $1.02$ |
+| $3$ | $1/8$ | $9.40 \times 10^{-4}$ |  | $4.91 \times 10^{-3}$ |  | $8.73 \times 10^{-1}$ |  |
+| $3$ | $1/16$ | $7.85 \times 10^{-5}$ | $3.58$ | $5.82 \times 10^{-4}$ | $3.08$ | $2.24 \times 10^{-1}$ | $1.96$ |
+| $3$ | $1/32$ | $4.63 \times 10^{-6}$ | $4.08$ | $5.66 \times 10^{-5}$ | $3.36$ | $4.89 \times 10^{-2}$ | $2.20$ |
+| $3$ | $1/64$ | $2.99 \times 10^{-7}$ | $3.95$ | $6.51 \times 10^{-6}$ | $3.12$ | $1.16 \times 10^{-2}$ | $2.07$ |
+| $3$ | $1/128$ | $1.89 \times 10^{-8}$ | $3.98$ | $7.91 \times 10^{-7}$ | $3.04$ | $2.84 \times 10^{-3}$ | $2.04$ |
 
 ### Table 3, Example 3
 
-| $k$ | $h$ | $\lVert u - u_h \rVert_{L^2}$ | $\lvert u - u_h \rvert_{H^1}$ | $\lvert u - u_h \rvert_{H^2(\mathcal{T}_h)}$ |
-| --- | --- | --- | --- | --- |
-| $2$ | $1/8$ | $2.96 \times 10^{-5}$ | $2.61 \times 10^{-3}$ | $2.52 \times 10^{-1}$ |
-| $2$ | $1/16$ | $6.33 \times 10^{-6}$ | $9.46 \times 10^{-4}$ | $1.79 \times 10^{-1}$ |
-| $2$ | $1/32$ | $1.48 \times 10^{-6}$ | $3.44 \times 10^{-4}$ | $1.27 \times 10^{-1}$ |
-| $2$ | $1/64$ | $3.73 \times 10^{-7}$ | $1.26 \times 10^{-4}$ | $9.03 \times 10^{-2}$ |
-| $2$ | $1/128$ | $9.74 \times 10^{-8}$ | $4.66 \times 10^{-5}$ | $6.41 \times 10^{-2}$ |
+| $k$ | $h$ | $\lVert u - u_h \rVert_{L^2}$ | rate | $\lvert u - u_h \rvert_{H^1}$ | rate | $\lvert u - u_h \rvert_{H^2(\mathcal{T}_h)}$ | rate |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| $2$ | $1/8$ | $2.96 \times 10^{-5}$ |  | $2.61 \times 10^{-3}$ |  | $2.52 \times 10^{-1}$ |  |
+| $2$ | $1/16$ | $6.33 \times 10^{-6}$ | $2.22$ | $9.46 \times 10^{-4}$ | $1.46$ | $1.79 \times 10^{-1}$ | $0.49$ |
+| $2$ | $1/32$ | $1.48 \times 10^{-6}$ | $2.09$ | $3.44 \times 10^{-4}$ | $1.46$ | $1.27 \times 10^{-1}$ | $0.49$ |
+| $2$ | $1/64$ | $3.73 \times 10^{-7}$ | $1.99$ | $1.26 \times 10^{-4}$ | $1.45$ | $9.03 \times 10^{-2}$ | $0.50$ |
+| $2$ | $1/128$ | $9.74 \times 10^{-8}$ | $1.94$ | $4.66 \times 10^{-5}$ | $1.43$ | $6.41 \times 10^{-2}$ | $0.50$ |
 
 ## 18. Brenner, Neilan, ESAIM: M2AN (2012)
 
@@ -1682,6 +1685,55 @@ The survey files the first two as T59 and T60; we add them under those ids, neit
 | $2^{-5}$ | $6.48 \times 10^{-2}$ | $1.28 \times 10^{-1}$ | $3.05 \times 10^{-1}$ | $1.60 \times 10^{-1}$ |
 | $2^{-6}$ | $6.41 \times 10^{-2}$ | $1.09 \times 10^{-1}$ | $2.90 \times 10^{-1}$ | $1.33 \times 10^{-1}$ |
 | $2^{-7}$ | $3.18 \times 10^{-2}$ | $8.80 \times 10^{-2}$ | $2.74 \times 10^{-1}$ | $9.53 \times 10^{-2}$ |
+
+## 20. Caboussat, Peruso (2025) and Caboussat, Leclercq, Peruso (2026): the Gaussian transports
+
+A. Caboussat, A. Peruso, "Convex physics informed neural networks for the Monge-Ampère optimal transport problem", arXiv 2501.10162v2 [math.NA], 16 Aug 2025; journal Eng. Comput. 43(8), not compared.
+A. Caboussat, M. Leclercq, A. Peruso, "An adaptive Deep Ritz framework for second-order fully nonlinear partial differential equations", arXiv 2604.27731v2 [math.NA], 29 Sep 2026.
+Read: the local PDFs of 2501.10162v2 (Zotero attachment YG62XJ8G) and of 2604.27731v2 (Zotero item MTP6LCPI, attachment DBZ4WALR); the definitions below were checked against rendered images of pp. 14 and 15 of the first and pp. 19 and 20 of the second.
+The text layer of 2501.10162v3 (29 Sep 2026, attachment PXJJFNXI) prints the same definitions in the same sections.
+Neither paper prints a table for these problems: each shows histograms of points sampled from the source and pushed forward by the computed map (Figures 11, 13 and 14 of the first, Figure 21 of the second), so a reproduction is at most figure only (ADR 0002).
+The catalogue's T14, T15a and T15b follow these definitions.
+
+As printed, with $\Omega = [0, 1]^2$ in the 2026 paper:
+
+- 2025, Section 4.4, eq. (4.1): $f(x) = c_0 \exp\lbrace -\frac{1}{2\sigma^2} (x - x_0)^2 \rbrace \chi_{[0,1]^2}(x)$, "where $c_0$ is a normalization constant, $\sigma^2 = 0.25$ and $x_0 = (0.25, 0.75)$", onto $g(x) = \chi_{[0,1]^2}(x)$; the text compares with "the exact map $\nabla u$" and gives no formula for it.
+- 2025, Section 4.5: the same $f$, "and $g(x)$ defined similarly, with $\sigma^2 = 0.25$ and $x_0 = (0.75, 0.25)$"; "there is no analytical solution".
+- 2025, Section 4.6, eq. (4.2): $f(x) = c_0 \left( \exp\lbrace -\frac{1}{2\sigma_{xx}^2} (x_1 - 0.5)^2 - \frac{1}{2\sigma_{yy}^2} (x_2 - 0.2)^2 \rbrace + \exp\lbrace -\frac{1}{2\sigma_{xx}^2} (x_1 - 0.5)^2 - \frac{1}{2\sigma_{yy}^2} (x_2 - 0.8)^2 \rbrace \right) \chi_{[0,1]^2}(x)$, "where $c_0$ is a normalization constant, $\sigma_{xx}^2 = 0.25$ and $\sigma_{yy}^2 = 0.015625$", onto $g(x) = \chi_{[0,1]^2}(x)$; "the exact solution $u$ is unknown".
+- 2025, Section 4.7, eq. (4.3): Section 4.4 on $[0, 1]^3$ with $\sigma^2 = 0.125$ and $x_0 = (0.75, 0.75, 0.75)$, the survey's T15c, not in the catalogue.
+- 2026, eq. (7.1): $f_1(x) = c_1 \exp\left(-\frac{\lvert x - x_0 \rvert^2}{2\sigma^2}\right) \chi_\Omega(x)$, $x_0 = (0.25, 0.75)$, $\sigma^2 = 0.25$, onto $g_{\mathrm{unif}}(x) = \chi_\Omega(x)$, "where $c_1$ is chosen so that $f_1$ has unit mass".
+- 2026, eq. (7.2): $f_2(x) = c_2 \left[ \exp\left(-\frac{(x_1 - 0.5)^2}{2\sigma_{xx}^2} - \frac{(x_2 - 0.2)^2}{2\sigma_{yy}^2}\right) + \exp\left(-\frac{(x_1 - 0.5)^2}{2\sigma_{xx}^2} - \frac{(x_2 - 0.8)^2}{2\sigma_{yy}^2}\right) \right] \chi_\Omega(x)$, "with $\sigma_{xx}^2 = 0.25$, $\sigma_{yy}^2 = 0.015625$", onto $g_{\mathrm{unif}}$; $c_2$ is not described further.
+- 2026, eq. (7.3): the same $f_2$ onto $g_G(x) = c_g \exp\left(-\frac{(x_1 - 0.5)^2 + (x_2 - 0.5)^2}{2\sigma_g^2}\right) \chi_\Omega(x)$, $\sigma_g = 0.2$, "where $c_g$ is the corresponding normalization constant".
+
+What the definitions settle:
+
+- Centres: $(0.25, 0.75)$ for the Gaussian source of both papers, $(0.75, 0.25)$ for the Gaussian target of the 2025 paper, $(0.5, 0.2)$ and $(0.5, 0.8)$ for the two modes, $(0.5, 0.5)$ for the Gaussian target of eq. (7.3).
+- Widths: printed squared, $\sigma^2 = 0.25$ ($\sigma = 0.5$), $\sigma_{xx}^2 = 0.25$ and $\sigma_{yy}^2 = 0.015625 = 1/64$ ($\sigma_{xx} = 0.5$, $\sigma_{yy} = 0.125$), except $\sigma_g = 0.2$ of eq. (7.3), printed unsquared.
+  Issue #110 read them as $\sigma = 0.25$, $\sigma_{xx} = 0.25$ and $\sigma_{yy} = 0.015625$; the page images show the squares, and the survey has $\sigma^2 = 0.25$ for T14.
+- Truncation: every density, source and target, carries the indicator of the square, the Gaussian target of Section 4.5 included.
+- Normalisation: the constants $c_0$, $c_1$, $c_2$ and $c_g$ are named and not printed; the 2026 paper gives unit mass for $c_1$, and with $g = \chi_\Omega$ of mass $1$ each of them makes its density a unit mass.
+  In eqs. (4.2) and (7.2) the constant multiplies the sum of both exponentials (the brackets on the page).
+- The two papers define the same problems: eq. (7.1) is eq. (4.1), with $\lvert x - x_0 \rvert^2$ for $(x - x_0)^2$, and eq. (7.2) is eq. (4.2).
+
+Survey ids: T14 is Section 4.4 and eq. (7.1); T15a is Section 4.5, a Gaussian onto a Gaussian, which the 2026 paper does not have; T15b is Section 4.6 and eq. (7.2) onto the uniform density; T15c is Section 4.7.
+The survey's row of the 2026 paper lists "T12 (7.1), T14 (7.2), T15b, T15a" by section, so it files the third case of Section 7.2, eq. (7.2) onto eq. (7.3), as T15a.
+That case is not T15a: its source is bimodal, and its target is centred at $(0.5, 0.5)$ with $\sigma_g = 0.2$, where T15a takes a single Gaussian at $(0.25, 0.75)$ onto one at $(0.75, 0.25)$, both with $\sigma = 0.5$.
+It has no survey id and is not in the catalogue: new ids wait for the shared specification (#156).
+`papers.md` gives this mapping.
+
+In the catalogue (`maesolvers.catalogue`):
+
+- $f$ is the printed density without the indicator, the domain being the square.
+- T15a's target density is the Gaussian continued past the square, positive everywhere, as `Transport.density` must be because the iterates of $\nabla u$ leave the target; it keeps its constant, so it has unit mass on the square, and the problem changes only where $\nabla u$ leaves the target (`docs/methods/icnn.md`, Known limits).
+- With $m(a, v) = \int_0^1 e^{-(t - a)^2 / (2v)} \, dt = \sqrt{\pi v / 2} \, (\operatorname{erf}((1 - a)/\sqrt{2v}) + \operatorname{erf}(a/\sqrt{2v}))$, the constants are $c_1 = 1 / (m(0.25, 0.25) \, m(0.75, 0.25)) = 8 / (\pi (\operatorname{erf}(3/(2\sqrt 2)) + \operatorname{erf}(1/(2\sqrt 2)))^2) = 1.63154599017$, for T14's source and T15a's source and target alike by the symmetry $t \to 1 - t$, and $c_2 = 1 / (m(0.5, 0.25) \, (m(0.2, 1/64) + m(0.8, 1/64))) = 8 / (\pi \operatorname{erf}(1/\sqrt 2) (\operatorname{erf}(3.2 \sqrt 2) + \operatorname{erf}(0.8 \sqrt 2))) = 1.97316254030$.
+  `mpmath.quad` over the square agrees with both to the $30$ digits it computes (`/jczhang02/maesolvers-data/logs/w4-catalogue-gaussians-reference.log` on a100server, with its script); the tests check the constants by point values, by Gauss-Legendre quadrature and with `check_mass_balance`.
+- No exact solution, as the ruling on #110 decided; but one exists.
+  Every density here, sources and targets, eq. (7.3) included, is a product $p_1(x_1) p_2(x_2)$ of one-dimensional densities on $[0, 1]$ (the two modes of eq. (7.2) share their $x_1$ factor), and so is the uniform density.
+  Between product densities the optimal map of the quadratic cost is separable, $\nabla u(x) = (G_1^{-1}(F_1(x_1)), G_2^{-1}(F_2(x_2)))$ with $F_i$ and $G_i$ the distribution functions of the factors, the gradient of the convex $u = \varphi_1(x_1) + \varphi_2(x_2)$ with $\varphi_i' = G_i^{-1} \circ F_i$, so optimal by Brenier's theorem.
+  For T14 and T15b, onto the uniform density, $u$ is in closed form through erf; T15a's map is in closed form through the inverse error function, its potential a one-dimensional quadrature.
+  The reference script checks $\det D^2 u = f$ (T14, T15b) and $\det D(\nabla u) = f / g(\nabla u)$ (T15a) at four points, and that $\nabla u$ maps each side of the square onto itself.
+  The 2025 paper plots an "exact map" for Section 4.4 without its formula (Figure 12); each of its components varies along one axis only, as a separable map's does.
+  Issue #160 asks JC whether to add these solutions.
 
 ## What a reproduction must match
 

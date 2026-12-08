@@ -149,6 +149,11 @@ Its `max_iter` is higher than `Newton`'s because T2 with the 9-point stencil nee
   So `nonconvex_fraction` is $0.04$ to $0.10$ on T20 at every $n$, stencil and boundary treatment, and does not decrease with $n$ (`benchmarks/monotone17.md`, Finding 6); on T2 it is $8 \times 10^{-5}$ to $1.6 \times 10^{-3}$, at nodes next to the corner.
 - The cone T21, $f$ a Dirac mass, is not reproduced: with the papers' $f = 4/h^2$ at the tip, the scheme's minimum over pairs at the tip of the exact cone is $2/h^2$ or less, so the discrete cone is steeper than the exact one and the error does not decrease with $n$ (`benchmarks/monotone17.md`, Finding 4).
 - The solves use a sparse LU at every step: at $n = 361$ a step takes about $1.2$, $4$ and $15$ seconds with $9$, $17$ and $33$ points on one core of a100server.
+- `Monotone17` declares neither of the equation forms `rhs_u` and `rhs_gradient` (ADR 0009), so `FDMonotone` refuses a problem whose `f` is an `RHS` $F(x, u, \nabla u)$, naming the form, before it solves anything (#101).
+  A right-hand side in $u$ and $\nabla u$ keeps the scheme monotone, and with it the convergence to the viscosity solution that the scheme exists for, only if $F_u \ge 0$ and $\nabla u$ comes from a monotone difference, upwind or Lax-Friedrichs.
+  The centred difference is not one: it gives a neighbour along a direction of a pair the weight $\pm F_p \cdot \nu / (2 \lvert \nu \rvert^2 h)$, of either sign, which the pair's own weight $b^+ / (\lvert \nu \rvert^2 h^2)$ outweighs where the other second difference $b$ is at least $\lvert F_p \rvert \lvert \nu \rvert h / 2$, but not where $b$ is near zero, as where $f$ vanishes (the bound of `docs/methods/bfo2014.md` for a target density).
+  The upwind difference is first order; the scheme gets the forms in an issue of its own when a paper or a user needs them.
+  For $F(x, \nabla u)$, `FDMeshfree` is a monotone scheme with the upwind gradient of Froese 2017 (`docs/methods/froese_meshfree.md`); `FDNewton` takes both forms, but is not monotone (`docs/methods/standard9.md`).
 
 ## Reproduction
 

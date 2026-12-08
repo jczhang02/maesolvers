@@ -86,6 +86,7 @@ The parts compose with the others: `LegendreKAN` and `PINNLoss` work in any dime
 - `DirichletKAN` is 2D, on a box, with Dirichlet data: `solve` raises `UnsupportedProblemError` elsewhere, as Table 4.1 gives the settings of a 2D example on the unit square.
   The parts are not limited: compose `NeuralSolver` with `LegendreKAN`, `PINNLoss` and a sampler of the domain for 3D, 4D, a disk or a polygon.
 - The adaptive sampling of Section 3.3 is not implemented: it needs the exact solution during the training, which a solver of a problem without one does not have; a sampler that refines by the residual would be a separate variant (ADR 0008).
+  A diagnostic in `benchmarks/run_kan.py` adds points by the paper's criterion, $\lvert u_\theta - u \rvert$, with settings of ours, since the paper gives none: on T1 and T3b it reshuffles the seeds, but the median max errors stay $5.5$ and $345$ times the paper's ($5.7$ and $289$ times without), so it does not explain the mismatch (`benchmarks/kan.md`, Finding 6).
 - The boundary condition is a penalty, so $u_\theta$ meets it only approximately.
 - Nothing keeps the network convex, and in 2D and 4D a concave or partly concave function also solves the equation at points, so the loss does not tell it from the convex solution: on T3b, T3c and T10, $9$, $7$ and $5$ seeds of $10$ end non-convex on a fifth or more of the grid, with the largest errors (`benchmarks/kan.md`, Finding 3).
   The median errors there are $13$ to $943$ times the paper's, and the nearly convex seeds still miss its max error by $3.3$ to $24$ times.

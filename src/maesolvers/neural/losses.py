@@ -627,14 +627,25 @@ class CordesLoss(Loss):
     the schedule is the same under any optimizer: the warm-up takes steps
     ``0`` to ``warmup_steps - 1``, and linearisation ``k = 1, 2, ...``
     takes the ``newton_steps`` steps from ``warmup_steps + (k - 1)
-    newton_steps``. The coefficients live in :attr:`Batch.frozen`; called
-    on a batch without them, as when the solver reports the trained
-    network's loss terms, the loss linearises at the network itself, where
-    ``A : D^2 u - f_k = det D^2 u - f``: it is then the weighted residual
-    of the Monge-Ampere equation, not the loss of the last step. The terms
-    are logged as ``loss`` and ``equation``, the plain mean squared
-    residual ``(1/M) sum_j (det D^2 u(x_j) - f(x_j))^2`` of the network,
-    which the training does not minimise directly.
+    newton_steps``. The coefficients live in :attr:`Batch.frozen`, under
+    ``coefficients`` (``A_k``), ``source`` (``f_k``, not to be confused
+    with :attr:`Batch.rhs`, the problem's right-hand side) and ``weight``
+    (the multiplier ``w``); called on a batch without them, as when the
+    solver reports the trained network's loss terms, the loss linearises at
+    the network itself, where ``A : D^2 u - f_k = det D^2 u - f``: it is
+    then the weighted residual of the Monge-Ampere equation, not the loss
+    of the last step. The terms are logged as ``loss`` and ``equation``,
+    the plain mean squared residual ``(1/M) sum_j (det D^2 u(x_j) -
+    f(x_j))^2`` of the network, which the training does not minimise
+    directly.
+
+    A training that replaces its batch through the training loop's
+    ``refresh``, as :class:`~maesolvers.neural.splitting.SplittingSolver`
+    does, gets a fresh batch with ``frozen`` None, which :meth:`prepare`
+    returns unchanged until the next linearisation; until then every
+    evaluation linearises at the current network, in the warm-up too. The
+    frozen tensors are not carried over: they belong to the old collocation
+    points and cannot be moved to the new ones. ``CPINN`` does not refresh.
 
     The loss reads no boundary data: the network must meet the boundary
     condition itself, as
@@ -740,20 +751,20 @@ class CordesLoss(Loss):
         frozen = batch.frozen
         if frozen is None:
             frozen = self._linearised(hess.detach(), batch.f)
-        linear = (frozen["coefficients"] * hess).sum(dim=(-2, -1)) - frozen["rhs"]
+        linear = (frozen["coefficients"] * hess).sum(dim=(-2, -1)) - frozen["source"]
         return {
             "loss": (frozen["weight"] * linear).pow(2).mean(),
             "equation": functional.monge_ampere_residual(hess, batch.f).pow(2).mean(),
         }
 
     def _frozen(
-        self, coefficients: "torch.Tensor", rhs: "torch.Tensor"
+        self, coefficients: "torch.Tensor", source: "torch.Tensor"
     ) -> "dict[str, torch.Tensor]":
         """Name the coefficients, the right-hand side and their Cordes multiplier."""
         from maesolvers.neural import functional
 
         weight = functional.cordes_weight(coefficients, self.delta)
-        return {"coefficients": coefficients, "rhs": rhs, "weight": weight}
+        return {"coefficients": coefficients, "source": source, "weight": weight}
 
     def _poisson(self, batch: Batch) -> "dict[str, torch.Tensor]":
         """Return the warm-up's coefficients: ``A = I``, right-hand side ``d f^(1/d)``."""
@@ -761,8 +772,8 @@ class CordesLoss(Loss):
 
         points, dim = batch.interior.shape
         eye = torch.eye(dim, dtype=batch.f.dtype, device=batch.f.device)
-        rhs = dim * batch.f.clamp(min=0.0).pow(1.0 / dim)
-        return self._frozen(eye.expand(points, dim, dim).clone(), rhs)
+        source = dim * batch.f.clamp(min=0.0).pow(1.0 / dim)
+        return self._frozen(eye.expand(points, dim, dim).clone(), source)
 
     def _linearised(
         self, hess: "torch.Tensor", f: "torch.Tensor"
@@ -773,8 +784,8 @@ class CordesLoss(Loss):
         from maesolvers.neural import functional
 
         coefficients = functional.cofactor(hess)
-        rhs = f - torch.linalg.det(hess) + (coefficients * hess).sum(dim=(-2, -1))
-        return self._frozen(coefficients, rhs)
+        source = f - torch.linalg.det(hess) + (coefficients * hess).sum(dim=(-2, -1))
+        return self._frozen(coefficients, source)
 
 
 def _boundary_terms(

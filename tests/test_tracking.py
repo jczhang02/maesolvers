@@ -26,6 +26,7 @@ def _git(cwd, *args):
 
 
 def test_git_tags_come_from_the_working_directory(tmp_path, monkeypatch):
+    monkeypatch.delenv(tracking.BRANCH_VARIABLE, raising=False)
     _git(tmp_path, "init", "-q", "-b", "trunk")
     (tmp_path / "a.txt").write_text("1")
     _git(tmp_path, "add", "a.txt")
@@ -46,7 +47,28 @@ def test_git_tags_come_from_the_working_directory(tmp_path, monkeypatch):
 def test_git_tags_outside_a_checkout_are_unknown(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+    monkeypatch.setenv(tracking.BRANCH_VARIABLE, "feat/x")
     assert set(tracking.git_tags().values()) == {"unknown"}
+
+
+def test_a_detached_head_takes_its_branch_from_the_environment(tmp_path, monkeypatch):
+    """``just push`` checks the server worktree out detached (issue #137).
+
+    ``just remote`` and ``remote-bg`` name the branch in ``MAESOLVERS_GIT_BRANCH``;
+    a checked-out branch wins over it, and without it a detached HEAD has none.
+    """
+    _git(tmp_path, "init", "-q", "-b", "trunk")
+    (tmp_path / "a.txt").write_text("1")
+    _git(tmp_path, "add", "a.txt")
+    _git(tmp_path, "commit", "-q", "-m", "init")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv(tracking.BRANCH_VARIABLE, "feat/x")
+    assert tracking.BRANCH_VARIABLE == "MAESOLVERS_GIT_BRANCH"
+    assert tracking.git_tags()["git.branch"] == "trunk"
+    _git(tmp_path, "checkout", "-q", "--detach")
+    assert tracking.git_tags()["git.branch"] == "feat/x"
+    monkeypatch.delenv(tracking.BRANCH_VARIABLE)
+    assert tracking.git_tags()["git.branch"] == ""
 
 
 def test_flatten_dots_nested_parts():

@@ -739,9 +739,12 @@ def test_the_start_takes_f_over_g_at_the_start_map():
     assert np.allclose(grid.neumann_operator @ u, grid.neumann_data)
 
 
-def test_the_scheme_refuses_a_density_that_is_not_positive_at_the_start():
-    problem = transport_problem_with(DENSITY, lambda y: np.zeros(np.shape(y)[:-1]))
-    with pytest.raises(ValueError, match="positive and finite"):
+@pytest.mark.parametrize("value", [0.0, np.nan, np.inf], ids=["zero", "nan", "inf"])
+def test_the_scheme_refuses_a_density_that_is_not_positive_at_the_start(value):
+    problem = transport_problem_with(
+        DENSITY, lambda y: np.full(np.shape(y)[:-1], value)
+    )
+    with pytest.raises(ValueError, match="target density positive and finite"):
         SecondBoundary(n=4).discretize(problem)
 
 
@@ -772,6 +775,16 @@ def test_the_preset_converges_at_first_order_with_a_density(problem):
     for errors in (gradients, values):
         assert 1.6 < errors[0] / errors[1] < 2.6
         assert 1.6 < errors[1] / errors[2] < 2.6
+
+
+def test_the_17_point_stencil_solves_with_a_density():
+    # Pairs whose arms leave the square must stay out of the minimum: without
+    # the mask (available), neither the start nor Newton takes a step (#149).
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        result = FDTransport(n=16, stencil=17).solve(DENSITY)
+    assert result.info["converged"] and result.info["start_converged"]
+    assert result.info["iterations"] > 0 and result.info["start_iterations"] > 0
 
 
 def test_central_differences_of_g_reach_the_root_of_the_exact_gradient():
