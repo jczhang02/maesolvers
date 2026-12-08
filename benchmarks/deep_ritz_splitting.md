@@ -169,6 +169,18 @@ For reference, the exact solution of the start problem (2.6), $\Delta u_0 = 2 \s
 Our starts at $C = 1000$ are all below that, so a start better than the exact solution of (2.6), as the paper's is at $\alpha = 4$ ($12.4$%), needs no other start problem: trained on (2.6) for $226$ epochs, a convex network held to the boundary by a penalty can be closer to the solution of the Monge-Ampere equation than the exact solution of (2.6) is.
 Whether the paper's $6$ to $10$ of $10$ at $\alpha = 4$ follow from a larger $C$ over the whole schedule is not measured here (issue #111); the preset keeps $C = 100$, so the level above stays a mismatch.
 
+### The rules of the diagnostics, fixed before the runs
+
+The start (issue #118): one setting of the preset changes at a time, on the schedule `start` (the start and the first iteration), T1 and T1b, `cells=0`, seeds $0$ to $9$: the learning rate of Adam ($10^{-4}$ and $10^{-2}$ against $10^{-3}$), the Adam epochs of the start ($0$ and $312$ against $156$, its $70$ L-BFGS epochs and the first iteration unchanged), `init_std` ($0.1$ and $0.3$ against $1$), the scale of the solution (T1b divided by $c = 10$ and $c = 100$, the second taking $\lVert D^2 u \rVert_{L^2}$ from $226.2$ to $2.262$, near T1's $3.156$, and T1 multiplied by $10$ and $100$, its mirror, $c = 0.1$ and $c = 0.01$), and the points of the measure (a $100 \times 100$ Gauss-Legendre rule and the $3000$ collocation points of the start, on the networks of the preset's own runs, which reproduce the receipt's starts).
+A setting is **supported** as the cause of the gap at $\alpha = 4$ if the median start on T1b falls to at most $24.8$%, twice Figure 8(c)'s $12.4$%, while T1's stays within a factor $2$ of Figure 4(c)'s $25$%; **ruled out** if the median start on T1b stays above $31.2$% (three quarters of the preset's $41.6$%) or T1's leaves that band; **partial** otherwise.
+The means are reported beside the medians, as the figures plot the mean.
+
+The boundary weight over the whole schedule (issue #111): $C = 1000$ and $C = 10000$, T1 and T1b, `cells=0` and `cells=30`, seeds $0$ to $9$, the paper's schedule.
+Each setting is judged as Table 2 is, by whether the paper's success rate lies inside our $90$% Clopper-Pearson interval; T1 gets worse if its success count falls below the receipt's $9$ of $10$ or its median final error rises by more than a factor $1.5$.
+
+The PINN baseline (issue #117): `DirichletICNN()` at its defaults on T1 and T1b, seeds $0$ to $9$, its relative Hessian error measured every $25$ BFGS steps on the shared grid, as the splitting's; a run succeeds at the first measure below $5$%, its time is the training's to that step without the measures' own, and the cap is the end of the training, $10000$ steps or the preset's tolerance.
+Its level is that of Table 2: statistical if the paper's success rate lies inside our $90$% Clopper-Pearson interval, a mismatch otherwise; its wall time is recorded, not judged.
+
 ## Finding 4: the paper's PINN baseline is the input convex network, not the penalty MLP
 
 Section 6.1 compares with "the PINN method of [18], using $3000$ collocation points and $\lambda = 100$", [18] being Nystrom-Vestberg 2023.
