@@ -33,7 +33,7 @@ uv add git+https://github.com/jczhang02/maesolvers        # in a uv project
 pip install git+https://github.com/jczhang02/maesolvers   # or with pip
 ```
 
-A method of your own goes from a class to a column of the comparison table in five steps in the guide's [quick start](docs/guide.md#quick-start-your-method-in-five-minutes).
+A method of your own goes from a class to a column in a table like the [comparison table](#comparison) in five steps in the guide's [quick start](docs/guide.md#quick-start-your-method-in-five-minutes).
 
 Solve a catalogue problem and evaluate the result with the shared protocol.
 

@@ -8,7 +8,7 @@ language, or in none, fails the test. Without jsonargparse (the ``cli``
 extra) the ``sh`` blocks are skipped and a Python block stops at the line
 that needs it, and so does a block without torch or lightning (the
 ``neural`` extra) or without scikit-fem (the ``fem`` extra). The quick start
-promises that its blocks need numpy and scipy alone, except those under a
+promises that its Python blocks need numpy and scipy alone, except those under a
 heading marked as needing the ``cli`` extra, so a block of it that stops
 anywhere else fails the test, whichever extras are missing.
 """

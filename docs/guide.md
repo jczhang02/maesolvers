@@ -12,7 +12,7 @@ Three things make up the interface:
 
 ## Quick start: your method in five minutes
 
-Five steps take a method of your own from a class to a column of README's comparison table; the sections after this one explain each of them.
+Five steps take a method of your own from a class to a column in a table like README's comparison table; the sections after this one explain each of them.
 Every block runs with numpy and scipy alone, except those marked as needing the `cli` extra.
 
 ### Write the method
