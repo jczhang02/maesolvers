@@ -93,12 +93,12 @@ poisson_t7 = [FDPoisson(n=n).solve(T7) for n in t7_sizes]
 for run in poisson_t7:
     print(equation_residual(run))  # residual at most 3.2e-08, nonconvex_fraction 0
 print(grid_refinement(poisson_t7))
-# refinement_max 0.0099 between n = 32 and 64, refinement_order_max 0.95
+# refinement_max 0.0099 between n = 32 and 64, refinement_order_max 0.99
 assert all(equation_residual(run)["nonconvex_fraction"] == 0.0 for run in poisson_t7)
 assert grid_refinement(poisson_t7)["refinement_order_max"] > 0.8
 ```
 
-Newton's method on the same scheme has an even smaller residual, as it stops on the residual where the Poisson iteration stops on the step, but from $n = 32$ on it reaches a non-convex root, and its solutions move apart as the grid is refined:
+Newton's method on the same scheme has an even smaller residual, as it stops on the residual where the Poisson iteration stops on the step, but from $n = 32$ on it reaches a non-convex root, and on these grids its solutions move apart:
 
 ```python
 newton_t7 = [FDNewton(n=n).solve(T7) for n in t7_sizes]
@@ -111,6 +111,7 @@ assert grid_refinement(newton_t7)["refinement_order_max"] < 0.0
 ```
 
 So read the residual only next to convexity, which is why `equation_residual` returns them together: the equation does not see the sign of the Hessian.
+The refinement check catches such roots on some grids only: over $n = 64$, $128$ and $256$ `FDNewton`'s order on T7 is $1.01$, as `FDPoisson`'s, so convexity is the surer test for them.
 Neither check proves a solution right.
 A scheme whose solutions converge to a limit off the solution passes the refinement check: `FDMonotone` on T1 shows the order $1.98$ over $n = 64$, $128$ and $256$ while its error stays near $4.4 \times 10^{-4}$, the angular error of its stencil; its residual, which does not fall, shows it.
 A method that reaches the same wrong solution at every grid, such as T8's concave solution $(1 - \lvert x \rvert^2) / 2$, passes both, and only convexity catches it.

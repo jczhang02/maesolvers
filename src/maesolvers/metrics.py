@@ -536,13 +536,15 @@ def grid_refinement(results: Sequence[Result], ratio: float = 2.0) -> dict[str, 
     ``1 - ratio**-p`` times the error at ``n`` (three quarters at ``p = 2``
     and ``ratio = 2``), and the observed order is ``p``. A difference that
     does not fall, or an order far from the method's, says the solutions do
-    not converge, as for ``FDNewton``'s non-convex roots on T2. Small
-    differences do not make a solution right: they say the solutions
-    settle, not on what. ``FDMonotone``, whose stencil's angular error does
-    not fall with ``h``, shows second order on T1 while its error stays
-    near ``4.4e-4``, and a method that reaches the same wrong solution at
-    every ``n``, such as T8's concave one, has no difference at all; read
-    the check with :func:`equation_residual` and its convexity.
+    not converge, as for ``FDNewton``'s non-convex roots on T7 at ``n`` = 16,
+    32 and 64; on other grids such roots can show a plausible order, so
+    convexity is the surer test for them. Small differences do not make a
+    solution right: they say the solutions settle, not on what.
+    ``FDMonotone``, whose stencil's angular error does not fall with ``h``,
+    shows second order on T1 while its error stays near ``4.4e-4``, and a
+    method that reaches the same wrong solution at every ``n``, such as
+    T8's concave one, has no difference at all; read the check with
+    :func:`equation_residual` and its convexity.
 
     Parameters
     ----------

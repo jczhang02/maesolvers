@@ -5,7 +5,7 @@ Status: proposed (#102), for JC to accept before the pull request that adds it m
 `evaluate` (ADR 0007) takes its errors from the problem's exact solution, so for a problem without one it reports convexity, cost and the problem's observables, and no error.
 That leaves without a measure the users ADR 0009 is for, who solve problems of their own, and it is what ADR 0009 left open.
 So `maesolvers.metrics` gains two functions beside `evaluate`, which stays as ADR 0007 freezes it: an equation residual, which reports convexity with it, and a grid-refinement check.
-Neither proves a solution right; each catches a failure the other misses, and the catalogue problems with an exact solution show which (the table below).
+Neither proves a solution right; with convexity they catch the failures the catalogue problems with an exact solution show, each some that the others miss (the table below).
 
 ## The equation residual
 
@@ -43,15 +43,20 @@ On T1 `FDNewton`'s difference of $n = 32$ and $64$ is $0.750$ times the error at
 The shared grid is the one place all methods share, so the interpolant's error enters: on T8 the 9-point scheme is exact at the nodes (to $1.1 \times 10^{-13}$), and the check follows the Clough-Tocher interpolant's error, whose shape changes with $n$, so that $d_1$ is $1.09$ times the error at $n = 32$, with orders $1.97$, $1.93$ and $2.06$ against the error's $1.92$, $1.93$ and $2.14$.
 
 The check sees whether the solutions settle, not whether they settle on the solution.
-On T2 `FDNewton`'s roots give the orders $0.01$, $0.90$ and $0.35$ over the triples from $n = 16$ to $256$, which no convergent method shows.
+It catches `FDNewton`'s non-convex roots on some grids only.
+On T2 their orders over the triples from $n = 16$ to $256$ are $0.01$, $0.90$ and $0.35$, against $0.52$, $0.56$ and $0.98$ for the convex, convergent `FDPoisson`, so at $32$, $64$, $128$ the wrong roots show the higher order; the shared grid does not help there, since up to $n = 64$ its error is the interpolant's at the corner, the same for both solvers ($0.063$, $0.044$, $0.026$).
+On T7 the orders of `FDNewton`'s roots are $-1.16$, $0.68$ and $1.01$, the last as `FDPoisson`'s first order ($0.99$ over $16$, $32$, $64$).
 But `FDMonotone`, whose 17-point stencil has an angular error that does not fall with $h$ (`docs/methods/monotone17.md`), converges at second order to a limit off the solution: on T1 its difference of $n = 128$ and $256$ is $1.4 \times 10^{-5}$, with the order $1.98$, while its error stays at $4.4 \times 10^{-4}$; on T20 the difference is $8.4 \times 10^{-6}$, with the order $2.15$, against an error of $6.6 \times 10^{-4}$.
 A method that reaches the same wrong solution at every grid, such as T8's concave solution, passes it too.
 
 | Failure | Residual | Convexity | Refinement |
 |---|---|---|---|
-| A non-convex root (`FDNewton` on T2) | passes | catches | catches: no order |
-| A limit off the solution (`FDMonotone` on T1 and T20) | catches: does not fall | passes | passes |
+| A non-convex root (`FDNewton` on T2 and T7) | passes | catches | on some grids only |
+| A limit off the solution (`FDMonotone` on T1) | catches: does not fall | passes | passes |
+| The same on T20, where $f = 0$ on a disk | catches: does not fall | flags every solver there | passes |
 | The concave branch (T8) | passes | catches | passes |
+
+`nonconvex_fraction` counts every negative eigenvalue, so where $f$ vanishes it flags every solver, and it is read with `eigmin`: on T20 `FDPoisson`, which converges, is non-convex at $2$% to $6$% of the nodes with `eigmin` at least $-6.4 \times 10^{-8}$, rounding in the flat disk, `FDNewton` at $10$% to $12$% with `eigmin` down to $-0.23$, and `FDMonotone` at $4$% to $9$% with `eigmin` down to $-0.13$.
 
 The numbers above come from `benchmarks/run_metrics_without_exact.py` at commit ade9d17, run on a100server with one BLAS thread per process: MLflow runs `diagnostic-metrics-n=<n>` in `maesolvers-<solver>-<problem>`, log `/jczhang02/maesolvers-data/logs/w4-metrics-adr-diagnostic.log`.
 

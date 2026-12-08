@@ -308,15 +308,20 @@ def test_on_t1_the_difference_is_three_quarters_of_the_error():
     assert residual["nonconvex_fraction"] == 0.0
 
 
-def test_on_t2_fd_newton_s_roots_do_not_converge():
-    """The non-convex roots differ by as much at 32 and 64 as at 16 and 32:
-    no order shows, where the residual says every root solves the equation."""
-    results = _chain(T2, FDNewton, (16, 32, 64))
-    out = grid_refinement(results)
-    assert abs(out["refinement_order_max"]) < 0.5
-    assert out["refinement_max"] > 0.5 * evaluate(results[1])["max_grid"]
-    for result in results:
-        assert equation_residual(result)["equation_residual_max"] < 1e-9
+def test_on_t2_convexity_tells_fd_newton_s_roots_from_the_solution():
+    """FDNewton's non-convex roots solve the equation as well as FDPoisson's
+    convex solutions do, and convexity tells them apart. On these grids the
+    refinement check does too, Newton's differences not falling where
+    Poisson's do, but not on every grid (ADR 0010: at 32, 64, 128 the roots
+    show the higher order)."""
+    newton = _chain(T2, FDNewton, (16, 32, 64))
+    poisson = _chain(T2, FDPoisson, (16, 32, 64))
+    for result in (*newton, *poisson):
+        assert equation_residual(result)["equation_residual_max"] < 1e-6
+    assert all(equation_residual(r)["nonconvex_fraction"] > 0.0 for r in newton[1:])
+    assert all(equation_residual(r)["nonconvex_fraction"] == 0.0 for r in poisson)
+    assert grid_refinement(newton)["refinement_order_max"] < 0.25
+    assert grid_refinement(poisson)["refinement_order_max"] > 0.4
 
 
 def test_on_t8_the_check_measures_the_interpolant():
