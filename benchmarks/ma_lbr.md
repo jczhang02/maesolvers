@@ -269,7 +269,7 @@ On the flat test it takes $16$ to $27$ steps where it converges, at $n \le 30$ o
 On the flat test `PositiveNewton` from `ConvexExtension` stops after its $200$ steps on $20$ of the $44$ grids, unconverged: on $n$ cells from $n = 50$ on, on $n + 1$ cells at $n = 30$ and from $n = 70$ on, in both forms.
 There the admitted power climbs to $37$ to $70$, a step of $0.7^{37} \approx 1.9 \times 10^{-6}$ to $0.7^{70} \approx 1.4 \times 10^{-11}$ times Newton's, and the final max residual is $8.0 \times 10^{-9}$ to $2.0 \times 10^{-4}$.
 The smallest value of the operator at the last iterate is $4.2 \times 10^{-22}$ to $9.4 \times 10^{-17}$, far below $f = 10^{-12}$ on the disk: some node's operator is pressed against $0$, and a longer step would make it nonpositive.
-Its error after $200$ steps is within $4$% of the root's (that of `FDMALBR` or `convex-newton` on the same grid) on $18$ of the $20$ grids, and twice it on $n + 1$ cells at $n = 200$ ($2.07$ times as printed, $2.31$ times with the $\tfrac12$).
+Its error after $200$ steps is within $4.4$% of the root's (that of `FDMALBR` or `convex-newton` on the same grid) on $18$ of the $20$ grids, and twice it on $n + 1$ cells at $n = 200$ ($2.07$ times as printed, $2.31$ times with the $\tfrac12$).
 Of the $7$ grids where `FDMALBR` stalls (Finding 4), it converges on $2$, $n = 20$ on $n + 1$ cells in both forms, and runs out of steps on the other $5$.
 
 The two solvers that change one part of `FDMALBR` each separate the start from the damping.
