@@ -499,9 +499,9 @@ class SplittingSolver(NeuralSolver):
     ) -> Callable[[Any, int], Batch | None]:
         """Return the data refresh of one iteration's training, for the training loop.
 
-        ``target`` is ``P^n``, the projection of the frozen ``u^n``; the
-        indicator is the misfit to it, and so is the new target unless
-        :attr:`target` is ``"live"``.
+        ``target`` is ``P^n``, the projection of the frozen ``u^n``. The
+        indicator is the misfit to it; the target at the new points is
+        ``P^n`` there too, unless :attr:`target` is ``"live"``.
         """
         resampler = self.resampler
         assert resampler is not None
