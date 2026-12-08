@@ -431,8 +431,9 @@ _T15A_AXES = (
     (_T14_FACTORS[0], _Factor((0.75,), 0.25)),
     (_T14_FACTORS[1], _Factor((0.25,), 0.25)),
 )
-# The points of the Gauss-Legendre rule of T15a's potential: its error is at
-# rounding level from about 24 on (/jczhang02/maesolvers-data/logs/
+# The points of the Gauss-Legendre rule of T15a's potential, with a margin:
+# from 20 points on it is within 6e-16 of the potential of 96 points and of
+# mpmath at 30 digits (/jczhang02/maesolvers-data/logs/
 # w4b-gaussian-exact-quadrature.log on a100server).
 _T15A_QUADRATURE_POINTS = 32
 _LEGENDRE = np.polynomial.legendre.leggauss(_T15A_QUADRATURE_POINTS)
