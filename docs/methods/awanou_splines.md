@@ -32,7 +32,7 @@ The conditions are linear constraints $C c = r$ on the coefficients, many of the
 
 Integrals over a cell use the collapsed Gauss-Jacobi rule exact for polynomials of degree $\max(3d - 4, 2d) + 2$; the error norms use degree $2d + 6$.
 The rule integrates Newton's term $(\operatorname{cof} D^2 u^k\, \nabla u^{k+1}) \cdot \nabla v$ exactly in 2D, where it has degree $3d - 4$, and in 3D only for $d \le 4$: there it has degree $4d - 6$, $14$ and $18$ for $d = 5$ and $6$ against the rule's $13$ and $16$.
-The six 3D solves with $d \ge 5$ that the review of #127 reran with a rule exact to that degree changed in no printed digit but one $H^2$ error, in its fifth ($8.6465 \times 10^{-3}$ against $8.6464 \times 10^{-3}$; log `rev127-mutants.log`, run Q, in `/jczhang02/maesolvers-data/logs/` on a100server).
+The eight 3D solves with $d \ge 5$ that the review of #127 reran with a rule exact to that degree changed in no printed digit but one $H^2$ error, in its fifth ($8.6465 \times 10^{-3}$ against $8.6464 \times 10^{-3}$; log `rev127-mutants.log`, run Q, in `/jczhang02/maesolvers-data/logs/` on a100server).
 The load $\int f v$ and the nonlinear right-hand sides take $f$ itself at the quadrature points, not the spline interpolant of $f$ that the paper's Section 4.1 prints in the load $M F$; with the interpolant the tables come no closer overall ([`benchmarks/awanou_splines.md`](../../benchmarks/awanou_splines.md), Finding 1).
 
 ### The boundary data
