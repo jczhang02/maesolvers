@@ -1,0 +1,233 @@
+"""The diagnostics of benchmarks/run_deep_ritz_splitting.py (deep_ritz_splitting.md).
+
+Each test pins one part of what the script adds for the diagnostics of the
+start (Finding 3) and the PINN baseline (Finding 4) with a check that a
+plausible slip there fails: the settings that reach the preset, the problem
+of ``u / c`` and its measure, the point sets and their weights, the file of
+each point set, the first measure below the threshold, the PINN's rows of
+Table 2, and a probe that measures the network being trained without
+changing its training.
+"""
+
+import csv
+import importlib.util
+import sys
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+import pytest
+from narrow import dirichlet_of, present
+
+from maesolvers import T1, DeepRitzSplitting, DirichletICNN, T1b
+from maesolvers.core import f_of_x
+
+ROOT = Path(__file__).parent.parent
+
+
+def _load(name: str):
+    """benchmarks/<name>.py as a module, with the benchmarks on the path for its imports.
+
+    The module is in ``sys.modules`` while it runs, where its dataclasses look.
+    """
+    spec = importlib.util.spec_from_file_location(
+        name, ROOT / "benchmarks" / f"{name}.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    path = [str(ROOT / "benchmarks"), *sys.path]
+    with mock.patch.object(sys, "path", path), mock.patch.dict(sys.modules):
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return module
+
+
+drs = _load("run_deep_ritz_splitting")
+
+_X = np.random.default_rng(0).uniform(size=(20, 2))
+
+
+# The settings of the start
+
+
+def test_the_adam_rate_and_the_initial_spread_reach_the_preset():
+    options = drs.schedule_options(1, [70, 192], [70, 70], None, 1000.0, 1e-4, 0.3)
+    solver = drs.preset(0, 3, "cpu", options, "frozen")
+    assert solver.pretrain.lr == 1e-4 and solver.adam_lr == 1e-4
+    assert solver.network.init_std == 0.3 and solver.init_std == 0.3
+    assert solver.loss.boundary_weight == 1000.0
+    assert solver.epochs == (70, 192) and solver.refine_epochs == (70, 70)
+    assert solver.pretraining(0) == 0 and solver.pretraining(1) == 122
+    default = drs.schedule_options(25, list(drs.PAPER_EPOCHS), [70], None)
+    assert default["adam_lr"] == DeepRitzSplitting().adam_lr
+    assert default["init_std"] == DeepRitzSplitting().init_std
+
+
+# The problem of u / c
+
+
+@pytest.mark.parametrize("c", [10.0, 0.01])
+def test_the_scaled_problem_is_solved_by_u_over_c(c):
+    problem = drs.scaled(T1b, c)
+    assert problem.name == "T1b"
+    assert np.allclose(f_of_x(problem)(_X), f_of_x(T1b)(_X) / c**2, rtol=1e-14)
+    g, g_c = dirichlet_of(T1b).g, dirichlet_of(problem).g
+    assert np.allclose(g_c(_X), g(_X) / c, rtol=1e-14)
+    exact, exact_c = present(T1b.exact), present(problem.exact)
+    assert np.allclose(exact_c(_X), exact(_X) / c, rtol=1e-14)
+    # det D^2 (u / c) = f / c^2 at every point, from the Hessian in closed form.
+    hessian = drs.exact_hessian("T1b", _X) / c
+    assert np.allclose(np.linalg.det(hessian), f_of_x(problem)(_X), rtol=1e-12)
+
+
+def test_scale_one_is_the_problem_itself_and_a_scale_is_positive():
+    assert drs.scaled(T1, 1.0) is T1
+    with pytest.raises(ValueError, match="positive"):
+        drs.scaled(T1, 0.0)
+
+
+def test_the_measure_of_a_scaled_problem_divides_u_and_its_hessian_by_c():
+    plain, divided = drs.measure("T1b"), drs.measure("T1b", scale=10.0)
+    assert np.array_equal(plain.x, divided.x)
+    assert np.array_equal(plain.weights, divided.weights)
+    assert np.allclose(divided.u, plain.u / 10.0, rtol=1e-15)
+    assert np.allclose(divided.hessian, plain.hessian / 10.0, rtol=1e-15)
+
+
+# Where the errors are measured
+
+
+def _norm(at):
+    return np.sqrt(np.sum(at.weights * np.sum(at.hessian**2, axis=(-2, -1))))
+
+
+def test_the_gauss_rule_integrates_over_the_square():
+    x, weights = drs.measure_points("T1b", "gauss")
+    assert x.shape == (drs.GAUSS**2, 2) and np.all((x > 0.0) & (x < 1.0))
+    assert weights.sum() == pytest.approx(1.0, rel=1e-13)
+    # Exact for a polynomial of degree below 2 GAUSS in each variable.
+    moment = np.sum(weights * x[:, 0] ** 5 * x[:, 1] ** 7)
+    assert moment == pytest.approx(1.0 / 48.0, rel=1e-13)
+
+
+def test_the_point_sets_agree_on_the_norm_of_the_hessian():
+    # ||D^2 u||_{L^2} = 226.2 on T1b (deep_ritz_splitting.md); the trapezoidal
+    # rule of the grid and the Gauss rule give it to a few digits.
+    grid, gauss = _norm(drs.measure("T1b")), _norm(drs.measure("T1b", "gauss"))
+    assert grid == pytest.approx(226.2, abs=0.05)
+    assert gauss == pytest.approx(grid, rel=1e-4)
+
+
+def test_the_collocation_points_are_the_interior_points_of_the_solve():
+    collocation = DeepRitzSplitting(seed=3).collocation(T1b)
+    x, weights = drs.measure_points("T1b", "collocation", collocation)
+    assert np.array_equal(x, collocation.interior)
+    assert np.allclose(weights, 1.0 / len(x)) and weights.sum() == pytest.approx(1.0)
+    with pytest.raises(ValueError, match="collocation"):
+        drs.measure_points("T1b", "collocation")
+
+
+def test_each_point_set_after_the_first_has_its_own_csv():
+    outs = drs.outputs(Path("/d/start.csv"), ["grid", "gauss", "collocation"])
+    assert outs == {
+        "grid": Path("/d/start.csv"),
+        "gauss": Path("/d/start-gauss.csv"),
+        "collocation": Path("/d/start-collocation.csv"),
+    }
+
+
+def test_the_curves_give_the_spread_over_the_seeds():
+    rows = [
+        {"problem": "T1b", "cells": "0", "iteration": "0", "epochs": "226",
+         "relative_hessian_error": str(e)}
+        for e in (0.2, 0.4, 19.0)
+    ]  # fmt: skip
+    spread = drs.curves(rows)[("T1b", 0)][0]
+    assert spread.epochs == 226
+    assert spread.median == 0.4 and spread.mean == pytest.approx(19.6 / 3)
+    assert (spread.low, spread.high) == (0.2, 19.0)
+
+
+# The PINN baseline
+
+
+def test_the_first_probe_below_the_threshold_is_strictly_below():
+    probe = drs.HessianProbe(drs.measure("T1"), every=10)
+    probe.errors = [float("nan"), 0.08, 0.05, 0.049, 0.01]
+    assert probe.first_below(0.05) == 3
+    probe.errors = [float("nan"), 0.06]
+    assert probe.first_below(0.05) is None
+
+
+def test_the_pinn_rows_of_table_2_take_the_time_to_the_threshold_or_the_cap(
+    tmp_path, capsys
+):
+    path = tmp_path / "pinn.csv"
+    rows = [
+        {"problem": "T1b", "seed": 0, "reached": 1, "steps_to_threshold": 400,
+         "time_to_threshold": 60.0, "time": 900.0, "load_start": 10,
+         "load_end": 12},
+        {"problem": "T1b", "seed": 1, "reached": 0, "steps_to_threshold": "",
+         "time_to_threshold": "", "time": 600.0, "load_start": 11,
+         "load_end": 20},
+    ]  # fmt: skip
+    drs.write_rows(path, rows, "w", tuple(rows[0]))
+    drs.pinn_summary(path)
+    line = capsys.readouterr().out
+    # 1 of 2, (1 + 10) / 2 minutes, 400 steps; Table 2's PINN at alpha = 4 is 2/10.
+    assert line.startswith("T1b PINN: 1/2 ")
+    assert "wall 5.50 min (load 10 to 20)" in line
+    assert "steps to 5% 400" in line
+    assert "paper 2/10 (inside" in line and "9.39 min" in line
+    with path.open() as file:
+        assert [r["reached"] for r in csv.DictReader(file)] == ["1", "0"]
+
+
+# The probe on a short training (torch)
+
+
+@pytest.mark.neural
+def test_the_probe_measures_the_network_being_trained_and_changes_nothing():
+    pytest.importorskip("torch")
+    pytest.importorskip("lightning")
+    bare = DirichletICNN(seed=0, max_steps=6, interior_points=40, boundary_points=16)
+    plain = bare.solve(T1)
+    solver = drs.with_parts(bare, network=drs.Probed(network=bare.network))
+    probe = drs.HessianProbe(drs.measure("T1"), every=2)
+    probed = solver.solve(T1, callbacks=[probe])
+    # The same training, step by step.
+    assert probed.info["history"] == plain.info["history"]
+    assert len(plain.info["history"]) == 6
+    assert np.array_equal(probed.u(_X), plain.u(_X))
+    assert probe.steps == [2, 4, 6]
+    times = [*probe.times, probe.end]
+    assert times == sorted(times) and times[0] > 0.0
+    # The last probe and the final measure see the trained network.
+    module = drs._BUILT[-1]
+    final = drs.errors(module, drs.measure("T1"))["relative_hessian_error"]
+    assert probe.errors[-1] == final == probe.final
+    assert probe.errors[0] != final
+
+
+@pytest.mark.neural
+def test_a_network_of_u_over_c_has_the_relative_hessian_error_of_its_multiple():
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("lightning")
+    solver = DeepRitzSplitting(seed=1)
+    module = solver.network.build(T1b, solver.collocation(T1b))
+
+    class Divided(torch.nn.Module):
+        def __init__(self, inner, c):
+            super().__init__()
+            self.inner, self.c = inner, c
+
+        def forward(self, x):
+            return self.inner(x) / self.c
+
+    plain = drs.errors(module, drs.measure("T1b"))
+    divided = drs.errors(Divided(module, 10.0), drs.measure("T1b", scale=10.0))
+    assert divided["relative_hessian_error"] == pytest.approx(
+        plain["relative_hessian_error"], rel=1e-12
+    )
+    assert divided["hessian_error"] == pytest.approx(plain["hessian_error"] / 10.0)
+    assert divided["l2_error"] == pytest.approx(plain["l2_error"] / 10.0)
