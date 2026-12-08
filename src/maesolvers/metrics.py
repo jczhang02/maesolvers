@@ -465,9 +465,12 @@ def equation_residual(result: Result) -> dict[str, float]:
     the convexity fields of :func:`evaluate`, in one dict. For a grid
     method whose node Hessian is the one its scheme solves with (the
     standard 9-point scheme), the residual at its nodes is that scheme's
-    residual, near the solver's tolerance once it converged; for a scheme
-    that reports another Hessian (the centred differences of the monotone
-    schemes), it is the consistency error of that Hessian.
+    residual, near the solver's tolerance once it converged, unless ``F``
+    depends on ``grad u``: the scheme's own gradient is not in the result,
+    so the residual then also holds the difference between ``F`` at the
+    scheme's gradient and at the interpolant's. For a scheme that reports
+    another Hessian (the centred differences of the monotone schemes), it is
+    the consistency error of that Hessian, which need not fall with ``h``.
 
     Points where the problem's data ``f(x)`` is not finite, such as T2's
     corner ``(1, 1)`` on the shared grid, are left out of the residual: the

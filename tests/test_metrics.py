@@ -27,12 +27,14 @@ def test_the_module_exports_the_protocol_and_its_helpers_only():
         and getattr(value, "__module__", None) == "maesolvers.metrics"
     }
     assert set(maesolvers.metrics.__all__) == defined | {"SHARED_GRID_SIZE"}
-    assert set(maesolvers.metrics.__all__) == {  # the surface of ADR 0007 and #25
+    assert set(maesolvers.metrics.__all__) == {  # ADR 0007, #25 and ADR 0010
         "SHARED_GRID_SIZE",
         "Summary",
+        "equation_residual",
         "evaluate",
         "gradient_fd",
         "gradient_map_error",
+        "grid_refinement",
         "seed_error",
         "shared_grid",
         "summarize",
