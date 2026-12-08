@@ -481,7 +481,7 @@ class Newton(SchemeIteration):
         if self.converged(problem, context, norm):
             return iterate, norm
         jacobian = self._scheme.jacobian(context, iterate)
-        direction = _solve_step(self.scheme, context, jacobian, -r)
+        direction = _solve_step(self._scheme, context, jacobian, -r)
         t = 1.0
         for _ in range(_BACKTRACKS):
             candidate = iterate + t * direction
@@ -879,7 +879,7 @@ class Howard(SchemeIteration):
         """
         r = self._scheme.residual(context, iterate)
         jacobian = self._scheme.jacobian(context, iterate)
-        new = iterate - _solve_step(self.scheme, context, jacobian, r)
+        new = iterate - _solve_step(self._scheme, context, jacobian, r)
         return new, float(np.max(np.abs(new - iterate)))
 
     def converged(self, problem: Problem, context: Any, measure: float) -> bool:
