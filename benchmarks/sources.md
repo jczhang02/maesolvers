@@ -15,7 +15,7 @@ The neural sources are transcribed next to their comparison: Nystrom-Vestberg 20
 ## Grid convention (settled by ADR 0001)
 
 ADR 0001 settles the convention at $h = 1/N$, $N$ cells per side: on T1 at $N = 31$ only $h = 1/N$ matches the published $7.14 \times 10^{-5}$ (`standard_fd.md`, Finding 1).
-The quotes below are what the papers say; the last two lines list the tables that count nodes instead.
+The quotes below are what the papers say; the two lines on BFO 2010 Table 7 and Froese-Oberman 2013 list the tables that count nodes instead.
 
 Benamou-Froese-Oberman 2010, Section 3.3, says verbatim: "The solutions are computed on an $N \times N$ grid ... By convention, $h$ is the spatial discretization parameter $h = L/N$ where $L$ is the length of one side of the square domain."
 Froese-Oberman JCP 2011, Section 8, says only: "These computations are performed on an $N \times N$ grid on the square $[0, 1]^2$."
@@ -495,7 +495,8 @@ The PDF's text layer garbles the first row of Tables 5 to 7 ("86.8e -08") and pr
 
 Method (Sections 2 and 3): the standard centred differences (9 points in 2D, 19 in 3D) in $\det D^2 u = f$, solved by FMG-FAS multigrid (Algorithms 1 and 2) with the nonlinear Gauss-Seidel smoother that takes the smallest real root of each node's quadratic (2D, from [2], BFO 2010) or cubic (3D, eq. (12)); $2$ pre- and $2$ post-sweeps, one sweep on the coarsest grid $h_0 = 1/2$ from $0$, half-weighting and injection down, (tri)linear interpolation up, "cubic interpolation" in the FMG step.
 Stopping rule: $\lVert r_l \rVert_2 / \lVert r_0 \rVert_2 \le 10^{-6}$, $r_0$ not defined for FMG-FAS.
-Grid: $x_i = i h$, $h = 1/N$, $i = 0, \ldots, N$ (Section 2), so ADR 0001's convention is printed here; Example 4.5 is on $(0, \pi)^3$.
+Grid: $x_i = i h$, $h = 1/N$ (Section 2, p. 1853), so ADR 0001's convention is printed here; Example 4.5 is on $(0, \pi)^3$.
+The paper prints the grid's index range as $i, j, k = 1, \ldots, N$ and then sets the values with $i$, $j$ or $k$ in $\lbrace 0, N \rbrace$ from the Dirichlet data, so its nodes run over $i = 0, \ldots, N$, as read here.
 The stand-alone Gauss-Seidel solver starts from $1.01 u$.
 
 Name map: Example 4.1 is T1, 4.2 T3, 4.3 T2 (2D); 4.4 is T9, 4.5 T46, 4.6 T28, 4.7 T22 (3D).
@@ -531,7 +532,7 @@ The order columns print $2.0$ (4.1; $2.1$ at $N = 8192$ in Table 1), $1.5$ (4.2)
 ### Tables 3, 5, 6 and 7, 3D: FMG-FAS and Gauss-Seidel
 
 RelRes, max error, iterations and CPU s for FMG-FAS, then for the stand-alone Gauss-Seidel solver ($N \le 32$ only); Table 3 alone prints a DOFs column.
-Its DOFs are $(N - 2)^3$ ($6^3 = 216$ to $126^3 = 2{,}000{,}376$), not the $(N - 1)^3$ interior nodes of the grid of Section 2 ($h = 1/N$, nodes $i = 0, \ldots, N$), which Table 4's DOFs column is (`multigrid.md`, Conventions).
+Its DOFs are $(N - 2)^3$ ($6^3 = 216$ to $126^3 = 2{,}000{,}376$), not the $(N - 1)^3$ interior nodes of the grid of Section 2 ($h = 1/N$, nodes $i = 0, \ldots, N$ as read under Grid above, though the paper prints $1, \ldots, N$), which Table 4's DOFs column is (`multigrid.md`, Conventions).
 
 | Example | $N$ | DOFs | RelRes | Error | Iter | CPU | GS RelRes | GS Error | GS Iter | GS CPU |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -1110,7 +1111,7 @@ The active set is, in the paper's words, "the region where the monotone operator
   The rules we fixed are in `two_scale.md`.
 - Start, Section 4.5 (p. B309): "To construct the initial guess, we solve a Laplace problem on the coarsest mesh and, for each subsequent refinement, we interpolate the solution of (1.7) on the previous mesh. This is an efficient choice from [25], suggested earlier in [18], that we preserve for both the accurate and filtered schemes. To achieve this, we need to interpolate a quadratic function on a finer mesh. We thus create the new mesh $\mathcal{T}^2_h$ at the end of each iteration and use the searching and interpolation capabilities of FELICITY to associate each node of $\mathcal{T}^2_h$ with a simplex of $\mathcal{T}^2_{2h}$ and interpolate $u^2_\varepsilon$ in $\mathcal{T}^2_h$."
   The Laplace problem is section 11's $\Delta u_0 = \sqrt{2 f}$; on T2 that start at every $h$ (Table 4's text above).
-- The Newton iteration is section 11's (Section 4.1 above); Section 3.2 (p. B302) on the linear solver: "The monotone operator $T_{\varepsilon,m}$ in [25] was implemented using a direct solver for the linear system, i.e., the MATLAB backslash operator. However, for very fine meshes which yield many directions an iterative method like conjugate gradient may be more appropriate. The situation is more critical for the accurate operator $T_{\varepsilon,a}$ due to its wider stencil."
+- The Newton iteration is section 11's (Section 4.1 above); Section 3.2 (p. B302) on the linear solver: "The monotone operator $T_{\varepsilon,m}$ in [25] was implemented using a direct solver for the linear system, i.e., the MATLAB backslash operator. However, for very fine meshes which yield many directions an iterative method like conjugate gradient may be more appropriate. The situation is more critical for the accurate operator $T_{\varepsilon,a}$ due to its worse sparsity pattern discussed above."
 
 ## 13. Dean, Glowinski, Comput. Methods Appl. Mech. Engrg. (2006)
 
