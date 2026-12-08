@@ -17,7 +17,9 @@ error at the nodes, the totals of the linear solves, the peak resident memory
 and the 1-minute load average at the start and the end, and the records of the
 linear solves as the artifact ``linear_solves.json``; each record is also
 printed as it ends. A solve still running after --limit seconds stops at its
-next Krylov step and is logged with ``stopped`` = 1. Run it on a100server::
+next Krylov step and is logged with ``stopped`` = 1, and one whose LU
+factorisation runs out of memory (SuperLU's ``MemoryError``) with ``failed``
+= 1 and ``lu_failed`` = 1. Run it on a100server::
 
     just remote-bg w4-semilagrangian-budget env OMP_NUM_THREADS=1 \\
         OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \\
@@ -94,9 +96,14 @@ class Recorder:
             return wrapped
 
         def lu(a: Any, b: Any) -> Any:
+            record = self.records[-1]
             began = time.perf_counter()
-            out = spsolve(a, b)
-            self.records[-1]["lu_s"] = time.perf_counter() - began
+            record["lu_failed"] = 1
+            try:
+                out = spsolve(a, b)
+            finally:
+                record["lu_s"] = time.perf_counter() - began
+            record["lu_failed"] = 0
             return out
 
         def solve(matrix: Any, rhs: np.ndarray, budget: int | None = None) -> Any:
@@ -107,10 +114,11 @@ class Recorder:
             }
             self.records.append(record)
             began = time.perf_counter()
-            out = solve_m_matrix(matrix, rhs, budget=budget)
-            record["total_s"] = time.perf_counter() - began
-            print(json.dumps(record), flush=True)
-            return out
+            try:
+                return solve_m_matrix(matrix, rhs, budget=budget)
+            finally:
+                record["total_s"] = time.perf_counter() - began
+                print(json.dumps(record), flush=True)
 
         _linear.bicgstab = counted("bicgstab", bicgstab)
         _linear.gmres = counted("gmres", gmres, callback_type="pr_norm")
@@ -128,6 +136,7 @@ def totals(records: list[dict[str, Any]]) -> dict[str, float]:
         out[f"{key}_s"] = sum(r.get(f"{key}_s", 0.0) for r in records)
     out["lu_solves"] = sum("lu_s" in r for r in records)
     out["lu_s"] = sum(r.get("lu_s", 0.0) for r in records)
+    out["lu_failed"] = sum(r.get("lu_failed", 0) for r in records)
     return out
 
 
@@ -144,9 +153,13 @@ def time_one(task: tuple[str, int, float, int, float, bool]) -> dict[str, Any]:
         result = solver.solve(PROBLEMS[name])
     except OutOfTime:
         metrics.update(stopped=1, time_s=time.perf_counter() - recorder.start)
+    except MemoryError:
+        # SuperLU runs out of memory factorising a wide-stencil system.
+        metrics.update(failed=1, time_s=time.perf_counter() - recorder.start)
     else:
         metrics.update(
             stopped=0,
+            failed=0,
             time_s=result.info["time"],
             iterations=result.info["iterations"],
             converged=int(result.info["converged"]),
