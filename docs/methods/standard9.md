@@ -39,7 +39,7 @@ On a box the grid is `BoxGrid(problem.domain, n)` and `difference_operators` is 
 
 ## Curved boundaries (Shortley-Weller)
 
-On a `Disk`, an `Ellipse` or the `CutQuarterDisk` of T6 the grid covers the domain's bounding box with $n$ cells per side, so $h = 2/n$ on the unit disk of T8 and $h = 1/n$ on a domain whose bounding box is the unit square.
+On a `Disk`, an `Ellipse`, the `CutQuarterDisk` of T6 or the `DiskUnionSquare` of T39 and T40 the grid covers the domain's bounding box with $n$ cells per side, so $h = 2/n$ on the unit disk of T8 and on `DiskUnionSquare`, and $h = 1/n$ on a domain whose bounding box is the unit square.
 The nodes in the open domain carry the unknowns; the nodes outside it are dropped.
 At a node $P$ the scheme takes a second difference along each of four grid directions $v$: the axes $(h_x, 0)$, $(0, h_y)$ and the diagonals $(h_x, h_y)$, $(h_x, -h_y)$.
 When the neighbour $P + v$ (or $P - v$) is in the open domain the difference uses it; otherwise it uses the point $P + a v$ (or $P - b v$), $0 \lt a, b \le 1$, where the segment towards that neighbour leaves the domain, and the Dirichlet data $g$ there.
@@ -103,7 +103,7 @@ $$
 with the Dirichlet data at the boundary nodes, where $\Delta$ is $D_{xx} + D_{yy}$, factorised once by sparse LU.
 For a convex solution the right-hand side equals its Laplacian, since $(u_{xx} + u_{yy})^2 = u_{xx}^2 + u_{yy}^2 + 2 u_{xy}^2 + 2 f$, and it is never negative, so the iteration selects the convex branch in practice (Froese-Oberman 2011, Section 8.1).
 It stops when two successive iterates differ by at most `tol` at every node; the measure in `Result.info["history"]` is that difference (`update`).
-The number of steps grows with the singularity of the problem: about $50$ on T1 at every $n$, about $n^2$ on T7.
+The number of steps grows with the singularity of the problem: about $50$ on T1 at every $n$, about $n^2$ on T7, $5 n^2$ to $6 n^2$ on T40, whose $f$ is $0$ (Finding 2 of "T39 and T40 on `DiskUnionSquare`" below).
 
 `PoissonIteration` declares neither of the equation forms `rhs_u` and `rhs_gradient` (ADR 0009), so `FDPoisson`, and `Newton` with a Poisson start, refuse a problem whose `f` is an `RHS` $F(x, u, \nabla u)$, naming the form, although `Standard9` declares both (#101).
 Lagging $F$, with $F(x, u_k, D u_k)$ for $f$ in the step from $u_k$, would keep the fixed points, the roots of the scheme, but each change of $u_k$ would feed back into the right-hand side, and the iteration may stop contracting where $F_u$ or $F_p$ is large; nothing here measures where.
@@ -149,6 +149,42 @@ The residual and the Jacobian evaluate $F$ at the current iterate at every step.
 
 On test problems 2 and 3 of #97, the sphere $u = -\sqrt{R^2 - \lvert x \rvert^2}$ written with $F = (1 + \lvert p \rvert^2)^2 / R^2$ on the unit square and with $F = (-u)^{-4}$ on the disk of radius $0.5$, `FDNewton` converges at second order, the order it shows on T1; at $R = \sqrt 2$, T2's solution, it reaches a non-convex discrete root whose error does not fall with $n$, as on T2, with errors $1.1$ to $2.5$ times T2's (`benchmarks/equation_forms_rhs.md`, Finding 1).
 
+## T39 and T40 on `DiskUnionSquare`
+
+`DiskUnionSquare`, the union of the unit disk and the unit square $(0, 1)^2$, carries the two problems of Feng-Jensen 2017: T39, $u = \lvert x \rvert^4$ with $f = 48 \lvert x \rvert^4$, which vanishes at the origin, and T40, $u = \lvert x_1 \rvert$ with $f = 0$, whose solution has a kink along $x_1 = 0$.
+The grid covers $[-1, 1]^2$, so $h = 2/n$, and for even $n$ T40's kink runs along a grid column.
+No paper runs the standard 9-point scheme on these problems, so there is nothing to reproduce, and the shared specification does not define them yet, so they are not in the comparison table; the semi-Lagrangian scheme's results on them are in `benchmarks/feng_jensen2017.md`.
+The probe `benchmarks/run_standard9_disk_union_square.py` ran both presets at their defaults for $n = 8$ to $256$ on a100server at commit d905e79, with a clean checkout and one thread per solve; each solve is an MLflow run named `diagnostic-n=<n>` in `maesolvers-fdnewton-T39`, `maesolvers-fdnewton-T40`, `maesolvers-fdpoisson-T39` or `maesolvers-fdpoisson-T40` (log `/jczhang02/maesolvers-data/logs/w4-disk-union-square-probe2.log` on a100server).
+A first run at ec79d1c, the same `src/` without the metric `nonconvex_radius`, gave the same numbers; its runs carry the same names in the same experiments, told apart by the commit tag.
+Below, an unknown is non-convex when the smallest eigenvalue of its node Hessian is below $-10^{-6}$, the probe's metric `nonconvex_1e-6`: T40's exact Hessian is zero off the kink, so `evaluate`'s `nonconvex_fraction`, the share of eigenvalues below $0$, counts rounding there.
+The errors are the max errors at the nodes:
+
+| $n$ | T39, `FDPoisson` | steps | T39, `FDNewton` | steps | non-convex | T40, `FDPoisson` | steps | T40, `FDNewton` | steps | non-convex |
+|---|---|---|---|---|---|---|---|---|---|---|
+| $8$ | $6.51 \times 10^{-2}$ | $51$ | $6.51 \times 10^{-2}$ | $14$ | $0$ | $7.92 \times 10^{-5}$ | $351$ | $0.645$ | $7$ | $61$% |
+| $16$ | $1.68 \times 10^{-2}$ | $59$ | $1.99 \times 10^{-2}$ | $12$ | $1.0$% | $1.21 \times 10^{-5}$ | $1470$ | $0.653$ | $12$ | $53$% |
+| $32$ | $4.11 \times 10^{-3}$ | $62$ | $4.68 \times 10^{-3}$ | $8$ | $0.7$% | $1.69 \times 10^{-6}$ | $6252$ | $0.644$ | $13$ | $49$% |
+| $64$ | $1.03 \times 10^{-3}$ | $64$ | $1.49 \times 10^{-3}$ | $12$ | $0.6$% | $2.24 \times 10^{-5}$, not converged | $10000$ | $0.646$ | $19$ | $50$% |
+| $128$ | $2.55 \times 10^{-4}$ | $65$ | $6.04 \times 10^{-4}$ | $11$ | $0.5$% | $1.46 \times 10^{-3}$, not converged | $10000$ | $0.640$ | $24$ | $50$% |
+| $256$ | $6.35 \times 10^{-5}$ | $65$ | $4.75 \times 10^{-4}$ | $15$ | $0.5$% | $3.17 \times 10^{-3}$, not converged | $10000$ | $0.645$ | $22$ | $50$% |
+
+Finding 1: on T40 `FDNewton` converges to a non-convex root, at every $n$.
+Its scaled residual meets the tolerance after $7$ to $24$ steps ($2.3 \times 10^{-11}$ at most), but the root lies on or above $\lvert x_1 \rvert$ at every node, by up to $0.640$ to $0.653$, the most on the kink line $x_1 = 0$ near the centre, and about half of the unknowns are non-convex, with eigenvalues down to $-4.5$ at $n = 8$ and $-110$ at $n = 256$.
+The error does not fall with $n$.
+Newton starts from $\Delta u_0 = 2 \sqrt{f} = 0$, the discrete harmonic function with T40's data, and with $f = 0$ nothing in the iteration prefers the convex root, as on T2 (Finding 2 of `benchmarks/standard_fd.md`).
+
+Finding 2: on T40 `FDPoisson` reaches the convex root, but its steps grow like $n^2$.
+At $n = 8$, $16$ and $32$ it converges after $351$, $1470$ and $6252$ steps, about four times more each time $h$ halves, with errors from $7.9 \times 10^{-5}$ down to $1.7 \times 10^{-6}$, every node at or below the exact solution, and no non-convex unknown.
+From $n = 64$ on, the default `max_iter` $= 10000$ stops it unconverged, with errors of $2.2 \times 10^{-5}$, $1.5 \times 10^{-3}$ and $3.2 \times 10^{-3}$ at $n = 64$, $128$ and $256$, and $1.9$%, $0.9$% and $3.1$% of the unknowns non-convex.
+The default stays.
+With `max_iter=200_000` (the runs `diagnostic-n=<n>-max_iter=200000` in `maesolvers-fdpoisson-T40` at d905e79, log `w4-disk-union-square-budget2.log`; a first run at 4eced8d gave the same numbers) it converges after $24386$ steps at $n = 64$ and $86375$ at $n = 128$, so from $n = 8$ to $128$ the steps are $5.3 n^2$ to $6.1 n^2$, with errors of $2.2 \times 10^{-7}$ and $2.9 \times 10^{-8}$ and no non-convex unknown.
+
+Finding 3: on T39 the two iterations converge to different roots, and Newton's is non-convex next to the origin.
+`FDPoisson` converges at second order (observed orders $1.96$ to $2.03$ between successive $n$) in $51$ to $65$ steps, with no non-convex unknown.
+`FDNewton` meets its tolerance in $8$ to $15$ steps; at $n = 8$ it has Poisson's error and no non-convex unknown, but from $n = 16$ on it reaches a root with $0.5$% to $1.0$% of the unknowns non-convex, all with $\lvert x \rvert \le 0.131$, next to the origin where $f = 48 \lvert x \rvert^4$ vanishes, with eigenvalues down to $-0.11$ to $-0.44$; its max error lies there too.
+Its error falls at the observed orders $2.09$, $1.65$, $1.30$ and $0.35$ from $n = 16$ to $256$, and is $7.5$ times Poisson's at $n = 256$.
+On both problems, report `FDPoisson`.
+
 ## Source papers
 
 - J.-D. Benamou, B. D. Froese, A. M. Oberman, "Two numerical methods for the elliptic Monge-Ampere equation", ESAIM: M2AN 44 (2010) 737-758, doi 10.1051/m2an/2010017: the scheme and the Poisson iteration (M2); Table 7 is reproduced on T7.
@@ -172,7 +208,7 @@ The presets take the scheme's parameters flat: `FDPoisson(n=128, tol=1e-10)` is 
 
 ## Known limits
 
-- Only 2D Dirichlet problems on a `Box`, `Disk`, `Ellipse` or `CutQuarterDisk`: `solve` raises `UnsupportedProblemError` for a transport boundary (T12) or a box in 3D or 4D (T9, T10).
+- Only 2D Dirichlet problems on a `Box`, `Disk`, `Ellipse`, `CutQuarterDisk` or `DiskUnionSquare`: `solve` raises `UnsupportedProblemError` for a transport boundary (T12) or a box in 3D or 4D (T9, T10).
   Which schemes support which dimensions: `Standard9`, `Hybrid` and `Filtered` are 2D only (`dims = (2,)`); `Monotone17` with `stencil=19` is the 3D monotone scheme (`docs/methods/monotone17.md`, "In three dimensions").
   The grid under them (`BoxGrid`: nodes, boundary ring, Dirichlet data, the centred Hessian and the tensor spline onto the shared evaluation grid) works in any dimension (issue #25, `docs/guide.md`, "Grids in any dimension"); a 3D standard scheme, the determinant of a $3$ by $3$ Hessian and its Jacobian, is not written, and comes with multigrid (#30).
 - On a curved domain the crossings are looked for only on the segment from a node to an outside neighbour, so a boundary that crosses one grid segment twice (a non-convex domain with features finer than the grid) is not resolved; the domains `Standard9` declares are convex.
@@ -181,9 +217,11 @@ The presets take the scheme's parameters flat: `FDPoisson(n=128, tol=1e-10)` is 
   Report `FDPoisson`, not `FDNewton`, as the literature's "standard finite differences".
   On T2, which non-convex root Newton reaches depends on rounding (Finding 4).
   Written with $F(p) = (1 + \lvert p \rvert^2)^2 / 2$, T2's solution fares worse: non-convex from $n = 16$ on, with errors up to $2.5$ times those on T2 (Finding 1 of `benchmarks/equation_forms_rhs.md`).
+  On T40 ($f = 0$) its root is non-convex at every $n$, with a max error of about $0.64$, and on T39 non-convex next to the origin, where $f$ vanishes (Findings 1 and 3 of "T39 and T40 on `DiskUnionSquare`").
 - Newton's default `tol` $= 10^{-10}$, relative to $\max f$, meets the rounding floor of the nine-point stencil near $n = 512$: on T1 it still converges on the box, by $10$ percent, but not on the inscribed disk, whose $\max f$ is half as large (Finding 3 of `benchmarks/shortley_weller.md`); pass a larger `tol` there.
   With an `RHS` the scale is the reference $\max (1, \max \lvert F \rvert)$, often $1$: at $n = 512$ Newton stops unconverged on test problem 2 of #97, whose reference $F$ is below $1$, with errors still of order $2$ (Finding 2 of `benchmarks/equation_forms_rhs.md`).
 - The Poisson iteration converges slowly on problems whose solution is singular at the boundary: T7 at $n = 140$ needs about $15000$ steps, more than the default `max_iter`, so pass `max_iter=100_000` there.
+  On T40, whose $f$ is $0$, it needs $5 n^2$ to $6 n^2$ steps, more than the default from $n = 64$ on (Finding 2 of "T39 and T40 on `DiskUnionSquare`").
 - On T2 the error converges at about order $h^{0.5}$, against $h^2$ on T1, and the spline overshoots near the corner, so `max_grid` exceeds the node error at coarse $n$.
 
 ## Reproduction

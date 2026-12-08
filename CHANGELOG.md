@@ -32,6 +32,7 @@ Every change to the public interface is listed here; 0.x may break the interface
 - The solver of the MA-LBR paper (Benamou-Collino-Mirebeau 2016) as two parts, exported from `maesolvers` and `maesolvers.classical` (#116): `ConvexExtension(scheme, epsilon_fraction=0.5, subdivisions=12)`, the start of its Remark 4.1, a `SchemeIteration` that takes no step and returns $V = \Sigma_\varepsilon + \varepsilon \lvert x \rvert^2$ with $\Sigma_\varepsilon$ the maximal convex extension of $g - \varepsilon \lvert x \rvert^2$ (the kernel `convex_extension` in `maesolvers.classical.malbr`), and `PositiveNewton(scheme, max_iter=50, tol=1e-10, start=None, damping=0.7)`, a subclass of `Newton` that damps the step by the smallest power of `damping` at which the scheme's `operator` stays positive at every node and the max residual is no larger than at the next power (its footnote 2; `requires` `operator`, `jacobian` and `solve_laplace`; no equation form beyond $f(x)$).
   `PositiveNewton(scheme=MALBR(n=n), start=ConvexExtension(scheme=MALBR(n=n)), max_iter=200)` is the paper's solver; `FDMALBR` and every other preset are unchanged.
   `benchmarks/ma_lbr.md` compares it with `FDMALBR` and the paper's Figure 8 (`ma_lbr_solvers.csv`, written by `run_ma_lbr.py --solvers`).
+- `DiskUnionSquare.sample_boundary(n, rng)` and `DiskUnionSquare.boundary_distance(x)`: the domain of T39 and T40 implements `BoundarySampling` (the arc from angle $\pi/2$ to $2 \pi$ and the sides $x = 1$ and $y = 1$, in proportion to their lengths) and `BoundaryDistance` ($\min(1 - x, 1 - y)$ in the open first quadrant, $1 - \lvert x \rvert$ elsewhere) (#74).
 
 ### Changed
 
@@ -49,6 +50,7 @@ Every change to the public interface is listed here; 0.x may break the interface
   `finalize` stays abstract and `IterativeSolver` keeps its hooks, but one of its subclasses that does not override `setup` now constructs and gets the context None, where it raised `TypeError` before.
   An iteration that forgets `setup` therefore fails later, in the first hook that uses the context, instead of on construction.
   Construction, or at the latest `solve`, raises `TypeError` for an override of `setup`, `run` or `finalize` that cannot take the arguments `solve` passes it, and the message gives the hook's signature, such as `def run(self, problem, context, callbacks) -> Trace`; the names of the parameters may differ, and an override may add parameters with defaults.
+- `Standard9.domains`, and with it those of `FDNewton` and `FDPoisson`, and the `domains` of `PenaltyMLP`, `DirichletICNN` and `DeepRitzSplitting` include `DiskUnionSquare`, so these presets solve T39 and T40 (#74); on T40 `FDNewton` reaches a non-convex root and `FDPoisson` needs more than its default `max_iter` from $n = 64$ on (`docs/methods/standard9.md`, "T39 and T40 on `DiskUnionSquare`").
 
 ### Documentation
 

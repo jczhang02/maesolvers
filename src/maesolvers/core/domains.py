@@ -2,12 +2,12 @@
 
 Points are arrays of shape ``(..., d)`` and predicates return boolean arrays of
 shape ``(...)``. Every domain is a frozen dataclass that satisfies the
-:class:`Domain` protocol. :class:`Box`, :class:`Disk`, :class:`CutQuarterDisk`
-and :class:`ConvexPolygon` also satisfy
+:class:`Domain` protocol. :class:`Box`, :class:`Disk`, :class:`CutQuarterDisk`,
+:class:`DiskUnionSquare` and :class:`ConvexPolygon` also satisfy
 :class:`BoundarySampling` and :class:`BoundaryDistance`, the capabilities the
 neural solvers need;
 :class:`Ellipse`, a transport target, satisfies :class:`BoundarySampling`;
-:class:`DiskUnionSquare` and :class:`HalfDisk` satisfy neither.
+:class:`HalfDisk` satisfies neither.
 """
 
 from __future__ import annotations
@@ -596,6 +596,58 @@ class DiskUnionSquare:
         x = points(x, 2)
         square = np.all((x > 0.0) & (x < 1.0), axis=-1)
         return (np.sum(x**2, axis=-1) < 1.0) | square
+
+    def sample_boundary(self, n: int, rng: np.random.Generator) -> np.ndarray:
+        """Draw ``n`` points on the three pieces, in proportion to their lengths.
+
+        The pieces, in this order: the arc of the unit circle from ``(0, 1)``
+        counterclockwise to ``(1, 0)``, angles ``pi/2`` to ``2 pi`` (length
+        ``3 pi / 2``), the side ``x = 1`` from ``(1, 0)`` to ``(1, 1)`` and
+        the side ``y = 1`` from ``(0, 1)`` to ``(1, 1)`` (length 1 each).
+        Points on the arc are uniform in angle.
+
+        Parameters
+        ----------
+        n
+            Number of points, at least 0.
+        rng
+            The random generator.
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape ``(n, 2)``.
+        """
+        lengths = np.array([1.5 * np.pi, 1.0, 1.0])
+        arc, right, top = (
+            rng.uniform(0.0, 1.0, size=(count, 1))
+            for count in _allocate(integer("n", n, 0), lengths)
+        )
+        theta = np.pi / 2.0 + 1.5 * np.pi * arc
+        return np.concatenate(
+            [
+                np.hstack([np.cos(theta), np.sin(theta)]),
+                np.hstack([np.ones_like(right), right]),
+                np.hstack([top, np.ones_like(top)]),
+            ]
+        )
+
+    def boundary_distance(self, x: np.ndarray) -> np.ndarray:
+        """Distance to the boundary, for points in the closed domain.
+
+        In the open first quadrant the nearest boundary point lies on a side
+        of the square, so the distance is ``min(1 - x, 1 - y)``: the arc's
+        points nearest to such a point are its ends ``(1, 0)`` and ``(0, 1)``,
+        no nearer than the sides. Elsewhere the point lies in the unit disk,
+        which the domain contains, and its nearest point on the circle lies
+        on the arc, so the distance is ``1 - |x|``. The two agree on the
+        positive axes.
+        """
+        x = points(x, 2)
+        a, b = x[..., 0], x[..., 1]
+        square = np.minimum(1.0 - a, 1.0 - b)
+        disk = 1.0 - np.hypot(a, b)
+        return np.where((a > 0.0) & (b > 0.0), square, disk)
 
 
 @dataclass(frozen=True)

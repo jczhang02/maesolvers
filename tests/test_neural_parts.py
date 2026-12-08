@@ -24,6 +24,8 @@ from maesolvers import (
     T12,
     T16,
     T20,
+    T39,
+    T40,
     Adam,
     CordesLoss,
     Dirichlet,
@@ -247,7 +249,7 @@ def test_the_icnn_preset_records_flat_hyperparameters():
 
 def test_the_icnn_preset_supports_dirichlet_problems_in_any_dimension():
     preset = DirichletICNN()
-    assert all(preset.supports(p) for p in (T1, T6, T8, T9, T10))
+    assert all(preset.supports(p) for p in (T1, T6, T8, T9, T10, T39, T40))
     assert not preset.supports(T12) and not preset.supports(T16)  # transport
     ellipse = Problem("E", Ellipse((0, 0), (2, 1)), T1.f, Dirichlet(f_of_x(T1)))
     assert preset.supports(ellipse)  # an ellipse samples its boundary
@@ -256,6 +258,7 @@ def test_the_icnn_preset_supports_dirichlet_problems_in_any_dimension():
 def test_the_penalty_mlp_supports_2d_dirichlet_problems_on_sampled_domains():
     assert PenaltyMLP().supports(T1) and PenaltyMLP().supports(T6)
     assert PenaltyMLP().supports(T8)
+    assert PenaltyMLP().supports(T39) and PenaltyMLP().supports(T40)
     assert not PenaltyMLP().supports(T9)  # 3D: the penalty does not imply convexity
     assert not PenaltyMLP().supports(T12)  # transport
     ellipse = Problem("E", Ellipse((0, 0), (2, 1)), T1.f, Dirichlet(f_of_x(T1)))

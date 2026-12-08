@@ -21,6 +21,8 @@ from maesolvers import (
     T8,
     T9,
     T12,
+    T39,
+    T40,
     Adam,
     Box,
     DeepRitzSplitting,
@@ -449,6 +451,7 @@ def test_the_preset_class_declaration_agrees_with_its_parts(name):
 
 def test_the_composed_solver_supports_what_every_part_supports():
     assert DeepRitzSplitting().supports(T1) and DeepRitzSplitting().supports(T8)
+    assert DeepRitzSplitting().supports(T39) and DeepRitzSplitting().supports(T40)
     assert not DeepRitzSplitting().supports(T9)  # the projection is 2D
     assert not DeepRitzSplitting().supports(T12)  # the Poisson start is Dirichlet
     assert _composed(start=None).supports(T12)  # the Ritz loss takes Transport
