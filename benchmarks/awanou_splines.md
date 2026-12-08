@@ -5,9 +5,9 @@
 
 - Table 1 (BFO, $C^0$ quintics, T1) is at the order-of-magnitude level on the positive diagonal ($L^2$ ratios $0.78$ to $0.85$, $H^1$ $0.82$ to $0.96$, orders within $0.10$), and a mismatch on the printed negative one ($0.35$ to $0.43$; Finding 1).
 - Table 2 (natural iteration, the preset's configuration) on the positive diagonal: $H^1$ ratios $1.00$ to $1.17$ with orders within $0.14$, $L^2$ ratios $1.01$ to $1.37$, but its first $L^2$ order is $4.57$ against the printed $4.96$, $0.40$ apart, so it misses the order-of-magnitude level by that order alone; the printed negative diagonal is a mismatch ($0.15$ to $0.32$).
-- Table 3 (vanishing moment, $C^1$ quintics, T2): $\varepsilon = 10^{-2}$ has every ratio in $[1/2, 2]$ (up to $1.72$ at $h = 1/2$), its $L^2$ ratios within $2$% of $1$ from $h = 1/4$ on for the positive diagonal and from $h = 1/16$ on for the negative one; $\varepsilon = 10^{-3}$ is a mismatch: Newton does not converge at $h = 1/8$ and $1/16$, where the paper's does (Finding 4).
+- Table 3 (vanishing moment, $C^1$ quintics, T2): $\varepsilon = 10^{-2}$ has every ratio in $[1/2, 2]$ (up to $1.72$ at $h = 1/2$), its $L^2$ ratios within $3$% of $1$ from $h = 1/4$ on for the positive diagonal and from $h = 1/16$ on for the negative one; $\varepsilon = 10^{-3}$ is a mismatch: Newton does not converge at $h = 1/8$ and $1/16$, where the paper's does (Finding 4).
 - Table 4 is a mismatch: Newton ($\varepsilon = 0$) does not converge at $h = 1/16$ and $1/32$, one grid earlier than the paper's blows up, and the BFO iteration converges to $L^2$ errors $0.11$ to $0.27$ times the printed ones up to $h = 1/32$ (Finding 5).
-- Tables 5 to 7 (3D, T35) agree within $[1/2, 2]$ in every norm and row only with the boundary data `"interpolant"` ($0.59$ to $1.10$), and Table 7 within $10$% at every $\varepsilon$; with the $C^1$ fit of the default, Tables 5 and 6 are a mismatch ($0.08$ to $0.77$) and Table 7 agrees to $2$% only for $\varepsilon \ge 10^{-4}$ (Finding 3).
+- Tables 5 to 7 (3D, T35) agree within $[1/2, 2]$ in every norm and row only with the boundary data `"interpolant"` ($0.59$ to $1.10$), and Table 7 within $10$% at every $\varepsilon$; with the $C^1$ fit of the default, Tables 5 and 6 are a mismatch ($0.08$ to $0.77$) and Table 7 agrees to $3$% only for $\varepsilon \ge 10^{-4}$ (Finding 3).
 
 The preset `SplineElement` is Table 2's configuration; its comparison runs are in `comparison.csv`.
 
@@ -16,6 +16,7 @@ The preset `SplineElement` is Table 2's configuration; its comparison runs are i
 - `awanou_splines.csv`: $92$ of the $96$ solves of `run_awanou_splines.py`, run on a100server at commit 235a830, clean checkout (`just remote-bg awanou-splines2 env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python benchmarks/run_awanou_splines.py --processes 16`), $16$ worker processes with one thread each, on a server shared with other jobs (load average about $100$ to $127$ on $128$ cores, so the times are long and noisy).
   The solves are Tables 1 to 4 on both diagonals with the boundary data `"fit"` and Tables 5 to 7 with `"fit"` and `"interpolant"`; every iteration stops when no coefficient changes by more than $10^{-10}$, Newton after at most $30$ steps.
   We stopped the run after an hour, when the $92$ rows were in `awanou_splines.partial.csv`, which the runner appends to as solves end, and sorted them with the runner's own key; the remaining four are Newton's method on the finest grids, Table 3 with $\varepsilon = 10^{-3}$ at $h = 1/32$ and Table 4 with $\varepsilon = 0$ at $h = 1/64$, on both diagonals, where the paper's iterations blow up ($L^2$ errors $1.9830 \times 10^{4}$ and $1.8452 \times 10^{4}$) and ours had not converged on the next coarser grids either, where its unconverged runs took up to $43$ minutes (`time_s`).
+  The runner's `--skip-blowups` (#135) runs exactly these $92$ solves and writes them, sorted, to `awanou_splines.csv`, so the receipt regenerates with one command, `just remote-bg awanou-splines env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python benchmarks/run_awanou_splines.py --skip-blowups --processes 16`; `tests/test_splines.py` checks its solves against the CSV's rows, which were not rerun.
   Each row holds the iterations, why the iteration stopped, the $L^2$, $H^1$ and (for $C^1$) $H^2$ errors integrated cell by cell, the largest residual of the $C^1$ conditions relative to the largest coefficient, the number of linear solves that did not converge, the seconds, and the paper's numbers.
   Every solve is an MLflow run named `table <table> n=<n> d=<d> r=<r> <diagonal> <boundary> p=<eps or a>` in `maesolvers-awanou_splines-<problem>` (T1, T2, T35), with the errors as metrics.
 - A first run at commit 4988b3a, the same numerics with at most $100$ Newton steps, was stopped after $88$ solves, when the unconverged Newton runs on the finest grids had run for minutes each; its finished solves are MLflow runs of the same names.
@@ -35,7 +36,8 @@ A mark `*` is an iteration stopped at its cap of $30$ Newton steps without conve
 
 - Grid: $h = 1/n$, $n$ cells per side (ADR 0001); in 3D Kuhn's six tetrahedra per cube, the paper's Domain 1 on $T_1$ at $n = 1$ and $T_2$ at $n = 2$ (`sources.md`, section 14).
 - Norms: the full $L^2$, $H^1$ and $H^2$ norms of $u - u_h$, integrated on each cell by a collapsed Gauss-Jacobi rule exact to degree $2d + 6$, with the exact derivatives of T1, T2 and T35.
-- Space: Tables 1 and 2 on $C^0$ splines ($d = 5$), Tables 3 to 7 on $C^1$ splines, as the paper prints them.
+- Space: Tables 1 and 2 on $C^0$ splines ($d = 5$), as the paper prints them, and Tables 3 to 7 on $C^1$ splines, our reading: the paper prints no smoothness for them (Table 4's caption gives only $d = 3$), and Section 4.4 says the subharmonicity preserving iterations "can be used with $C^0$ approximations", so Table 4's BFO half may be $C^0$ (`sources.md`, section 14).
+  BFO on $C^0$ cubics drifts further from Table 4 as $h$ falls: its $L^2$ ratios fall from $0.24$ at $h = 1/2$ to $0.02$ at $h = 1/32$ on the positive diagonal and from $0.05$ to $0.00$ on the negative one, where on $C^1$ cubics they stay between $0.11$ and $0.27$ (MLflow runs `diagnostic-bfo-c0 n=<n> <diagonal>` in `maesolvers-awanou_splines-T2` at commit d8bff2f, log `w4-splines-dg-bfo-c0.log`, equal in every printed digit to the review's `rev127-bfo-c0.log` at 2dcb014), so we read $C^1$.
 - Iterations: the paper's, from its starts (`docs/methods/awanou_splines.md`); its stopping rule is unstated, ours stops on the largest change of a coefficient, $10^{-10}$.
 - Boundary data: `"fit"` in 2D, both in 3D (Finding 3).
 
@@ -87,7 +89,7 @@ $\varepsilon = 10^{-2}$:
 | $1/64$ | $5$, $5$ | $1.1681 \times 10^{-2}$ | $1.1704 \times 10^{-2}$ | $1.00$ | $1.1710 \times 10^{-2}$ | $1.00$ | $8.5632 \times 10^{-2}$ | $8.6020 \times 10^{-2}$ | $1.00$ | $8.3986 \times 10^{-2}$ | $0.98$ |
 
 The table prints no iterations; ours are on the positive and on the negative diagonal.
-With $\varepsilon = 10^{-2}$ every ratio is in $[1/2, 2]$, and the $L^2$ ratios are within $2$% of $1$ from $h = 1/4$ on for the positive diagonal and from $h = 1/16$ on for the negative one; the error does not converge in $h$ in either, and the orders, near $0$, differ by up to $0.61$ at the first step and $0.25$ at the second.
+With $\varepsilon = 10^{-2}$ every ratio is in $[1/2, 2]$, and the $L^2$ ratios are within $3$% of $1$ from $h = 1/4$ on for the positive diagonal and from $h = 1/16$ on for the negative one; the error does not converge in $h$ in either, and the orders, near $0$, differ by up to $0.61$ at the first step and $0.25$ at the second.
 With $\varepsilon = 10^{-3}$ ours does not converge at $h = 1/8$ and $1/16$ (Finding 4).
 
 ## Table 4, Newton's method and the BFO iteration, T2, $C^1$ cubics: mismatch
@@ -172,7 +174,7 @@ Ours stops when no coefficient changes by more than $10^{-10}$; it takes $18$ to
 
 The paper's $g_h$ is "the natural interpolant in $V_h$ of a smooth extension of $g$", and its boundary conditions and smoothness conditions are constraints $R c = G$ of one augmented Lagrangian solve.
 `boundary="fit"`, our default, takes the $C^1$ spline nearest to $g$ at the domain points of all cells: it lies in $V_h$ and the conditions hold to rounding.
-With it, Tables 5 and 6 are $0.08$ to $0.77$ times the printed errors, and Table 7 agrees to $2$% for $\varepsilon \ge 10^{-4}$ but falls to $0.22$ to $0.37$ times the printed errors as $\varepsilon \to 0$.
+With it, Tables 5 and 6 are $0.08$ to $0.77$ times the printed errors, and Table 7 agrees to $3$% for $\varepsilon \ge 10^{-4}$ but falls to $0.22$ to $0.37$ times the printed errors as $\varepsilon \to 0$.
 `boundary="interpolant"` takes the Lagrange interpolant of $g$ at the boundary domain points, which is only $C^0$ along the boundary, and imposes it with the $C^1$ conditions: the system is inconsistent, and the paper's iteration with $M = I$ converges to the solution with $G$ projected on the range of $R$.
 With it every row of Tables 5 to 7 lies within $0.59$ to $1.10$ of the printed one in all three norms, Table 7 within $0.92$ to $1.10$, the $\varepsilon \to 0$ limit included, and the $C^1$ conditions keep a residual of $1.6 \times 10^{-6}$ to $3.1 \times 10^{-3}$ of the largest coefficient.
 So the paper's 3D code most likely imposed the interpolated boundary values, and its "smoothness enforced exactly" holds only up to that residual; the projection depends on the scaling of the rows of $R$ and on $M$, which the paper does not give, so the agreement is to about $10$%, not to the digits.
@@ -192,7 +194,7 @@ So the 2D tables run with the fit, which converges where the paper's runs do; th
 
 ## Finding 4: the vanishing moment method on T2
 
-With $\varepsilon = 10^{-2}$ the error stalls at the size of the regularisation, about $1.17 \times 10^{-2}$, as the paper's does, and our $L^2$ error agrees with it to $2$% from $h = 1/4$ on for the positive diagonal and from $h = 1/16$ on for the negative one.
+With $\varepsilon = 10^{-2}$ the error stalls at the size of the regularisation, about $1.17 \times 10^{-2}$, as the paper's does, and our $L^2$ error agrees with it to $3$% from $h = 1/4$ on for the positive diagonal and from $h = 1/16$ on for the negative one.
 With $\varepsilon = 10^{-3}$ ours converges at $h = 1/2$ and $1/4$ and does not converge in $30$ Newton steps at $h = 1/8$ and $1/16$, where the paper's converges to $9.87 \times 10^{-3}$ and $5.68 \times 10^{-3}$; it blows up only at $h = 1/32$, which we did not run.
 The first run, with $100$ steps, stopped at other iterates of the same runs ($L^2$ errors $4.9 \times 10^{3}$ and $6.5 \times 10^{2}$ at $h = 1/8$ against $0.56$ and $4.8 \times 10^{-3}$ after $30$ steps), so the errors of an unconverged run are those of wherever the cap falls, and the tables give them no ratio.
 Newton is undamped, as the paper's is, from the start $-\varepsilon \Delta^2 u + \Delta u = 2 f^{1/2}$ with $\Delta u = \varepsilon^2$ on the boundary, which is not convex near the boundary; where it lands depends on details the paper does not give (the quadrature, the stopping rule, $\mu$).
