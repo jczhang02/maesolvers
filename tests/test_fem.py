@@ -613,22 +613,28 @@ def test_the_curved_disk_mesh_puts_the_boundary_edge_nodes_on_the_circle(n):
     assert np.all(radius > chord)
 
 
-@pytest.mark.parametrize("n", [2, 8])
-def test_the_curved_cells_cover_the_disk_but_slivers_of_order_h4(n):
+def test_the_curved_cells_miss_the_disk_by_order_h4_where_the_polygon_misses_by_h2():
     # The area through scikit-fem's isoparametric quadrature, cell by cell,
-    # is the locator's; the mesh misses the disk by far less than the polygon.
+    # is the locator's; the mesh misses less of the disk at each refinement,
+    # 16 times less, where the polygon misses 4 times less.
     from maesolvers.fem import functions
 
-    mesh = disk_mesh(OFF_DISK, n, curved=True)
-    basis = lagrange_basis(mesh)
-    ones = skfem.Functional(lambda w: 1.0 + 0.0 * w.x[0])
-    areas = np.asarray(ones.elemental(basis))
-    np.testing.assert_allclose(
-        functions._CurvedLocator(mesh).areas(), areas, rtol=1e-13
-    )
     disk = np.pi * OFF_DISK.radius**2
-    polygon = np.sum(_volumes(disk_mesh(OFF_DISK, n)))
-    assert 0.0 < disk - areas.sum() < 1e-3 * (disk - polygon)
+    missed = []
+    for n in (2, 8, 16):
+        mesh = disk_mesh(OFF_DISK, n, curved=True)
+        ones = skfem.Functional(lambda w: 1.0 + 0.0 * w.x[0])
+        areas = np.asarray(ones.elemental(lagrange_basis(mesh)))
+        np.testing.assert_allclose(
+            functions._CurvedLocator(mesh).areas(), areas, rtol=1e-13
+        )
+        polygon = np.sum(_volumes(disk_mesh(OFF_DISK, n)))
+        missed.append([disk - areas.sum(), disk - polygon])
+    missed = np.array(missed)
+    assert np.all(missed > 0.0)
+    assert np.all(missed[:, 0] < 0.02 * missed[:, 1])
+    curved, polygon = np.log2(missed[1] / missed[2])
+    assert curved > 3.9 and 1.9 < polygon < 2.1, (curved, polygon)
 
 
 def test_domain_mesh_curves_a_disk_and_leaves_a_box_as_it_is():
