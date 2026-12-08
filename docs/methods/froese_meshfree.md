@@ -73,7 +73,7 @@ The preset takes the scheme's parameters flat: `FDMeshfree(n=128, frames=5)` is 
 ## Known limits
 
 - Only 2D, with a `Dirichlet` boundary, on a `Box`, a `Disk` or a `HalfDisk`; `solve` raises `UnsupportedProblemError` for a transport boundary (T12), a 3D box (T9) or another domain.
-- It declares `rhs_gradient` and not `rhs_u`: the scheme is monotone in $u$ only where $F$ does not depend on $u$.
+- It declares `rhs_gradient` and not `rhs_u`: the paper has no $F$ of $u$, and the Jacobian has no $F_u$ term.
   For an $F$ of $\nabla u$ that decreases as some $\lvert p_i \rvert$ grows, the scheme is consistent but not monotone.
 - The directions are few, $2K$ with $K = \lceil h^{-1/4} \rceil$ ($K = 5$ at $n = 361$ on the unit square), and a second difference along a direction that no grid line follows takes neighbours off its line.
   On the smooth T1 at $n = 361$ its max error is $5.72 \times 10^{-4}$, next to `FDMonotone`'s $4.40 \times 10^{-4}$ and about $1000$ times the standard 9-point scheme's; on the quadratic T8 it is $1.70 \times 10^{-9}$ at its points ([`benchmarks/comparison.md`](../../benchmarks/comparison.md), Finding 18).

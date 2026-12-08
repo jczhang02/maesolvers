@@ -1,19 +1,23 @@
 """Write the README comparison table from comparison.csv, or check that it is current.
 
 comparison.csv holds one row per run of a preset of ``SOLVERS`` on a problem of
-the shared test set (``run_comparison.py`` writes it on a100server): one row
-for a classical preset, one per seed for a neural one, and one row with status
-``unsupported`` for a pair the preset does not support. This module defines the
-receipt (its columns, the grid, the seeds, the options each preset takes, the
-device it trains on, and how rerun rows merge into it) and turns the rows into
-three tables, the max
-error, the non-convex fraction and the time, with the problems as rows and the
-presets as columns in the order of ``SOLVERS``, and their notes, which it
-derives from the rows. It writes them into README.md between the two marker
-lines. It also holds :func:`with_parts`, which the diagnostic runs of the
-neural receipts use to swap one part of a preset. It needs numpy and
-maesolvers only, so its tests
-(tests/test_comparison.py) run without extras. From the repository root::
+the shared test set (``run_comparison.py`` writes it on a100server through
+:func:`maesolvers.compare`): one row for a classical preset, one per seed for a
+neural one, and one row with status ``unsupported`` for a pair the preset does
+not support. The library defines the rows, the seeds, the statuses, the
+reasons and the success threshold, and writes the tables
+(:class:`maesolvers.Comparison`); this module defines what is the receipt's
+own: its columns, which add the machine and the commit of each run to the
+library's, the grid, the options each preset takes (:class:`Preset`, the
+factory :func:`~maesolvers.compare` builds each run with), the device it
+trains on, how rerun rows merge into it, and the notes on the machine and the
+commits. It writes the tables, the max error, the non-convex fraction and the
+time, with the problems as rows and the presets as columns in the order of
+``SOLVERS``, and their notes into README.md between the two marker lines. It
+also holds :func:`with_parts`, which the diagnostic runs of the neural
+receipts use to swap one part of a preset. It needs numpy and maesolvers
+only, so its tests (tests/test_comparison.py) run without extras. From the
+repository root::
 
     python benchmarks/comparison.py          # rewrite the README block
     python benchmarks/comparison.py --check  # exit 1 if README is not current
@@ -22,22 +26,27 @@ maesolvers only, so its tests
 from __future__ import annotations
 
 import argparse
-import csv
 import dataclasses
 import inspect
-import math
-import re
 import sys
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, get_args, get_type_hints
+from typing import Any
 
-import numpy as np
-
-from maesolvers import CATALOGUE, SOLVERS, Monotone17, Problem, Solver
+from maesolvers import CATALOGUE, SOLVERS, Comparison, Problem, Solver
+from maesolvers import comparison as library
 from maesolvers.catalogue import SHARED_TEST_SET
-from maesolvers.classical.monotone import stencil_dimension
-from maesolvers.metrics import shared_grid, summarize_errors
+
+# The library's SEEDS, STATUSES, threshold and unsupported_reason are here too,
+# for the scripts and the references of comparison.md.
+from maesolvers.comparison import RELATIVE_THRESHOLD
+from maesolvers.comparison import SEEDS as SEEDS
+from maesolvers.comparison import STATUSES as STATUSES
+from maesolvers.comparison import _listing as listing
+from maesolvers.comparison import _math_span as math_span
+from maesolvers.comparison import threshold as threshold
+from maesolvers.comparison import unsupported_reason as unsupported_reason
 from maesolvers.neural import NeuralSolver
 
 HERE = Path(__file__).parent
@@ -84,53 +93,27 @@ ACCELERATORS: dict[str, str] = {"CPINN": "gpu"}
 two to three and a half on an A100 shared by ten runs (benchmarks/c_pinn.md,
 Cost). Its times in the table are GPU times, and the notes under the table say
 so."""
-SEEDS = tuple(range(10))
-"""The neural seeds (ADR 0008)."""
-
 START = "<!-- comparison table: written by benchmarks/comparison.py, do not edit -->"
 END = "<!-- comparison table end -->"
 
 FIELDS = (
-    "solver",
-    "problem",
-    "seed",
-    "n",
-    "status",
-    "reason",
-    "max",
-    "rms",
-    "max_grid",
-    "rms_grid",
-    "nonconvex_fraction",
-    "eigmin",
-    "eigmin_exact",
-    "time",
-    "iterations",
-    "unknowns",
-    "converged",
-    "stop",
-    "device",
+    *library.FIELDS[:-1],  # up to device
     "gpu",
     "shared",
     "threads",
     "cpu",
     "commit",
-    "hparams",
+    library.FIELDS[-1],  # hparams
 )
-"""The columns of comparison.csv. ``device`` is the type of the device that
-trained (``cpu``, ``cuda``); for a run on a GPU, ``gpu`` is its model and
-``shared`` the number of runs that trained on that GPU at once."""
+"""The columns of comparison.csv: those of :data:`maesolvers.comparison.FIELDS`,
+with the receipt's own before ``hparams``. ``device`` is the type of the device
+that trained (``cpu``, ``cuda``); for a run on a GPU, ``gpu`` is its model and
+``shared`` the number of runs that trained on that GPU at once; ``threads`` is
+the CPU threads of a run, ``cpu`` the CPU's model and ``commit`` the checkout's
+commit (``run_comparison.py``)."""
 
-STATUSES = ("ok", "failed", "unsupported")
-"""``ok``: a finite error; ``failed``: an exception, or a failed seed by the rule
-of :func:`~maesolvers.metrics.seed_error` (a non-finite error, or a neural run
-that stopped as ``"diverged"``; ADR 0007); ``unsupported``: the preset does not
-support the problem, and ``reason`` says why."""
-
-RELATIVE_THRESHOLD = 1e-2
-"""A neural seed succeeds when its max error is below this share of the
-oscillation ``max u - min u`` of the exact solution on the shared evaluation
-grid, which a constant added to ``u`` does not change."""
+GRID_NOTE = "the largest $N$ of the papers"
+"""How the notes under the tables say the grids were chosen."""
 
 
 def grid(name: str, problem: str | None = None) -> int:
@@ -164,6 +147,26 @@ def preset_options(
     return chosen
 
 
+@dataclass(frozen=True)
+class Preset:
+    """The factory of the preset ``name`` that :func:`maesolvers.compare` takes.
+
+    For a problem and a seed (None for a classical preset, and for the check
+    of support), the preset built with :func:`preset_options` of ``options``
+    and the seed on the problem's T id: on the table's grid of the pair. A
+    module-level class, so that a worker process of ``compare`` unpickles it.
+    """
+
+    name: str
+    options: Mapping[str, Any]
+
+    def __call__(self, problem: Problem, seed: int | None) -> Solver:
+        options = preset_options(
+            self.name, {**self.options, "seed": seed}, problem.name
+        )
+        return SOLVERS[self.name](**options)
+
+
 def with_parts(solver: NeuralSolver, **parts: Any) -> NeuralSolver:
     """A :class:`NeuralSolver` with the parts and settings of ``solver``, but ``parts``.
 
@@ -194,44 +197,17 @@ def with_parts(solver: NeuralSolver, **parts: Any) -> NeuralSolver:
     return NeuralSolver(**{name: getattr(solver, name) for name in fields} | parts)
 
 
-def unsupported_reason(solver: Solver, problem: Problem) -> str:
-    """Why ``solver`` does not support ``problem``, in a few words for a table cell.
+def read(path: Path = CSV) -> list[dict[str, Any]]:
+    """The rows of comparison.csv, each value in its type (:class:`maesolvers.Comparison`).
 
-    The first of the boundary condition, the dimension and the domain that
-    the solver does not declare; then, for a solver on :class:`Monotone17`,
-    the stencils of the problem's dimension when the scheme's stencil is of
-    another (``3D: stencil=19`` for ``FDMonotone(stencil=17)`` on a 3D
-    problem; the default stencil follows the dimension); ``unsupported`` if
-    none of these is the reason (unequal sides of a box, say).
+    The receipt's own columns, ``gpu`` to ``commit``, stay text.
     """
-    if not isinstance(problem.boundary, solver.boundaries):
-        return "/".join(kind.__name__ for kind in solver.boundaries) + " only"
-    if solver.dims is not None and problem.dim not in solver.dims:
-        return "/".join(f"{d}D" for d in solver.dims) + " only"
-    if not isinstance(problem.domain, solver.domains):
-        return f"not on a {type(problem.domain).__name__}"
-    scheme = getattr(solver, "scheme", None)
-    if isinstance(scheme, Monotone17) and scheme.dim not in (None, problem.dim):
-        hint = get_args(get_type_hints(Monotone17)["stencil"])[0]  # without None
-        stencils = get_args(hint)
-        return f"{problem.dim}D: stencil=" + "/".join(
-            str(s) for s in stencils if stencil_dimension(s) == problem.dim
-        )
-    return "unsupported"
+    return list(Comparison.read_csv(path).rows)
 
 
-def threshold(problem: Problem) -> float:
-    """The success threshold of a problem: :data:`RELATIVE_THRESHOLD` of the oscillation."""
-    if problem.exact is None:
-        raise ValueError(f"{problem.name} has no exact solution")
-    u = problem.exact(shared_grid(problem.domain))
-    return RELATIVE_THRESHOLD * float(np.max(u) - np.min(u))
-
-
-def read(path: Path = CSV) -> list[dict[str, str]]:
-    """The rows of comparison.csv, as strings."""
-    with path.open(newline="") as file:
-        return list(csv.DictReader(file))
+def write(path: Path, rows: Iterable[Mapping[str, Any]]) -> None:
+    """Write ``rows`` to ``path`` with the columns of comparison.csv."""
+    Comparison(rows).to_csv(path, columns=FIELDS)
 
 
 def order(row: Mapping[str, Any]) -> tuple[int, int, int]:
@@ -259,160 +235,18 @@ def merge(
     return sorted(full, key=order)
 
 
-def number(text: str) -> float:
-    """A CSV number; an empty field is NaN."""
-    return float(text) if text else math.nan
+def table(rows: Iterable[Mapping[str, Any]]) -> Comparison:
+    """The comparison of ``rows`` on the shared test set, the presets in table order."""
+    problems = [CATALOGUE[name] for name in SHARED_TEST_SET]
+    return Comparison(rows, problems, tuple(SOLVERS), RELATIVE_THRESHOLD)
 
 
-def math_span(tex: str) -> str:
-    """``tex`` as an inline math span of Markdown (GitHub's ``$...$``).
-
-    A trailing ``\\%`` goes after the span as a plain ``%``: GitHub drops the
-    backslash of ``\\%`` inside math, and a bare ``%`` starts a TeX comment.
-    """
-    if tex.endswith("\\%"):
-        return f"${tex[:-2]}$%"
-    return f"${tex}$"
-
-
-def scientific(x: float) -> str:
-    """Three significant digits as TeX, exponent without padding.
-
-    ``7.06 \\times 10^{-3}`` for 7.06e-3; infinity is ``\\infty``.
-    """
-    if math.isinf(x):
-        return "\\infty"
-    if x == 0:
-        return "0"
-    mantissa, exponent = f"{x:.2e}".split("e")
-    return f"{mantissa} \\times 10^{{{int(exponent)}}}"
-
-
-def percent(x: float) -> str:
-    """A fraction as a percentage in TeX with three significant digits, 0 as ``0``."""
-    return "0" if x == 0 else f"{100 * x:.3g}\\%"
-
-
-def seconds(x: float) -> str:
-    """Seconds as TeX, whole from 100 on, else three significant digits."""
-    return f"{x:.0f}" if x >= 100 else f"{x:.3g}"
-
-
-def _metric(value: str, form) -> str:
-    """A formatted metric as a math span, ``n/a`` for NaN (a non-finite Hessian)."""
-    x = number(value)
-    return "n/a" if math.isnan(x) else math_span(form(x))
-
-
-def _classical_cell(row: Mapping[str, str], key: str) -> str:
-    """One run: the error with its grid, ``\\*`` if the iteration did not converge."""
-    if row["status"] == "failed":
-        return f"failed ({math_span(row['n'])})" if key == "max" else "failed"
-    mark = "" if row["converged"] == "True" else " \\*"
-    if key == "max":
-        error = math_span(scientific(number(row["max"])))
-        return f"{error} ({math_span(row['n'])}){mark}"
-    form = percent if key == "nonconvex_fraction" else seconds
-    return _metric(row[key], form) + mark
-
-
-def _neural_cell(rows: Sequence[Mapping[str, str]], key: str, problem: Problem) -> str:
-    """Seeds: the error's median, 5% to 95% band and successes; else the median."""
-    errors = [None if r["status"] == "failed" else number(r["max"]) for r in rows]
-    summary = summarize_errors(errors, threshold(problem))
-    if math.isinf(summary.median):
-        return f"failed ({math_span(f'{summary.failed}/{summary.seeds}')})"
-    if key == "max":
-        band = math_span(f"[{scientific(summary.q05)}, {scientific(summary.q95)}]")
-        successes = round(summary.success_rate * summary.seeds)
-        median = math_span(scientific(summary.median))
-        return f"{median} {band}, {math_span(f'{successes}/{summary.seeds}')}"
-    values = [number(r[key]) for r in rows if r["status"] != "failed"]
-    form = percent if key == "nonconvex_fraction" else seconds
-    if np.isnan(values).any():
-        return "n/a"
-    return math_span(form(float(np.median(values))))
-
-
-def reason_text(reason: str) -> str:
-    """A reason of ``unsupported_reason`` as Markdown: its mathematics as math.
-
-    ``f(x0) <= 0`` becomes ``$f(x_0) \\le 0$`` and ``stencil=19`` code.
-    """
-    reason = reason.replace("f(x0) <= 0", math_span("f(x_0) \\le 0"))
-    return re.sub(r"stencil=\d+", r"`\g<0>`", reason)
-
-
-def cell(rows: Sequence[Mapping[str, str]], key: str) -> str:
-    """The table cell of one preset on one problem for ``key``."""
-    if rows[0]["status"] == "unsupported":
-        return reason_text(rows[0]["reason"])
-    if rows[0]["seed"]:
-        return _neural_cell(rows, key, CATALOGUE[rows[0]["problem"]])
-    return _classical_cell(rows[0], key)
-
-
-def group(
-    rows: Iterable[Mapping[str, str]],
-) -> dict[tuple[str, str], list[Mapping[str, str]]]:
-    """The rows by ``(problem, solver)``."""
-    groups: dict[tuple[str, str], list[Mapping[str, str]]] = {}
-    for row in rows:
-        groups.setdefault((row["problem"], row["solver"]), []).append(row)
-    return groups
-
-
-TABLES = (
-    ("max", "Max error at the primary points"),
-    ("nonconvex_fraction", "Non-convex fraction"),
-    ("time", "Time in seconds"),
-)
-
-
-def render(rows: Iterable[Mapping[str, str]]) -> str:
-    """The README block between the markers: the three tables and their notes."""
-    groups = group(rows)
-    missing = [
-        f"{solver} on {problem}"
-        for problem in SHARED_TEST_SET
-        for solver in SOLVERS
-        if (problem, solver) not in groups
-    ]
-    if missing:
-        raise ValueError(f"comparison.csv lacks {', '.join(missing)}")
-    lines = []
-    for key, title in TABLES:
-        lines += [
-            f"**{title}**",
-            "",
-            "| Problem | " + " | ".join(f"`{name}`" for name in SOLVERS) + " |",
-            "|---" * (len(SOLVERS) + 1) + "|",
-        ]
-        for problem in SHARED_TEST_SET:
-            cells = [cell(groups[problem, solver], key) for solver in SOLVERS]
-            lines.append(f"| {problem} | " + " | ".join(cells) + " |")
-        lines.append("")
-    return "\n".join(lines + notes(groups))
-
-
-def _listing(items: Iterable[str]) -> str:
-    """``a``, ``a and b``, ``a, b and c``."""
-    words = list(items)
-    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
-
-
-def _quoted(reason: str) -> str:
-    """A reason as the note names it: in code, unless it holds math (then as in the cell)."""
-    text = reason_text(reason)
-    return f"`{reason}`" if text == reason else text
-
-
-def _one(rows: Iterable[Mapping[str, str]], key: str, of: str = "") -> str:
+def _one(rows: Iterable[Mapping[str, Any]], key: str, of: str = "") -> str:
     """The value of ``key`` shared by ``rows``; ValueError if they differ.
 
     ``of`` names the rows in the message (``" of CPINN"``).
     """
-    values = {row[key] for row in rows}
+    values = {str(row[key]) for row in rows}
     if len(values) != 1:
         listed = ", ".join(sorted(values))
         raise ValueError(f"comparison.csv mixes {key}{of}: {listed}")
@@ -432,7 +266,7 @@ def _device(device: str, gpu: str, shared: str) -> str:
     return f"the device `{device}` ({gpu}), {runs} on one GPU"
 
 
-def _devices(runs: Sequence[Mapping[str, str]]) -> list[str]:
+def _devices(runs: Sequence[Mapping[str, Any]]) -> list[str]:
     """The notes on the CPU threads and the devices of ``runs``.
 
     One note while every preset trained on one device. Otherwise that note
@@ -459,20 +293,20 @@ def _devices(runs: Sequence[Mapping[str, str]]) -> list[str]:
         return [f"{took} and ran on the device `{device}`; CPU: {cpu}."]
     base = max(where, key=lambda key: (key[0] == "cpu", len(where[key])))
     others = {key: names for key, names in where.items() if key != base}
-    exceptions = _listing(
-        f"those of {_listing(f'`{n}`' for n in names)}, which ran on {_device(*key)}"
+    exceptions = listing(
+        f"those of {listing(f'`{n}`' for n in names)}, which ran on {_device(*key)}"
         for key, names in others.items()
     )
     lines = [f"{took} and ran on {_device(*base)}, except {exceptions}; CPU: {cpu}."]
     if on_gpu := [name for key, names in where.items() if key[1] for name in names]:
         lines.append(
-            f"The times of {_listing(f'`{n}`' for n in on_gpu)} are times on a GPU, "
+            f"The times of {listing(f'`{n}`' for n in on_gpu)} are times on a GPU, "
             "not comparable with those of the presets on the CPU."
         )
     return lines
 
 
-def _times(runs: Sequence[Mapping[str, str]]) -> list[str]:
+def _times(runs: Sequence[Mapping[str, Any]]) -> list[str]:
     """The note on where the times come from, when ``runs`` span several commits.
 
     Each preset's rows were added at the commit of its own run, so the times
@@ -488,46 +322,27 @@ def _times(runs: Sequence[Mapping[str, str]]) -> list[str]:
     ]
 
 
-def notes(groups: Mapping[tuple[str, str], Sequence[Mapping[str, str]]]) -> list[str]:
-    """The notes under the tables, each derived from the rows it describes."""
-    runs = [r for rows in groups.values() for r in rows if r["status"] != "unsupported"]
-    devices = _devices(runs)
-    classical = [r for r in runs if not r["seed"]]
-    seeds = sorted({int(r["seed"]) for r in runs if r["seed"]})
-    steps: dict[str, list[str]] = {}
-    for problem in SHARED_TEST_SET:
-        if any(r["problem"] == problem for r in classical):
-            box = CATALOGUE[problem].domain.bbox
-            steps.setdefault(f"{box.hi[0] - box.lo[0]:g}/n", []).append(problem)
-    reasons: dict[str, list[str]] = {}
-    for (problem, _), rows in sorted(groups.items(), key=lambda g: order(g[1][0])):
-        if rows[0]["status"] == "unsupported":
-            problems = reasons.setdefault(rows[0]["reason"], [])
-            if problem not in problems:
-                problems.append(problem)
-    threshold_percent = f"{100 * RELATIVE_THRESHOLD:g}" + "\\%"
-    return [
-        "A classical cell is one run on the grid $n$ in parentheses, the largest "
-        "$N$ of the papers, with "
-        + ", ".join(
-            f"{math_span(f'h = {h}')} on {_listing(p)}" for h, p in steps.items()
-        )
-        + " (ADR 0001), and its error at its own nodes; "
-        "`\\*` marks a run whose iteration stopped before its tolerance.",
-        f"A neural cell is over seeds {math_span(str(seeds[0]))} to "
-        f"{math_span(str(seeds[-1]))}: the median, the $5$% to $95$% band and the "
-        "number of seeds whose max error on the shared evaluation grid is below "
-        f"{math_span(threshold_percent)} of the exact solution's "
-        "oscillation $\\max u - \\min u$ there; a failed seed counts as an infinite "
-        "error (ADR 0007).",
-        "The non-convex fraction and the time of a neural cell are medians over the "
-        "seeds that did not fail.",
-        *devices,
-        *_times(runs),
-        "A cell with a reason marks a preset that does not support the problem: "
-        + "; ".join(f"{_quoted(r)} on {_listing(p)}" for r, p in reasons.items())
-        + ".",
-    ]
+def _machine(rows: Iterable[Mapping[str, Any]]) -> list[str]:
+    """The receipt's notes on the machine and the commits of the runs in ``rows``."""
+    runs = [r for r in rows if r["status"] != "unsupported"]
+    return [*_devices(runs), *_times(runs)]
+
+
+def notes(rows: Iterable[Mapping[str, Any]]) -> list[str]:
+    """The notes under the tables: the library's, with the receipt's on the machine."""
+    comparison = table(rows)
+    return comparison.notes(_machine(comparison.rows), GRID_NOTE)
+
+
+def render(rows: Iterable[Mapping[str, Any]]) -> str:
+    """The README block between the markers: the three tables and their notes.
+
+    ValueError if a preset lacks a row on a problem of the shared test set.
+    """
+    comparison = table(rows)
+    runs = [r for r in comparison.rows if r["status"] != "unsupported"]
+    # without runs the library's error names the missing pairs
+    return comparison.markdown(_machine(runs) if runs else (), GRID_NOTE)
 
 
 def replace_block(text: str, block: str) -> str:
