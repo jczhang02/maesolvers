@@ -53,7 +53,7 @@ The paper has a "global warm-up" in its Figure 3.2 and gives neither its equatio
 The frozen coefficients live in the training batch: the shared loop calls the loss's `prepare(u, batch, step)` at the start of every step, and `CordesLoss` returns the batch with `frozen` set at the first step and at every linearisation, the batch unchanged otherwise.
 
 The collocation points are $10000$ uniform random points inside the domain, drawn from the seed (`UniformSampler(interior_points=10_000, boundary_points=0)`); the ansatz meets the boundary data, so the loss has no boundary term and no boundary points are drawn.
-The optimizer is Adam with learning rate $3 \times 10^{-4}$ (`Adam(lr=3e-4)`, the paper's Section 4.1), one full-batch step per training step, so a step is one of the paper's epochs; Adam's moments carry over from one linearisation to the next.
+The optimizer is Adam with learning rate $3 \times 10^{-4}$ (`Adam(lr=3e-4)`, the paper's Section 4.1), one full-batch step per training step; Adam's moments carry over from one linearisation to the next.
 The training stops after `max_steps` $= 40000$ steps, the budget of the paper's tables ("within 40,000 epochs", note to Table 4.1).
 The gradient of a frozen linearisation is small, about $10^{-8}$ late in the training, so `tol` $= 10^{-14}$ stops a training only when it has truly converged; in practice it runs to `max_steps`.
 It runs on the CPU unless `accelerator` says otherwise.
@@ -93,6 +93,8 @@ The preset takes the parameters of its parts flat: `CPINN(width=32, seed=3)` is 
 - The width, depth and initialisation of $N$ and the value of $\delta$ are not given (see the table above).
 - maesolvers trains in float64 (ADR 0008); the paper ran PyTorch 2.3.0 on an RTX 4090 and does not state its precision, PyTorch's default being float32.
 - Whether Adam's moments are reset at each linearisation is not said; ours carry over.
+- The paper does not define an epoch.
+  We take one epoch to be one training step, one full-batch Adam step on the $10000$ collocation points; this is our assumption, and every comparison of our steps with the paper's epochs rests on it.
 
 ## Known limits
 
@@ -102,11 +104,13 @@ The preset takes the parameters of its parts flat: `CPINN(width=32, seed=3)` is 
   `evaluate` reports the non-convex fraction of the trained network.
 - The lift interpolates $g$ by polynomials, so data that are not smooth along an edge are met only approximately; `result.info["network"]["lift_boundary_misfit"]` says by how much, and that misfit stays in $u$ on the boundary.
 - The cost: every step takes the Hessian of the ansatz at $10000$ points.
-  On a100server one step takes about $2$ s on one CPU thread and $0.18$ to $0.31$ s on an A100 shared by ten runs, where it is bound by kernel launches, not by the GPU, so $40000$ steps take two to three and a half hours on a GPU and $21.5$ to $24.3$ hours on one CPU thread ([`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.md), Cost).
+  On a100server one step takes about $2$ s on one CPU thread, $0.047$ s on an A100 to itself, and $0.18$ to $0.31$ s on an A100 shared by ten runs, where it is bound by kernel launches, not by the GPU, so $40000$ steps take two to three and a half hours on a GPU shared by ten runs and $21.5$ to $24.3$ hours on one CPU thread ([`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.md), Cost).
   The comparison table therefore trains it on a GPU, and its times there are GPU times.
 - It fails on T2, whose gradient blows up at the corner $(1, 1)$: in the comparison table every seed ends with a max error of $0.11$ to $0.93$ and non-convex on $48$% to $96$% of the grid, on the GPU as on the CPU ([`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.md), The comparison table's runs).
+  Its lift is already non-convex on $28$% of the grid, and the Poisson warm-up leaves the network non-convex on $76$% to $97$% of it, so the linearisations start from a cofactor that is not positive definite at most collocation points ([`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.md), Finding 4).
 - Adam at a fixed learning rate does not settle: from about epoch $8500$ on, the error spikes by more than ten times every few hundred epochs and recovers, so the error after the last step depends on the time since the last spike ([`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.md), Finding 2).
 - The training is deterministic only on one machine with one torch thread count and one device; `result.info` records `device` and `threads`.
+  Even there a GPU run on T2 is not repeated bit for bit: two runs of the same seed drift apart from a difference in rounding within the first hundred steps ([`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.md), Finding 4).
 
 ## Reproduction
 

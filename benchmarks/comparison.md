@@ -292,6 +292,7 @@ On T20 it is the one neural preset that meets the threshold, in every seed, at $
 On T2 every seed fails: the median is $0.199$ ($[0.111, 0.905]$) and the networks are non-convex on $48$% to $96$% of the grid, the most of any neural preset; `FEVanishingMoment` stops on T2 at an iterate non-convex at $83$% of its interior vertices (Finding 14).
 On T1 the upper end of the band comes from seeds $2$ and $6$, whose last steps fell soon after a spike of Adam at a fixed learning rate (`c_pinn.md`, Finding 2).
 Its runs trained on GPUs (Receipt), so its times measure an A100 shared by ten runs, not one CPU thread; the $13$ runs of the stopped CPU run took $21.5$ to $24.3$ hours each, and their errors agree with the GPU rows of the same seeds within a factor of $0.21$ to $2.71$, with the same failure on T2 (`c_pinn.md`, The comparison table's runs).
+On T2 the preset's lift is already non-convex on $28$% of the grid and the Poisson warm-up leaves the network non-convex on $76$% to $97$% of it before the first linearisation (`c_pinn.md`, Finding 4).
 
 ### Finding 17: `FEC0IP` is accurate on T1 and T8 and does not converge on T2, T20 and T9
 
