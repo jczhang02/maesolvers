@@ -158,14 +158,14 @@ The errors are the max errors at the nodes:
 | $n$ | T39, `FDPoisson` | steps | T39, `FDNewton` | steps | non-convex | T40, `FDPoisson` | steps | T40, `FDNewton` | steps | non-convex |
 |---|---|---|---|---|---|---|---|---|---|---|
 | $8$ | $6.51 \times 10^{-2}$ | $51$ | $6.51 \times 10^{-2}$ | $14$ | $0$ | $7.92 \times 10^{-5}$ | $351$ | $0.645$ | $7$ | $61$% |
-| $16$ | $1.68 \times 10^{-2}$ | $59$ | $1.99 \times 10^{-2}$ | $12$ | $1.0$% | $1.21 \times 10^{-5}$ | $1470$ | $0.654$ | $12$ | $53$% |
+| $16$ | $1.68 \times 10^{-2}$ | $59$ | $1.99 \times 10^{-2}$ | $12$ | $1.0$% | $1.21 \times 10^{-5}$ | $1470$ | $0.653$ | $12$ | $53$% |
 | $32$ | $4.11 \times 10^{-3}$ | $62$ | $4.68 \times 10^{-3}$ | $8$ | $0.7$% | $1.69 \times 10^{-6}$ | $6252$ | $0.644$ | $13$ | $49$% |
 | $64$ | $1.03 \times 10^{-3}$ | $64$ | $1.49 \times 10^{-3}$ | $12$ | $0.6$% | $2.24 \times 10^{-5}$, not converged | $10000$ | $0.646$ | $19$ | $50$% |
 | $128$ | $2.55 \times 10^{-4}$ | $65$ | $6.04 \times 10^{-4}$ | $11$ | $0.5$% | $1.46 \times 10^{-3}$, not converged | $10000$ | $0.640$ | $24$ | $50$% |
 | $256$ | $6.35 \times 10^{-5}$ | $65$ | $4.75 \times 10^{-4}$ | $15$ | $0.5$% | $3.17 \times 10^{-3}$, not converged | $10000$ | $0.645$ | $22$ | $50$% |
 
 Finding 1: on T40 `FDNewton` converges to a non-convex root, at every $n$.
-Its scaled residual meets the tolerance after $7$ to $24$ steps ($2.3 \times 10^{-11}$ at most), but the root lies on or above $\lvert x_1 \rvert$ at every node, by up to $0.640$ to $0.654$, the most on the kink line $x_1 = 0$ near the centre, and about half of the unknowns are non-convex, with eigenvalues down to $-4.5$ at $n = 8$ and $-110$ at $n = 256$.
+Its scaled residual meets the tolerance after $7$ to $24$ steps ($2.3 \times 10^{-11}$ at most), but the root lies on or above $\lvert x_1 \rvert$ at every node, by up to $0.640$ to $0.653$, the most on the kink line $x_1 = 0$ near the centre, and about half of the unknowns are non-convex, with eigenvalues down to $-4.5$ at $n = 8$ and $-110$ at $n = 256$.
 The error does not fall with $n$.
 Newton starts from $\Delta u_0 = 2 \sqrt{f} = 0$, the discrete harmonic function with T40's data, and with $f = 0$ nothing in the iteration prefers the convex root, as on T2 (Finding 2 of `benchmarks/standard_fd.md`).
 
@@ -177,7 +177,7 @@ With `max_iter=200_000` (the runs `diagnostic-n=<n>-max_iter=200000` in `maesolv
 
 Finding 3: on T39 the two iterations converge to different roots, and Newton's is non-convex next to the origin.
 `FDPoisson` converges at second order (observed orders $1.96$ to $2.03$ between successive $n$) in $51$ to $65$ steps, with no non-convex unknown.
-`FDNewton` meets its tolerance in $8$ to $15$ steps; at $n = 8$ it has Poisson's error and no non-convex unknown, but from $n = 16$ on it reaches a root with $0.5$% to $1.0$% of the unknowns non-convex, all within $0.13$ of the origin, where $f = 48 \lvert x \rvert^4$ vanishes, with eigenvalues down to $-0.11$ to $-0.44$; its max error lies there too.
+`FDNewton` meets its tolerance in $8$ to $15$ steps; at $n = 8$ it has Poisson's error and no non-convex unknown, but from $n = 16$ on it reaches a root with $0.5$% to $1.0$% of the unknowns non-convex, all with $\lvert x \rvert \le 0.131$, next to the origin where $f = 48 \lvert x \rvert^4$ vanishes, with eigenvalues down to $-0.11$ to $-0.44$; its max error lies there too.
 Its error falls at the observed orders $2.09$, $1.65$, $1.30$ and $0.35$ from $n = 16$ to $256$, and is $7.5$ times Poisson's at $n = 256$.
 On both problems, report `FDPoisson`.
 
