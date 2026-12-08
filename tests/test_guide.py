@@ -112,7 +112,8 @@ def test_every_block_of_the_guide_runs(tmp_path, monkeypatch):
             with pytest.raises(ValueError, match="lr must be positive and finite"):
                 momentum(lr=0.0)
     finally:
-        for module in ("my_methods", "my_parts"):  # the guide's, not another test's
+        # the guide's modules, not another test's
+        for module in ("quick_start", "my_methods", "my_parts"):
             sys.modules.pop(module, None)
 
 

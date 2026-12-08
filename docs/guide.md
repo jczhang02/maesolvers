@@ -1,6 +1,6 @@
 # Guide
 
-This guide shows how to solve a problem, how to pass parameters to a solver, and how to write a solver of your own.
+This guide starts with a quick start, five steps from a method of your own to a column of README's comparison table, then shows how to solve a problem, how to pass parameters to a solver, and how to write a solver of your own.
 It assumes maesolvers is installed (see the README); the parts marked "needs the `cli` extra" also need `pip install "maesolvers[cli] @ git+https://github.com/jczhang02/maesolvers"`.
 The Python blocks build on each other, as one session; `tests/test_guide.py` runs every code block below, so the code here works as written.
 
@@ -9,6 +9,154 @@ Three things make up the interface:
 - a `Problem`: a domain, a right-hand side $f$, a boundary condition, and the exact solution when it is known;
 - a solver, whose `solve(problem)` returns a `Result`: the solution as a callable `u(points)`, and for a grid method its nodes, its values there and its discrete Hessian;
 - `maesolvers.metrics.evaluate(result)`, which measures any result the same way.
+
+## Quick start: your method in five minutes
+
+Five steps take a method of your own from a class to a column of README's comparison table; the sections after this one explain each of them.
+Every block runs with numpy and scipy alone, except those marked as needing the `cli` extra.
+
+### Write the method
+
+A solver is a frozen dataclass whose fields are its parameters, and its `solve` calls its hooks in a fixed order.
+A method that computes its solution in one shot overrides one hook, `finalize(problem, context, state)`, and returns a `Solution` there: the solution `u` as a callable and, for a grid method, the nodes, the values there and the discrete Hessian.
+This one solves a single Poisson equation on the standard grid, $\Delta u = 2 \sqrt{f}$ with the Dirichlet data.
+A convex $u$ has $\Delta u \ge 2 \sqrt{\det D^2 u}$, with equality where $D^2 u$ is a multiple of the identity, so the guess is exact for $u = c \lvert x \rvert^2 / 2$ and an approximation otherwise.
+Put it in a module of your own, here `quick_start.py`.
+
+```python
+# quick_start.py
+from dataclasses import dataclass
+from typing import ClassVar
+
+import numpy as np
+from scipy.sparse.linalg import spsolve
+
+from maesolvers import Box, BoxGrid, Dirichlet, Solution, Solver
+from maesolvers.classical.grid import centred_hessian
+from maesolvers.classical.schemes import difference_operators
+from maesolvers.core import f_of_x
+
+
+@dataclass(frozen=True, kw_only=True)
+class PoissonGuess(Solver):
+    """One Poisson solve, laplace u = 2 sqrt(f), with the Dirichlet data."""
+
+    domains: ClassVar = (Box,)
+    boundaries: ClassVar = (Dirichlet,)
+    dims: ClassVar = (2,)
+
+    n: int = 32  # cells per side, a hyperparameter
+
+    def finalize(self, problem, context, state):  # context and state are None
+        grid = BoxGrid(problem.domain, self.n)
+        inner = grid.interior  # the unknowns; the other nodes carry g
+        dxx, dyy, _ = difference_operators(self.n, *grid.h)
+        laplace = dxx + dyy  # from all nodes to the interior ones
+        u = np.where(inner, 0.0, problem.boundary.g(grid.nodes))
+        source = 2 * np.sqrt(f_of_x(problem)(grid.nodes[inner]))
+        u[inner] = spsolve(laplace[:, inner].tocsc(), source - laplace @ u)
+        return Solution(
+            u=grid.interpolant(u, 3),  # the cubic spline through the values
+            nodes=grid.nodes,
+            values=u,
+            interior=inner,
+            node_hessian=centred_hessian(grid, u),  # for the convexity fields
+        )
+```
+
+`domains`, `boundaries` and `dims` declare the problems it takes, 2D boxes with Dirichlet data; `solve` refuses any other with `UnsupportedProblemError`.
+`setup` and `run` keep their defaults, which build no context and take no step, so `context` and `state` are None.
+
+### Solve a problem and evaluate the result
+
+```python
+from quick_start import PoissonGuess
+
+from maesolvers import T1
+from maesolvers.metrics import evaluate
+
+result = PoissonGuess(n=32).solve(T1)
+metrics = evaluate(result)
+print(metrics)
+assert result.info["iterations"] == 0 and result.info["converged"]
+hparams = {"class_path": "quick_start.PoissonGuess", "init_args": {"n": 32}}
+assert result.hparams == hparams  # the configuration that rebuilds the solver
+```
+
+`solve` checks the problem, times the run, calls the hooks and builds the `Result`; `evaluate` measures it as it measures every shipped solver.
+
+### Configure it from a file (needs the `cli` extra)
+
+A configuration names the solver by its `class_path`, for a class of your own its dotted import path, with its `init_args`.
+`maesolvers solve` reads the solver and the problem's T id from a YAML file, and an argument after `--config` overrides the file.
+
+```yaml
+# quick_start.yaml
+solver:
+  class_path: quick_start.PoissonGuess
+  init_args: {n: 32}
+problem: T1
+```
+
+```sh
+python -m maesolvers solve --config quick_start.yaml
+python -m maesolvers solve --config quick_start.yaml --solver.n 64 --problem T20
+```
+
+`python -m maesolvers` puts the working directory on the import path, so it finds `quick_start.py`; the `maesolvers` command needs the directory on `PYTHONPATH`.
+The command prints `evaluate` as a table.
+In Python, `from_config` builds the solver from the same form, and `Result.hparams` records it in that form, so any result reruns.
+
+```python
+from maesolvers import from_config
+
+solver = from_config({"class_path": "quick_start.PoissonGuess", "init_args": {"n": 32}})
+assert solver == PoissonGuess(n=32) and from_config(result.hparams) == solver
+```
+
+### Compare it with the shipped presets
+
+`compare` runs your method beside the presets on the shared test set, README's rows T1, T2, T20, T8, T12, T9 and T10, and measures every run with `evaluate`; a pair whose solver does not support the problem is not run, and its row gives the reason.
+
+```python
+from maesolvers import FDNewton, FDPoisson, compare
+
+comparison = compare(
+    {
+        "PoissonGuess": PoissonGuess(n=32),
+        "FDPoisson": FDPoisson(n=32),
+        "FDNewton": FDNewton(n=32),
+    }
+)
+print(comparison.markdown())  # README's tables, a column per solver
+for row in comparison.rows:
+    print(row["solver"], row["problem"], row["status"], row["reason"] or row["max"])
+```
+
+`comparison.to_csv(path)` writes the rows, and `maesolvers compare` runs the same from the command line ("Compare your method with the shipped ones", below).
+
+### Swap a part
+
+A shipped finite-difference solver is a scheme, the discrete equations, under an iteration, which solves them; a neural solver is a network, a loss, a sampler and an optimizer under one training loop (ADR 0004).
+Swap one part and you have another method.
+
+```python
+from maesolvers import Monotone17, Newton, PoissonIteration, Standard9
+
+for swapped in (
+    PoissonIteration(scheme=Standard9(n=32)),  # FDPoisson(n=32), from its parts
+    Newton(scheme=Standard9(n=32)),  # the iteration swapped
+    Newton(scheme=Monotone17(n=32)),  # the scheme swapped
+):
+    solved = swapped.solve(T1)
+    print(swapped.hparams, solved.info["iterations"], evaluate(solved)["max"])
+```
+
+Where to go next:
+
+- a method with working data or with steps overrides `setup` and `run` too, or subclasses `IterativeSolver`, and checks its parameters on construction ("A solver from scratch");
+- a new iteration for the shipped schemes ("A new iteration"), or a new scheme for the shipped iterations ("A new scheme");
+- a neural solver swaps its network, loss, sampler or optimizer the same way ("Compose the parts"), and a part of your own is a small class ("Write your own network, loss, sampler or optimizer").
 
 ## Solve a problem
 
