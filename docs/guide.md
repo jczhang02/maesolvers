@@ -98,12 +98,12 @@ assert all(equation_residual(run)["nonconvex_fraction"] == 0.0 for run in poisso
 assert grid_refinement(poisson_t7)["refinement_order_max"] > 0.8
 ```
 
-Newton's method on the same scheme has an even smaller residual, because the residual is its own scheme's, but from $n = 32$ on it reaches a non-convex root, and its solutions move apart as the grid is refined:
+Newton's method on the same scheme has an even smaller residual, as it stops on the residual where the Poisson iteration stops on the step, but from $n = 32$ on it reaches a non-convex root, and its solutions move apart as the grid is refined:
 
 ```python
 newton_t7 = [FDNewton(n=n).solve(T7) for n in t7_sizes]
 checks = [equation_residual(run) for run in newton_t7]
-print(checks)  # residual at most 1.9e-12; non-convex at 1.2% and 4.5% of the nodes
+print(checks)  # residual at most 1.9e-12; non-convex at 1.2% and 4.5% of the nodes at n = 32, 64
 print(grid_refinement(newton_t7))  # refinement_order_max -1.16: no convergence
 assert all(check["equation_residual_max"] < 1e-9 for check in checks)
 assert checks[-1]["nonconvex_fraction"] > 0.0
