@@ -38,8 +38,12 @@ Every change to the public interface is listed here; 0.x may break the interface
   `benchmarks/ma_lbr.md` compares it with `FDMALBR` and the paper's Figure 8 (`ma_lbr_solvers.csv`, written by `run_ma_lbr.py --solvers`).
 - `DiskUnionSquare.sample_boundary(n, rng)` and `DiskUnionSquare.boundary_distance(x)`: the domain of T39 and T40 implements `BoundarySampling` (the arc from angle $\pi/2$ to $2 \pi$ and the sides $x = 1$ and $y = 1$, in proportion to their lengths) and `BoundaryDistance` ($\min(1 - x, 1 - y)$ in the open first quadrant, $1 - \lvert x \rvert$ elsewhere) (#74).
 - T14, T15a and T15b in the catalogue, from the survey, Caboussat-Peruso 2025 (Sections 4.4 to 4.6) and Caboussat-Leclercq-Peruso 2026 (eqs. (7.1) and (7.2)): transport problems from the unit square onto itself, a Gaussian source density ($\sigma^2 = 0.25$ about $(0.25, 0.75)$) onto the uniform density (T14) and onto a Gaussian target density about $(0.75, 0.25)$, continued past the square (T15a, the one catalogue problem with the equation form `target_density`), and an anisotropic bimodal source onto the uniform density (T15b) (#110).
-  Each density has unit mass on the square through a normalising constant in closed form; none of the three has an exact solution in the catalogue (`exact=None`, no observables), and none is in the shared test-set specification yet.
+  Each density has unit mass on the square through a normalising constant in closed form; none of the three is in the shared test-set specification yet.
   Eq. (7.3) of the 2026 paper, the bimodal source onto a centred Gaussian, has no survey id and is not added; `benchmarks/sources.md`, section 20, transcribes the definitions.
+- The exact solutions of T14, T15a and T15b, which their papers do not print, so that `evaluate` reports errors on them (#160).
+  Every density of the three is a product of one-dimensional factors, so the optimal map is separable, $\nabla u = (G_1^{-1}(F_1(x_1)), G_2^{-1}(F_2(x_2)))$ with $F_i$ and $G_i$ the distribution functions of the factors of the source and the target.
+  `exact` is in closed form through erf for T14 and T15b, onto the uniform density; T15a's map is in closed form through erfinv and its `exact` a Gauss-Legendre quadrature of the map with $32$ points, defined for $x_1 > -0.100374$ and $x_2 < 1.100374$ and NaN beyond.
+  `benchmarks/sources.md`, section 20, derives them, with their gradients and Hessians.
 
 ### Changed
 

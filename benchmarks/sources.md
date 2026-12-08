@@ -1727,13 +1727,58 @@ In the catalogue (`maesolvers.catalogue`):
 - T15a's target density is the Gaussian continued past the square, positive everywhere, as `Transport.density` must be because the iterates of $\nabla u$ leave the target; it keeps its constant, so it has unit mass on the square, and the problem changes only where $\nabla u$ leaves the target (`docs/methods/icnn.md`, Known limits).
 - With $m(a, v) = \int_0^1 e^{-(t - a)^2 / (2v)} \, dt = \sqrt{\pi v / 2} \, (\operatorname{erf}((1 - a)/\sqrt{2v}) + \operatorname{erf}(a/\sqrt{2v}))$, the constants are $c_1 = 1 / (m(0.25, 0.25) \, m(0.75, 0.25)) = 8 / (\pi (\operatorname{erf}(3/(2\sqrt 2)) + \operatorname{erf}(1/(2\sqrt 2)))^2) = 1.63154599017$, for T14's source and T15a's source and target alike by the symmetry $t \to 1 - t$, and $c_2 = 1 / (m(0.5, 0.25) \, (m(0.2, 1/64) + m(0.8, 1/64))) = 8 / (\pi \operatorname{erf}(1/\sqrt 2) (\operatorname{erf}(3.2 \sqrt 2) + \operatorname{erf}(0.8 \sqrt 2))) = 1.97316254030$.
   `mpmath.quad` over the square agrees with both to the $30$ digits it computes (`/jczhang02/maesolvers-data/logs/w4-catalogue-gaussians-reference.log` on a100server, with its script); the tests check the constants by point values, by Gauss-Legendre quadrature and with `check_mass_balance`.
-- No exact solution, as the ruling on #110 decided; but one exists.
-  Every density here, sources and targets, eq. (7.3) included, is a product $p_1(x_1) p_2(x_2)$ of one-dimensional densities on $[0, 1]$ (the two modes of eq. (7.2) share their $x_1$ factor), and so is the uniform density.
-  Between product densities the optimal map of the quadratic cost is separable, $\nabla u(x) = (G_1^{-1}(F_1(x_1)), G_2^{-1}(F_2(x_2)))$ with $F_i$ and $G_i$ the distribution functions of the factors, the gradient of the convex $u = \varphi_1(x_1) + \varphi_2(x_2)$ with $\varphi_i' = G_i^{-1} \circ F_i$, so optimal by Brenier's theorem.
-  For T14 and T15b, onto the uniform density, $u$ is in closed form through erf; T15a's map is in closed form through the inverse error function, its potential a one-dimensional quadrature.
-  The reference script checks $\det D^2 u = f$ (T14, T15b) and $\det D(\nabla u) = f / g(\nabla u)$ (T15a) at four points, and that $\nabla u$ maps each side of the square onto itself.
-  The 2025 paper plots an "exact map" for Section 4.4 without its formula (Figure 12); each of its components varies along one axis only, as a separable map's does.
-  Issue #160 asks JC whether to add these solutions.
+- The exact solutions, which the papers do not print, are separable; the next subsection derives them.
+  The ruling on #110 had left the three problems without one; JC's ruling on #160 adds them, so that `evaluate` reports errors on them.
+
+### The exact solutions of T14, T15a and T15b (#160)
+
+The 2025 paper calls the solution of Section 4.6 unknown and says that Section 4.5 has no analytical solution; for Section 4.4 it transports points through "the exact map" (p. $14$, on Figure 11) and measures the network against it (Figure 12), but prints no formula.
+Figure 12 (p. $15$) titles its left panels $\nabla u_{ex}$, though its caption says $\nabla u_{NN}$.
+Each component there varies along one axis only, but the $x$ component along the plot's $y$ axis and the $y$ component along its $x$ axis, so the plot's axes appear swapped relative to the separable map below, whose first component depends on $x_1$ alone.
+
+Every density here, sources and targets, eq. (7.3) included, is a product $p_1(x_1) p_2(x_2)$ of one-dimensional densities on $[0, 1]$, and so is the uniform density.
+Each factor is a sum of Gaussian modes $a$ of one variance $v$; the two modes of eq. (7.2) share their $x_1$ factor, and along $x_2$ their variance $v = 1/64$.
+With $s = \sqrt{2v}$ and $D = \sum_a \left[\operatorname{erf}((1 - a)/s) + \operatorname{erf}(a/s)\right]$, a factor as a unit density on $[0, 1]$ and its distribution function from $0$ are
+
+$$p(t) = \frac{2}{\sqrt{\pi} \, s D} \sum_a e^{-(t - a)^2 / s^2}, \qquad F(t) = \frac{1}{D} \sum_a \left[\operatorname{erf}\left(\frac{t - a}{s}\right) + \operatorname{erf}\left(\frac{a}{s}\right)\right],$$
+
+and a factor $q$ of one mode $b$, with distribution function $G$ and constant $D_b$, has the quantile function
+
+$$G^{-1}(r) = b + s \operatorname{erfinv}\left(r D_b - \operatorname{erf}(b/s)\right).$$
+
+The map.
+Between product densities the optimal map of the quadratic cost is separable, the monotone rearrangement of each factor of the source onto the target's:
+
+$$\nabla u(x) = (T_1(x_1), T_2(x_2)), \qquad T_i = G_i^{-1} \circ F_i.$$
+
+It is the gradient of $u(x) = \varphi_1(x_1) + \varphi_2(x_2)$ with $\varphi_i' = T_i$, which is convex because each $T_i$ increases.
+It pushes $f = p_1 p_2$ forward to $g = q_1 q_2$: differentiating $G_i(T_i(x_i)) = F_i(x_i)$ gives $q_i(T_i) \, T_i' = p_i$, so $\det D^2 u \, g(\nabla u) = f$, and by Brenier's theorem it is the optimal map.
+Each $T_i$ takes $0$ to $0$ and $1$ to $1$, so $\nabla u$ maps each side of the square onto itself, and the truncation of the papers' densities to the square changes nothing for the exact solution.
+
+The Hessian.
+$D^2 u = \operatorname{diag}(T_1'(x_1), T_2'(x_2))$ with $T_i' = p_i / q_i(T_i)$; onto the uniform density $D^2 u = \operatorname{diag}(p_1(x_1), p_2(x_2))$.
+
+T14 and T15b, onto the uniform density: $G_i$ is the identity, $\nabla u = (F_1(x_1), F_2(x_2))$, and the potential of a factor is in closed form,
+
+$$\varphi(t) = \frac{1}{D} \sum_a \left[(t - a) \operatorname{erf}\left(\frac{t - a}{s}\right) + \frac{s}{\sqrt{\pi}} e^{-(t - a)^2 / s^2} + t \operatorname{erf}\left(\frac{a}{s}\right)\right],$$
+
+since the derivative of the first two terms is $\operatorname{erf}((t - a)/s)$, their other parts cancelling.
+T14 takes the mode $a = 0.25$ along $x_1$ and $a = 0.75$ along $x_2$, both with $v = 0.25$; T15b takes $a = 0.5$ with $v = 0.25$ along $x_1$ and $a \in \lbrace 0.2, 0.8 \rbrace$ with $v = 1/64$ along $x_2$.
+Both potentials are defined on all of $\mathbb{R}^2$.
+
+T15a: on each axis T14's factor onto the target's, $0.25$ onto $0.75$ along $x_1$ and $0.75$ onto $0.25$ along $x_2$, all with $v = 0.25$.
+The four factors have the same $D$ by the symmetry $t \to 1 - t$, so
+
+$$T_1(t) = 0.75 + s \operatorname{erfinv}\left(\operatorname{erf}\left(\frac{t - 0.25}{s}\right) + \operatorname{erf}\left(\frac{0.25}{s}\right) - \operatorname{erf}\left(\frac{0.75}{s}\right)\right), \qquad T_2(t) = 1 - T_1(1 - t).$$
+
+We know no closed form of its potential $\varphi_i(t) = \int_{1/2}^t T_i(r) \, dr$; the catalogue integrates $T_i$ by Gauss-Legendre with $32$ points, which is within $6 \times 10^{-16}$ of the rule with $96$ points and of mpmath from $20$ points on (`/jczhang02/maesolvers-data/logs/w4b-gaussian-exact-quadrature.log` on a100server, with its script).
+The argument of erfinv stays in $(-1, 1)$, and the map and the potential are defined, for $x_1 > -0.100374$ and $x_2 < 1.100374$; beyond, the catalogue's exact solution is NaN.
+The map uses the target density continued past the square, as the catalogue's $g$ is; since $\nabla u$ maps the square onto itself, it is also the map onto the truncated density of the paper.
+
+The checks.
+The reference script of the constants, `w4-catalogue-gaussians-reference.py` (above), checks $\det D^2 u \, g(\nabla u) = f$ and the ends of each $T_i$ at four points with mpmath at $30$ digits, through the closed forms of $F$, $\varphi$ and $G^{-1}$.
+A second one, `/jczhang02/maesolvers-data/logs/w4b-gaussian-exact-reference.py` on a100server, computes everything from the definitions alone ($F$ by quadrature of the factor, $G^{-1}$ by root finding, $\varphi$ by quadrature of the map, $D^2 u$ by differentiation of the map) at six points; its residual $\det D^2 u \, g(\nabla u) - f$ is at most $3.1 \times 10^{-31}$ relative (log next to it).
+`tests/test_catalogue.py` pins its values of $u - u(1/2, 1/2)$, $\nabla u$ and $D^2 u$, and checks the gradient of the catalogue's $u$ against the map written in the test, its Hessian against $\operatorname{diag}(p_i / q_i(T_i))$ by central differences, the mass of $f$ on $[0, x_1] \times [0, x_2]$ against that of $g$ on the image $[0, T_1(x_1)] \times [0, T_2(x_2)]$, the sides of the square, the equation at random points, and the errors `evaluate` reports.
 
 ## What a reproduction must match
 
