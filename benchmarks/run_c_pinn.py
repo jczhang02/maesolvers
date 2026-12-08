@@ -6,8 +6,8 @@ Table A.1), one seed per process, and measures it as the paper's Table 4.8
 does: every EVERY steps (the paper's "every 10 epochs"), the l2 error (root
 mean square) and the l-infinity error (max) at the 200 x 200 uniform grid of
 [0, 1]^2, ends included (Section 4.2, "evaluated on a uniform 200 x 200
-grid"). One step is one epoch: one full-batch Adam step on the 10,000
-collocation points.
+grid"). We take one step to be one epoch, which the paper does not define:
+one full-batch Adam step on the 10,000 collocation points.
 
 c_pinn_t1_targets.csv has one row per seed and target of Table 4.8
 (l2 at most 1e-3, 5e-4, 1e-4, 5e-5):
@@ -67,6 +67,7 @@ from __future__ import annotations
 import argparse
 import csv
 import dataclasses
+import functools
 import os
 import time
 from collections.abc import Callable, Mapping
@@ -180,6 +181,8 @@ GROUPS: tuple[tuple[str, float, float], ...] = (
 """Groups of points by their distance ``r`` to the corner, ``lo <= r < hi``."""
 NEAR = ("0-0.01", "0.01-0.03", "0.03-0.1")
 """The groups within 0.1 of the corner, which :func:`diagnosis_summary` adds up."""
+QUARTILES = (("q25", 0.25), ("median", 0.5), ("q75", 0.75), ("max", 1.0))
+"""The quantiles of the size of the Cordes weights in the checks CSV."""
 
 CHECK_FIELDS = (
     "problem",
@@ -198,10 +201,20 @@ CHECK_FIELDS = (
     "weight_not_pd_median",
     "weight_not_pd_min",
     "weight_not_pd_max",
+    "abs_weight_pd_q25",
+    "abs_weight_pd_median",
+    "abs_weight_pd_q75",
+    "abs_weight_pd_max",
+    "abs_weight_not_pd_q25",
+    "abs_weight_not_pd_median",
+    "abs_weight_not_pd_q75",
+    "abs_weight_not_pd_max",
     "loss",
+    "loss_not_pd",
     "loss_point_max",
     "stage_loss",
     "equation",
+    "equation_not_pd",
     "commit",
     "run_id",
 )
@@ -316,6 +329,14 @@ def _nan_stat(function: Callable[[np.ndarray], Any], values: np.ndarray) -> floa
     return float(function(values)) if values.size else float("nan")
 
 
+def _sizes(prefix: str, weights: np.ndarray) -> dict[str, float]:
+    """The :data:`QUARTILES` of ``|weights|``, as ``<prefix>_<quantile>``."""
+    size = np.abs(weights)
+    if not size.size:
+        return {f"{prefix}_{name}": float("nan") for name, _ in QUARTILES}
+    return {f"{prefix}_{name}": float(np.quantile(size, q)) for name, q in QUARTILES}
+
+
 class StageProbe(Callback):
     """C-PINN at the start of each stage of its schedule, by groups of points.
 
@@ -338,8 +359,10 @@ class StageProbe(Callback):
     - at the collocation points: the points, at how many the cofactor
       ``cof(D^2 u)``, the coefficients a linearisation at ``u`` freezes, is
       not positive definite (``not_pd``, its smallest eigenvalue at most
-      0), and the Cordes weights ``tr A / (tr A^2 + delta)`` of the
-      cofactor there and at the other points;
+      0), and the Cordes weights ``w = tr A / (tr A^2 + delta)`` of the
+      cofactor there and at the other points: the median of ``w``, at the
+      ``not_pd`` points also its extremes, and the quartiles and the largest
+      of ``|w|`` (``abs_weight_pd_*``, ``abs_weight_not_pd_*``);
     - the group's contribution to the loss of the stage that starts at the
       state (``loss``: the warm-up's at step 0, a linearisation at ``G``
       for the lift), to the loss of the stage that ends there
@@ -347,7 +370,12 @@ class StageProbe(Callback):
       squared residual ``(det D^2 u - f)^2`` (``equation``): the sum over
       the group's points divided by the number of all points, so the
       distance groups add up to "all". ``loss_point_max`` is the largest
-      contribution of a single point.
+      contribution of a single point; ``loss_not_pd`` and
+      ``equation_not_pd`` are the contributions of the group's ``not_pd``
+      points. At a linearisation's start the loss at a point is
+      ``w^2 (det D^2 u - f)^2``, so ``loss_not_pd / loss`` against
+      ``equation_not_pd / equation`` is how the weight moves the share of
+      the ``not_pd`` points.
 
     Every ``every`` steps it also records the largest error, the
     non-convex share and the smallest eigenvalue on the shared grid
@@ -525,10 +553,16 @@ class StageProbe(Callback):
                     "weight_not_pd_median": _nan_stat(np.median, w[bad]),
                     "weight_not_pd_min": _nan_stat(np.min, w[bad]),
                     "weight_not_pd_max": _nan_stat(np.max, w[bad]),
+                    **_sizes("abs_weight_pd", w[~bad]),
+                    **_sizes("abs_weight_not_pd", w[bad]),
                     "loss": float(loss[at_points].sum() / points),
+                    "loss_not_pd": float(loss[at_points & not_pd].sum() / points),
                     "loss_point_max": _nan_stat(np.max, loss[at_points]) / points,
                     "stage_loss": float(stage[at_points].sum() / points),
                     "equation": float(equation[at_points].sum() / points),
+                    "equation_not_pd": float(
+                        equation[at_points & not_pd].sum() / points
+                    ),
                 }
             )
 
@@ -781,8 +815,9 @@ def diagnose_seed(
             _ON_BUILD.clear()
         run_id = active.info.run_id
         _log_curves(run_id, probe.curve_steps, probe.curves)
+        checkout = commit()
         rows = [
-            {**row, "seed": seed, "commit": commit(), "run_id": run_id}
+            {**row, "seed": seed, "commit": checkout, "run_id": run_id}
             for row in probe.rows
         ]
         for row in rows:
@@ -865,66 +900,86 @@ def summary(seeds_csv: Path, targets_csv: Path) -> None:
 def diagnosis_summary(checks_csv: Path) -> None:
     """Print, for each state of the checks CSV, the median and range over the seeds.
 
-    The non-convex share, the smallest eigenvalue and the largest error on
-    the shared grid, and the first and last in the group farthest from the
-    corner, the largest error at the grid's boundary points, the
-    collocation points with a cofactor that is not positive definite and
-    the median Cordes weights there and elsewhere, the loss that starts and
-    the loss that ends, the collocation points within 0.1 of the corner
-    (:data:`NEAR`), and the share of these points, of the farthest group
-    and of the largest single point in the loss that starts, the loss that
-    ends and the equation's residual.
+    On the shared grid: the non-convex share, the smallest eigenvalue and
+    the largest error, and the first and last in the group farthest from the
+    corner, and the largest error at the grid's boundary points. At the
+    collocation points: how many have a cofactor that is not positive
+    definite, and their share; the Cordes weights there and elsewhere, signed
+    (the medians, and the extremes at the ``not_pd`` points) and in size (the
+    quartiles and the largest of ``|w|``, and the ratios of the median and of
+    the largest at the ``not_pd`` points to those at the others); the loss
+    that starts and the loss that ends; the share of the ``not_pd`` points in
+    the loss that starts and in the equation's residual; the points within
+    0.1 of the corner (:data:`NEAR`), and the share of these points, of the
+    farthest group and of the largest single point in the loss that starts,
+    the loss that ends and the equation's residual.
     """
     with checks_csv.open() as file:
         rows = list(csv.DictReader(file))
     table = {(r["state"], r["step"], r["seed"], r["group"]): r for r in rows}
     states = dict.fromkeys((r["state"], r["step"]) for r in rows)
     seeds = sorted({r["seed"] for r in rows}, key=int)
+    far = GROUPS[-1][0]
 
-    def show(name: str, values: list[float]) -> str:
-        v = np.asarray(values, dtype=float)
-        return f"{name} {np.median(v):.3g} [{v.min():.3g}, {v.max():.3g}]"
+    def column(state: tuple[str, str], group: str, key: str) -> np.ndarray:
+        """The column ``key`` of ``group`` at ``state``, seed by seed."""
+        return np.array([float(table[(*state, seed, group)][key]) for seed in seeds])
 
-    for state, step in states:
-        at = {
-            (seed, group, key): float(table[state, step, seed, group][key])
-            for seed in seeds
-            for group in ("all", "boundary", *(name for name, _, _ in GROUPS))
-            for key in CHECK_FIELDS[6:-2]
-        }
+    def show(name: str, values: np.ndarray) -> str:
+        return (
+            f"{name} {np.median(values):.3g} [{values.min():.3g}, {values.max():.3g}]"
+        )
+
+    sizes = [
+        f"abs_weight_{kind}_{name}"
+        for kind in ("not_pd", "pd")
+        for name, _ in QUARTILES
+    ]
+    for state in states:
+        at = functools.partial(column, state)
         lines = [
-            show(key, [at[seed, "all", key] for seed in seeds])
+            show(key, at("all", key))
             for key in (
                 "grid_nonconvex_fraction",
                 "grid_eigmin",
                 "grid_max",
                 "not_pd",
                 "weight_not_pd_median",
+                "weight_not_pd_min",
+                "weight_not_pd_max",
                 "weight_pd_median",
+                *sizes,
                 "loss",
                 "stage_loss",
             )
         ]
-        far = GROUPS[-1][0]
-        for key in ("grid_nonconvex_fraction", "grid_max"):
-            lines.append(show(f"{far} {key}", [at[seed, far, key] for seed in seeds]))
-        boundary = [at[seed, "boundary", "grid_max"] for seed in seeds]
-        lines.append(show("boundary grid_max", boundary))
-        points = [sum(at[seed, group, "points"] for group in NEAR) for seed in seeds]
-        lines.append(show("near points", points))
-        for key in ("loss", "stage_loss", "equation"):
-            for name, groups in (("near", NEAR), (far, (far,))):
-                share = [
-                    sum(at[seed, group, key] for group in groups) / at[seed, "all", key]
-                    for seed in seeds
-                ]
-                lines.append(show(f"{name} share of {key}", share))
-        largest = [
-            at[seed, "all", "loss_point_max"] / at[seed, "all", "loss"]
-            for seed in seeds
-        ]
-        lines.append(show("largest point share of loss", largest))
-        print(f"{state} step {step or '-'} ({len(seeds)} seeds):")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            lines.append(
+                show(
+                    "not_pd share of points", at("all", "not_pd") / at("all", "points")
+                )
+            )
+            for name in ("median", "max"):
+                ratio = at("all", f"abs_weight_not_pd_{name}") / at(
+                    "all", f"abs_weight_pd_{name}"
+                )
+                lines.append(show(f"abs_weight {name} not_pd / pd", ratio))
+            for key in ("loss", "equation"):
+                share = at("all", f"{key}_not_pd") / at("all", key)
+                lines.append(show(f"not_pd share of {key}", share))
+            for key in ("grid_nonconvex_fraction", "grid_max"):
+                lines.append(show(f"{far} {key}", at(far, key)))
+            lines.append(show("boundary grid_max", at("boundary", "grid_max")))
+            lines.append(
+                show("near points", np.sum([at(g, "points") for g in NEAR], axis=0))
+            )
+            for key in ("loss", "stage_loss", "equation"):
+                for name, groups in (("near", NEAR), (far, (far,))):
+                    part = np.sum([at(group, key) for group in groups], axis=0)
+                    lines.append(show(f"{name} share of {key}", part / at("all", key)))
+            largest = at("all", "loss_point_max") / at("all", "loss")
+            lines.append(show("largest point share of loss", largest))
+        print(f"{state[0]} step {state[1] or '-'} ({len(seeds)} seeds):")
         for line in lines:
             print(f"  {line}")
 

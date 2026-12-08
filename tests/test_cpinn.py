@@ -36,7 +36,7 @@ from maesolvers import (  # noqa: E402
     UniformSampler,
 )
 from maesolvers.core import Callback, f_of_x  # noqa: E402
-from maesolvers.metrics import evaluate  # noqa: E402
+from maesolvers.metrics import evaluate, shared_grid  # noqa: E402
 from maesolvers.neural import Batch, Collocation, Loss, _torch  # noqa: E402
 from maesolvers.neural import functional as F  # noqa: E402
 
@@ -545,7 +545,7 @@ def test_the_stage_probe_records_the_network_each_stage_starts_from():
         assert [r["group"] for r in groups] == [name for name, _, _ in runner.GROUPS]
         for key in ("points", "grid_points", "not_pd"):
             assert sum(r[key] for r in groups) == every[state, step][key]
-        for key in ("loss", "equation"):
+        for key in ("loss", "loss_not_pd", "equation", "equation_not_pd"):
             total = sum(r[key] for r in groups)
             assert total == pytest.approx(every[state, step][key], rel=1e-12)
     # D = 0 on the boundary, so every state has the lift's error there
@@ -554,13 +554,17 @@ def test_the_stage_probe_records_the_network_each_stage_starts_from():
 
 
 @pytest.mark.parametrize(
-    ("u", "eigmin", "weight"),
+    ("u", "eigmin", "det", "laplace", "weight"),
     [
-        (lambda x: 0.5 * (x[:, 0] ** 2 - x[:, 1] ** 2), -1.0, 0.0),  # cof = diag(-1, 1)
-        (lambda x: 0.5 * (x**2).sum(dim=-1), 1.0, 2.0 / (2.0 + 1e-8)),  # cof = I
+        # cof = diag(-1, 1): not positive definite, of trace 0, so of weight 0
+        (lambda x: 0.5 * (x[:, 0] ** 2 - x[:, 1] ** 2), -1.0, -1.0, 0.0, 0.0),
+        # cof = I
+        (lambda x: 0.5 * (x**2).sum(dim=-1), 1.0, 1.0, 2.0, 2.0 / (2.0 + 1e-8)),
+        # cof = -I: not positive definite, of a negative weight
+        (lambda x: -0.5 * (x**2).sum(dim=-1), -1.0, 1.0, -2.0, -2.0 / (2.0 + 1e-8)),
     ],
 )
-def test_the_stage_probe_measures_a_known_hessian(u, eigmin, weight):
+def test_the_stage_probe_measures_a_known_hessian(u, eigmin, det, laplace, weight):
     runner = _runner()
     loss = CordesLoss(warmup_steps=2, newton_steps=3)
     probe = runner.StageProbe(T2, loss, max_steps=8)
@@ -569,23 +573,168 @@ def test_the_stage_probe_measures_a_known_hessian(u, eigmin, weight):
     probe.record("network", _Function(u), 2)
     f = f_of_x(T2)(collocation.interior)
     convex = eigmin > 0
+    kind, other = ("pd", "not_pd") if convex else ("not_pd", "pd")
     rows = {r["step"]: r for r in probe.rows if r["group"] == "all"}
     for row in rows.values():
         assert row["grid_nonconvex_fraction"] == (0.0 if convex else 1.0)
         assert row["grid_eigmin"] == pytest.approx(eigmin)
         assert row["not_pd"] == (0 if convex else 40)
-        median = row["weight_pd_median" if convex else "weight_not_pd_median"]
-        assert median == pytest.approx(weight, abs=1e-15)
-        det = 1.0 if convex else -1.0
+        assert row[f"weight_{kind}_median"] == pytest.approx(weight, abs=1e-15)
+        for name in ("q25", "median", "q75", "max"):
+            size = row[f"abs_weight_{kind}_{name}"]
+            assert size == pytest.approx(abs(weight), abs=1e-15)
+            assert np.isnan(row[f"abs_weight_{other}_{name}"])
         assert row["equation"] == pytest.approx(np.mean((det - f) ** 2), rel=1e-12)
+        assert row["equation_not_pd"] == (0.0 if convex else row["equation"])
+        assert row["loss_not_pd"] == (0.0 if convex else row["loss"])
     # step 0 starts the warm-up, laplace u = 2 sqrt(f), with the weight of A = I
-    laplace, identity = (2.0 if convex else 0.0), 2.0 / (2.0 + 1e-8)
-    warmup = np.mean((identity * (laplace - 2.0 * np.sqrt(f))) ** 2)
-    assert rows[0]["loss"] == pytest.approx(warmup, rel=1e-12)
-    assert rows[2]["stage_loss"] == pytest.approx(warmup, rel=1e-12)
+    identity = 2.0 / (2.0 + 1e-8)
+    warmup = (identity * (laplace - 2.0 * np.sqrt(f))) ** 2
+    assert rows[0]["loss"] == pytest.approx(np.mean(warmup), rel=1e-12)
+    assert rows[0]["loss_point_max"] == pytest.approx(warmup.max() / 40, rel=1e-12)
+    assert rows[2]["stage_loss"] == pytest.approx(np.mean(warmup), rel=1e-12)
     # step 2 linearises at u, where the residual is det D^2 u - f
-    linearised = np.mean((weight * (det - f)) ** 2)
-    assert rows[2]["loss"] == pytest.approx(linearised, rel=1e-12)
+    linearised = (weight * (det - f)) ** 2
+    assert rows[2]["loss"] == pytest.approx(np.mean(linearised), rel=1e-12)
+    largest = rows[2]["loss_point_max"]
+    assert largest == pytest.approx(linearised.max() / 40, rel=1e-12)
+
+
+_AROUND_THE_CORNER = np.array(
+    [
+        [0.995, 0.995],  # 0.0071 from (1, 1)
+        [0.98, 0.98],  # 0.028
+        [0.95, 0.95],  # 0.071
+        [0.85, 0.85],  # 0.21
+        [0.4, 0.5],  # 0.78
+        [0.005, 0.005],  # 1.41, and 0.0071 from (0, 0)
+        [0.02, 0.02],  # 1.39, and 0.028 from (0, 0)
+    ]
+)
+"""Collocation points of T2 at known distances to the corner (1, 1)."""
+
+
+def _cubic(c: float):
+    """``c (x_1 - 1/2)^3 + x_2^2 / 2``: ``D^2 u = diag(6 c s, 1)``, ``s = x_1 - 1/2``.
+
+    Its cofactor ``diag(1, 6 c s)`` is positive definite where ``s > 0``.
+    """
+    return lambda x: c * (x[:, 0] - 0.5) ** 3 + 0.5 * x[:, 1] ** 2
+
+
+def _probe_at(points: np.ndarray, u):
+    """A StageProbe of T2 that records ``u`` at ``points`` at steps 0 and 2."""
+    runner = _runner()
+    probe = runner.StageProbe(T2, CordesLoss(warmup_steps=2, newton_steps=3), 8)
+    probe.start(_Function(u), Collocation(interior=points, boundary=np.empty((0, 2))))
+    probe.record("network", _Function(u), 2)
+    return probe
+
+
+def test_the_stage_probe_groups_points_by_their_distance_to_1_1():
+    """The default corner of T2 is (1, 1), where f is unbounded, not (0, 0).
+
+    The collocation points tell the two corners apart; the counts on the
+    shared grid, which is symmetric about the square's centre, would not.
+    """
+    u = lambda x: 0.5 * (x**2).sum(dim=-1)  # noqa: E731
+    probe = _probe_at(_AROUND_THE_CORNER, u)
+    rows = {r["group"]: r for r in probe.rows if r["step"] == 0}
+    points = {group: row["points"] for group, row in rows.items()}
+    assert points == {
+        "all": 7,
+        "boundary": 0,
+        "0-0.01": 1,
+        "0.01-0.03": 1,
+        "0.03-0.1": 1,
+        "0.1-0.3": 1,
+        "0.3-": 3,
+    }
+    equation = (1.0 - f_of_x(T2)(_AROUND_THE_CORNER)) ** 2 / 7  # det D^2 u = 1
+    for i, group in enumerate(("0-0.01", "0.01-0.03", "0.03-0.1", "0.1-0.3")):
+        assert rows[group]["equation"] == pytest.approx(equation[i], rel=1e-12)
+    # on the shared grid: the points within 0.01 of (1, 1), and the error there
+    grid = shared_grid(T2.domain)
+    near = grid[np.linalg.norm(grid - 1.0, axis=-1) < 0.01]
+    assert rows["0-0.01"]["grid_points"] == len(near) == 4
+    assert T2.exact is not None
+    error = np.abs(0.5 * (near**2).sum(axis=-1) - T2.exact(near))
+    assert rows["0-0.01"]["grid_max"] == pytest.approx(error.max(), rel=1e-12)
+
+
+def test_the_stage_probe_measures_the_size_of_the_cordes_weights():
+    """The quartiles of |w| at either kind of point, and their share of the loss."""
+    probe = _probe_at(_AROUND_THE_CORNER, _cubic(1.0))
+    row = next(r for r in probe.rows if r["step"] == 2 and r["group"] == "all")
+    s = 6.0 * (_AROUND_THE_CORNER[:, 0] - 0.5)  # D^2 u = diag(s, 1), cof diag(1, s)
+    weight = (1.0 + s) / (1.0 + s**2 + 1e-8)
+    bad = s <= 0
+    assert row["not_pd"] == 3
+    # the weights at the three not_pd points take both signs
+    assert row["weight_not_pd_min"] == pytest.approx(weight[bad].min(), rel=1e-12)
+    assert row["weight_not_pd_max"] == pytest.approx(weight[bad].max(), rel=1e-12)
+    assert row["weight_not_pd_min"] < 0 < row["weight_not_pd_max"]
+    quantiles = {"q25": 0.25, "median": 0.5, "q75": 0.75, "max": 1.0}
+    for kind, at in (("pd", ~bad), ("not_pd", bad)):
+        for name, q in quantiles.items():
+            expected = np.quantile(np.abs(weight[at]), q)
+            assert row[f"abs_weight_{kind}_{name}"] == pytest.approx(
+                expected, rel=1e-12
+            )
+    # step 2 linearises at u: the loss at a point is w^2 (det D^2 u - f)^2
+    residual = (s - f_of_x(T2)(_AROUND_THE_CORNER)) ** 2
+    assert row["equation_not_pd"] == pytest.approx(residual[bad].sum() / 7, rel=1e-12)
+    loss = (weight**2 * residual)[bad].sum() / 7
+    assert row["loss_not_pd"] == pytest.approx(loss, rel=1e-12)
+
+
+def test_the_diagnosis_summary_reads_the_checks_csv(tmp_path, capsys):
+    """Two seeds' rows, as --diagnose writes them, and the lines Finding 4 quotes."""
+    runner = _runner()
+    rows = []
+    for seed, c in enumerate((1.0, 2.0)):
+        probe = _probe_at(_AROUND_THE_CORNER, _cubic(c))
+        rows += [
+            {**r, "seed": seed, "commit": "abc", "run_id": "x"} for r in probe.rows
+        ]
+    path = tmp_path / "checks.csv"
+    runner.write(path, runner.CHECK_FIELDS, rows)
+    runner.diagnosis_summary(path)
+    out = capsys.readouterr().out
+    assert out.startswith("network step 0 (2 seeds):\n")
+    step2 = out[out.index("network step 2 (2 seeds):\n") :]
+    assert "  near points 3 [3, 3]\n" in step2
+    assert "  not_pd 3 [3, 3]\n" in step2
+    assert "  not_pd share of points 0.429 [0.429, 0.429]\n" in step2
+
+    def line(name: str, values: list[float]) -> str:
+        median = np.median(values)
+        return f"  {name} {median:.3g} [{min(values):.3g}, {max(values):.3g}]\n"
+
+    at = {(r["seed"], r["group"]): r for r in rows if r["step"] == 2}
+    near = ("0-0.01", "0.01-0.03", "0.03-0.1")
+
+    def share(part: str, of: str, groups=("all",)) -> list[float]:
+        return [
+            sum(at[seed, g][part] for g in groups) / at[seed, "all"][of]
+            for seed in (0, 1)
+        ]
+
+    expected = {
+        "near share of loss": share("loss", "loss", near),
+        "0.3- share of equation": share("equation", "equation", ("0.3-",)),
+        "largest point share of loss": share("loss_point_max", "loss"),
+        "not_pd share of loss": share("loss_not_pd", "loss"),
+        "not_pd share of equation": share("equation_not_pd", "equation"),
+        "abs_weight median not_pd / pd": share(
+            "abs_weight_not_pd_median", "abs_weight_pd_median"
+        ),
+        "abs_weight_not_pd_q75": [
+            at[seed, "all"]["abs_weight_not_pd_q75"] for seed in (0, 1)
+        ],
+    }
+    for name, values in expected.items():
+        assert line(name, values) in step2, name
 
 
 def test_the_lift_alone_on_t1_repeats_its_first_run():
