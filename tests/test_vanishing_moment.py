@@ -267,6 +267,20 @@ def test_newton_converges_quadratically_at_each_level():
     assert trace.history[-1] <= 1e-8
 
 
+def test_newton_converges_quadratically_at_each_level_on_t1():
+    """The same on T1, whose ``u_xy`` does not vanish (issue #137).
+
+    The quartic's ``u_xy = 0`` hides a Jacobian that drops the cross terms
+    ``u_xy w_xy`` of the cofactor; here each level takes 3 or 4 steps.
+    """
+    scheme = ArgyrisMoment(n=8, epsilon=0.01)
+    grid = scheme.discretize(T1)
+    trace = MomentContinuation(scheme=scheme).run(T1, grid, ())
+    assert len(trace.info["levels"]) == 8
+    assert all(level["iterations"] <= 6 for level in trace.info["levels"])
+    assert trace.history[-1] <= 1e-8
+
+
 def test_the_jacobian_is_the_derivative_of_the_residual():
     problem = quartic_problem(0.05)
     scheme = ArgyrisMoment(n=4, epsilon=0.05)
@@ -355,6 +369,30 @@ def test_the_start_solves_the_poisson_equation():
     solution = scheme.solution(grid, scheme.start(grid))
     assert solution.nodes is not None and solution.values is not None
     np.testing.assert_allclose(solution.values, u(solution.nodes), atol=1e-10)
+
+
+def test_rhs_reads_f_at_the_free_degrees_of_freedom():
+    """``f`` at a vertex for its value and derivatives, at an edge's midpoint for ``u_n``.
+
+    Off the default path (``MomentContinuation`` does not call it), as the
+    right-hand side that ``Newton`` and ``PoissonIteration`` read (issue #137).
+    """
+
+    def f(x: np.ndarray) -> np.ndarray:
+        return 1.0 + x[..., 0] + 3.0 * x[..., 1] ** 2
+
+    problem = Problem("f", UNIT_SQUARE, f, Dirichlet(quartic), exact=quartic)
+    scheme = ArgyrisMoment(n=3)
+    grid = scheme.discretize(problem)
+    basis, mesh = grid.basis, grid.basis.mesh
+    nodal, facet = np.asarray(basis.nodal_dofs), np.asarray(basis.facet_dofs)
+    location = np.full((basis.N, 2), np.nan)
+    location[nodal] = mesh.p.T  # the six degrees of freedom of each vertex
+    location[facet[0]] = mesh.p[:, mesh.facets].mean(axis=1).T
+    assert np.isin(nodal, grid.free).any() and np.isin(facet, grid.free).any()
+    np.testing.assert_allclose(
+        scheme.rhs(grid), f(location[grid.free]), rtol=0, atol=1e-14
+    )
 
 
 def test_the_scheme_supports_2d_boxes_with_dirichlet_data_only():

@@ -67,6 +67,7 @@ from maesolvers.core._params import integer, nonnegative, positive
 from maesolvers.core.boundary import Dirichlet
 from maesolvers.core.domains import Box, Disk
 from maesolvers.core.problem import Problem, f_of_x
+from maesolvers.core.projections import monge_ampere_projection
 from maesolvers.core.solver import (
     DeclaresForms,
     IterativeSolver,
@@ -74,7 +75,6 @@ from maesolvers.core.solver import (
     UnsupportedProblemError,
     check_part,
 )
-from maesolvers.neural.projections import monge_ampere_projection
 
 __all__ = [
     "AugmentedLagrangian",
@@ -668,7 +668,7 @@ class AugmentedLagrangian(IterativeSolver[_Context, AugmentedLagrangianState]):
     1. projects: ``p^n`` is the positive semidefinite matrix field with
        determinant ``f`` closest to ``D^2_h psi^{n-1} + lambda^n / r`` in the
        Frobenius norm at each interior vertex (73), eqs. (34)-(37)
-       (:func:`~maesolvers.neural.projections.monge_ampere_projection`). The
+       (:func:`~maesolvers.core.projections.monge_ampere_projection`). The
        set ``det q = f > 0`` of (73) has a second component, the negative
        definite matrices, which holds the Hessians of concave solutions;
        the projection onto the first keeps the iterates on the branch of the
@@ -1106,8 +1106,6 @@ class FEAugmentedLagrangian(AugmentedLagrangian):
         The tolerance of the measure; ``0`` runs ``max_iter`` steps.
     start
         The sign of the Poisson start.
-    branch
-        Where the local step projects.
     """
 
     domains: ClassVar[tuple[type, ...]] = MixedP1.domains

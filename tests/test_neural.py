@@ -24,8 +24,10 @@ from maesolvers import (  # noqa: E402
     T6,
     T8,
     T16,
+    T39,
     Adam,
     Callback,
+    DiskUnionSquare,
     HardDirichlet,
     NeuralSolver,
     PenaltyLoss,
@@ -159,6 +161,18 @@ def test_the_result_records_how_the_training_went(t6_result):
         "fingerprint": PenaltyMLP(**SMALL).collocation(T6).fingerprint(),
     }
     assert t6_result.hparams["init_args"]["max_steps"] == 4
+
+
+def test_the_penalty_mlp_trains_on_the_disk_union_square():
+    """T39's domain samples its boundary and knows the distance to it (#74)."""
+    solver = PenaltyMLP(max_steps=2, **SMALL)
+    collocation = solver.collocation(T39)
+    np.testing.assert_allclose(
+        DiskUnionSquare().boundary_distance(collocation.boundary), 0.0, atol=1e-12
+    )
+    result = solver.solve(T39)
+    assert result.info["iterations"] == 2
+    assert np.isfinite(evaluate(result)["max"])
 
 
 def test_callbacks_see_every_step_with_the_loss_terms():

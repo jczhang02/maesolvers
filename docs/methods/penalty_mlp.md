@@ -77,7 +77,7 @@ The preset takes the parameters of its parts flat: `PenaltyMLP(width=20, seed=3)
 
 ## Known limits
 
-- 2D only, Dirichlet only, and only on domains that sample their boundary and know the distance to it (`Box`, `Disk`, `CutQuarterDisk`): `solve` raises `UnsupportedProblemError` for T9, T10, T12 and an `Ellipse`.
+- 2D only, Dirichlet only, and only on domains that sample their boundary and know the distance to it (`Box`, `Disk`, `CutQuarterDisk`, `DiskUnionSquare`, `ConvexPolygon`): `solve` raises `UnsupportedProblemError` for T9, T10, T12 and an `Ellipse`.
 - The max error lies on the boundary, where $u - g = (G - g) + D N$. The fits stop on the gradient of a mean square, not on the misfit, so even converged $G$ misses $g$ and $D$ misses $0$ by about $10^{-2}$; the leak $D N$ then grows with $\lvert N \rvert$, and in the seeds that train worst it is the larger term. With `fit_tol = 1e-7` the boundary error on T1 falls about fourfold and the max error moves into the interior in most seeds (`benchmarks/penalty_mlp.md`, Finding 2); the preset keeps the paper's $10^{-5}$.
 - Convexity is penalised at the collocation points only; `evaluate` reports the non-convex fraction of the trained network on the shared grid.
 - The penalty excludes a saddle only where the equation term makes $\det D^2 u$ positive, that is where $f > 0$. Where $f = 0$ on a set (T4, T5 and T20), a Hessian with a slightly negative determinant and a nonnegative diagonal is a saddle that the loss does not penalise; there `nonconvex_fraction` from `evaluate` is the only check.

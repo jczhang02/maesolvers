@@ -122,6 +122,10 @@ A frozen-dataclass subclass of `StandardBox` that overrides `relax` is the small
 - On degenerate data the cycles may stall: on T20 ($f = 0$ on a disk) they stop reducing the residual from $n = 128$ on (relative residual about $2 \times 10^{-10}$, max residual $2.5 \times 10^{-4}$ at $n = 128$), so `FDMultigrid(n=361)` runs its $50$ cycles and reports `converged = False` (`benchmarks/comparison.md`, Finding 7).
 - The lexicographic sweep takes $3 n$ (2D) or $6 n$ (3D) vectorised steps, so on small grids its fixed cost per step dominates and it is slower than red-black; on large ones both are linear in the unknowns.
 - The paper sees rounding (a division by $h^6$) cost the second order on T9 at $n = 128$ (its Section 4.2); in float64 ours keeps it there (the discrete solution's error falls by a factor $4.0$ from $n = 64$), but the residual of $\det D_h^2$ carries that rounding, so a `tol` far below $10^{-6}$ is not met on fine grids (see the stopping rule).
+- `StandardBox` and `Multigrid` declare neither of the equation forms `rhs_u` and `rhs_gradient` (ADR 0009), so `FDMultigrid` refuses a problem whose `f` is an `RHS` $F(x, u, \nabla u)$, naming the form, and so does `Newton` on `StandardBox` (#101).
+  The smoother is what each form would change.
+  With $F(x, \nabla u)$ the centred first differences at a node read its neighbours only, so with them held fixed the right-hand side $b$ is a number and the smoother's smallest root stays as it is; with $F$ in $u$ the node's equation is no longer a polynomial in its own value, and each node needs a scalar Newton solve.
+  Neither is written; the scheme gets the forms in an issue of its own when a paper or a user needs them.
 
 ## Reproduction
 

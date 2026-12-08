@@ -5,9 +5,11 @@
 Of the twenty published C-PINN numbers only two lie inside our bands: the $\ell^2$ errors at the targets $10^{-4}$ and $5 \times 10^{-5}$, which every run lands just below its target by construction.
 
 Receipts: `c_pinn_t1.csv` (one row per seed: the errors after the last step, on the shared evaluation grid and on the paper's grid) and `c_pinn_t1_targets.csv` (one row per seed and target), written by `run_c_pinn.py` on a100server at commit 0257ee1, the ten seeds at a time on one NVIDIA A100-SXM4-40GB, one CPU thread each (the `device` and `threads` columns).
+Their `commit` column, and that of the receipts without warm-up below, was added afterwards from the commit tag of each row's MLflow run, without a rerun (`w4-cpinn-backfill.py` and its log in the logs dir on a100server); `run_c_pinn.py` writes it since.
 Every seed is an MLflow run named `seed=<s> preset` in `maesolvers-cpinn-T1`, tagged with that commit and a clean checkout, with its probed curves (`l2`, `linf`, `train_time` every $10$ steps) and its loss terms at every step.
 Bands are the median and the $5$% and $95$% quantiles over the ten seeds, computed by `maesolvers.metrics.summarize_errors` with ADR 0007's failed-seed rule (a seed that never reaches a target counts as infinite); no seed failed, and every seed ran the $40000$ steps (`stop = max_steps`).
 `python benchmarks/run_c_pinn.py --summary` prints the bands below from the CSVs.
+`c_pinn_t2_checks.csv` holds the rows of the diagnosis of T2 (Finding 4).
 
 ## The published table
 
@@ -41,7 +43,7 @@ The PINN rows are context: `CPINN` is the C-PINN, and the PINN baseline of the p
 
 ## Ours against Table 4.8
 
-The same measures as the table: the l2 and l-infinity errors on the $200 \times 200$ grid every $10$ steps, a step being one full-batch Adam step, one epoch; the time is the training's wall-clock time to the step, without the probes.
+The same measures as the table: the l2 and l-infinity errors on the $200 \times 200$ grid every $10$ steps, a step being one full-batch Adam step, which we take to be one epoch (the paper does not define an epoch; `docs/methods/c_pinn.md`, Differences from the paper); the time is the training's wall-clock time to the step, without the probes.
 The Newton iterations count the linearisation the step trained on, $0$ in the warm-up, which reproduces the paper's $\lfloor \text{epochs} / 1000 \rfloor$ under the preset's schedule.
 
 | Target | Measure | Table 4.8, C-PINN | Ours, median $[5, 95]$% | Inside |
@@ -91,13 +93,16 @@ Ours are a Poisson warm-up, an exact transfinite lift, a $5 \times 64$ network w
 We did not tune any of them to come closer to the table.
 
 The warm-up is not what makes the difference.
-A diagnostic run without it (`--warmup-steps 0 --max-steps 12000`, seeds $0$ to $2$, commit 4a1654f, receipts `c_pinn_t1_nowarmup.csv` and `c_pinn_t1_nowarmup_targets.csv`, MLflow runs `seed=<s> max_steps=12000 warmup_steps=0`) linearises at the initial network and reaches the four targets after $100$ $[73, 100]$, $190$ $[109, 199]$, $1060$ $[1051, 1060]$ and $2710$ $[2035, 2926]$ epochs, again about a tenth of the paper's.
-The initial network is already close to the solution: $N$ starts small, so $u$ starts near the lift $G$, and on T1 the lift alone has an $\ell^2$ error of $2.0 \times 10^{-2}$, is convex at every collocation point (smallest Hessian eigenvalue $0.59$), and has $\det D^2 G / f$ between $0.84$ and $1.38$ there (MLflow run `lift alone`).
+A diagnostic run without it (`--warmup-steps 0 --max-steps 12000`, seeds $0$ to $2$, commit 4a1654f, receipts `c_pinn_t1_nowarmup.csv` and `c_pinn_t1_nowarmup_targets.csv`, MLflow runs `seed=<s> max_steps=12000 warmup_steps=0`) linearises at the initial network and reaches the four targets after $100$ $[73, 100]$, $190$ $[109, 199]$, $1060$ $[1051, 1060]$ and $2710$ $[2035, 2926]$ epochs, $1/105$, $1/61$, $1/23$ and $1/10.5$ of the paper's (the medians; `w4-cpinn-ratios.log` in the logs dir on a100server): fewer than with the warm-up for the first three targets, and more for the last.
+The initial network is already close to the solution: $N$ starts small, so $u$ starts near the lift $G$, and on T1 the lift alone has an $\ell^2$ error of $2.0 \times 10^{-2}$, is convex at every collocation point (smallest Hessian eigenvalue $0.59$), and has $\det D^2 G / f$ between $0.84$ and $1.38$ there, at the collocation points of seed $0$ (`python benchmarks/run_c_pinn.py --lift-alone`, MLflow run `diagnostic-lift-alone` in `maesolvers-cpinn-T1` at commit 6b9a73e, which repeats to every digit the numbers of the first run of this measurement, `lift alone` at 4a1654f, logged by a script that was not kept).
 Newton's method converges from such a start in one or two steps.
 How the paper meets the boundary data, and so where its first linearisation starts, is not said; a start farther from the solution, or not convex, would need more linearisations.
 
 The paper's seconds are not comparable with ours: an epoch took the paper $0.0105$ s on an RTX 4090 ($301.35$ s for $28590$ epochs), and ours about $0.29$ s ($11630$ s for $40000$ steps, median), in float64, with ten processes sharing one A100 and the CPU of a loaded server, the launches of the Hessian's many small kernels being the bound.
-So our times to the targets are two to five times the paper's although our epochs are about ten times fewer.
+So our times to the targets are $2.3$ to $3.0$ times the paper's for the medians over the seeds, and $0.35$ to $3.3$ times for single seeds, although our epochs are about ten times fewer (`w4-cpinn-ratios.log` in the logs dir on a100server, from `c_pinn_t1_targets.csv`).
+These times measure a shared GPU.
+Seed $0$ alone on an A100 that no other process used (commit 6b9a73e, `--seeds 0 --max-steps 2100`, MLflow run `diagnostic-gpu-alone seed=0 max_steps=2100` in `maesolvers-cpinn-T1`, log `w4-cpinn-alone.log`; the 1-minute load of the server was $42$ at the start and $51$ at the end, and three other processes ran on two of the other GPUs, `w4-cpinn-alone/gpu-processes.log`) took $98.0$ s for $2100$ steps, $0.047$ s a step.
+It reached the four targets at the same epochs and with the same errors as in the receipt, after $49.0$, $49.0$, $79.0$ and $92.6$ s against $363$, $363$, $583$ and $689$ s there: about seven times faster, and $0.44$, $0.41$, $0.30$ and $0.31$ times the paper's seconds.
 
 ## Finding 2: the error keeps falling far below the table, with spikes
 
@@ -118,7 +123,7 @@ Figure 4.17 does not confirm a fixed schedule either: its spikes are irregular (
 ## Cost
 
 One step takes the Hessian of the ansatz at the $10000$ collocation points by automatic differentiation, in float64.
-On a100server, with the server shared, a step took about $0.2$ s on an A100 used by two processes (`c-pinn-smoke.csv` on a100server: $1200$ steps in $230$ s and $238$ s) and $0.18$ to $0.31$ s with ten: the receipts above took $11354$ to $12255$ s for their $40000$ steps (`time` in `c_pinn_t1.csv`), and the comparison runs below $7073$ to $7239$ s.
+On a100server, with the server shared, a step took $0.047$ s on an A100 used by no other process (Finding 1), about $0.2$ s on an A100 used by two processes (`c-pinn-smoke.csv` on a100server: $1200$ steps in $230$ s and $238$ s) and $0.18$ to $0.31$ s with ten: the receipts above took $11354$ to $12255$ s for their $40000$ steps (`time` in `c_pinn_t1.csv`), and the comparison runs below $7073$ to $7239$ s.
 The step is bound by the launches of the Hessian's many small kernels, so the load on the server's CPUs weighs on its time; the receipts and the comparison runs differ in two ways, and we did not separate them: the receipts ran next to the $30$ processes of the CPU run below, the comparison runs after it was stopped, and `run_c_pinn.py` probes the error on the paper's grid every $10$ steps, where the logger of `run_comparison.py` only keeps each step's loss terms (their errors agree to every digit, next section).
 On one CPU thread a step took about $2$ s, where the elementwise operations of the network's Hessian, memory-bound at $10000 \times 64$ values each, take most of it: the first comparison run of `CPINN`, on the CPU at commit 0257ee1 with $30$ runs at a time and one thread each (tmux `maesolvers-cpinn-comparison`, log `/jczhang02/maesolvers-data/logs/cpinn-comparison.log` on a100server), finished $13$ runs in $77518$ to $87456$ s, $21.5$ to $24.3$ hours, for their $40000$ steps (the metric `time` of the MLflow runs `comparison seed=<s>` in `maesolvers-cpinn-T1`, `-T2` and `-T20`, listed in `/jczhang02/maesolvers-data/logs/cpinn-cpu-runs.csv`), and was stopped after about $24$ hours with the other $17$ unfinished.
 So the comparison table trains `CPINN` on a GPU (`ACCELERATORS` in `comparison.py`, JC's decision), one problem per A100 with its ten seeds at once, and its times there are GPU times, as the notes under the table say; every other preset trains on one CPU thread.
@@ -158,5 +163,61 @@ The ratios run from $0.21$ to $2.71$, small beside the factor of ten and more by
 The CPU runs' MLflow records stay as they are, and none of their numbers is in `comparison.csv`.
 
 `CPINN` meets the success threshold of the table on T1 and T20 in every seed, and on T20, where $f = 0$ on a disk and the solution is only $C^1$, it is the one neural preset that does (`comparison.md`, Finding 16); its error there is about six times that of `FDPoisson`, and the trained networks are non-convex on $4.5$% to $10.9$% of the grid.
-On T2, whose gradient blows up at the corner $(1, 1)$, it fails in every seed: the max errors are $0.11$ to $0.93$, against a threshold of $1.41 \times 10^{-2}$, and the networks are non-convex on $48$% to $96$% of the grid, so the training has left the convex solution.
-We did not look into why; the linearised operator is elliptic only where the network is convex (`docs/methods/c_pinn.md`, Known limits), and $f$ grows without bound toward the corner.
+On T2, whose gradient blows up at the corner $(1, 1)$, it fails in every seed: the max errors are $0.11$ to $0.93$, against a threshold of $1.41 \times 10^{-2}$, and the networks are non-convex on $48$% to $96$% of the grid.
+Finding 4 says why.
+
+## Finding 4: on T2 the network starts non-convex, and the warm-up makes it non-convex almost everywhere
+
+The diagnosis follows the four leads of issue #143.
+`python benchmarks/run_c_pinn.py --diagnose --problem T2 --max-steps 5000 --workers 8` trained the preset on T2, seeds $0$ to $9$, eight at a time on one A100 (commit 6b9a73e, log `w4-cpinn-t2.log` in the logs dir on a100server), through the warm-up and the first four linearisations, with a `StageProbe` that records the lift alone, the network at step $0$, at the start of each linearisation and after step $5000$, and every $50$ steps the non-convex share, the smallest Hessian eigenvalue and the max error on the shared grid.
+The same command at commit ed346d9, whose probe also records the size of the Cordes weights (lead 2), repeated those ten trainings bit for bit: the loss and the equation term at each of the $5000$ steps and the $100$ points of each curve are equal in every seed (`w4-cpinn-rerun.py` and its log), and so is every column the two probes share, in all $490$ rows (`w4-cpinn-csv-compare.py` and its log; the rerun's log is `w4-cpinn-t2-r2.log`).
+The rows of the rerun are `c_pinn_t2_checks.csv`; each seed is an MLflow run `diagnostic-stages seed=<s> max_steps=5000` in `maesolvers-cpinn-T2`, one of each commit, and the CSV's `run_id` column names the rerun's; `python benchmarks/run_c_pinn.py --diagnose --problem T2 --summary` prints the medians over the seeds quoted below, with their ranges (`w4-cpinn-t2-r2-summary.log`), `w4-cpinn-curves-r2.py` reads the curves (`w4-cpinn-curves-r2.log`), and `w4-cpinn-weights.py` the weights by seed and by group (`w4-cpinn-weights.log`).
+`python benchmarks/run_c_pinn.py --lift-alone --problem T2` measures the lift alone (MLflow run `diagnostic-lift-alone` in `maesolvers-cpinn-T2`, commit 6b9a73e).
+The non-convex share is that of `evaluate`: the share of the $201 \times 201$ points of the shared grid where the Hessian has a negative eigenvalue.
+
+The diagnostic runs start where the comparison runs start, but they do not follow them bit for bit.
+What the checks we ran show (seed $0$ on one A100, the per-step loss against the MLflow run `comparison seed=0 accelerator=gpu` of commit 41177cb; the scripts and their logs are in the logs dir):
+
+- The first training in a fresh process, without the probe, repeated the comparison run bit for bit, on T2 in all $120$ steps compared (`w4-cpinn-determinism.py` and its log) and on T1 in all $300$ (`w4-cpinn-determinism-t1.log`, which repeats the review's `review173-r1-determinism-t1.log`).
+  On T1 the receipt and the comparison run of seed $0$, each the first training in its process, agree in all $40000$ steps, and the review's run of seed $0$ in all its $2100$ (`w4-cpinn-t1-checks.py` and its log).
+- A second training in the same process departed from the first, on T2 from step $34$ and on T1 from step $10$, and a third, with the probe, repeated the second (the same logs).
+- A first training with the probe, in a fresh process on a GPU with no other process, departed from the comparison run as well, on T2 from step $32$ and on T1 from step $6$ (`w4-cpinn-order.py`, `w4-cpinn-order-t2.log` and `w4-cpinn-order-t1.log`), before the probe's first curve point at step $50$.
+  The probe's start, which evaluates the module as built (the lift, and the network at step $0$), runs on the CPU before the training, with CUDA not yet initialised (the review's `review173-r2-probe-device.py` and its log).
+  It is enough: in a fresh process each, a training after the probe's start without the probe's callback departed from the same steps, and a training with the benchmark's `Probed` network alone, or after unrelated float64 torch work on the CPU, repeated the comparison run (the review's `review173-r2-start-cpu.py`, `review173-r2-start-cpu.sh` and `review173-r2-start-cpu.log`).
+
+So on T1 as on T2, a first training in a fresh process without the probe repeated the comparison run; a second training in the same process departed from it, and so did a first training whose module the probe's start had evaluated on the CPU before the training.
+No check we ran establishes why an earlier training in the process, or the probe's start, changes the trajectory of a training on the GPU.
+The ten diagnostic runs all ran after the probe's start, seeds $8$ and $9$ also after another seed's training, with eight processes on the GPU; they depart from the comparison runs in the loss from steps $2$ to $96$ on (seed $0$ from step $32$, as the probed training above), and in the equation term from step $1$ in seeds $8$ and $9$, and the largest relative difference in the loss within the $5000$ steps is $2.4 \times 10^{-7}$ in seed $1$ and $7.7 \times 10^{-4}$ to $5.55$ in the other seeds (`w4-cpinn-trajectory.py` and its log; `w4-cpinn-trajectory-r2.py` and its log for the rerun).
+The numbers below therefore describe ten trainings of the preset from the comparison runs' starts, not the comparison runs' own trajectories.
+
+When the network leaves the convex solution (lead 1): it never comes near it.
+The lift $G$ alone is non-convex on $28.0$% of the grid, with a smallest eigenvalue of $-87.1$ and a max error of $0.203$, and the network at step $0$ is the lift to three digits in all three, the max error $0.2032$ to $0.2038$ against the lift's $0.2034$ (`w4-cpinn-weights.log`): $D N$ starts small.
+The lift is non-convex far from the corner too: farther than $0.3$ from it, on $26.6$% of that region's grid points, with a smallest eigenvalue of $-55.2$ (the `lift` rows of `c_pinn_t2_checks.csv`).
+The warm-up then takes it much farther from the solution within its first $150$ steps: the non-convex share is $35$% after $50$ steps, $94$% after $100$ and $98$% after $150$, and the max error $0.19$, $0.63$ and $2.75$ (medians).
+It does not stay there all along: the non-convex share falls to $40.8$% after $350$ steps ($37.3$% to $46.6$% over the seeds) and is back at $93.7$% after $500$ (medians; `w4-cpinn-curves-r2.log`).
+The warm-up's loss is $1.37 \times 10^5$ at its start and still $8.59 \times 10^4$ at its end, against $0.49$ and $6.1 \times 10^{-3}$ on T1 (seed $0$, the MLflow run `seed=0 preset` in `maesolvers-cpinn-T1`; `w4-cpinn-t1-checks.log`), and $36$% of it at the start comes from the points farther than $0.3$ from the corner: the initial network's Laplacian is far from $2 \sqrt f$ over the whole square, not only near the corner.
+So the first linearisation starts from a network non-convex on $93.6$% of the grid ($[76.5, 97.0]$%), with a max error of $1.33$.
+The four linearisations bring the max error down to $0.783$, $0.534$, $0.429$ and $0.385$ at their ends, and the non-convex share to $88.2$%, $83.4$%, $82.4$% and $82.2$%; the comparison runs end after $40000$ steps at $0.199$ and $63.9$% (medians).
+The failure is not confined to the corner: farther than $0.3$ from it, a region of $93$% of the square, the networks are non-convex on $93.9$% of the grid at the end of the warm-up and on $82.4$% after step $5000$, and their max error there is $1.32$ and $0.385$, against $1.33$ and $0.385$ on the whole grid (medians).
+
+How much the lift's boundary error accounts for (lead 3): little.
+$G$ misses $g$ by up to $1.02 \times 10^{-2}$ at $1025$ points per edge (`lift_boundary_misfit`) and by $6.43 \times 10^{-3}$ at the shared grid's boundary points, and every network has exactly that error there, since $D = 0$ on the boundary.
+That is $46$% of the threshold of $1.41 \times 10^{-2}$ but $0.7$% to $6$% of the final max errors of the comparison runs, $0.108$ to $0.930$, which are $17$ to $145$ times it, so no seed would pass without it either.
+What the lift does account for is the start: non-convex on a quarter of the grid, with a Laplacian far from $2 \sqrt f$, which the warm-up does not fit in its $1000$ steps.
+
+The frozen cofactor (lead 2): at the start of the first linearisation it is not positive definite at $9440$ of the $10000$ collocation points ($[7720, 9760]$), and at $8320$ after step $5000$, so the linearised equation is not elliptic at most points from the first linearisation on, and nothing in it pulls the network back to convexity.
+The Cordes weight $w = \operatorname{tr} A / (\operatorname{tr} A^2 + \delta)$ of the frozen cofactor $A$ takes both signs at those points, in every seed at each of the five probes from step $1000$ on, from $-9.73$ to $9.18$; the loss squares it, so what counts is $\lvert w \rvert$.
+There $\lvert w \rvert$ has medians of $0.051$ to $0.172$, against $0.096$ to $0.287$ at the elliptic points (medians over the seeds at the five probes); the ratio of the two in a seed is $0.559$ to $0.595$ (medians; $0.27$ to $7.35$ over the seeds and probes), and the largest $\lvert w \rvert$ at those points is $0.96$ to $1.62$ times the largest at the elliptic points (medians; $0.355$ to $6.54$).
+So in the median seed the weight gives those points about half the weight of the elliptic points, without dropping them; their median $\lvert w \rvert$ is above the elliptic points' in $4$, $2$, $2$, $1$ and $0$ of the ten seeds at the five probes.
+It does move the loss toward them: they carry $22$% to $37$% of the loss of the linearisation that starts (medians), and $3.6$% to $5.4$% of $(\det D^2 u - f)^2$, which at the start of a linearisation is that loss without the factor $w^2$; the first share is the larger in every seed at every probe, and also within $0.1$ of the corner, between $0.1$ and $0.3$ from it and farther, each taken alone, in $8$ to $10$ of the seeds, so not only through the corner, near which $\lvert w \rvert$ is smaller (medians over the seeds of $0.0023$ to $0.035$ between $0.1$ and $0.3$ from it, against $0.056$ to $0.31$ farther than $0.3$; `w4-cpinn-weights.log`).
+Whether that shift makes the loss of ellipticity worse is open: a training without the weight would tell, and this diagnosis did not run one.
+
+The corner in the loss (lead 4): in the linearisations, yes; in the warm-up, no.
+The $57$ to $88$ collocation points within $0.1$ of the corner, of $10000$, carry $79.9$% of the loss at the start of the first linearisation and $87.5$% to $89.2$% at the starts of the next three (medians; over the seeds $18.3$% to $99.4$% at the first, and at least $43.5$% from the second on), and the single largest point $33.5$% to $48.5$%; the points farther than $0.3$ carry $17.2$% and then $4.7$% to $6.5$%.
+In the warm-up the same points carry $23.6$% of its loss at the start and $31.3$% at the end.
+So the corner does not take the network away from the convex solution; the warm-up does that.
+In the Newton stages, though, most of the loss sits at a few dozen points near the corner, while the network stays non-convex and its max error lies farther away.
+
+In short: lead 1 places the departure in the warm-up's first $150$ steps, from a start that is already non-convex; lead 3's boundary error is a small part of the error, the lift's interior is the bad start; lead 2's loss of ellipticity holds at most points from the first linearisation on, where the Cordes weight takes both signs, is about half as large as at the elliptic points in the median seed and still moves the loss toward them, and whether that aggravates it is open; lead 4 holds in the linearisations and not in the warm-up.
+The preset's defaults stay as they are, and a fix is outside this diagnosis.
+It suggests two questions for JC: whether `CPINN` should start T2 from a lift whose second derivatives are closer to the solution's (the degree-$32$ interpolants of $g$ along the edges $x_1 = 1$ and $x_2 = 1$, where $g$ has an unbounded derivative at the corner, are what $G$ blends into the interior; we did not measure a lift built otherwise), and whether its warm-up should be shorter or bounded, since on T2 it takes the network farther from the solution than its start (a warm-up of $350$ steps would hand the first linearisation a network non-convex on $40.8$% of the grid, against $93.6$% after the preset's $1000$; medians, no training from there was run).

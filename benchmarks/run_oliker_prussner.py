@@ -27,7 +27,7 @@ rule), or a Jacobian is singular; the first run whose nodes are all strict
 corners, the preset's hand-over; and, where Newton fails from p, the
 paper's loop with one run between attempts: the first run from which
 Newton converges, and its steps. Next to every value, the paper's (sources.md,
-Section 11).
+section 16).
 
 Every configuration is one MLflow run in maesolvers-oliker_prussner-<problem>
 (the run's metrics per run of the algorithm, step m) unless --no-mlflow is

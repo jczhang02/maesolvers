@@ -42,10 +42,14 @@ from maesolvers import (
     FDPoisson,
     FDSemiLagrangian,
     Filtered,
+    Hybrid,
     Monotone17,
+    Multigrid,
     Newton,
+    PoissonIteration,
     Problem,
     Standard9,
+    StandardBox,
     UnsupportedProblemError,
 )
 from maesolvers.classical.schemes import (
@@ -56,14 +60,14 @@ from maesolvers.classical.schemes import (
 from maesolvers.core import EQUATION_FORMS, equation_forms, f_of_x
 from maesolvers.metrics import evaluate, gradient_fd
 
-# MIXED_ELLIPSE has MIXED_DISK's solution and F; only the order test uses it.
-FIXTURES = [CURVATURE, CURVATURE_T2, CAP, MIXED_SQUARE, MIXED_DISK]
+FIXTURES = [CURVATURE, CURVATURE_T2, CAP, MIXED_SQUARE, MIXED_DISK, MIXED_ELLIPSE]
 RADIUS = {
     "rhs2": 2.0,
     "rhs2-T2": np.sqrt(2.0),
     "rhs3": 1.0,
     "rhs-mixed-square": 2.0,
     "rhs-mixed-disk": 1.0,
+    "rhs-mixed-ellipse": 1.0,
 }
 
 # The test problems
@@ -81,7 +85,8 @@ def test_each_test_problem_solves_its_equation(problem):
     radius = RADIUS[problem.name]
     x = _inside(problem)
     u, p = sphere(radius)(x), sphere_gradient(radius)(x)
-    np.testing.assert_allclose(p, gradient_fd(sphere(radius), x), rtol=1e-8)
+    # atol: rtol alone fails on a component near zero, as on the ellipse
+    np.testing.assert_allclose(p, gradient_fd(sphere(radius), x), rtol=1e-8, atol=1e-10)
     hessian = np.stack(
         [
             gradient_fd(lambda y, i=i: sphere_gradient(radius)(y)[..., i], x)
@@ -308,6 +313,45 @@ def test_filtered_handles_the_forms_both_parts_declare():
         solver.check(CURVATURE)
     both = _DeclaringFiltered(accurate=Standard9(n=8), monotone=_DeclaringMonotone(n=8))
     assert both.handled_forms() == {"rhs_gradient"}
+
+
+BOTH = frozenset({"rhs_u", "rhs_gradient"})
+
+
+@dataclass(frozen=True, kw_only=True)
+class _BothMonotone(Monotone17):
+    forms = BOTH
+
+
+@dataclass(frozen=True, kw_only=True)
+class _BothBox(StandardBox):
+    forms = BOTH
+
+
+REFUSING = {
+    "Monotone17": lambda: Newton(scheme=Monotone17(n=8)),
+    "Filtered": lambda: Newton(
+        scheme=Filtered(accurate=Standard9(n=8), monotone=_BothMonotone(n=8))
+    ),
+    "Hybrid": lambda: Newton(scheme=Hybrid(n=8)),
+    "StandardBox": lambda: Newton(scheme=StandardBox(n=8)),
+    "Multigrid": lambda: Multigrid(scheme=_BothBox(n=8)),
+    "PoissonIteration": lambda: PoissonIteration(scheme=Standard9(n=8)),
+}
+"""The parts of #101, which refuse an RHS (their method pages say why), each
+among parts that declare both forms, so that the refusal is its own."""
+
+
+@pytest.mark.parametrize("part", sorted(REFUSING))
+def test_the_parts_of_101_refuse_both_forms(part):
+    solver = REFUSING[part]()
+    assert solver.handled_forms() & BOTH == frozenset()
+    for problem in (CURVATURE, CAP, MIXED_SQUARE):
+        assert not solver.supports(problem)
+        named = ", ".join(sorted(rhs_of(problem).forms))
+        for refuse in (solver.check, solver.solve):
+            with pytest.raises(UnsupportedProblemError, match=f"form {named}, which"):
+                refuse(problem)
 
 
 # Standard9: the first differences

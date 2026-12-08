@@ -538,9 +538,28 @@ def test_the_runner_sweep_of_eight_levels_is_the_receipt_row_for_row():
         rows = [
             (r["problem"], int(r["n_cells"]), float(r["m"])) for r in csv.DictReader(fh)
         ]
-    assert len(rows) == len(set(rows)) == 141
+    assert len(rows) == len(set(rows)) == 8 * 3 * 6
     assert set(runner.sweep(8)) == set(rows)
-    assert len(runner.sweep(8)) == 8 * 3 * 6 - len(runner.EXCLUDED)
+    assert len(runner.sweep(8)) == 8 * 3 * 6
+
+
+def test_the_frame_hessian_has_the_maximising_frames_differences_as_eigenvalues():
+    """#73: the measurement of the checks, d1 s1 s1^T + d2 s2 s2^T."""
+    runner = _runner()
+    directions = stencil_directions(8)
+    rng = np.random.default_rng(3)
+    d = rng.normal(size=(8, 50))
+    f = rng.uniform(0.0, 2.0, size=50)
+    hess, smaller = runner.frame_hessian(directions, d, f)
+    best = frame_values(d[:4], d[4:], f).argmax(axis=0)
+    cells = np.arange(50)
+    d1, d2 = d[best, cells], d[best + 4, cells]
+    np.testing.assert_allclose(
+        np.linalg.eigvalsh(hess), np.sort(np.stack([d1, d2], -1), -1), atol=1e-12
+    )
+    np.testing.assert_array_equal(smaller, np.minimum(d1, d2))
+    s1 = directions[best]
+    np.testing.assert_allclose(np.einsum("mi,mij,mj->m", s1, hess, s1), d1, atol=1e-12)
 
 
 @pytest.mark.parametrize(("a", "b"), [(0, 0), (1, 0), (3, 5), (8, 0), (2, 6)])
@@ -749,3 +768,83 @@ def test_solve_m_matrix_falls_back_when_a_krylov_method_fails(monkeypatch, faili
     expected = spsolve(matrix.tocsc(), rhs)
     ours = _linear.solve_m_matrix(matrix, rhs)
     np.testing.assert_allclose(ours, expected, atol=1e-8 * np.abs(expected).max())
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class _CountingSemiLagrangian(SemiLagrangian):
+    """SemiLagrangian that records the size of every system it solves."""
+
+    calls: list = dataclasses.field(default_factory=list, compare=False)
+
+    def solve_linear(self, grid, matrix, rhs):
+        self.calls.append(matrix.shape)
+        return super().solve_linear(grid, matrix, rhs)
+
+
+@pytest.mark.parametrize("iteration", [Howard, Newton])
+def test_howard_and_newton_solve_with_the_schemes_linear_solve(iteration):
+    """#72: the scheme owns its linear solve, under either iteration."""
+    scheme = _CountingSemiLagrangian(n=12)
+    result = iteration(scheme=scheme).solve(T39)
+    unknowns = result.info["unknowns"]
+    assert scheme.calls == [(unknowns, unknowns)] * result.info["iterations"]
+
+
+def test_howard_solves_by_lu_on_a_scheme_without_a_linear_solve(monkeypatch):
+    from maesolvers.classical import iterations
+
+    calls = []
+
+    def recording(matrix, rhs):
+        calls.append(matrix.shape)
+        return spsolve(matrix, rhs)
+
+    monkeypatch.setattr(iterations, "spsolve", recording)
+    result = Howard(scheme=Standard9(n=8), tol=1e-12).solve(T1)
+    assert len(calls) == result.info["iterations"] > 0
+
+
+def test_the_schemes_linear_solves_are_m_matrix_solves_with_the_budget(monkeypatch):
+    from maesolvers.classical import semilagrangian
+
+    budgets = []
+
+    def fake(matrix, rhs, budget=None):
+        budgets.append(budget)
+        return np.ones_like(rhs)
+
+    monkeypatch.setattr(semilagrangian, "solve_m_matrix", fake)
+    scheme = SemiLagrangian(n=6)
+    grid = scheme.discretize(T1)
+    assert scheme.solve_linear(grid, sp.eye(3), np.zeros(3)).tolist() == [1, 1, 1]
+    scheme.solve_laplace(grid, np.zeros(len(grid.f)))
+    assert budgets == [semilagrangian.KRYLOV_BUDGET] * 2
+
+
+def test_the_krylov_budget_is_the_measured_one():
+    """benchmarks/feng_jensen2017.md, The Krylov budget: the start's system
+    needs up to 1595 BiCGSTAB steps at n = 1280, and its LU takes far longer."""
+    from maesolvers.classical import semilagrangian
+
+    assert semilagrangian.KRYLOV_BUDGET == 2000
+
+
+def test_the_krylov_budget_caps_a_real_solve(monkeypatch):
+    from maesolvers.classical import semilagrangian
+
+    caps = []
+    real = _linear.bicgstab
+
+    def recording(a, b, **kwargs):
+        caps.append(kwargs["maxiter"])
+        return real(a, b, **kwargs)
+
+    monkeypatch.setattr(_linear, "bicgstab", recording)
+    scheme = SemiLagrangian(n=12)
+    grid = scheme.discretize(T39)
+    v = scheme.solve_laplace(grid, 2.0 * np.sqrt(grid.f))
+    jacobian = scheme.jacobian(grid, v)
+    step = scheme.solve_linear(grid, jacobian, scheme.residual(grid, v))
+    expected = spsolve(jacobian, scheme.residual(grid, v))
+    np.testing.assert_allclose(step, expected, atol=1e-8 * np.abs(expected).max())
+    assert caps == [semilagrangian.KRYLOV_BUDGET] * 2
