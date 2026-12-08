@@ -14,6 +14,7 @@ import pytest
 
 from maesolvers import (
     CATALOGUE,
+    RHS,
     SOLVERS,
     T1,
     T2,
@@ -423,6 +424,14 @@ def test_an_observable_may_not_be_named_like_a_column():
 RECTANGLE = Problem("RECT", Box((0.0, 0.0), (1.0, 2.0)), T1.f, T1.boundary)
 """A 2D Dirichlet problem on a box with unequal sides."""
 
+CURVATURE = Problem(
+    "CURVATURE",
+    T1.domain,
+    RHS(lambda x, u, p: (1.0 + np.sum(p**2, axis=-1)) ** 2, depends={"gradient"}),
+    T1.boundary,
+)
+"""T1's box and data with Gaussian curvature 1, the equation form rhs_gradient."""
+
 
 @pytest.mark.parametrize(
     ("solver", "problem", "reason"),
@@ -436,7 +445,8 @@ RECTANGLE = Problem("RECT", Box((0.0, 0.0), (1.0, 2.0)), T1.f, T1.boundary)
         ("FDMonotone", T8, "not on a Disk"),
         ("FDMonotone", RECTANGLE, "unsupported"),
         ("FDTransport", T8, "Transport only"),
-        ("FDNewton", T60, "does not declare rhs_gradient"),
+        ("FDNewton", T60, "not on a HalfDisk"),  # FDNewton declares rhs_gradient
+        ("FDPoisson", CURVATURE, "does not declare rhs_gradient"),
     ],
 )
 def test_unsupported_reason_says_why(solver, problem, reason):
