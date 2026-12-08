@@ -16,6 +16,10 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 - `filter_function(x, sigma=1.0)` and `filter_slope(x, sigma=1.0)` in `maesolvers.classical.filtered` take the width $\sigma$ of the filter's band, the $F_\sigma$ of Nochetto-Ntogkas (2.2); at the default they are Froese-Oberman's filter and its slope as before, bit for bit.
 
+### Documentation
+
+- The method pages of `Monotone17`, `Filtered`, `Hybrid`, `Multigrid` with `StandardBox`, and `PoissonIteration` (`docs/methods/standard9.md`) say why these parts declare neither `rhs_u` nor `rhs_gradient` (ADR 0009), so that `FDMonotone`, `FDFiltered`, `FDHybrid`, `FDMultigrid` and `FDPoisson` keep refusing a right-hand side $F(x, u, \nabla u)$ (#101); nothing in the interface changes.
+
 ## 0.4.0 (2026-12-06)
 
 This release covers the roadmaps of 0.3 and 0.4, whose merges interleave, so no 0.3.0 was tagged: the finite-element family on scikit-fem behind the new `fem` extra (`FETwoScale`, `FEAugmentedLagrangian`, `FELeastSquares`, `SplineElement`, `FEVanishingMoment` and `FEC0IP`), the Oliker-Prussner discretisation (`OlikerPrussnerNewton`), the MA-LBR scheme (`FDMALBR`), the meshfree scheme of Froese 2017 (`FDMeshfree`) and three neural presets, `DirichletKAN`, `DeepRitzSplitting` and `CPINN`.
