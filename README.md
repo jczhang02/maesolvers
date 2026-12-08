@@ -430,6 +430,7 @@ just fmt     # format and fix
 CI runs the same checks on Python 3.10 and 3.13, and its job without extras also checks that the package imports with numpy and scipy alone; a third job runs the finite-element tests with the `fem` extra alone.
 The pytest markers `neural` and `fem` mark the tests that need those extras; CI runs the neural tests on CPU, with torch from the PyTorch CPU index (the `neural-cpu` dependency group), so no CUDA wheel is downloaded.
 The marker `slow` marks the tests that take minutes, such as a pin at a paper's own fine grid; pytest skips them unless it runs with `--slow`, so CI and `just check` do not run them.
+`just remote-pins` runs `tests/test_reproduction.py` with `--slow` on a100server, in the branch's server worktree after `just push`; run it after a change under `src/maesolvers/fem/`, whose Test 1a pin of Feng-Neilan is slow.
 Tests check every catalogue problem against the point values of the shared test-set specification and against its own equation, that the solvers converge at the expected order, and that the published numbers above still match.
 
 ## License

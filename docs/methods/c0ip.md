@@ -72,8 +72,9 @@ The two stay apart, each the algorithm of its own paper (#139), and differ in fi
 
 Their `Result.info` differs too.
 `FEC0IP` holds `stages`, one entry per $\varepsilon$ with its `epsilon`, `iterations` and `converged`, and `stop`, whose `"max_iter"` says that the last stage ran out of steps.
-`FEVanishingMoment` holds `levels`, entries with the same keys, `epsilon`, the target, `mesh_size`, $h$, and `stop`, whose `"max_iter"` says that the level the run stopped at ran out of steps.
-Both hold `time`, `iterations`, `history`, `converged` and `unknowns`; the callbacks see each Newton step's `update`, and under `MomentContinuation` its level's `epsilon` beside it, and only `MomentContinuation` yields each level's result (`levels`).
+`FEVanishingMoment` holds `levels`, one entry per level with the same three keys, `epsilon`, the target $\varepsilon$, `mesh_size`, the $h$ of the mesh, and `stop`, whose `"max_iter"` says that the level the run stopped at ran out of steps.
+Both hold `time`, `iterations`, `history`, `converged` and `unknowns`.
+The callbacks see each Newton step's `update`, and under `MomentContinuation` its level's `epsilon` beside it; only `MomentContinuation` has a method that yields each level's result, `levels`.
 
 ## Parameters
 
