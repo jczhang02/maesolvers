@@ -130,6 +130,7 @@ comparison = compare(
     }
 )
 print(comparison.markdown())  # README's three tables and their notes
+assert all(row["status"] in ("ok", "unsupported") for row in comparison.rows)
 errors = {(row["solver"], row["problem"]): row["max"] for row in comparison.rows}
 assert f"{errors['PoissonGuess', 'T20']:.2e}" == "9.79e-03"
 assert f"{errors['FDPoisson', 'T20']:.2e}" == "3.76e-04"
@@ -148,7 +149,7 @@ The first table, the max error at each method's nodes with the grid $n$ in paren
 | T10 | 2D only | 2D only | 2D only |
 
 The other two tables give the non-convex fraction and the time, and the notes say what a cell means.
-`comparison.to_csv(path)` writes the rows, one per run, and the command line runs the same comparison, the presets with their defaults:
+`comparison.to_csv(path)` writes the rows, one per run, and the command line runs the same comparison; it builds the presets that `--with` names with their defaults, $n = 64$ for these two, so `--solver.n 64` puts your method on the same grid:
 
 ```sh
 python -m maesolvers compare --solver quick_start.PoissonGuess --solver.n 64 --with FDPoisson,FDNewton
