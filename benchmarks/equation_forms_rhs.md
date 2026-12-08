@@ -6,7 +6,7 @@ No paper prints a table for these solvers on such a right-hand side, so none of 
 Raw data:
 
 - `equation_forms_rhs.csv`, one row per solve of `FDNewton(n)`, written by `run_equation_forms_rhs.py` on a100server at commit 69f1944 (`just remote-bg rhs-fdnewton env OMP_NUM_THREADS=16 python benchmarks/run_equation_forms_rhs.py`, log `/jczhang02/maesolvers-data/logs/rhs-fdnewton.log`); each row is an MLflow run named `n=<n>` in `maesolvers-fdnewton-<problem>`.
-- `equation_forms_rhs_neural.csv`, one row per training, written by `run_equation_forms_rhs_neural.py` on GPU 3 of a100server at commit 13e1048 (`just remote-bg rhs-neural env CUDA_VISIBLE_DEVICES=3 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 python benchmarks/run_equation_forms_rhs_neural.py`, log `/jczhang02/maesolvers-data/logs/rhs-neural.log`); each row is an MLflow run named `<preset> seed=0` in `maesolvers-<preset>-<problem>`.
+- `equation_forms_rhs_neural.csv`, one row per training, written by `run_equation_forms_rhs_neural.py` on GPU 3 of a100server at commit 13e1048 (`just remote-bg rhs-neural env CUDA_VISIBLE_DEVICES=3 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 python benchmarks/run_equation_forms_rhs_neural.py`, log `/jczhang02/maesolvers-data/logs/rhs-neural.log`); each row is an MLflow run named `<preset> seed=0` in the experiment `maesolvers-<class>-<problem>`, the solver's class name in lower case (`run_arm` in the runner), so the `DirichletICNN-std0.3` rows are logged beside the `DirichletICNN` ones, under `maesolvers-dirichleticnn-<problem>`.
 
 $n$ is the number of cells per side of the grid over the domain's bounding box (ADR 0001), so $h = 1/n$ on every domain here but T8's unit disk, where $h = 2/n$.
 Error: max over the nodes of $\lvert u_h - u \rvert$ (`evaluate`'s `max`), as in `shortley_weller.md`.
@@ -31,13 +31,16 @@ Both have the solution $u = -\sqrt{R^2 - \lvert x \rvert^2}$, a sphere of radius
 
 `Standard9` builds its first differences only for an `RHS`, so a right-hand side of $x$ alone runs the code of `main`.
 `/jczhang02/maesolvers-data/logs/rhs_bitwise.sh` solved T1, T1's solution on the inscribed disk (`t1_exact_on_disk`), T8 and T2 with `FDNewton(n)` at $n = 16$ to $512$ from archives of `main` at 169abcb and of this branch at 69f1944, and printed a SHA-256 digest of the node values and of Newton's residual history with the errors and the residual of every solve: the two outputs, `rhs-bitwise-main-169abcb.txt` and `rhs-bitwise-branch-69f1944.txt` in the same directory, are identical.
-The $24$ rows of these four problems in `equation_forms_rhs.csv` equal the `FDNewton` rows of `shortley_weller.csv` in every column but the time, and `fd_newton_ours.csv` (T1 and T2 to $n = 256$) to the last digit except T1 at $n = 128$, whose error differs in the eleventh significant digit ($4.196507501941227 \times 10^{-6}$ there, $4.196507501719182 \times 10^{-6}$ here and on `main`): that receipt was last written at 6d0e9cb, and `main` gives what this branch gives.
+Of the $24$ rows of these four problems in `equation_forms_rhs.csv`, the $18$ of T1, `t1_exact_on_disk` and T8 equal the `FDNewton` rows of `shortley_weller.csv` in every column but the time; T2 is not in that file.
+`fd_newton_ours.csv` holds T1 and T2 to $n = 256$, and its rows equal ours to the last digit in the max error, the smallest eigenvalue, the non-convex fraction, the Newton steps and the convergence, except T1 at $n = 128$, whose error differs in the eleventh significant digit ($4.196507501941227 \times 10^{-6}$ there, $4.196507501719182 \times 10^{-6}$ here and on `main`): that receipt was last written at 6d0e9cb, and `main` gives what this branch gives.
+So T2 at $n = 512$ is covered by the bit-for-bit check above only.
 
 ## Orders: test problems 2 and 3 against T1
 
 Issue #100 asks that `FDNewton` converge on test problem 2 at $R = 2$ at the order it shows on T1, and on test problem 3 at the order it shows on T8, a disk.
 T8's solution $(\lvert x \rvert^2 - 1) / 2$ is a quadratic, on which the Shortley-Weller stencils are exact, so `FDNewton` reaches it to rounding in one step at every $n$ (error $3.3 \times 10^{-16}$ to $1.0 \times 10^{-13}$, `shortley_weller.md`) and shows no order.
 We read the request as the order `FDNewton` shows on a disk with a smooth non-quadratic solution, T1's solution on the inscribed disk of `shortley_weller.md`, and keep T8's errors beside it.
+JC confirmed this reading on 2026-12-07 (#131, item 1).
 
 On the unit square, $h = 1/n$:
 
@@ -131,7 +134,7 @@ A first launch of the script at the same commit ran ten threads per process and 
 ## Finding 3: the default `DirichletICNN` stalls on test problem 2
 
 With `init_std = 1` the initial network on the default collocation points of seed $0$ has $\lvert \nabla u \rvert$ up to $5.1 \times 10^4$ and $u$ up to $1.5 \times 10^5$ (`/jczhang02/maesolvers-data/logs/rhs-probe-icnn-13e1048.txt`; `docs/methods/icnn.md`, Known limits).
-Test problem 2's $F = (1 + \lvert p \rvert^2)^2 / R^2$ grows like $\lvert p \rvert^4$, so the first loss is $3.4 \times 10^{39}$, against $6.0 \times 10^{19}$ for the twin's $f(x)$, and BFGS stops after its first step with no decrease (`stalled`; on $60$ interior points, $9.5 \times 10^{37}$ against $1.4 \times 10^{18}$, and the twin trains).
+Test problem 2's $F = (1 + \lvert p \rvert^2)^2 / R^2$ grows like $\lvert p \rvert^4$, so the first loss is $3.4 \times 10^{39}$, against $6.0 \times 10^{19}$ for the twin's $f(x)$, and BFGS takes one step, to a loss of $1.6 \times 10^{34}$, and stalls at the second (`stalled`: `_training.py` records a step only when the parameters move, so the table's $1$ step is that one, and its loss of $1.64 \times 10^{34}$ is the network's after it; on $60$ interior points the first loss is $9.5 \times 10^{37}$ against $1.4 \times 10^{18}$, BFGS again stalls after one step, and the twin trains).
 With `init_std = 0.3` the first $\lvert \nabla u \rvert$ is at most $0.88$, the first loss $2.9 \times 10^3$, and the training converges (table above).
 The preset keeps the paper's `init_std = 1`; pass `init_std=0.3` for a right-hand side that grows fast in $\nabla u$.
 

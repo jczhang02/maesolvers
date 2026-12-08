@@ -133,6 +133,9 @@ The preset takes the scheme's parameters flat: `FDHybrid(n=127, band=2)` is `New
 - `Newton` from its default start can reach a non-convex root (above); give it a monotone `start`, as the preset does.
 - Where $f$ vanishes or is huge everywhere (the cone T21) the weight is $0$ at every node and the scheme is `Monotone17`, with the same limits (`docs/methods/monotone17.md`).
 - `Result.node_hessian` is the centred 9-point Hessian of the node values, as for both parts; on T20 it is indefinite at nodes of the flat disk (`benchmarks/monotone17.md`, Finding 6).
+- `Hybrid` declares neither of the equation forms `rhs_u` and `rhs_gradient` (ADR 0009), so `FDHybrid` refuses a problem whose `f` is an `RHS` $F(x, u, \nabla u)$, naming the form (#101).
+  Its switching rule reads $f$ at the nodes before the solve (`weights`), and $F$ has no value there until $u$ is known; a rule from $F$ at the start, or from its dependence on $x$, would miss a blow-up of $\nabla u$ where $F$ is smooth in $x$, as at the corner of T2's solution written as test problem 2 of #97, $F = (1 + \lvert p \rvert^2)^2 / 2$, which does not depend on $x$ at all (`benchmarks/equation_forms_rhs.md`, Finding 1).
+  Its monotone part has the limits of `Monotone17` besides (`docs/methods/monotone17.md`, Known limits); the scheme gets the forms in an issue of its own when a paper or a user needs them.
 
 ## Reproduction
 
