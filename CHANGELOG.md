@@ -36,6 +36,8 @@ Every change to the public interface is listed here; 0.x may break the interface
   `SEEDS`, `STATUSES`, `RELATIVE_THRESHOLD`, `threshold` and `unsupported_reason` moved from `benchmarks/comparison.py` to `maesolvers.comparison`, from which the script imports them.
 - `CordesLoss` keeps the right-hand side $\tilde f^{(k)}$ of a frozen linearisation under the key `"source"` of `Batch.frozen`, no longer `"rhs"`, so that it is not confused with `Batch.rhs`, the problem's right-hand side (#142); the keys `"coefficients"` and `"weight"` stay.
 - `filter_function(x, sigma=1.0)` and `filter_slope(x, sigma=1.0)` in `maesolvers.classical.filtered` take the width $\sigma$ of the filter's band, the $F_\sigma$ of Nochetto-Ntogkas (2.2); at the default they are Froese-Oberman's filter and its slope as before, bit for bit.
+- `monge_ampere_projection` lives in the new numpy-only module `maesolvers.core.projections` and is exported from `maesolvers.core`; `maesolvers.neural` and `maesolvers.neural.projections` re-export it, so their imports keep working (#134).
+  `maesolvers.fem.dean_glowinski` imports it from there, so `maesolvers.fem` no longer imports `maesolvers.neural`.
 - `Solver.setup` and `Solver.run` have defaults, so a method that computes its solution in one shot subclasses `Solver` and overrides `finalize(problem, context, state)` alone (#79).
   The default `setup` returns None and the default `run` returns `Trace(state=None, iterations=0, converged=True)`, so `Result.info` reports $0$ iterations and convergence, and `time` still runs from `setup` to the end of `finalize`.
   `finalize` stays abstract and `IterativeSolver` keeps its hooks, but one of its subclasses that does not override `setup` now constructs and gets the context None, where it raised `TypeError` before.
@@ -48,10 +50,12 @@ Every change to the public interface is listed here; 0.x may break the interface
   0001: Benamou-Froese-Oberman 2010 states $h = L/N$ (Section 3.3) while its own Table 7 counts nodes, and the two 2011 papers whose tables decided the ADR do not state their grid; the list names the papers whose benchmarks compare them at $n = N - 1$, with the monotone and hybrid T21 (cone) columns of the two 2011 papers apart (they run there only to put the cone's vertex on a node) and Benamou-Collino-Mirebeau 2016 apart (it fits $n + 1$ cells and is judged on $n$); a column that fits $h = 1/(N - 1)$ at every size, as the T2 hybrid column of Froese-Oberman 2011 (J. Comput. Phys.) does, stays a finding of its benchmark; Liu-Froese-Oberman-Xiao 2017 is cited for $h = 1/N$ alone, since it prints the index range $1, \ldots, N$.
   0006: its count of `fem` presets is a snapshot, six as of 0.4.0, so a new preset no longer edits the ADR.
   The glossary's headword for scheme is 格式, with 差分格式 and 有限元格式 as its two kinds (#144); `CLAUDE.md` says that Chen-Wan-Lin 2018's Tables 1 and 2 fit $N$ cells (#147), and that a bit-for-bit A/B digest check is not an experiment, while a diagnostic run whose numbers a finding cites is (#153).
+- The `Result` docstring states the convention of `info["stop"]`: a run that used up its steps is `"max_iter"` for the finite-element iterations and `"max_steps"` for the neural solvers, after their own parameters, and only `"diverged"` is shared by every solver (#135); no value changes.
 
 ### Fixed
 
 - The `git.branch` tag of `maesolvers.tracking` is no longer empty for runs on a100server (#137): `just push` checks the server worktree out at a detached HEAD, so `git_tags` now takes the branch of a detached HEAD from the environment variable `MAESOLVERS_GIT_BRANCH` (`tracking.BRANCH_VARIABLE`), which `just remote` and `just remote-bg` set; a checked-out branch still wins, and outside a checkout the tag stays `unknown`.
+- A `SplineFunction` evaluated without the `fem` extra raises the ImportError that names the extra, not a bare `ModuleNotFoundError` for scikit-fem (#135).
 
 ## 0.4.0 (2026-12-06)
 

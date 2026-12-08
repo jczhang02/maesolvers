@@ -128,6 +128,18 @@ def test_the_projection_checks_its_input(hessians, f, message):
         monge_ampere_projection(hessians, f)
 
 
+def test_the_kernel_lives_in_core_and_neural_re_exports_it():
+    import maesolvers.core
+    import maesolvers.core.projections
+    import maesolvers.neural.projections
+
+    kernel = maesolvers.core.projections.monge_ampere_projection
+    assert kernel.__module__ == "maesolvers.core.projections"
+    assert maesolvers.core.monge_ampere_projection is kernel
+    assert maesolvers.neural.projections.monge_ampere_projection is kernel
+    assert monge_ampere_projection is kernel  # from maesolvers.neural
+
+
 def test_the_projection_part_is_2d_and_calls_the_kernel():
     part = MongeAmpereProjection()
     assert part.supports(T1) and part.supports(T12) and not part.supports(T9)

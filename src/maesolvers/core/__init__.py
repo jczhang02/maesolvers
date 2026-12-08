@@ -16,6 +16,8 @@ your own. :func:`equation_forms` gives a problem's equation forms
 it declares them in ``forms`` (:class:`DeclaresForms`); an :class:`RHS`
 ``F(x, u, grad u)`` as a problem's ``f`` gives it the forms of its
 dependence, and :func:`f_of_x` narrows ``f`` to a function of ``x`` alone.
+:func:`monge_ampere_projection` is the pointwise projection onto
+``det Q = f`` that the neural and the finite-element splittings share.
 """
 
 from maesolvers.core._params import boolean, floats, integer, nonnegative, positive
@@ -47,6 +49,7 @@ from maesolvers.core.problem import (
     equation_forms,
     f_of_x,
 )
+from maesolvers.core.projections import monge_ampere_projection
 from maesolvers.core.result import Result
 from maesolvers.core.solver import (
     DeclaresForms,
@@ -112,6 +115,7 @@ __all__ = [
     "integer",
     "integrate",
     "knows_support_function",
+    "monge_ampere_projection",
     "nonnegative",
     "positive",
     "signed_distance",

@@ -1261,14 +1261,16 @@ No stopping rule is printed.
 Meshes: in 2D the unit square is divided into squares of side $h$, "each square divided into two triangles by the diagonal with negative slope" (Section 4.4); in 3D the unit cube is divided into six tetrahedra (Domain 1) or twelve (Domain 2), a partition $T_1$, refined uniformly "following a strategy introduced in [2] similar to the one of [47]" (Ong 1994) into $T_k$.
 The paper does not say which six tetrahedra; Kuhn's six around a diagonal, refined by Ong's or Bey's red refinement, are the Kuhn mesh with $2^{k-1}$ cells per side, $h = 2^{1-k}$.
 Grid: $h$ is the side of the squares or cubes, $h = 1/n$ with $n$ cells per side (ADR 0001).
-Norms: the $L^2$, $H^1$ and $H^2$ norms of $u - u_h$ (Section 2 defines the $H^m$ norm as the full norm, the sum over the derivatives of order up to $m$); Tables 1 and 2 use "Lagrange finite elements", the $C^0$ splines, and Tables 3 to 7 $C^1$ splines.
+Norms: the $L^2$, $H^1$ and $H^2$ norms of $u - u_h$ (Section 2 defines the $H^m$ norm as the full norm, the sum over the derivatives of order up to $m$); Tables 1 and 2 use "Lagrange finite elements", the $C^0$ splines.
+Tables 3 to 7 print the degree $d$ and no smoothness; that they use $C^1$ splines, the paper's $C^1$ conforming approximations, is our reading.
+Table 4 prints only $d = 3$, and Section 4.4 says that "the subharmonicity preserving iterations can be used with $C^0$ approximations", so its BFO half may be $C^0$; BFO on $C^0$ cubics drifts further from it as $h$ falls (`awanou_splines.md`, Conventions), so we read $C^1$ there too.
 Iterations: "It" is the number of iterations.
 
 Problems:
 Test 1 is T1 on $(0,1)^2$;
 Test 2 is T2 on $(0,1)^2$;
 Test 3 is $u = e^{\lvert x \rvert^2/3}$, $f = \tfrac{8}{81} (3 + 2 \lvert x \rvert^2) e^{\lvert x \rvert^2}$ on $(0,1)^3$, T35 in the catalogue (not in the shared test set);
-Test 4 is $f = 0$, $g = \lvert x - (1/2, 1/2, 1/2) \rvert$ on $(0,1)^3$ (Domain 2, Figure 3 only).
+Test 4 is $f = 0$ on $(0,1)^3$ with the printed $g(x, y, z) = \lvert x - 1/2 \rvert$ (Domain 2, Figure 3 only); its most natural reading is a wedge in the first coordinate, not the cone $\lvert x - (1/2, 1/2, 1/2) \rvert$ about the centre, but either is a reading.
 The survey's row T63 is a 2D cone, $u = \lvert x \rvert$ or $\lvert x - x_0 \rvert$ in the plane, while Test 4 is 3D, so the paper prints no table for T63.
 
 ### Table 1, BFO iteration (24), Test 1, Lagrange elements, $d = 5$
