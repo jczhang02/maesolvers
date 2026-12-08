@@ -58,7 +58,7 @@ A method that reaches the same wrong solution at every grid, such as T8's concav
 
 `nonconvex_fraction` counts every negative eigenvalue, so where $f$ vanishes it flags every solver, and it is read with `eigmin`: on T20 `FDPoisson`, which converges, is non-convex at $2$% to $6$% of the nodes with `eigmin` at least $-6.4 \times 10^{-8}$, rounding in the flat disk, `FDNewton` at $10$% to $12$% with `eigmin` down to $-0.23$, and `FDMonotone` at $4$% to $9$% with `eigmin` down to $-0.13$.
 
-The numbers above come from `benchmarks/run_metrics_without_exact.py` at commit ade9d17, run on a100server with one BLAS thread per process: MLflow runs `diagnostic-metrics-n=<n>` in `maesolvers-<solver>-<problem>`, log `/jczhang02/maesolvers-data/logs/w4-metrics-adr-diagnostic.log`.
+The numbers above come from `benchmarks/run_metrics_without_exact.py` at commit ade9d17, run on a100server with one BLAS thread per process: MLflow runs `diagnostic-metrics-n=<n>` in `maesolvers-<solver>-<problem>`, log `/jczhang02/maesolvers-data/logs/w4-metrics-adr-diagnostic.log`; `FDPoisson` on T7, which the script does not run, from `w4-metrics-adr-t7-guide.py` at the same commit, log `w4-metrics-adr-t7-guide.log` in the same directory.
 
 ## Considered options
 
