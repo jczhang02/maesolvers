@@ -653,6 +653,37 @@ def test_positive_newton_stops_where_no_power_is_positive():
     assert solver.step(T1, None, np.array([-1.0])) is None
 
 
+def test_positive_newton_tries_powers_up_to_80():
+    """With the Jacobian 1e-12 Newton's step from v = 2 is -1e12: v = 2 - 1e12 (0.7)^k
+    is positive from k = 76 on, and the residual |v - 1| falls to k = 78 and rises at
+    k = 79, so footnote 2 takes k = 78, v = 1.1727. With the Jacobian 0.7^80 it takes
+    k = 80, v = 1, the largest power it tries; with 0.7^81 it would need k = 81 and
+    stops. The flat test and T20 admit powers up to 70 (benchmarks/ma_lbr.md)."""
+    stepped = PositiveNewton(scheme=_Line(slope=1e-12)).step(T1, None, np.array([2.0]))
+    assert stepped is not None
+    new, residual = stepped
+    assert new[0] == pytest.approx(2.0 - 1e12 * 0.7**78, rel=1e-12)
+    assert new[0] == pytest.approx(1.1727, abs=1e-4)
+    assert residual == pytest.approx(new[0] - 1.0, rel=1e-12)
+    last = PositiveNewton(scheme=_Line(slope=0.7**80)).step(T1, None, np.array([2.0]))
+    assert last is not None and last[0][0] == pytest.approx(1.0, abs=1e-12)
+    past = PositiveNewton(scheme=_Line(slope=0.7**81))
+    assert past.step(T1, None, np.array([2.0])) is None
+
+
+def test_positive_newton_returns_a_converged_iterate_unchanged():
+    """With f = 0, v = -5e-11 meets the stopping rule (5e-11 <= 1e-10) though the
+    operator is not positive there, and no damped step from it is positive, so a
+    warm start at such a root, as convex-newton's on T20 with the operator down to
+    -6.8e-11 (benchmarks/ma_lbr.md, Finding 8), must come back unchanged."""
+    iterate = np.array([-5e-11])
+    stepped = PositiveNewton(scheme=_Line(f=0.0)).step(T1, None, iterate)
+    assert stepped is not None
+    new, residual = stepped
+    np.testing.assert_array_equal(new, iterate)
+    assert residual == 5e-11
+
+
 def test_positive_newton_keeps_the_operator_positive_at_every_iterate_on_t24():
     """From the convex start, every iterate of footnote 2's damping has a positive
     operator at every node, where Newton's halving from the same start does not,
