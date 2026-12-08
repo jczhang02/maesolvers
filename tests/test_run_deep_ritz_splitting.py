@@ -112,10 +112,10 @@ def test_the_gauss_rule_integrates_over_the_square():
 
 def test_the_point_sets_agree_on_the_norm_of_the_hessian():
     # ||D^2 u||_{L^2} = 226.2 on T1b (deep_ritz_splitting.md); the trapezoidal
-    # rule of the grid and the Gauss rule give it to a few digits.
+    # rule of the grid gives it to O(h^2), the Gauss rule to rounding.
     grid, gauss = _norm(drs.measure("T1b")), _norm(drs.measure("T1b", "gauss"))
     assert grid == pytest.approx(226.2, abs=0.05)
-    assert gauss == pytest.approx(grid, rel=1e-4)
+    assert gauss == pytest.approx(grid, rel=5e-4)
 
 
 def test_the_collocation_points_are_the_interior_points_of_the_solve():
@@ -214,7 +214,8 @@ def test_a_network_of_u_over_c_has_the_relative_hessian_error_of_its_multiple():
     torch = pytest.importorskip("torch")
     pytest.importorskip("lightning")
     solver = DeepRitzSplitting(seed=1)
-    module = solver.network.build(T1b, solver.collocation(T1b))
+    # Built as iterate_errors builds it, float64 once an iterate is loaded.
+    module = solver.network.build(T1b, solver.collocation(T1b)).double()
 
     class Divided(torch.nn.Module):
         def __init__(self, inner, c):
