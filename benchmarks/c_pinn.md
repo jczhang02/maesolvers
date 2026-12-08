@@ -176,14 +176,17 @@ The rows of the rerun are `c_pinn_t2_checks.csv`; each seed is an MLflow run `di
 The non-convex share is that of `evaluate`: the share of the $201 \times 201$ points of the shared grid where the Hessian has a negative eigenvalue.
 
 The diagnostic runs start where the comparison runs start, but they do not follow them bit for bit.
-What decides it, in the checks we ran (seed $0$ on one A100, the per-step loss against the MLflow run `comparison seed=0 accelerator=gpu` of commit 41177cb; the scripts and their logs are in the logs dir):
+What the checks we ran show (seed $0$ on one A100, the per-step loss against the MLflow run `comparison seed=0 accelerator=gpu` of commit 41177cb; the scripts and their logs are in the logs dir):
 
-- The first training in a fresh process repeated the comparison run bit for bit, on T2 in all $120$ steps compared (`w4-cpinn-determinism.py` and its log) and on T1 in all $300$ (`w4-cpinn-determinism-t1.log`, which repeats the review's `review173-r1-determinism-t1.log`).
+- The first training in a fresh process, without the probe, repeated the comparison run bit for bit, on T2 in all $120$ steps compared (`w4-cpinn-determinism.py` and its log) and on T1 in all $300$ (`w4-cpinn-determinism-t1.log`, which repeats the review's `review173-r1-determinism-t1.log`).
   On T1 the receipt and the comparison run of seed $0$, each the first training in its process, agree in all $40000$ steps, and the review's run of seed $0$ in all its $2100$ (`w4-cpinn-t1-checks.py` and its log).
 - A second training in the same process departed from the first, on T2 from step $34$ and on T1 from step $10$, and a third, with the probe, repeated the second (the same logs).
-- A first training with the probe, in a fresh process on a GPU with no other process, departed from the comparison run as well, on T2 from step $32$ and on T1 from step $6$ (`w4-cpinn-order.py`, `w4-cpinn-order-t2.log` and `w4-cpinn-order-t1.log`), before the probe's first curve point at step $50$: its start, which runs on the GPU before step $1$, is enough.
+- A first training with the probe, in a fresh process on a GPU with no other process, departed from the comparison run as well, on T2 from step $32$ and on T1 from step $6$ (`w4-cpinn-order.py`, `w4-cpinn-order-t2.log` and `w4-cpinn-order-t1.log`), before the probe's first curve point at step $50$.
+  The probe's start, which evaluates the module as built (the lift, and the network at step $0$), runs on the CPU before the training, with CUDA not yet initialised (the review's `review173-r2-probe-device.py` and its log).
+  It is enough: in a fresh process each, a training after the probe's start without the probe's callback departed from the same steps, and a training with the benchmark's `Probed` network alone, or after unrelated float64 torch work on the CPU, repeated the comparison run (the review's `review173-r2-start-cpu.py`, `review173-r2-start-cpu.sh` and `review173-r2-start-cpu.log`).
 
-So on T1 as on T2, every training that ran after other work on the GPU in its process departed from the comparison run, and every one that ran first repeated it; we did not look into how that earlier work changes the rounding.
+So on T1 as on T2, a first training in a fresh process without the probe repeated the comparison run; a second training in the same process departed from it, and so did a first training whose module the probe's start had evaluated on the CPU before the training.
+No check we ran establishes why an earlier training in the process, or the probe's start, changes the trajectory of a training on the GPU.
 The ten diagnostic runs all ran after the probe's start, seeds $8$ and $9$ also after another seed's training, with eight processes on the GPU; they depart from the comparison runs in the loss from steps $2$ to $96$ on (seed $0$ from step $32$, as the probed training above), and in the equation term from step $1$ in seeds $8$ and $9$, and the largest relative difference in the loss within the $5000$ steps is $2.4 \times 10^{-7}$ in seed $1$ and $7.7 \times 10^{-4}$ to $5.55$ in the other seeds (`w4-cpinn-trajectory.py` and its log; `w4-cpinn-trajectory-r2.py` and its log for the rerun).
 The numbers below therefore describe ten trainings of the preset from the comparison runs' starts, not the comparison runs' own trajectories.
 
