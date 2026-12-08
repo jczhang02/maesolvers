@@ -599,6 +599,12 @@ class DeepRitzSplitting(SplittingSolver):
     pool
         Uniform points that estimate the volumes of the Voronoi cells, at
         least 1.
+    target
+        The network a resampling projects the target at the new points
+        from: ``"frozen"``, the iterate ``u^n`` of eq. (2.4), or ``"live"``,
+        the network being trained, a reading the paper does not state
+        (``benchmarks/deep_ritz_splitting.md``, Finding 2); with ``cells=0``
+        the two give the same solve.
     adam_lr
         Learning rate of Adam, positive.
     history_size

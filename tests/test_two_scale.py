@@ -287,6 +287,26 @@ def test_the_run_script_has_the_sisc_rows_and_the_literal_constants():
     assert run.scales("T1", "delta=theta=h^(1/2)", 64) == pytest.approx((1 / 8, 1 / 8))
 
 
+def test_the_locate_diagnostic_splits_the_error_at_delta_from_the_boundary():
+    # Finding 6: the max error at the vertices, where it sits, and the max
+    # errors within delta of the boundary and beyond. The third node is in the
+    # layer only through its distance 1 - y to the top side.
+    run = _load("run_two_scale")
+    nodes = np.array([[0.5, 0.5], [0.05, 0.5], [0.9, 0.97], [0.3, 0.2]])
+    found = run.locate(nodes, np.array([1.0, 3.0, 3.5, 4.0]), 0.1)
+    assert found == {
+        "max": 4.0,
+        "x": 0.3,
+        "y": 0.2,
+        "distance_over_delta": pytest.approx(2.0),
+        "max_layer": 3.5,
+        "max_beyond": 4.0,
+    }
+    np.testing.assert_allclose(
+        run.boundary_distance(nodes), [0.5, 0.05, 0.03, 0.2], atol=1e-15
+    )
+
+
 def test_the_reach_is_delta_or_the_distance_to_the_boundary_for_every_direction():
     grid = TwoScale(n=16, delta=0.2).discretize(T1)
     x = grid.nodes[grid.interior]

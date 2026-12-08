@@ -44,6 +44,22 @@ the repository root::
     just remote-bg two-scale-filtered env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
         python benchmarks/run_two_scale_filtered.py --variants \
         --out /jczhang02/maesolvers-data/data/feat-two-scale-filtered.csv
+
+With --diagnostic it writes no CSV and runs instead a diagnostic of
+two_scale.md, each solve an MLflow run named ``diagnostic-<name> ...`` in
+maesolvers-two_scale_filtered-<problem>:
+
+- ``linf``: the accurate operator on T2 with Table 4's constants and start
+  at h = 2^-5 to 2^-8, its max error sampled at spacing h/4 over the square
+  and h/64 over the corner box [1 - 8 h, 1]^2, where f is infinite at
+  (1, 1) and the error peaks between the vertices, a lower bound of the
+  L-infinity error that the paper prints;
+- ``damping``: the Newton of FETwoScaleFiltered from laplace u = 2 sqrt(f)
+  with the table's constants, on T1 at h = 2^-7 and T2 at h = 2^-5, where
+  it stops short of its tolerance, with its step halved until the max
+  residual decreases (Newton's) and until the l2 norm of the residual
+  vector does, a stand-in for the L2 norm on which the papers damp the
+  step (Finding 9).
 """
 
 from __future__ import annotations
@@ -57,6 +73,7 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 import numpy as np
+from scipy.sparse.linalg import spsolve
 
 from maesolvers import (
     T1,
@@ -68,7 +85,8 @@ from maesolvers import (
     TwoScaleAccurate,
     tracking,
 )
-from maesolvers.core.result import Field
+from maesolvers.classical.iterations import _BACKTRACKS, _SUFFICIENT_DECREASE
+from maesolvers.core.result import Field, Result
 from maesolvers.metrics import evaluate
 
 HERE = Path(__file__).parent
@@ -474,6 +492,174 @@ def write(rows: list[dict[str, Any]], out: Path) -> None:
         writer.writerows(rows)
 
 
+# Diagnostics ---------------------------------------------------------------
+
+DENSE_PER_CELL = 4
+"""Samples per cell side of the dense sampling over the square: spacing h / 4."""
+
+CORNER_CELLS = 8
+"""Cells per side of the corner box [1 - 8 h, 1]^2 of the dense sampling."""
+
+CORNER_PER_CELL = 64
+"""Samples per cell side in the corner box: spacing h / 64."""
+
+DAMPING = (("T1", 128), ("T2", 32))
+"""The rows of the damping diagnostic, where FETwoScaleFiltered stops short."""
+
+
+def _lattice(t: np.ndarray) -> np.ndarray:
+    """The points ``(t_i, t_j)``, one per row."""
+    return np.stack(np.meshgrid(t, t, indexing="ij"), axis=-1).reshape(-1, 2)
+
+
+def dense_points(n: int) -> tuple[np.ndarray, np.ndarray]:
+    """The dense sampling at ``n`` cells per side: the square, and the corner box at (1, 1)."""
+    h = 1.0 / n
+    square = _lattice(np.linspace(0.0, 1.0, DENSE_PER_CELL * n + 1))
+    corner = _lattice(
+        np.linspace(1.0 - CORNER_CELLS * h, 1.0, CORNER_CELLS * CORNER_PER_CELL + 1)
+    )
+    return square, corner
+
+
+def dense_error(problem: Problem, u: Field, n: int) -> dict[str, float]:
+    """``max |u - u_eps|`` over :func:`dense_points`, a lower bound of the L-infinity error.
+
+    Returns the max over the square (``max_square``), over the corner box
+    (``max_corner``), over both (``max_dense``) and the point ``(x, y)`` where
+    the last is attained.
+    """
+    assert problem.exact is not None
+    out = {"max_dense": -1.0}
+    for name, x in zip(("square", "corner"), dense_points(n), strict=True):
+        error = np.abs(np.asarray(u(x)) - problem.exact(x))
+        i = int(np.argmax(error))
+        out[f"max_{name}"] = float(error[i])
+        if error[i] > out["max_dense"]:
+            out.update(max_dense=float(error[i]), x=float(x[i, 0]), y=float(x[i, 1]))
+    return out
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class L2Newton(Newton):
+    """``Newton`` with the step halved until the l2 norm of the residual decreases.
+
+    The papers take the step length that makes the L2 norm of the residual
+    decrease (Math. Comp. Section 6.1, sources.md section 11), without saying
+    how they compute that norm; this takes the l2 norm of the residual vector
+    as a stand-in, where :class:`Newton` takes the max norm. The halving, the
+    sufficient decrease and the stopping rule, on the max residual, are
+    Newton's: only the norm of the line search changes.
+    """
+
+    def step(
+        self, problem: Problem, context: Any, iterate: np.ndarray
+    ) -> tuple[np.ndarray, float] | None:
+        """One Newton step halved until the l2 residual decreases, with its max residual.
+
+        None when no step length decreases it, as for :meth:`Newton.step`.
+        """
+        r = self._scheme.residual(context, iterate)
+        norm = float(np.max(np.abs(r)))
+        if self.converged(problem, context, norm):
+            return iterate, norm
+        jacobian = self._scheme.jacobian(context, iterate)
+        solve_linear = getattr(self.scheme, "solve_linear", None)
+        if solve_linear is None:
+            direction = spsolve(jacobian, -r)
+        else:
+            direction = solve_linear(context, jacobian, -r)
+        base = float(np.linalg.norm(r))
+        t = 1.0
+        for _ in range(_BACKTRACKS):
+            candidate = iterate + t * direction
+            trial = self._scheme.residual(context, candidate)
+            if np.linalg.norm(trial) < (1.0 - _SUFFICIENT_DECREASE * t) * base:
+                return candidate, float(np.max(np.abs(trial)))
+            t *= 0.5
+        return None
+
+
+def damped(name: str, n: int, damping: str) -> Newton:
+    """``FETwoScaleFiltered``'s Newton with the table's constants, damped on ``max`` or ``l2``."""
+    preset = solver_of(name, "filtered", "start=2sqrt(f)", n)
+    newton = {"max": Newton, "l2": L2Newton}[damping]
+    return newton(scheme=preset.scheme, max_iter=preset.max_iter, tol=preset.tol)
+
+
+Diagnostic = tuple[str, str, int, str, bool]
+"""(diagnostic, problem, n, damping or "", log to MLflow)."""
+
+
+def run_diagnostic(task: Diagnostic) -> dict[str, Any]:
+    """One solve of a diagnostic, with its measures."""
+    kind, name, n, damping, log = task
+    problem = PROBLEMS[name]
+    if kind == "linf":
+        solver: Newton = started(solver_of(name, "accurate", "paper", n), None)
+        params = {"first_iterate": "laplace sqrt(2 f)", "setting": "paper"}
+        run_name = f"diagnostic-linf n={n} operator=accurate setting=paper"
+    else:
+        solver = damped(name, n, damping)
+        params = {"first_iterate": "laplace 2 sqrt(f)", "damping": damping}
+        run_name = f"diagnostic-damping n={n} operator=filtered damping={damping}"
+
+    def measure(result: Result) -> dict[str, float]:
+        if kind != "linf":
+            return {}
+        return {
+            **dense_error(problem, result.u, n),
+            "max_half": half_grid_error(problem, result.u, n),
+        }
+
+    if log:
+        import mlflow
+
+        logger = tracking.MLflowLogger()
+        experiment = f"maesolvers-two_scale_filtered-{name}"
+        with tracking.run(
+            experiment, {"diagnostic": kind, **params}, run_name=run_name
+        ):
+            result = solver.solve(problem, callbacks=[logger])
+            extra = measure(result)
+            if extra:
+                mlflow.log_metrics(
+                    {f"diagnostic_{key}": value for key, value in extra.items()}
+                )
+        assert logger.evaluation is not None  # set when the solve ends
+        m = {**logger.evaluation, **result.info, **extra}
+    else:
+        result = solver.solve(problem)
+        m = {**evaluate(result), **result.info, **measure(result)}
+    line = (
+        f"{run_name} {name}: converged {m['converged']} its {m['iterations']} "
+        f"residual_max {m['residual_max']:.4e} max {m['max']:.6e} "
+        f"max_grid {m['max_grid']:.6e}"
+    )
+    if kind == "linf":
+        paper = ACCURATE[name][n][0]
+        line += (
+            f" max_half {m['max_half']:.6e} square(h/4) {m['max_square']:.6e} "
+            f"corner(h/64) {m['max_corner']:.6e} at ({m['x']:.8g}, {m['y']:.8g}) "
+            f"paper {paper:.2g} ratio {m['max_dense'] / paper:.4f}"
+        )
+    else:
+        line += f" active {m['active']} band {m['band']}"
+    print(line, flush=True)
+    return m
+
+
+def diagnostics(kind: str, log: bool) -> list[Diagnostic]:
+    """The solves of a diagnostic."""
+    if kind == "linf":
+        return [(kind, "T2", n, "", log) for n in NS["T2"]]
+    return [
+        (kind, name, n, damping, log)
+        for name, n in DAMPING
+        for damping in ("max", "l2")
+    ]
+
+
 def main() -> None:
     """Parse the command line, run the ladders and write two_scale_filtered.csv."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -481,9 +667,19 @@ def main() -> None:
     parser.add_argument("--processes", type=int, default=12, help="worker processes")
     parser.add_argument("--variants", action="store_true", help="also the variants")
     parser.add_argument("--problems", nargs="+", default=list(PROBLEMS))
+    parser.add_argument(
+        "--diagnostic",
+        choices=("linf", "damping"),
+        help="only run this diagnostic, no CSV (two_scale.md)",
+    )
     parser.add_argument("--out", type=Path, default=HERE / "two_scale_filtered.csv")
     args = parser.parse_args()
     log = not args.no_mlflow
+    if args.diagnostic is not None:
+        tasks = diagnostics(args.diagnostic, log)
+        with Pool(min(args.processes, len(tasks))) as pool:
+            pool.map(run_diagnostic, tasks, 1)
+        return
     ladders: list[Ladder] = [
         (name, operator, setting, log)
         for name in args.problems
