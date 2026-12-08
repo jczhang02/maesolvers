@@ -104,7 +104,8 @@ T9, P2 by conjugate gradients (the rows above solve directly), at commit 21eeab0
 The CSV also has `rms`, `rms_grid`, the number of cells and unknowns, `nonconvex_fraction` (zero in every P2 row) and the times to build the mesh and the `Solution`.
 The machine was shared with other runs, so the times are indicative only: the first run, stopped in Finding 4, took $9$ to $15$ s for the P2 solves at $n = 256$ in 2D, $16$ s for P2 at $n = 16$ in 3D, and $0.11$ to $0.22$ s and $1.7$ to $2.1$ s for `evaluate` in 2D and 3D, on a quieter machine.
 Its rows agree with this receipt's to the digits it printed; the commits between the two changed only how the points are searched in blocks, the tests and the documentation.
-The commits after 754012e change no number here: besides types, tests and documentation, they make `lagrange_basis`, `interpolant` and `solution` refuse a mesh that is not affine, which `domain_mesh` never makes.
+The commits after 754012e change no number here: besides types, tests and documentation, they make `lagrange_basis`, `interpolant` and `solution` refuse a mesh that is not affine, which `domain_mesh` never makes, and let `poisson` choose its linear solve (#113), whose default solves every direct row as before.
+An A/B digest checks that: `logs/w4-fem-poisson-cg-ab.py` in the data directory hashes the default `poisson` solution on $17$ meshes (T1 and the unit disk, P1 and P2, up to $n = 128$; every T9 mesh of the direct rows), the Poisson start of `C0IP` on $4$ and two `FEC0IP` solves, at 03b1554 and at bdf2730, and the $23$ digests are identical (`logs/w4-fem-poisson-cg-ab-compare.log`; at f57e61d too, `logs/w4-fem-poisson-cg-ab-compare-f57e61d.log`).
 
 ## What the numbers say
 
