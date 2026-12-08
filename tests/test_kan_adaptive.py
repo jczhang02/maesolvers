@@ -3,12 +3,16 @@
 ``AdaptiveKAN`` adds interior points where the error against the exact
 solution is largest (Hu-Jin-Li 2025, Section 3.3); these tests check that it
 appends the points it draws, where the error is largest, keeps the sampler's
-points first, trains as ``NeuralSolver`` until the first draw, and that the
-runner reports the errors over both point sets (benchmarks/kan.md, Finding 6).
+points first, trains as ``NeuralSolver`` until the first draw, that the
+runner reports the errors over both point sets, and that ``--summary``
+compares them with the receipt of the same table (benchmarks/kan.md,
+Finding 6).
 """
 
+import csv
 import dataclasses
 import importlib.util
+import itertools
 import sys
 from pathlib import Path
 from unittest import mock
@@ -323,3 +327,85 @@ def test_paired_compares_each_seed_with_the_receipt_of_the_same_seed(run_kan, ca
         "non-convex 0.5 -> 0.1; added 7, 1.00 h, load 1.0 to 2.0"
     )
     assert not any(line.startswith("seed 3") for line in out)
+
+
+def test_summary_pairs_a_diagnostic_with_the_receipt_of_its_table(
+    run_kan, tmp_path, monkeypatch, capsys
+):
+    """``--summary`` pairs ``4.2-adaptive`` with Table 4.2's receipt, not its own CSV.
+
+    The sampler's errors of the diagnostic are 1/4 and 3/4 of the receipt's
+    for seeds 0 and 1, so the median ratio is 0.50; its grown-set errors are
+    3 times those, so pairing it with its own CSV would print 0.33.
+    """
+    monkeypatch.setattr(run_kan, "HERE", tmp_path)  # csv_path reads it
+
+    def write(name, fields, rows):
+        with (tmp_path / name).open("w", newline="") as file:
+            writer = csv.DictWriter(file, fieldnames=fields, lineterminator="\n")
+            writer.writeheader()
+            for row in rows:  # as main writes them
+                writer.writerow(
+                    {
+                        k: f"{v:.6e}" if isinstance(v, float) else v
+                        for k, v in row.items()
+                    }
+                )
+
+    # seed: {epoch: (max, mean)}, at two of the epochs Table 4.2 prints
+    fixed = {
+        0: {2000: (4e-2, 1e-2), 10_000: (8e-3, 2e-3)},
+        1: {2000: (8e-2, 2e-2), 10_000: (4e-3, 1e-3)},
+    }
+    share = {0: 0.25, 1: 0.75}
+    receipt, diagnostic = [], []
+    for seed, epoch in itertools.product(fixed, (2000, 10_000)):
+        top, mean = fixed[seed][epoch]
+        shared = {"problem": "T1", "seed": seed, "epoch": epoch}
+        start = {"start_max": share[seed] * top, "start_mean": share[seed] * mean}
+        receipt.append({"table": "4.2", **shared, "paper_max": top, "paper_mean": mean})
+        diagnostic.append(
+            {
+                "table": "4.2-adaptive",
+                **shared,
+                **start,
+                "paper_max": 3 * start["start_max"],
+                "paper_mean": 3 * start["start_mean"],
+            }
+        )
+        if epoch == 10_000:
+            receipt[-1] |= {
+                "grid_max": top,
+                "nonconvex_fraction": 0.4 / (1 + seed),
+                "stop": "max_steps",
+            }
+            diagnostic[-1] |= {
+                "grid_max": diagnostic[-1]["paper_max"],
+                "nonconvex_fraction": 0.1,
+                "stop": "max_steps",
+                "added_points": 1900,
+                "time": 3600.0,
+                "load_start": 40.0,
+                "load_end": 50.0,
+            }
+    write("kan_table4_2.csv", run_kan.FIELDS, receipt)
+    write("kan_table4_2_adaptive.csv", run_kan.ADAPTIVE_FIELDS, diagnostic)
+
+    run_kan.summary(
+        [tmp_path / "kan_table4_2.csv", tmp_path / "kan_table4_2_adaptive.csv"]
+    )
+    out = capsys.readouterr().out.splitlines()
+    assert "## 4.2-adaptive (kan_table4_2_adaptive.csv): 2 seeds" in out
+    lines = [line for line in out if "median ratio" in line]
+    assert len(lines) == 4  # the diagnostic's two epochs and two errors, none for 4.2
+    pairs = zip(lines, itertools.product((2000, 10_000), (0, 1)), strict=True)
+    for line, (epoch, k) in pairs:
+        values = [fixed[seed][epoch][k] for seed in fixed]
+        assert line.startswith(f"{epoch:>6}")
+        assert line.endswith(f"receipt {run_kan.band(values)}, median ratio 0.50")
+    assert out[-2:] == [
+        "seed 0: max 8.000e-03 -> grown 6.000e-03, start 2.000e-03; "
+        "non-convex 0.4 -> 0.1; added 1900, 1.00 h, load 4.000000e+01 to 5.000000e+01",
+        "seed 1: max 4.000e-03 -> grown 9.000e-03, start 3.000e-03; "
+        "non-convex 0.2 -> 0.1; added 1900, 1.00 h, load 4.000000e+01 to 5.000000e+01",
+    ]
