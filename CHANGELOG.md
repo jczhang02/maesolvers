@@ -65,6 +65,10 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ### Documentation
 
+- `benchmarks/deep_ritz_splitting.md` diagnoses the gap on T1b and adds Table 2's PINN rows (#118, #111, #117); `DeepRitzSplitting` is unchanged.
+  Finding 3: of the settings of the start, only the boundary weight is supported, and over the whole schedule $C = 1000$ gives the paper's $6/10$ without resampling and $C = 10000$ its $10/10$ with $S = 30$, at a cost of one or two runs in ten on T1, so the preset keeps $C = 100$; the paper sets $\lambda = 1000$ for the same loss in Section 6.4, and whether the preset should take it is open (#186).
+  Finding 4: the paper's PINN baseline, read as `DirichletICNN` at its defaults, reaches the statistical level on both rows, with its own receipt `deep_ritz_splitting_pinn.csv`; `deep_ritz_splitting_checks.csv` gains the column `candidate`, and `run_deep_ritz_splitting.py` gains `--adam-lr`, `--init-std`, `--scale`, `--points`, `--pinn` and `--every`.
+  The id mapping of the paper's Gaussian transports is corrected: eq. (7.1) is T14, eq. (7.2) onto the uniform density T15b, eq. (7.2) onto eq. (7.3) has no survey id, and T15a is Caboussat-Peruso 2025, Section 4.5 (#110).
 - `docs/guide.md` opens with "Quick start: your method in five minutes" (#81): a one-shot solver that overrides `finalize` alone, its `solve` and `evaluate` on T1, the same from a YAML file through `maesolvers solve` and `from_config`, `compare` beside `FDPoisson` and `FDNewton` on the shared test set, and an iteration and a scheme swapped, with pointers to the sections on solvers with steps, schemes, iterations and neural parts.
   `tests/test_guide.py` runs every block of it, and README's Quick Start links it.
 - The top-level exports of `maesolvers` stay as they are; #81 proposed moving the names a quick start does not need to their subpackages, and JC's ruling of 2026-12-07 keeps them.
