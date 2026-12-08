@@ -89,10 +89,12 @@ remote-bg name +cmd:
 
 # CI and `check` skip the tests marked slow, such as the Test 1a pin of
 # Feng-Neilan (about 200 s on one thread): run remote-pins after a change
-# under src/maesolvers/fem/. Give each run a new NAME: remote-bg appends to its log.
+# under src/maesolvers/fem/. The default NAME holds the branch and the commit; a second
+# run at the same commit needs a new NAME, since remote-bg appends to its log
+# and tmux refuses a session name in use.
 
 # Run the reproduction pins with --slow on a100server, one thread, through remote-bg
-remote-pins name=("pins-" + replace(current_branch, "/", "-")): (remote-bg name "env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 pytest -v -rs --slow -p no:cacheprovider --durations=0 tests/test_reproduction.py")
+remote-pins name=("pins-" + replace(current_branch, "/", "-") + "-" + `git rev-parse --short HEAD`): (remote-bg name "env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 pytest -v -rs --slow -p no:cacheprovider --durations=0 tests/test_reproduction.py")
 
 # URL of the shared MLflow UI
 mlflow-ui:
