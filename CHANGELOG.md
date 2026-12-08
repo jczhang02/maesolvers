@@ -11,10 +11,12 @@ Every change to the public interface is listed here; 0.x may break the interface
   Both take a 2D `Box` with Dirichlet data and an even `n`, and no equation form beyond $f(x)$ (ADR 0009); the defaults are the paper's smooth example ($\delta_a = h^{1/2}$, $\theta_a = 3.5 h^{2/3}$, $\tau = 6 e^2 h$, $\sigma = 10^{-4}$).
   The kernels `p2_weights`, `five_point_operators`, `two_scale_filter`, `two_scale_filter_slope`, `default_accurate_delta`, `default_accurate_theta` and `default_tau` live in `maesolvers.fem.two_scale_filtered`.
   `benchmarks/two_scale.md` compares both with the paper's Tables 1 to 4, with the receipt `two_scale_filtered.csv` written by `run_two_scale_filtered.py`.
+- `DiskUnionSquare.sample_boundary(n, rng)` and `DiskUnionSquare.boundary_distance(x)`: the domain of T39 and T40 implements `BoundarySampling` (the arc from angle $\pi/2$ to $2 \pi$ and the sides $x = 1$ and $y = 1$, in proportion to their lengths) and `BoundaryDistance` ($\min(1 - x, 1 - y)$ in the open first quadrant, $1 - \lvert x \rvert$ elsewhere) (#74).
 
 ### Changed
 
 - `filter_function(x, sigma=1.0)` and `filter_slope(x, sigma=1.0)` in `maesolvers.classical.filtered` take the width $\sigma$ of the filter's band, the $F_\sigma$ of Nochetto-Ntogkas (2.2); at the default they are Froese-Oberman's filter and its slope as before, bit for bit.
+- `Standard9.domains`, and with it those of `FDNewton` and `FDPoisson`, and the `domains` of `PenaltyMLP`, `DirichletICNN` and `DeepRitzSplitting` include `DiskUnionSquare`, so these presets solve T39 and T40 (#74); on T40 `FDNewton` reaches a non-convex root and `FDPoisson` needs more than its default `max_iter` from $n = 64$ on (`docs/methods/standard9.md`, "T39 and T40 on `DiskUnionSquare`").
 
 ## 0.4.0 (2026-12-06)
 
