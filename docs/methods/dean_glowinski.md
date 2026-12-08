@@ -46,7 +46,7 @@ The paper writes its tests with concave solutions where it can (its sphere, $\de
 `AugmentedLagrangian(mixed, max_iter=1000, r=1.0, tol=1e-6, start="convex")` is the algorithm ALG2 (72)-(75) on the problem $\min \frac12 \lVert \Delta_h \psi \rVert_h^2$ subject to $D^2_h \psi = p$, $\det p = f$.
 From $\lambda^0 = 0$ and the Poisson start $\psi^{-1}$, each step
 
-1. projects (73): at each interior vertex, $p^n$ is the positive semidefinite matrix with $\det p^n = f$ closest in the Frobenius norm to $D^2_h \psi^{n - 1} + \lambda^n / r$ (`maesolvers.neural.projections.monge_ampere_projection`, eqs. (34)-(37));
+1. projects (73): at each interior vertex, $p^n$ is the positive semidefinite matrix with $\det p^n = f$ closest in the Frobenius norm to $D^2_h \psi^{n - 1} + \lambda^n / r$ (`maesolvers.core.projections.monge_ampere_projection`, eqs. (34)-(37));
 2. solves (74): $\psi^n$ minimises $\frac12 \lVert \Delta_h \psi \rVert_h^2 + \frac{r}{2} \lVert D^2_h \psi - p^n \rVert_h^2 + ((\lambda^n, D^2_h \psi))_h$ with the Dirichlet data, a discrete biharmonic problem whose matrix does not change during a solve and is factorised once;
 3. updates the multiplier (75), $\lambda^{n + 1} = \lambda^n + r (D^2_h \psi^n - p^n)$.
 
@@ -93,4 +93,4 @@ The default start is `"convex"`, not the paper's: on a convex problem the augmen
 - The least-squares splitting has no convexity constraint and settles at a non-convex stationary point from the paper's start on T1, T3 and T33; `evaluate`'s `nonconvex_fraction`, computed from $D^2_h \psi$ at the interior vertices, shows it.
   The augmented Lagrangian keeps $p$ positive semidefinite, but $D^2_h \psi$ can still be non-convex at a few vertices: $3$ of $129600$ on T2, and $2$% to $4.5$% on the fourth test at $h = 1/64$ and $1/128$.
 - The linear steps are factorised by SuperLU, not the paper's conjugate gradient with fast Poisson preconditioning; the solution of each step is the same.
-- The local least-squares step (132) is solved by Newton's method from $p^n$, as the paper says; where (132) has several roots it takes the one Newton reaches from there.
+- The local least-squares step (132) starts Newton's method from $p^n$, as the paper says, but shifts each Newton matrix to positive definite and halves a step until it descends (an Armijo rule), so it finds a local minimiser of $\lvert m - b \rvert^2 / 2 + \tau (m_1 m_2 - f)^2 / 2$, $m$ and $b$ the eigenvalues of $q$ and $p^n$; where (132) has several roots, that need not be the root the paper's plain Newton converges to.

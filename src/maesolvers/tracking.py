@@ -14,7 +14,10 @@ Both tag the run with the commit and branch of the git checkout that holds
 the current working directory, and ``git.dirty``, so a result from
 uncommitted code is visible. Run experiments from the checkout whose code
 they use. MLflow's own git detection is not used: it only works when the
-entry script is inside the repo.
+entry script is inside the repo. On a detached HEAD, such as the server
+worktree that ``just push`` checks out, the branch comes from the
+environment variable ``MAESOLVERS_GIT_BRANCH``, which ``just remote`` and
+``just remote-bg`` set to the branch they run.
 
 The server URI comes from ``MLFLOW_TRACKING_URI`` and defaults to the shared
 MLflow server on a100server (see justfile, mlflow-ui). mlflow is in the
@@ -43,6 +46,7 @@ if TYPE_CHECKING:
     from maesolvers.core.solver import Solver
 
 DEFAULT_URI = "http://127.0.0.1:30000"
+BRANCH_VARIABLE = "MAESOLVERS_GIT_BRANCH"
 
 
 def _git(*args: str) -> str:
@@ -63,12 +67,18 @@ def git_tags() -> dict[str, str]:
     dict
         ``mlflow.source.git.commit``, ``git.branch`` and ``git.dirty``
         (``"true"`` if tracked files have uncommitted changes); ``"unknown"``
-        for each outside a checkout.
+        for each outside a checkout. ``git.branch`` is the checked-out
+        branch; on a detached HEAD it is the environment variable
+        :data:`BRANCH_VARIABLE` (``MAESOLVERS_GIT_BRANCH``), or empty when
+        that is unset.
     """
     status = _git("status", "--porcelain", "--untracked-files=no")
+    branch = _git("branch", "--show-current")
+    if branch == "":  # a detached HEAD
+        branch = os.environ.get(BRANCH_VARIABLE, "")
     return {
         "mlflow.source.git.commit": _git("rev-parse", "HEAD"),
-        "git.branch": _git("branch", "--show-current"),
+        "git.branch": branch,
         "git.dirty": "unknown" if status == "unknown" else str(bool(status)).lower(),
     }
 

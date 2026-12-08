@@ -98,6 +98,44 @@ else:
     assert run.returncode == 0, run.stderr
 
 
+def test_the_fem_package_does_not_import_the_neural_package():
+    # `import maesolvers` loads every family, so the top-level package is
+    # replaced by a bare one: what loads is what maesolvers.fem itself imports.
+    code = """
+import importlib.util, sys, types
+spec = importlib.util.find_spec("maesolvers")
+package = types.ModuleType("maesolvers")
+package.__path__ = list(spec.submodule_search_locations)
+sys.modules["maesolvers"] = package
+import maesolvers.fem, maesolvers.fem.dean_glowinski, maesolvers.fem.splines
+assert "maesolvers.fem.splines" in sys.modules
+loaded = sorted(name for name in sys.modules if name.startswith("maesolvers.neural"))
+assert not loaded, loaded
+"""
+    run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+
+
+def test_a_spline_function_without_scikit_fem_names_the_extra():
+    code = """
+import sys
+sys.modules["skfem"] = None  # import fails
+import numpy as np
+from maesolvers.fem.splines import SplineFunction
+vertices = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
+spline = SplineFunction(vertices, np.array([[0, 1, 2]]), np.ones((1, 3)), 1)
+try:
+    spline(np.array([[0.2, 0.3]]))
+except ImportError as error:
+    assert '"maesolvers[fem] @ git+https://github.com/jczhang02/maesolvers"' in str(error)
+    assert error.__cause__ is not None
+else:
+    raise AssertionError("no ImportError")
+"""
+    run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+
+
 def test_maesolvers_fem_has_no_other_names():
     import maesolvers.fem
 

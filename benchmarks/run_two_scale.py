@@ -38,6 +38,14 @@ repository root::
 
     just remote-bg two-scale env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
         python benchmarks/run_two_scale.py --variants
+
+With --locate it writes no CSV and runs instead the diagnostic of Finding 6
+(two_scale.md): T1 with the main constants at h = 2^-8 and 2^-9, where the
+SISC paper places its largest error in a boundary layer, and reports where
+the max error at the vertices sits, its distance to the boundary in units of
+delta, and the max errors within delta of the boundary and beyond it; each
+solve is an MLflow run named ``diagnostic-locate n=<n>`` in
+maesolvers-two_scale-T1.
 """
 
 from __future__ import annotations
@@ -49,7 +57,9 @@ from multiprocessing import Pool
 from pathlib import Path
 from typing import Any
 
-from maesolvers import T1, T2, T20, FETwoScale, Problem, tracking
+import numpy as np
+
+from maesolvers import T1, T2, T20, FETwoScale, Problem, Result, tracking
 from maesolvers.metrics import evaluate
 
 HERE = Path(__file__).parent
@@ -238,6 +248,69 @@ def run(task: Task) -> dict[str, Any]:
     }
 
 
+LOCATE_NS = (256, 512)
+"""h = 2^-8 and 2^-9, the rows of Finding 6, as cells per side."""
+
+
+def boundary_distance(x: np.ndarray) -> np.ndarray:
+    """Distance of each point of the unit square, one per row of ``x``, to its boundary."""
+    return np.min(np.concatenate([x, 1.0 - x], axis=1), axis=1)
+
+
+def locate(nodes: np.ndarray, error: np.ndarray, delta: float) -> dict[str, float]:
+    """Where the largest of ``error`` at ``nodes`` sits, against the layer of width ``delta``.
+
+    Returns the max error, its point ``(x, y)``, its distance to the boundary
+    over ``delta``, and the max errors at the nodes closer to the boundary than
+    ``delta`` (``max_layer``) and at the others (``max_beyond``).
+    """
+    distance = boundary_distance(nodes)
+    i = int(np.argmax(error))
+    layer = distance < delta
+    return {
+        "max": float(error[i]),
+        "x": float(nodes[i, 0]),
+        "y": float(nodes[i, 1]),
+        "distance_over_delta": float(distance[i] / delta),
+        "max_layer": float(np.max(error[layer])),
+        "max_beyond": float(np.max(error[~layer])),
+    }
+
+
+def run_locate(task: tuple[int, bool]) -> dict[str, Any]:
+    """Finding 6's diagnostic: FETwoScale on T1 at ``n`` with the main constants, located."""
+    n, log = task
+    delta, theta = scales("T1", "paper", n)
+    solver = FETwoScale(n=n, delta=delta, theta=theta)
+
+    def where(result: Result) -> dict[str, float]:
+        nodes, values = result.nodes, result.values
+        assert T1.exact is not None and nodes is not None and values is not None
+        return locate(nodes, np.abs(values - T1.exact(nodes)), delta)
+
+    if log:
+        import mlflow
+
+        logger = tracking.MLflowLogger()
+        run_name = f"diagnostic-locate n={n}"
+        with tracking.run("maesolvers-two_scale-T1", run_name=run_name):
+            result = solver.solve(T1, callbacks=[logger])
+            found = where(result)
+            mlflow.log_metrics({f"locate_{key}": value for key, value in found.items()})
+    else:
+        result = solver.solve(T1)
+        found = where(result)
+    print(
+        f"T1 n={n} delta={delta:.6g}: max {found['max']:.6e} at "
+        f"({found['x']:.6g}, {found['y']:.6g}), "
+        f"{found['distance_over_delta']:.4g} delta from the boundary; "
+        f"max within delta {found['max_layer']:.6e}, beyond {found['max_beyond']:.6e}; "
+        f"its {result.info['iterations']} converged {result.info['converged']}",
+        flush=True,
+    )
+    return {"n": n, **found}
+
+
 def main() -> None:
     """Parse the command line, run the solves and write two_scale.csv."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -248,9 +321,18 @@ def main() -> None:
         action="store_true",
         help="also the variants of the constants",
     )
+    parser.add_argument(
+        "--locate",
+        action="store_true",
+        help="only locate T1's largest error at h = 2^-8 and 2^-9 (Finding 6)",
+    )
     parser.add_argument("--out", type=Path, default=HERE / "two_scale.csv")
     args = parser.parse_args()
     log = not args.no_mlflow
+    if args.locate:
+        with Pool(min(args.processes, len(LOCATE_NS))) as pool:
+            pool.map(run_locate, [(n, log) for n in LOCATE_NS], 1)
+        return
     tasks: list[Task] = [
         (name, setting, n, log)
         for name in PROBLEMS
