@@ -638,9 +638,10 @@ class SemiLagrangian(Scheme):
     ) -> np.ndarray:
         """Solve a step's linear system ``matrix x = rhs``.
 
-        ``-J`` is an M-matrix whose rows reach ``k = m h`` away, so a sparse
-        LU factorisation fills in as the stencil widens, where BiCGSTAB with
-        diagonal scaling needs fewer steps:
+        The Jacobian is an M-matrix (Feng-Jensen 2017, Lemma 5.1) whose rows
+        reach ``k = m h`` away, so a sparse LU factorisation fills in as the
+        stencil widens, where BiCGSTAB with diagonal scaling needs fewer
+        steps:
         :func:`~maesolvers.classical._linear.solve_m_matrix` with at most
         :data:`KRYLOV_BUDGET` BiCGSTAB steps, then as many restarted GMRES
         steps, then the LU factorisation.
