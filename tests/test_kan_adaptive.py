@@ -249,3 +249,77 @@ def test_it_needs_an_exact_solution_and_rejects_bad_counts(run_kan):
         for value in (0, 1.5, True):
             with pytest.raises(ValueError, match=name):
                 dataclasses.replace(solver, **{name: value})
+
+
+def test_a_diagnostic_run_is_named_and_tagged_as_one(run_kan):
+    assert run_kan.run_name("4.2", 3) == ("table 4.2 seed=3", {"table": "4.2"})
+    name, tags = run_kan.run_name("4.3-adaptive", 0, 520, "cpu")
+    assert name == (
+        "diagnostic-adaptive-sampling table 4.3-adaptive seed=0 "
+        "max_steps=520 accelerator=cpu"
+    )
+    assert tags == {
+        "table": "4.3-adaptive",
+        "diagnostic": "adaptive-sampling",
+        "issue": "114",
+    }
+
+
+def test_the_rows_of_a_seed_fit_the_columns_of_its_csv(run_kan, monkeypatch):
+    """A few steps of Table 4.2 and of its diagnostic, before any draw, without MLflow."""
+    monkeypatch.setattr(run_kan, "commit", lambda: "0000000")
+    threads = torch.get_num_threads()
+    try:
+        plain = run_kan.run_seed("4.2", 0, 3, log=False)
+        adaptive = run_kan.run_seed("4.2-adaptive", 0, 3, log=False)
+    finally:
+        torch.set_num_threads(threads)  # run_seed trains on one thread
+    assert [r["epoch"] for r in plain] == [3] == [r["epoch"] for r in adaptive]
+    assert set(plain[0]) <= set(run_kan.FIELDS)
+    assert not {"start_max", "start_mean", "refreshes"} & set(plain[0])
+    row = adaptive[0]
+    assert set(row) <= set(run_kan.ADAPTIVE_FIELDS)
+    assert set(run_kan.ADAPTIVE_FIELDS) - set(row) == set()
+    assert (row["refreshes"], row["added_points"]) == (0, 0)
+    # no draw in 3 steps: the training and the errors are Table 4.2's
+    assert row["paper_max"] == row["start_max"] == plain[0]["paper_max"]
+    assert row["paper_mean"] == row["start_mean"] == plain[0]["paper_mean"]
+    assert row["grid_max"] == plain[0]["grid_max"]
+
+
+def test_paired_compares_each_seed_with_the_receipt_of_the_same_seed(run_kan, capsys):
+    def row(seed, epoch, **values):
+        return {"seed": str(seed), "epoch": str(epoch)} | {
+            k: str(v) for k, v in values.items()
+        }
+
+    fixed = [
+        row(s, e, paper_max=2.0, paper_mean=1.0, nonconvex_fraction=0.5)
+        for s in (0, 1, 2)
+        for e in (5, 10)
+    ]
+    last = {"added_points": 7, "time": 3600.0, "load_start": 1.0, "load_end": 2.0}
+    ours = [
+        row(
+            s,
+            e,
+            start_max=m,
+            start_mean=m,
+            paper_max=10 * m,
+            paper_mean=10 * m,
+            nonconvex_fraction=0.1,
+            **last,
+        )
+        for s, m in ((0, 1.0), (1, 2.0), (2, 8.0), (3, 100.0))  # no receipt of 3
+        for e in (5, 10)
+    ]
+    run_kan.paired(ours, fixed)
+    out = capsys.readouterr().out.splitlines()
+    # max: 1/2, 2/2, 8/2; mean: 1/1, 2/1, 8/1
+    assert sum("median ratio 1.00" in line and " max:" in line for line in out) == 2
+    assert sum("median ratio 2.00" in line and "mean:" in line for line in out) == 2
+    assert out[-1] == (
+        "seed 2: max 2.000e+00 -> grown 8.000e+01, start 8.000e+00; "
+        "non-convex 0.5 -> 0.1; added 7, 1.00 h, load 1.0 to 2.0"
+    )
+    assert not any(line.startswith("seed 3") for line in out)

@@ -639,6 +639,30 @@ def commit() -> str:
     return tags["mlflow.source.git.commit"] + dirty
 
 
+def run_name(
+    table: str,
+    seed: int,
+    max_steps: int | None = None,
+    accelerator: Literal["cpu", "gpu"] | None = None,
+) -> tuple[str, dict[str, str]]:
+    """The MLflow run name and tags of one seed of a table.
+
+    ``table <k> seed=<s>``, with any setting changed from the table's
+    appended; a diagnostic's name starts with ``diagnostic-adaptive-sampling``
+    and its tags say so.
+    """
+    changed = {"max_steps": max_steps, "accelerator": accelerator}
+    name = " ".join(
+        [f"table {table} seed={seed}"]
+        + [f"{k}={v}" for k, v in changed.items() if v is not None]
+    )
+    tags = {"table": table}
+    if TABLES[table].adaptive is not None:
+        name = f"diagnostic-adaptive-sampling {name}"
+        tags.update(diagnostic="adaptive-sampling", issue="114")
+    return name, tags
+
+
 def run_seed(
     table: str,
     seed: int,
@@ -646,7 +670,11 @@ def run_seed(
     log: bool,
     accelerator: Literal["cpu", "gpu"] | None = None,
 ) -> list[dict[str, Any]]:
-    """Train one seed of a table, log it to MLflow, return its rows."""
+    """Train one seed of a table, log it to MLflow, return its rows.
+
+    The keys of the rows are among ``FIELDS``, or ``ADAPTIVE_FIELDS`` for a
+    diagnostic.
+    """
     import torch
 
     load_start = os.getloadavg()[0]
@@ -661,15 +689,7 @@ def run_seed(
         import mlflow
 
         logger = tracking.MLflowLogger()
-        changed = {"max_steps": max_steps, "accelerator": accelerator}
-        name = " ".join(
-            [f"table {table} seed={seed}"]
-            + [f"{k}={v}" for k, v in changed.items() if v is not None]
-        )
-        tags = {"table": table}
-        if setting.adaptive is not None:
-            name = f"diagnostic-adaptive-sampling {name}"
-            tags.update(diagnostic="adaptive-sampling", issue="114")
+        name, tags = run_name(table, seed, max_steps, accelerator)
         with tracking.run(f"maesolvers-kan-{problem.name}", run_name=name, tags=tags):
             result = solver.solve(problem, callbacks=[epochs, logger])
             last = paper_errors(result, solver)
