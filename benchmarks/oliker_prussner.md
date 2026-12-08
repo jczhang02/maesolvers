@@ -18,8 +18,9 @@ These runs take the masses of the exact nodal values, which the paper does not p
 - Two earlier runs of the runner, without the retry loop (logs `op-tables-first.log`, where each run was lowered onto its envelope, and `op-tables-second.log`), give the same update and error at $m = 5$ on Example 1 with `edges`, to all $16$ digits, and the same $m$ there.
 - `comparison.csv`, the rows of `OlikerPrussnerNewton` (the section on the shared test set).
 - The diagnostics behind Findings 6 to 8 and the section on the shared test set: `run_oliker_prussner_checks.py`, one check per call on a100server at commit 7f2c5f3, clean checkout (`just remote-bg w4-oliker-prussner-<check> env OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python benchmarks/run_oliker_prussner_checks.py <check>`, with `--processes 3` for `poisson-start` and `fallback`, logs `w4-oliker-prussner-<check>.log`), and `flat-disk` again at 4ab6cb7, which names its per-run metrics apart (log `w4-oliker-prussner-flat-disk2.log`).
-  Each configuration is an MLflow run named `diagnostic-<check> ...` in `maesolvers-oliker_prussner-<problem>`, or `-slivers` for the check `slivers`, with the $1$-minute load at its start and end (`load_start`, `load_end`).
-  The checks first ran as scratch scripts outside the repository, whose logs alone these findings cited (`op-check2b.log`, `op-check3.log`, `op-check5b.log`, `op-check6.log`, `op-degen6.log`, issue #138); the reruns give the same counts, steps and errors, and time the fallback at $n = 256$ again, as one solve of the preset.
+  Each configuration is an MLflow run named `diagnostic-<check> ...` in `maesolvers-oliker_prussner-<problem>`, or `-slivers` for the check `slivers`, and each timed one logs the $1$-minute load at its start and end (`load_start`, `load_end`); `w4-oliker-prussner-runs.log` lists the $38$ runs with their commit and a clean checkout (a read-only query, `w4-oliker-prussner-runs-query.py`).
+  The checks first ran as scratch scripts outside the repository, whose logs alone these findings cited (`op-check2b.log`, `op-check3.log`, `op-check5b.log`, `op-check6.log`, `op-degen6.log`, issue #138).
+  The reruns reproduce every number the docs took from those logs; Finding 6 now gives the ranges over all $40$ runs, where `op-check6.log` gave those after the last, and the fallback at $n = 256$ is timed again, as one solve of the preset, where `op-check5b.log` timed its runs alone.
 
 ## Conventions
 
@@ -109,7 +110,7 @@ Its errors $\lvert z_m - \bar z \rvert_\infty$ fall with the updates down to $5.
 Of all masses, only the measure of $\bar z$'s own envelope, $\mu_i = g_i(\bar z)$, has $\bar z$ as its discrete solution, and with it our runs match Table 1 (Finding 3).
 On T34 these masses are also the default $f(x_i) \lvert V_i \rvert$: for $\lvert x \rvert^2$ the measure at a node is $4 \lvert V_i \rvert$ on any nodes, and the two agree to $10^{-16}$.
 On T34b they are not: with $f(x_i) \lvert V_i \rvert$ (`masses` `f`) the runs converge to values whose error is $0.427$ on $13$ nodes and $0.199$ on $25$, where the paper's error keeps falling.
-On $13$ nodes the update is $0$ from run $97$ on; on $25$ it is $7.38 \times 10^{-8}$ at run $100$ and $0$ from run $261$ on (the MLflow runs `table1 Ex2 adjacency=edges masses=f` and `table1 Ex4 adjacency=edges masses=f`, which hold every run, at each commit of the receipt; log `w4-oliker-prussner-finding2.log`, a read-only query of them).
+On $13$ nodes the update is $0$ from run $97$ on; on $25$ it is $7.38 \times 10^{-8}$ at run $100$ and $0$ from run $261$ on (the MLflow runs `table1 Ex2 adjacency=edges masses=f` and `table1 Ex4 adjacency=edges masses=f`, which hold every run, the same at each commit of the receipt; log `w4-oliker-prussner-finding2.log`, a read-only query of them by `w4-oliker-prussner-finding2-ex2.py` and `-ex4.py`).
 For the example of Fig. 3, which prints no table, the paper says its masses are the Hessian determinant at the node times the area of a polygon around it, the rule of `OlikerPrussner`'s default.
 
 ## Finding 3: the neighbours of a flat node bracket the paper's runs
