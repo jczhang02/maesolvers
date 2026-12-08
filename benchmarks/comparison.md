@@ -138,7 +138,7 @@ Every check came back equal, so no row was rerun into this CSV and `comparison.c
 
   `CPINN` ran on the CPU, as in the release audit, so that the rounding of a GPU can neither hide nor fake a difference.
   The A/B runs log nothing to MLflow: they produce digests, not numbers for a table.
-- Names: the text above places `unsupported_reason` and `RELATIVE_THRESHOLD` in `comparison.py`; they are now defined in `maesolvers.comparison` (`src/maesolvers/comparison.py`), from which `benchmarks/comparison.py` imports them, while `GRIDS`, `PRESET_GRIDS`, `ACCELERATORS`, `merge` and `_times` stay in `benchmarks/comparison.py`.
+- Names: Settings (Success threshold, Unsupported pairs) places `RELATIVE_THRESHOLD` and `unsupported_reason` in `comparison.py`; they are now defined in `maesolvers.comparison` (`src/maesolvers/comparison.py`), from which `benchmarks/comparison.py` imports them, while `GRIDS`, `PRESET_GRIDS`, `ACCELERATORS`, `merge` and `_times` stay in `benchmarks/comparison.py`.
 
 ## Settings
 
