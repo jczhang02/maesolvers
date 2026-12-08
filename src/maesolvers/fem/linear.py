@@ -35,12 +35,16 @@ def poisson(basis: skfem.CellBasis, source: Field, boundary: Field) -> np.ndarra
     ``g = 0``), the solution of the polygon's problem differs from the
     domain's by order ``h^2``, and for degree 2 its Hessian by order 1 on
     the cells along the boundary (``benchmarks/fem_poisson.md``, Finding 2).
+    That is the straight-edged mesh: isoparametric P2 on a curved mesh
+    (``domain_mesh(disk, n, curved=True)``) reads ``boundary`` on the curve
+    at every boundary degree of freedom, and removes both.
 
     Parameters
     ----------
     basis
         Lagrange elements on a mesh, such as
-        :func:`~maesolvers.fem.lagrange_basis` returns.
+        :func:`~maesolvers.fem.lagrange_basis` returns, isoparametric P2 on
+        a ``MeshTri2`` among them.
     source
         The right-hand side, a :data:`~maesolvers.core.domains.Field`.
     boundary
