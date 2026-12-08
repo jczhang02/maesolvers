@@ -4,7 +4,13 @@ The solves here train a few steps on a few points, so they check the
 protocol, not the accuracy; the accuracy is benchmarks/c_pinn.md's business.
 """
 
+import csv
 import dataclasses
+import functools
+import importlib.util
+import sys
+from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import pytest
@@ -18,6 +24,7 @@ from maesolvers import (  # noqa: E402
     MLP,
     RHS,
     T1,
+    T2,
     Adam,
     Box,
     CordesLoss,
@@ -28,7 +35,7 @@ from maesolvers import (  # noqa: E402
     TransfiniteDirichlet,
     UniformSampler,
 )
-from maesolvers.core import f_of_x  # noqa: E402
+from maesolvers.core import Callback, f_of_x  # noqa: E402
 from maesolvers.metrics import evaluate  # noqa: E402
 from maesolvers.neural import Batch, Collocation, Loss, _torch  # noqa: E402
 from maesolvers.neural import functional as F  # noqa: E402
@@ -244,8 +251,9 @@ def test_the_warm_up_freezes_the_poisson_equation():
     prepared = loss.prepare(_Function(_t1_exact), batch, 0)
     assert prepared.frozen is not None
     eye = torch.eye(2, dtype=torch.float64).expand(50, 2, 2)
+    assert set(prepared.frozen) == {"coefficients", "source", "weight"}
     torch.testing.assert_close(prepared.frozen["coefficients"], eye)
-    torch.testing.assert_close(prepared.frozen["rhs"], 2.0 * batch.f.sqrt())
+    torch.testing.assert_close(prepared.frozen["source"], 2.0 * batch.f.sqrt())
     assert loss.prepare(_Function(_t1_exact), prepared, 1) is prepared
 
 
@@ -261,7 +269,7 @@ def test_a_linearisation_freezes_the_cofactor_of_the_network():
             frozen["coefficients"], F.cofactor(hess).expand(50, 2, 2)
         )
         # f - det H + cof(H) : H = f + det H in 2D
-        torch.testing.assert_close(frozen["rhs"], batch.f + 7.0)
+        torch.testing.assert_close(frozen["source"], batch.f + 7.0)
         torch.testing.assert_close(
             frozen["weight"],
             torch.full((50,), 10.0 / (86.0 + 1e-8), dtype=torch.float64),
@@ -284,8 +292,8 @@ def test_the_loss_of_a_frozen_linearisation_is_the_weighted_linear_residual():
     linearised = loss.prepare(_Function(_t1_exact), batch, 0)
     assert linearised.frozen is not None
     u = _Function(lambda x: 1.5 * (x**2).sum(dim=-1))  # Hessian 3 I
-    a, rhs, w = (linearised.frozen[k] for k in ("coefficients", "rhs", "weight"))
-    residual = 3.0 * torch.diagonal(a, dim1=-2, dim2=-1).sum(dim=-1) - rhs
+    a, source, w = (linearised.frozen[k] for k in ("coefficients", "source", "weight"))
+    residual = 3.0 * torch.diagonal(a, dim1=-2, dim2=-1).sum(dim=-1) - source
     terms = loss(u, linearised)
     torch.testing.assert_close(terms["loss"], (w * residual).pow(2).mean())
     torch.testing.assert_close(terms["equation"], (9.0 - batch.f).pow(2).mean())
@@ -439,3 +447,159 @@ def test_the_xavier_start_of_the_mlp():
     assert all(float(m.bias.abs().max()) == 0.0 for m in linears)
     hidden = linears[1].weight
     assert abs(float(hidden.std()) - (2.0 / 400.0) ** 0.5) < 0.005
+    # Normal, not uniform: Xavier uniform has the same standard deviation but
+    # no weight beyond sqrt(6 / (fan_in + fan_out)).
+    assert float(hidden.abs().max()) > (6.0 / 400.0) ** 0.5
+
+
+# The benchmark's probes (benchmarks/run_c_pinn.py)
+
+
+@functools.cache
+def _runner():
+    """benchmarks/run_c_pinn.py as a module, with the benchmarks' own imports."""
+    benchmarks = Path(__file__).parent.parent / "benchmarks"
+    spec = importlib.util.spec_from_file_location(
+        "run_c_pinn", benchmarks / "run_c_pinn.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["run_c_pinn"] = module  # its dataclasses look their module up there
+    with mock.patch.object(sys, "path", [str(benchmarks), *sys.path]):
+        spec.loader.exec_module(module)
+    return module
+
+
+def _small_cpinn(**options) -> CPINN:
+    return CPINN(
+        width=6,
+        depth=2,
+        interior_points=40,
+        warmup_steps=2,
+        newton_steps=3,
+        lift_degree=16,
+        **options,
+    )
+
+
+class _Steps(Callback):
+    """Every step's metrics, by the step number the callbacks see."""
+
+    def __init__(self):
+        self.metrics = {}
+
+    def on_step_end(self, solver, step, metrics):
+        self.metrics[step] = dict(metrics)
+
+
+def test_the_receipt_rows_carry_the_commit(tmp_path):
+    runner = _runner()
+    preset = _small_cpinn(max_steps=20)
+    probe = runner.Probe(T1)
+    solver = runner.with_parts(preset, network=runner.Probed(network=preset.network))
+    result = solver.solve(T1, callbacks=[probe])
+    seed_row, targets = runner.seed_rows(
+        T1, 3, result, probe, preset.loss, evaluate(result), "abc123"
+    )
+    assert seed_row["commit"] == "abc123" and seed_row["seed"] == 3
+    assert [row["commit"] for row in targets] == ["abc123"] * len(runner.TARGETS)
+    path = tmp_path / "seeds.csv"
+    runner.write(path, runner.SEED_FIELDS, [seed_row])
+    with path.open() as file:
+        assert next(csv.DictReader(file))["commit"] == "abc123"
+    assert runner.TARGET_FIELDS[-1] == "commit"
+
+
+def test_the_stage_probe_records_the_network_each_stage_starts_from():
+    """Step s is the network the step after it trains from, on what prepare froze."""
+    runner = _runner()
+    preset = _small_cpinn(max_steps=8)
+    probe = runner.StageProbe(T2, preset.loss, preset.max_steps, every=4)
+    steps = _Steps()
+    solver = runner.with_parts(preset, network=runner.Probed(network=preset.network))
+    runner._ON_BUILD[:] = [probe.start]
+    try:
+        solver.solve(T2, callbacks=[probe, steps])
+    finally:
+        runner._ON_BUILD.clear()
+    every = {(r["state"], r["step"]): r for r in probe.rows if r["group"] == "all"}
+    assert list(every) == [
+        ("lift", None),
+        ("network", 0),
+        ("network", 2),
+        ("network", 5),
+        ("network", 8),
+    ]
+    assert [every["network", s]["linearisation"] for s in (0, 2, 5, 8)] == [0, 1, 2, 3]
+    for s in (0, 2, 5):
+        for key in ("loss", "equation"):
+            expected = steps.metrics[s + 1][key]
+            assert every["network", s][key] == pytest.approx(expected, rel=1e-9)
+    assert np.isnan(every["network", 0]["stage_loss"])
+    assert every["network", 2]["stage_loss"] > 0
+    assert probe.curve_steps == [4, 8]
+    assert len(probe.curves["probe_nonconvex_fraction"]) == 2
+    for state, step in every:
+        rows = [r for r in probe.rows if (r["state"], r["step"]) == (state, step)]
+        groups = [r for r in rows if r["group"] not in ("all", "boundary")]
+        assert [r["group"] for r in groups] == [name for name, _, _ in runner.GROUPS]
+        for key in ("points", "grid_points", "not_pd"):
+            assert sum(r[key] for r in groups) == every[state, step][key]
+        for key in ("loss", "equation"):
+            total = sum(r[key] for r in groups)
+            assert total == pytest.approx(every[state, step][key], rel=1e-12)
+    # D = 0 on the boundary, so every state has the lift's error there
+    boundary = {r["grid_max"] for r in probe.rows if r["group"] == "boundary"}
+    assert len(boundary) == 1
+
+
+@pytest.mark.parametrize(
+    ("u", "eigmin", "weight"),
+    [
+        (lambda x: 0.5 * (x[:, 0] ** 2 - x[:, 1] ** 2), -1.0, 0.0),  # cof = diag(-1, 1)
+        (lambda x: 0.5 * (x**2).sum(dim=-1), 1.0, 2.0 / (2.0 + 1e-8)),  # cof = I
+    ],
+)
+def test_the_stage_probe_measures_a_known_hessian(u, eigmin, weight):
+    runner = _runner()
+    loss = CordesLoss(warmup_steps=2, newton_steps=3)
+    probe = runner.StageProbe(T2, loss, max_steps=8)
+    collocation = CPINN(interior_points=40).collocation(T2)
+    probe.start(_Function(u), collocation)
+    probe.record("network", _Function(u), 2)
+    f = f_of_x(T2)(collocation.interior)
+    convex = eigmin > 0
+    rows = {r["step"]: r for r in probe.rows if r["group"] == "all"}
+    for row in rows.values():
+        assert row["grid_nonconvex_fraction"] == (0.0 if convex else 1.0)
+        assert row["grid_eigmin"] == pytest.approx(eigmin)
+        assert row["not_pd"] == (0 if convex else 40)
+        median = row["weight_pd_median" if convex else "weight_not_pd_median"]
+        assert median == pytest.approx(weight, abs=1e-15)
+        det = 1.0 if convex else -1.0
+        assert row["equation"] == pytest.approx(np.mean((det - f) ** 2), rel=1e-12)
+    # step 0 starts the warm-up, laplace u = 2 sqrt(f), with the weight of A = I
+    laplace, identity = (2.0 if convex else 0.0), 2.0 / (2.0 + 1e-8)
+    warmup = np.mean((identity * (laplace - 2.0 * np.sqrt(f))) ** 2)
+    assert rows[0]["loss"] == pytest.approx(warmup, rel=1e-12)
+    assert rows[2]["stage_loss"] == pytest.approx(warmup, rel=1e-12)
+    # step 2 linearises at u, where the residual is det D^2 u - f
+    linearised = np.mean((weight * (det - f)) ** 2)
+    assert rows[2]["loss"] == pytest.approx(linearised, rel=1e-12)
+
+
+def test_the_lift_alone_on_t1_repeats_its_first_run():
+    """The numbers of the MLflow run "lift alone" (maesolvers-cpinn-T1, 4a1654f)."""
+    measures = _runner().lift_alone(T1, seed=0)
+    expected = {
+        "lift_l2": 0.019958586596231034,
+        "lift_linf": 0.03745484828715662,
+        "lift_min_eigenvalue": 0.5922768569056476,
+        "lift_det_ratio_min": 0.8388228577358678,
+        "lift_det_ratio_max": 1.3829299156788093,
+    }
+    for key, value in expected.items():
+        assert measures[key] == pytest.approx(value, rel=1e-9), key
+    assert measures["lift_nonconvex_fraction"] == 0.0
+    assert measures["lift_boundary_misfit"] < 1e-12
+    assert measures["lift_boundary_max"] < 1e-12

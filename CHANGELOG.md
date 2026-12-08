@@ -14,6 +14,7 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ### Changed
 
+- `CordesLoss` keeps the right-hand side $\tilde f^{(k)}$ of a frozen linearisation under the key `"source"` of `Batch.frozen`, no longer `"rhs"`, so that it is not confused with `Batch.rhs`, the problem's right-hand side (#142); the keys `"coefficients"` and `"weight"` stay.
 - `filter_function(x, sigma=1.0)` and `filter_slope(x, sigma=1.0)` in `maesolvers.classical.filtered` take the width $\sigma$ of the filter's band, the $F_\sigma$ of Nochetto-Ntogkas (2.2); at the default they are Froese-Oberman's filter and its slope as before, bit for bit.
 
 ## 0.4.0 (2026-12-06)
