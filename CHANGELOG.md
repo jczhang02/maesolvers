@@ -51,15 +51,12 @@ Every change to the public interface is listed here; 0.x may break the interface
   0006: its count of `fem` presets is a snapshot, six as of 0.4.0, so a new preset no longer edits the ADR.
   The glossary's headword for scheme is 格式, with 差分格式 and 有限元格式 as its two kinds (#144); `CLAUDE.md` says that Chen-Wan-Lin 2018's Tables 1 and 2 fit $N$ cells (#147), and that a bit-for-bit A/B digest check is not an experiment, while a diagnostic run whose numbers a finding cites is (#153).
 - The `Result` docstring states the convention of `info["stop"]`: a run that used up its steps is `"max_iter"` for the finite-element iterations and `"max_steps"` for the neural solvers, after their own parameters, and only `"diverged"` is shared by every solver (#135); no value changes.
+- The method pages of `Monotone17`, `Filtered`, `Hybrid`, `Multigrid` with `StandardBox`, and `PoissonIteration` (`docs/methods/standard9.md`) say why these parts declare neither `rhs_u` nor `rhs_gradient` (ADR 0009), so that `FDMonotone`, `FDFiltered`, `FDHybrid`, `FDMultigrid` and `FDPoisson` keep refusing a right-hand side $F(x, u, \nabla u)$ (#101); nothing in the interface changes.
 
 ### Fixed
 
 - The `git.branch` tag of `maesolvers.tracking` is no longer empty for runs on a100server (#137): `just push` checks the server worktree out at a detached HEAD, so `git_tags` now takes the branch of a detached HEAD from the environment variable `MAESOLVERS_GIT_BRANCH` (`tracking.BRANCH_VARIABLE`), which `just remote` and `just remote-bg` set; a checked-out branch still wins, and outside a checkout the tag stays `unknown`.
 - A `SplineFunction` evaluated without the `fem` extra raises the ImportError that names the extra, not a bare `ModuleNotFoundError` for scikit-fem (#135).
-
-### Documentation
-
-- The method pages of `Monotone17`, `Filtered`, `Hybrid`, `Multigrid` with `StandardBox`, and `PoissonIteration` (`docs/methods/standard9.md`) say why these parts declare neither `rhs_u` nor `rhs_gradient` (ADR 0009), so that `FDMonotone`, `FDFiltered`, `FDHybrid`, `FDMultigrid` and `FDPoisson` keep refusing a right-hand side $F(x, u, \nabla u)$ (#101); nothing in the interface changes.
 
 ## 0.4.0 (2026-12-06)
 
