@@ -11,6 +11,9 @@ Every change to the public interface is listed here; 0.x may break the interface
   Both take a 2D `Box` with Dirichlet data and an even `n`, and no equation form beyond $f(x)$ (ADR 0009); the defaults are the paper's smooth example ($\delta_a = h^{1/2}$, $\theta_a = 3.5 h^{2/3}$, $\tau = 6 e^2 h$, $\sigma = 10^{-4}$).
   The kernels `p2_weights`, `five_point_operators`, `two_scale_filter`, `two_scale_filter_slope`, `default_accurate_delta`, `default_accurate_theta` and `default_tau` live in `maesolvers.fem.two_scale_filtered`.
   `benchmarks/two_scale.md` compares both with the paper's Tables 1 to 4, with the receipt `two_scale_filtered.csv` written by `run_two_scale_filtered.py`.
+- `SplittingSolver` and `DeepRitzSplitting` take `target`, the network a resampling projects the target at the new points from: `"frozen"`, the default, the frozen iterate $u^n$ of eq. (2.4) as before, or `"live"`, the network being trained, a reading the paper does not state that gives its adaptive curve on T1 (`benchmarks/deep_ritz_splitting.md`, Finding 2; #117).
+  It acts only at a resampling, and the density that places the points stays the misfit to the projection of $u^n$ with either; it replaces the subclass `LiveTarget` of `benchmarks/run_deep_ritz_splitting.py`, whose `--target live` now sets it.
+  `hparams` gain `"target": "frozen"`, and so do the $40$ `DeepRitzSplitting` rows of `benchmarks/comparison.csv`, which were not rerun: the iterates of `target="frozen"` are those of before, bit for bit (`benchmarks/comparison.md`).
 
 ### Changed
 
