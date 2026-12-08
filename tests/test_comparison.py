@@ -40,14 +40,16 @@ def _load(name: str):
     """benchmarks/<name>.py as a module, its ``import comparison`` bound to ours.
 
     Both scripts import numpy and maesolvers only at module level; the runner
-    imports torch inside a neural seed's run and mlflow only to log one.
+    imports torch inside a neural seed's run and mlflow only to log one. The
+    module is in ``sys.modules`` while it runs, where its dataclasses look.
     """
     spec = importlib.util.spec_from_file_location(
         name, ROOT / "benchmarks" / f"{name}.py"
     )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
-    with mock.patch.dict(sys.modules, {"comparison": globals().get("comparison")}):
+    ours = {"comparison": globals().get("comparison"), name: module}
+    with mock.patch.dict(sys.modules, ours):
         spec.loader.exec_module(module)
     return module
 
