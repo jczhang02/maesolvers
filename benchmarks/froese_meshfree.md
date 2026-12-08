@@ -7,7 +7,7 @@ The examples are those of its Section 6.4 on the half of the unit disc where $x 
 The paper solves the prescribed Gaussian curvature equation $\det D^2 u = \kappa(x) (1 + \lvert \nabla u \rvert^2)^{(d + 2)/2}$, here with $d = 2$, whose right-hand side depends on $\nabla u$; the issue first left Table 1 out of scope, because the `Problem.f` of ADR 0007 is a function of $x$ alone.
 The ruling of 2026-12-06 on #44 resolves that conflict through ADR 0009: the equation is written as a right-hand side $F(x, u, \nabla u)$, an `RHS` of $\nabla u$ with the equation form `rhs_gradient`, which #100 added to `Problem.f`, so neither `Problem` nor its `f` is changed for this paper.
 T60 and the non-continuous example are such problems, with $F = (1 + \lvert \nabla u \rvert^2)^2$ at curvature $1$; T59, of curvature $0$, has $f = 0$, a `Field` with no equation form.
-`Meshfree` declares `rhs_gradient` and not `rhs_u`, since the scheme is monotone in $u$ only where $F$ does not depend on $u$ (`docs/methods/froese_meshfree.md`), and under ADR 0009 it refuses a problem with a form it does not declare.
+`Meshfree` declares `rhs_gradient` and not `rhs_u`: the paper has no $F$ of $u$, and the Jacobian has no $F_u$ term (`docs/methods/froese_meshfree.md`); under ADR 0009 it refuses a problem with a form it does not declare.
 T59 and T60 keep their survey ids and are not in the shared specification yet; the non-continuous example has no id.
 The preset also runs on the pure Monge-Ampere problems of the shared test set that it supports, for the comparison table, with no ADR 0002 level there (the last section).
 
