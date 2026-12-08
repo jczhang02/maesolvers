@@ -474,8 +474,12 @@ def equation_residual(result: Result) -> dict[str, float]:
 
     Points where the problem's data ``f(x)`` is not finite, such as T2's
     corner ``(1, 1)`` on the shared grid, are left out of the residual: the
-    equation does not hold there. A non-finite Hessian at any point, or a
-    non-finite ``F`` of an RHS or a target density, gives NaN.
+    equation does not hold there. A non-finite Hessian at any point gives
+    NaN, and so does a non-finite ``F``, infinite or NaN, at a point left in:
+    a broken result is never reported as solving the equation. An RHS has no
+    data apart from the result, so all its points are left in, and a
+    singularity that ``f(x)`` would leave out gives NaN in an RHS; so does a
+    target density ``g`` that vanishes or is NaN at ``grad u``.
 
     Parameters
     ----------
@@ -498,17 +502,15 @@ def equation_residual(result: Result) -> dict[str, float]:
     if found is None:
         return {}
     points, values, hess = found
-    out: dict[str, float] = {}
+    nan = float("nan")
+    out = {"equation_residual_max": nan, "equation_residual_rms": nan}
     if np.all(np.isfinite(hess)):
         rhs, data = _right_hand_side(result, points, values)
-        residual = np.linalg.det(hess[data]) - rhs[data]
-        if residual.size:
+        source = rhs[data]
+        if source.size and np.all(np.isfinite(source)):
+            residual = np.linalg.det(hess[data]) - source
             out["equation_residual_max"] = float(np.max(np.abs(residual)))
             out["equation_residual_rms"] = float(np.sqrt(np.mean(residual**2)))
-        else:
-            out["equation_residual_max"] = out["equation_residual_rms"] = float("nan")
-    else:
-        out["equation_residual_max"] = out["equation_residual_rms"] = float("nan")
     out.update(_convexity(result))
     return out
 

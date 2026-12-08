@@ -15,6 +15,7 @@ from narrow import present
 from rhs import CAP, CURVATURE, sphere
 
 from maesolvers import (
+    RHS,
     T1,
     T2,
     T8,
@@ -27,6 +28,7 @@ from maesolvers import (
     FDPoisson,
     Problem,
     Result,
+    Transport,
 )
 from maesolvers.core.problem import f_of_x
 from maesolvers.metrics import (
@@ -221,6 +223,61 @@ def test_the_residual_of_a_transport_problem_divides_by_the_target_density():
     assert equation_residual(result)["equation_residual_max"] < 1e-8
 
 
+SQUARE = Box((0.0, 0.0), (1.0, 1.0))
+
+
+def _quadratic(x):
+    return 0.5 * np.sum(np.asarray(x, dtype=float) ** 2, axis=-1)
+
+
+def _at_centre(x):
+    """True at (1/2, 1/2), a point of the shared grid and, for the quadratic,
+    of the gradient map there."""
+    return np.all(np.abs(np.asarray(x) - 0.5) < 1e-9, axis=-1)
+
+
+def _rhs_with(value):
+    """F = 1, but ``value`` at (1/2, 1/2)."""
+    return Problem(
+        "rhs-at-centre",
+        SQUARE,
+        RHS(lambda x, u, p: np.where(_at_centre(x), value, 1.0), depends={"u"}),
+        Dirichlet(_quadratic),
+    )
+
+
+def _density_with(value):
+    """f = 1 and g = 1, but g = ``value`` at grad u = (1/2, 1/2)."""
+    return Problem(
+        "density-at-centre",
+        SQUARE,
+        lambda x: np.ones(np.shape(x)[:-1]),
+        Transport(SQUARE, density=lambda y: np.where(_at_centre(y), value, 1.0)),
+    )
+
+
+@pytest.mark.parametrize(
+    ("make", "value"),
+    [
+        (_rhs_with, np.inf),
+        (_rhs_with, np.nan),
+        (_density_with, 0.0),
+        (_density_with, np.nan),
+    ],
+    ids=["rhs-infinite", "rhs-nan", "density-zero", "density-nan"],
+)
+def test_a_non_finite_f_of_an_rhs_or_a_density_gives_nan(make, value):
+    """F infinite or NaN at one point, (1/2, 1/2): an RHS that is, or a target
+    density that is 0 (F = f / 0) or NaN at grad u there. Unlike a non-finite
+    f(x), it is not left out, since it may come from the result."""
+    out = equation_residual(Result(make(value), _quadratic, hessian=_identity))
+    assert np.isnan(out["equation_residual_max"])
+    assert np.isnan(out["equation_residual_rms"])
+    assert out["nonconvex_fraction"] == 0.0
+    control = equation_residual(Result(make(1.0), _quadratic, hessian=_identity))
+    assert control["equation_residual_max"] < 1e-12
+
+
 # grid_refinement: the definition
 
 
@@ -242,11 +299,35 @@ def test_the_order_of_an_error_c_h_squared_is_two():
     assert out["refinement_order_rms"] == pytest.approx(2.0, abs=1e-9)
     # The difference of the last two: 0.3 (1/16^2 - 1/32^2) sin sin, whose max
     # on the shared grid is at (1/2, 1/2), a grid point.
-    assert out["refinement_max"] == pytest.approx(0.3 * (1 / 256 - 1 / 1024))
-    assert grid_refinement(results[1:]) == {
-        "refinement_max": out["refinement_max"],
-        "refinement_rms": out["refinement_rms"],
-    }
+    grid = shared_grid(T1.domain)
+    scale = 0.3 * (1 / 256 - 1 / 1024)
+    last = scale * np.sin(np.pi * grid[:, 0]) * np.sin(np.pi * grid[:, 1])
+    assert out["refinement_max"] == pytest.approx(scale)
+    assert out["refinement_rms"] == pytest.approx(np.sqrt(np.mean(last**2)))
+    # With two results, the same differences and no order.
+    pair = grid_refinement(results[1:])
+    assert set(pair) == {"refinement_max", "refinement_rms"}
+    assert pair["refinement_max"] == pytest.approx(np.max(np.abs(last)))
+    assert pair["refinement_rms"] == pytest.approx(np.sqrt(np.mean(last**2)))
+
+
+def test_each_order_is_that_of_its_own_norm():
+    """A difference that changes shape, from a constant to a ramp, falls by
+    different factors in the max and RMS norms, so the two orders differ."""
+    grid = shared_grid(T1.domain)
+    ramp = 0.01 * grid[:, 0]
+    results = [
+        Result(T1, T1_EXACT),
+        Result(T1, lambda x: T1_EXACT(x) + 0.04),
+        Result(T1, lambda x: T1_EXACT(x) + 0.04 + 0.01 * np.asarray(x)[..., 0]),
+    ]
+    out = grid_refinement(results)
+    ramp_max, ramp_rms = np.max(np.abs(ramp)), np.sqrt(np.mean(ramp**2))
+    assert out["refinement_max"] == pytest.approx(ramp_max)
+    assert out["refinement_rms"] == pytest.approx(ramp_rms)
+    assert out["refinement_order_max"] == pytest.approx(np.log2(0.04 / ramp_max))
+    assert out["refinement_order_rms"] == pytest.approx(np.log2(0.04 / ramp_rms))
+    assert out["refinement_order_rms"] > out["refinement_order_max"] + 0.5
 
 
 def test_the_order_follows_the_ratio():
