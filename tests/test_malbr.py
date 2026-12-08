@@ -608,6 +608,9 @@ class _Line(Scheme):
     def operator(self, grid: Any, v: np.ndarray) -> np.ndarray:
         return np.array(v, dtype=float)
 
+    def residual(self, grid: Any, v: np.ndarray) -> np.ndarray:
+        return self.operator(grid, v) - self.f
+
     def jacobian(self, grid: Any, v: np.ndarray) -> sp.csc_matrix:
         return sp.csc_matrix([[self.slope]])
 
@@ -632,12 +635,19 @@ def test_positive_newton_takes_the_smallest_positive_local_minimum_in_k():
     assert halved is not None and halved[0][0] == pytest.approx(1.0)
 
 
-def test_positive_newton_stops_where_the_root_is_not_positive():
+def test_positive_newton_waives_the_left_comparison_where_k_minus_1_is_not_positive():
     """With f = 0 the full step reaches the root v = 0, where the operator is not
-    positive, and every damped step has a larger residual than the one before:
-    no power is a local minimum where the operator is positive, as on T20."""
-    solver = PositiveNewton(scheme=_Line(f=0.0))
-    assert solver.step(T1, None, np.array([2.0])) is None
+    positive; the residual |v| grows with k from there, so the literal two-sided
+    minimum has no admissible k, and the rule takes k = 1, v = 2 - 2 (0.7)."""
+    stepped = PositiveNewton(scheme=_Line(f=0.0)).step(T1, None, np.array([2.0]))
+    assert stepped is not None
+    assert stepped[0][0] == pytest.approx(0.6, rel=1e-14)
+
+
+def test_positive_newton_stops_where_no_power_is_positive():
+    """From v = -1 the direction -2 points away from the positive half-line."""
+    solver = PositiveNewton(scheme=_Line(slope=-1.0))
+    assert solver.step(T1, None, np.array([-1.0])) is None
 
 
 def test_positive_newton_keeps_the_operator_positive_at_every_iterate_on_t24():

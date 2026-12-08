@@ -1384,10 +1384,14 @@ class PositiveNewton(Newton):
     the ``damping``, with ``k >= 0`` the smallest integer such that the
     operator ``D(u + delta^k v)`` is positive at every unknown and the max
     residual ``r(k) = max |D(u + delta^k v) - f|`` is a local minimum in
-    ``k``: ``r(k) <= r(k + 1)``, and ``r(k) <= r(k - 1)`` if ``k >= 1``.
-    It tries ``k`` up to 80 and stops, unconverged, where none qualifies.
-    Unlike :class:`Newton`'s halving, the rule does not ask the residual to
-    decrease, and it keeps every iterate where the operator is positive,
+    ``k``. Here that is ``r(k) <= r(k + 1)``: the smallest such ``k``
+    also has ``r(k) < r(k - 1)`` unless the operator is not positive at
+    ``k - 1``, where the literal two-sided minimum is waived; with it, no
+    power qualifies at the first step on the paper's smoothed cone
+    (``benchmarks/ma_lbr.md``, Finding 6). It tries ``k`` up to 80 and
+    stops, unconverged, where none qualifies. Unlike :class:`Newton`'s
+    halving, the rule does not ask the residual to decrease, and it keeps
+    every iterate where the operator is positive,
     where Theorem 1.21 of the paper makes :class:`MALBR
     <maesolvers.classical.malbr.MALBR>`'s refined operator equal to the
     extensive one. The paper starts it from :class:`ConvexExtension`, at
@@ -1474,17 +1478,14 @@ class PositiveNewton(Newton):
     ) -> tuple[np.ndarray, float, int] | None:
         """Return the iterate of the smallest admissible power, its max residual and the power."""
         f = self._positive.rhs(context)
-        # the iterate of power k - 1 and its residual, if that power is admissible
+        # the iterate of power k - 1 and its residual, if the operator is positive there
         held: tuple[np.ndarray, float] | None = None
-        previous = np.inf
         for k in range(_DAMPINGS + 2):
             candidate = iterate + self.damping**k * direction
             value = self._positive.operator(context, candidate)
             norm = float(np.max(np.abs(value - f)))
             if held is not None and held[1] <= norm:  # r(k - 1) <= r(k)
                 return held[0], held[1], k - 1
-            positive_everywhere = bool(np.all(value > 0.0))
-            admissible = positive_everywhere and norm <= previous and k <= _DAMPINGS
-            held = (candidate, norm) if admissible else None
-            previous = norm
+            positive = k <= _DAMPINGS and bool(np.all(value > 0.0))
+            held = (candidate, norm) if positive else None
         return None
