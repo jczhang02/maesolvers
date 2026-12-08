@@ -85,7 +85,7 @@ At $n = 200$ the paper's $L^2$ curve has left its plot, whose floor is about $1.
 Newton takes $3$ or $4$ steps from the monotone root at every $n$ on either grid, the paper "never more than $5$"; the start takes $4$ to $22$.
 Slopes between $n = 20$ and $200$ in $L^\infty$: ours $1.68$ ($1.65$), the curve's $1.64$; in $L^2$ between $20$ and $100$: ours $1.98$, the curve's $1.98$.
 
-Verdict: figure only, and close: on $n + 1$ cells, within $2$% of the $L^\infty$ curve and $3$% of the $L^2$ curve at every $n$.
+Verdict: figure only, and close: on $n + 1$ cells, within $2$% of the $L^\infty$ curve and $3$% of the $L^2$ curve at every $n$; on $n$ cells, $27$% above the $L^\infty$ curve and $14$% above the $L^2$ curve at $n = 6$, and within $8$% and $4.2$% of them from $n = 20$ on (`ma_lbr.csv`).
 
 ## The flat test: mismatch as printed, figure only with the $\tfrac12$
 
@@ -112,7 +112,7 @@ With the $\tfrac12$ of T20 it is figure only: from $n = 20$ on, $1.02$ to $1.27$
 
 ## Finding 1: the paper's $n$ counts the interior nodes per side
 
-ADR 0001 reads the papers' $N$ as cells per side, which the papers it was decided on do not state; this paper's "$n \times n$" grid fits $n + 1$ cells, $n \times n$ interior nodes, the size of the set $X$ that carries its unknowns.
+ADR 0001 reads the papers' $N$ as cells per side, which the 2011 papers whose tables decided it do not state; this paper's "$n \times n$" grid fits $n + 1$ cells, $n \times n$ interior nodes, the size of the set $X$ that carries its unknowns.
 On T2 that grid is within $2$% of the $L^\infty$ curve at every $n$ from $6$ to $200$ (ratios $0.98$ to $1.01$), where $n$ cells are $27$% above it at $n = 6$ and still $5$% above at $n = 30$; and the root mean square over the interior nodes is within $3$% of the $L^2$ curve at every $n$, where the $h$-weighted norm on $n$ cells is $14$% above it at $n = 6$.
 On T24, $n + 1$ cells are within $3$% from $n = 15$ on, $n$ cells only from $n = 20$ within $10$%.
 At $n \le 10$ the cone's curve lies between the two grids, ours being $0.46$ to $0.75$ times it on $n + 1$ cells and $1.56$ to $1.74$ times it on $n$ cells: there $\delta = 0.1$ is about one cell, so the error is that of an unresolved peak, and $x_0$ is a node on an even number of cells only.
