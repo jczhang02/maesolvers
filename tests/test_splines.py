@@ -9,7 +9,12 @@ exact quadratic solution, and on T1 and T35 to the errors
 ``benchmarks/awanou_splines.md`` records.
 """
 
+import csv
 import dataclasses
+import importlib.util
+import sys
+from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import pytest
@@ -707,3 +712,47 @@ def test_the_preset_solves_in_3d():
     result = SplineElement(n=1, degree=3).solve(T35)
     assert result.info["stop"] == "converged"
     assert evaluate(result)["max"] < 0.05
+
+
+# The receipt
+
+
+def _runner():
+    """benchmarks/run_awanou_splines.py as a module."""
+    path = Path(__file__).parent.parent / "benchmarks" / "run_awanou_splines.py"
+    spec = importlib.util.spec_from_file_location("run_awanou_splines", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    # its dataclasses look their module up in sys.modules
+    with mock.patch.dict(sys.modules, {spec.name: module}):
+        spec.loader.exec_module(module)
+    return module
+
+
+def test_the_runner_with_skip_blowups_has_the_solves_of_the_receipt():
+    runner = _runner()
+    path = Path(__file__).parent.parent / "benchmarks" / "awanou_splines.csv"
+    with path.open(newline="") as fh:
+        receipt = sorted(
+            (
+                row["table"],
+                row["problem"],
+                int(row["n"]),
+                int(row["degree"]),
+                int(row["smoothness"]),
+                row["diagonal"],
+                row["boundary"],
+                float(row["parameter"]),
+            )
+            for row in csv.DictReader(fh)
+        )
+    solves = sorted(task[:8] for task in runner.tasks(None, skip_blowups=True))
+    assert len(set(receipt)) == 92
+    assert solves == receipt
+    every = {task[:8] for task in runner.tasks(None)}
+    assert len(every) == 96
+    assert {(t[0], t[2], t[5]) for t in every - set(solves)} == {
+        (table, n, diagonal)
+        for table, n in (("3 eps=1e-3", 32), ("4 Newton", 64))
+        for diagonal in ("positive", "negative")
+    }
