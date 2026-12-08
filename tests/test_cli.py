@@ -229,6 +229,27 @@ def test_the_run_of_a_record_is_a_config_file(tmp_path):
     assert rerun["metrics"] | {"time": 0} == record["metrics"] | {"time": 0}
 
 
+def test_a_one_shot_solver_of_ones_own_runs_from_its_class_path(tmp_path, capsys):
+    from one_shot import ExactSpline
+
+    args = ["--solver", "one_shot.ExactSpline", "--solver.n", "4", "--problem", "T1"]
+    record = _solve(tmp_path, *args)
+    header = capsys.readouterr().out.splitlines()[0]
+    assert header == "ExactSpline on T1: converged after 0 iterations"
+    config = {"class_path": "one_shot.ExactSpline", "init_args": {"n": 4}}
+    assert record["run"] == {"solver": config, "problem": "T1"}
+    assert from_config(config) == ExactSpline(n=4)
+    assert from_config({"class_path": "one_shot.ExactSpline"}) == ExactSpline()
+    assert record["info"] == {
+        "time": record["info"]["time"],
+        "iterations": 0,
+        "converged": True,
+        "history": [],
+    }
+    result = ExactSpline(n=4).solve(T1)
+    assert record["metrics"] | {"time": 0} == evaluate(result) | {"time": 0}
+
+
 def test_python_dash_m_runs_the_command():
     args = ["solve", "--solver", "FDNewton", "--solver.n", "8", "--problem", "T1"]
     out = subprocess.run(
