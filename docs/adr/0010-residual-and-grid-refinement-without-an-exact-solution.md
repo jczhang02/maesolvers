@@ -47,7 +47,7 @@ The shared grid is the one place all methods share, so the interpolant's error e
 The check sees whether the solutions settle, not whether they settle on the solution.
 It catches `FDNewton`'s non-convex roots on some grids only.
 On T2 their orders over the triples from $n = 16$ to $256$ are $0.01$, $0.90$ and $0.35$, against $0.52$, $0.56$ and $0.98$ for the convex, convergent `FDPoisson`, so at $32$, $64$, $128$ the wrong roots show the higher order; the shared grid does not help there, since up to $n = 64$ its error is the interpolant's at the corner, the same for both solvers ($0.063$, $0.044$, $0.026$).
-On T7 the orders of `FDNewton`'s roots are $-1.16$, $0.68$ and $1.01$, the last as `FDPoisson`'s first order ($0.99$ over $16$, $32$, $64$).
+On T7 the orders of `FDNewton`'s roots over the same triples are $-1.16$, $0.68$ and $1.01$, against $0.99$, $1.00$ and $1.00$ for the convex `FDPoisson`, so over $64$, $128$, $256$ the roots show the order of the convex solutions.
 But `FDMonotone`, whose 17-point stencil has an angular error that does not fall with $h$ (`docs/methods/monotone17.md`), converges at second order to a limit off the solution: on T1 its difference of $n = 128$ and $256$ is $1.4 \times 10^{-5}$, with the order $1.98$, while its error stays at $4.4 \times 10^{-4}$; on T20 the difference is $8.4 \times 10^{-6}$, with the order $2.15$, against an error of $6.6 \times 10^{-4}$.
 A method that reaches the same wrong solution at every grid, such as T8's concave solution, passes it too.
 
@@ -60,7 +60,7 @@ A method that reaches the same wrong solution at every grid, such as T8's concav
 
 `nonconvex_fraction` counts every negative eigenvalue, so where $f$ vanishes it flags every solver, and it is read with `eigmin`: on T20 `FDPoisson`, which converges, is non-convex at $2$% to $6$% of the nodes with `eigmin` down to $-6.4 \times 10^{-8}$, rounding in the flat disk, `FDNewton` at $10$% to $12$% with `eigmin` down to $-0.23$, and `FDMonotone` at $4$% to $9$% with `eigmin` down to $-0.13$.
 
-The numbers above come from `benchmarks/run_metrics_without_exact.py` at commit ade9d17, run on a100server with one BLAS thread per process: MLflow runs `diagnostic-metrics-n=<n>` in `maesolvers-<solver>-<problem>`, log `/jczhang02/maesolvers-data/logs/w4-metrics-adr-diagnostic.log`; `FDPoisson` on T7, which the script does not run, from `w4-metrics-adr-t7-guide.py` at the same commit, log `w4-metrics-adr-t7-guide.log` in the same directory.
+The numbers above come from `benchmarks/run_metrics_without_exact.py` at commit ade9d17, run on a100server with one BLAS thread per process: MLflow runs `diagnostic-metrics-n=<n>` in `maesolvers-<solver>-<problem>`, log `/jczhang02/maesolvers-data/logs/w4-metrics-adr-diagnostic.log`; `FDPoisson` on T7 from the same script at commit f71a56c (`--chains T7:FDPoisson`, with `max_iter` $10^5$, since the Poisson iteration takes $12745$ iterations at $n = 128$ and $44042$ at $n = 256$; every solve converged), MLflow runs `diagnostic-metrics-n=<n>` in `maesolvers-fdpoisson-T7`, log `w4-metrics-adr-fix1-t7-poisson.log` in the same directory.
 
 ## Considered options
 

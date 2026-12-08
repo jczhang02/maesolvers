@@ -111,7 +111,7 @@ assert grid_refinement(newton_t7)["refinement_order_max"] < 0.0
 ```
 
 So read the residual only next to convexity, which is why `equation_residual` returns them together: the equation does not see the sign of the Hessian.
-The refinement check catches such roots on some grids only: over $n = 64$, $128$ and $256$ `FDNewton`'s order on T7 is $1.01$, as `FDPoisson`'s, so convexity is the surer test for them.
+The refinement check catches such roots on some grids only: over $n = 64$, $128$ and $256$ `FDNewton`'s order on T7 is $1.01$, and `FDPoisson`'s $1.00$ over the same grids, so convexity is the surer test for them.
 Neither check proves a solution right.
 A scheme whose solutions converge to a limit off the solution passes the refinement check: `FDMonotone` on T1 shows the order $1.98$ over $n = 64$, $128$ and $256$ while its error stays near $4.4 \times 10^{-4}$, the angular error of its stencil; its residual, which does not fall, shows it.
 A method that reaches the same wrong solution at every grid, such as T8's concave solution $(1 - \lvert x \rvert^2) / 2$, passes both, and only convexity catches it.
