@@ -170,11 +170,13 @@ Each setting is judged as Table 2 is, by whether the paper's success rate lies i
 The PINN baseline (issue #117): `DirichletICNN()` at its defaults on T1 and T1b, seeds $0$ to $9$, its relative Hessian error measured every $25$ BFGS steps on the shared grid, as the splitting's; a run succeeds at the first measure below $5$%, its time is the training's to that step without the measures' own, and the cap is the end of the training, $10000$ steps or the preset's tolerance.
 Its level is that of Table 2: statistical if the paper's success rate lies inside our $90$% Clopper-Pearson interval, a mismatch otherwise; its wall time is recorded, not judged.
 
+Added after the runs: when these rules were fixed, this document already held the starts of T1b at $C = 1000$ and $10000$, the rows of schedule `start` at bfb7c02 (medians $20.9$% and $16.5$%), so T1b's side of the verdict on $C$ in the table of the start below was known before the runs; T1's starts at those weights were not, the runs at bfb7c02 being of T1b alone.
+
 ### The start, one setting at a time (issue #118)
 
 The diagnostic of the rules above, at 6653485: each setting changed alone on the schedule `start`, `cells=0`, seeds $0$ to $9$ (the rows of schedule `start` in `deep_ritz_splitting_checks.csv`, named by `candidate`), and the relative Hessian error of the start and of the first iteration.
 The preset's rows are new runs, which give the receipt's first two trainings in every seed to the printed digits, and the two other measures are of the same networks, without retraining.
-The start's Adam epochs change the start alone, which then ends at epoch $70$ or $382$; a scale $c$ divides T1b by $c$ and, its mirror, multiplies T1 by $c$ (`scale=0.1` and `scale=0.01` in the CSV, which divide), and its verdict reads T1b alone, since T1 stays as it is; the rows of $C$ are the first two trainings of the runs over the whole schedule below.
+The start's Adam epochs change the start alone, which then ends at epoch $70$ or $382$; a scale $c$ divides T1b by $c$ and, its mirror, multiplies T1 by $c$ (`scale=0.1` and `scale=0.01` in the CSV, which divide), and its verdict reads both problems, as the rule does, T1's starts at $16.6$% and $26.3$% staying inside its band; the rows of $C$ are the first two trainings of the runs over the whole schedule below.
 
 | Setting | T1: start, median (mean) | T1b: start, median (mean) | T1b: start, range | T1b: iteration $1$, median | Verdict |
 |---|---|---|---|---|---|
@@ -329,7 +331,7 @@ done
 ```
 
 The diagnostics of issues #118 and #111 (Finding 3), at 6653485, and the PINN baseline (Finding 4); `run_deep_ritz_splitting.py --summary --out <csv>` prints each file's curves, with the mean, median and range of every iterate, and `--pinn --summary` the PINN rows of Table 2.
-`/jczhang02/maesolvers-data/logs/w4b-splitting-runs-merge.py` on a100server adds the rows to `deep_ritz_splitting_checks.csv` with their `candidate`, and `w4b-splitting-runs-analysis.py` there prints every number of Finding 3 and of the PINN rows (`w4b-splitting-runs-analysis.log`), and the three tables of Finding 3 entry by entry, each entry rounded once from the CSVs to the digits printed here:
+`/jczhang02/maesolvers-data/logs/w4b-splitting-runs-merge.py` on a100server adds the rows to `deep_ritz_splitting_checks.csv` with their `candidate`, and `w4b-splitting-runs-analysis.py` there prints the numbers of Finding 3 and of the PINN rows, but those named after the commands (`w4b-splitting-runs-analysis.log`), and the three tables of Finding 3 entry by entry, each entry rounded once from the CSVs to the digits printed here:
 
 ```sh
 D=/jczhang02/maesolvers-data/data
@@ -355,3 +357,5 @@ done
 just remote-bg drs-pinn env CUDA_VISIBLE_DEVICES= python benchmarks/run_deep_ritz_splitting.py --pinn --workers 10 \
   --out $D/drs-pinn.csv
 ```
+
+The analysis script does not print these numbers of Findings 3 and 4, which the review of PR #185 recomputed from the CSVs and the MLflow runs (`review185-r1-recompute.{py,log}` and `review185-r1-mlflow.{py,log}` in the same directory): seed $7$'s start on the collocation points and seed $5$'s stall at the scale $c = 10$, rows of `deep_ritz_splitting_checks.csv`; the claims of Finding 3 at every marker or from an iterate on, which the script prints at the seven markers of its tables and the review checked at every iterate; and the loads of the runs over the whole schedule, their MLflow metrics `load_start` and `load_end`.
