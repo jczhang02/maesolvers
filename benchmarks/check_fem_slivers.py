@@ -70,7 +70,9 @@ def main() -> None:
         receipt = {
             (int(r["degree"]), int(r["n"])): float(r["max_grid"])
             for r in csv.DictReader(fh)
-            if r["problem"] == "expdisk" and r["solver"] == "direct"
+            if r["problem"] == "expdisk"
+            and r["solver"] == "direct"
+            and r["mesh"] == "straight"
         }
     assert EXPDISK.exact is not None
     assert isinstance(EXPDISK.boundary, Dirichlet)
