@@ -9,7 +9,15 @@ import textwrap
 
 import pytest
 
-from maesolvers import T1, Comparison, FDNewton, Newton, Standard9, from_config
+from maesolvers import (
+    SHARED_TEST_SET,
+    T1,
+    Comparison,
+    FDNewton,
+    Newton,
+    Standard9,
+    from_config,
+)
 from maesolvers.metrics import evaluate
 
 pytest.importorskip("jsonargparse")
@@ -431,6 +439,22 @@ def test_compare_runs_a_seeded_solver_of_ones_own_once_per_seed(
     errors = [r["max"] for r in written.rows]
     assert errors == pytest.approx([1e-3, 2e-3, 3e-3], rel=1e-6)
     assert written.summary("SeededShift", "T1").median == pytest.approx(2e-3)
+
+
+def test_compare_defaults_to_the_shared_test_set_ten_seeds_and_one_percent(
+    shifted_solver, tmp_path, capsys
+):
+    written = _compare(tmp_path, "--solver", "shifted_solver.SeededShift")
+    problems = list(dict.fromkeys(r["problem"] for r in written.rows))
+    assert problems == list(SHARED_TEST_SET)
+    seeds: dict[str, list[int]] = {}
+    for row in written.rows:
+        if row["status"] == "ok":
+            seeds.setdefault(row["problem"], []).append(row["seed"])
+    assert seeds == {problem: list(range(10)) for problem in ("T1", "T2", "T20")}
+    printed = capsys.readouterr().out
+    assert "A neural cell is over seeds $0$ to $9$: " in printed
+    assert "is below $1$% of the exact solution's oscillation" in printed
 
 
 def test_compare_of_presets_alone_needs_no_solver(capsys):

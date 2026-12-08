@@ -15,6 +15,7 @@ import pytest
 from maesolvers import (
     CATALOGUE,
     RHS,
+    SHARED_TEST_SET,
     SOLVERS,
     T1,
     T2,
@@ -217,6 +218,15 @@ def test_a_seeded_solver_runs_once_per_seed_and_another_once():
 def test_the_default_seeds_are_those_of_adr_0008():
     comparison = compare({"Seeded": Seeded}, [T1])
     assert [r["seed"] for r in comparison.rows] == list(range(10))
+
+
+def test_the_default_problems_are_the_shared_test_set():
+    comparison = compare({"Mine": Offset()})
+    assert [p.name for p in comparison.problems] == list(SHARED_TEST_SET)
+    assert [r["problem"] for r in comparison.rows] == list(SHARED_TEST_SET)
+    # Offset declares the 2D box with a Dirichlet condition only
+    ran = [r["problem"] for r in comparison.rows if r["status"] == "ok"]
+    assert ran == ["T1", "T2", "T20"]
 
 
 @pytest.mark.parametrize(
@@ -743,6 +753,39 @@ def test_notes_leave_out_what_the_rows_lack():
 def test_markdown_needs_every_pair():
     with pytest.raises(ValueError, match="the comparison lacks S on T2"):
         Comparison(_rows({"status": "ok", "max": 1e-3}), ["T1", "T2"]).markdown()
+
+
+def test_a_comparison_counts_successes_below_one_percent_by_default(tmp_path):
+    # threshold on T1: 1e-2 (e - 1) = 1.72e-2, so seeds 0 to 3 (up to 1.6e-2)
+    # succeed; at 5%, 8.59e-2, seeds 0 to 8 (up to 8.1e-2) would
+    rows = [
+        {
+            "solver": "S",
+            "problem": "T1",
+            "seed": seed,
+            "status": "ok",
+            "max": 1e-3 * (1 + seed) ** 2,
+        }
+        for seed in range(10)
+    ]
+    comparison = Comparison(rows)
+    assert comparison.relative_threshold == RELATIVE_THRESHOLD
+    assert comparison.summary("S", "T1").success_rate == pytest.approx(0.4)
+    path = tmp_path / "rows.csv"
+    comparison.to_csv(path)
+    back = Comparison.read_csv(path)
+    assert back.relative_threshold == RELATIVE_THRESHOLD
+    assert back.summary("S", "T1").success_rate == pytest.approx(0.4)
+    at_five = Comparison(rows, relative_threshold=0.05)
+    assert at_five.summary("S", "T1").success_rate == pytest.approx(0.9)
+
+
+def test_summary_aggregates_the_max_error_by_default():
+    comparison = compare({"FDNewton": FDNewton(n=8)}, [T1])
+    (row,) = comparison.rows
+    assert row["max"] != row["rms"]
+    assert comparison.summary("FDNewton", "T1").median == row["max"]
+    assert comparison.summary("FDNewton", "T1", key="rms").median == row["rms"]
 
 
 def test_summary_needs_a_supported_pair():
