@@ -821,6 +821,14 @@ def test_the_schemes_linear_solves_are_m_matrix_solves_with_the_budget(monkeypat
     assert budgets == [semilagrangian.KRYLOV_BUDGET] * 2
 
 
+def test_the_krylov_budget_is_the_measured_one():
+    """benchmarks/feng_jensen2017.md, The Krylov budget: the start's system
+    needs up to 1595 BiCGSTAB steps at n = 1280, and its LU takes far longer."""
+    from maesolvers.classical import semilagrangian
+
+    assert semilagrangian.KRYLOV_BUDGET == 2000
+
+
 def test_the_krylov_budget_caps_a_real_solve(monkeypatch):
     from maesolvers.classical import semilagrangian
 
