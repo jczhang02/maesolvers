@@ -15,9 +15,11 @@ mixed scheme :class:`MixedHJB` of Chen-Wan-Lin 2018, solved by
 semi-Lagrangian scheme :class:`SemiLagrangian` under Howard's algorithm
 :class:`Howard`, and :class:`FDMALBR` for the MA-LBR scheme :class:`MALBR`
 of Benamou-Collino-Mirebeau 2016 under :class:`Newton`, its stencil refined
-by lattice basis reduction, and :class:`OlikerPrussnerNewton` for the
-geometric discretisation :class:`OlikerPrussner` of Oliker-Prussner 1988,
-the measure of the subdifferential at unstructured nodes, under
+by lattice basis reduction (the paper's own solver is
+:class:`PositiveNewton` from :class:`ConvexExtension`), and
+:class:`OlikerPrussnerNewton` for the geometric discretisation
+:class:`OlikerPrussner` of Oliker-Prussner 1988, the measure of the
+subdifferential at unstructured nodes, under
 :class:`SweepNewton`, Newton's method that falls back on the runs of local
 solves :class:`NodalSweep`, and :class:`FDMeshfree` for the meshfree monotone
 scheme :class:`Meshfree` of Froese 2017 on a point cloud, with the
@@ -33,11 +35,13 @@ from maesolvers.classical.filtered import Filtered
 from maesolvers.classical.grid import BoxGrid
 from maesolvers.classical.hybrid import Hybrid
 from maesolvers.classical.iterations import (
+    ConvexExtension,
     Howard,
     Newton,
     NodalSweep,
     PoissonIteration,
     PolicyIteration,
+    PositiveNewton,
     SchemeIteration,
     SweepNewton,
 )
@@ -70,6 +74,7 @@ __all__ = [
     "FDMALBR",
     "MALBR",
     "BoxGrid",
+    "ConvexExtension",
     "FDFiltered",
     "FDHybrid",
     "FDMeshfree",
@@ -93,6 +98,7 @@ __all__ = [
     "OlikerPrussnerNewton",
     "PoissonIteration",
     "PolicyIteration",
+    "PositiveNewton",
     "Scheme",
     "SchemeIteration",
     "SecondBoundary",

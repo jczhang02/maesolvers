@@ -1,10 +1,13 @@
 """The MA-LBR scheme of Benamou-Collino-Mirebeau 2016, its pure kernels and its preset."""
 
 import itertools
+from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 import pytest
-from narrow import present
+import scipy.sparse as sp
+from narrow import dirichlet_of, present
 
 from maesolvers import (
     FDMALBR,
@@ -14,25 +17,33 @@ from maesolvers import (
     T2,
     T8,
     T9,
+    T20,
     T23,
     T24,
     Box,
+    BoxGrid,
+    ConvexExtension,
     Dirichlet,
     FDMonotone,
     Monotone17,
     Newton,
+    PositiveNewton,
     Problem,
+    Scheme,
+    Standard9,
     UnsupportedProblemError,
     from_config,
 )
 from maesolvers.classical import malbr
 from maesolvers.classical.malbr import (
+    convex_extension,
     stern_brocot_stencil,
     superbase_derivatives,
     superbase_operator,
     superbase_value,
     superbase_weights,
 )
+from maesolvers.classical.oliker_prussner import convex_envelope, lower_hull
 from maesolvers.metrics import evaluate
 
 # The function h of eq. (1.8)
@@ -451,3 +462,220 @@ def test_parameters_are_checked(kwargs):
         MALBR(**kwargs)
     with pytest.raises(ValueError):
         FDMALBR(**kwargs)
+
+
+# The paper's solver: the start of Remark 4.1 and the damping of footnote 2
+
+
+def _node_values(grid, values, g):
+    """The start at the interior nodes and the Dirichlet data at the boundary nodes."""
+    full = np.empty(len(grid.nodes))
+    full[grid.interior] = values
+    full[~grid.interior] = g(grid.nodes[~grid.interior])
+    return full
+
+
+START_PROBLEMS = [T23, T24, T2, T20]
+
+
+@pytest.mark.parametrize("problem", START_PROBLEMS, ids=lambda p: p.name)
+def test_the_convex_start_is_convex_and_equals_g_on_the_boundary(problem):
+    """Remark 4.1: V = Sigma + eps |x|^2, Sigma the maximal convex extension of
+    g - eps |x|^2, which g - eps |x|^2 is on the boundary when it is convex on
+    every side."""
+    n = 12
+    grid = BoxGrid(problem.domain.bbox, n)
+    g = dirichlet_of(problem).g
+    values, epsilon = convex_extension(grid, g)
+    assert epsilon > 0
+    full = _node_values(grid, values, g)
+    centre = np.mean([problem.domain.bbox.lo, problem.domain.bbox.hi], axis=0)
+    lowered = full - epsilon * np.sum((grid.nodes - centre) ** 2, axis=1)
+    boundary = ~grid.interior
+    # every boundary node is a corner of the lower hull, so the convex function
+    # takes the data there, and no interior node lies above it
+    corners = set(lower_hull(grid.nodes, lowered, boundary).triangles.ravel())
+    assert set(np.flatnonzero(boundary).tolist()) <= corners
+    np.testing.assert_allclose(
+        convex_envelope(grid.nodes, lowered, boundary), lowered, rtol=0, atol=1e-10
+    )
+    # strictly convex: along e every centred second difference is at least 2 eps |e|^2
+    u, h2 = full.reshape(n + 1, n + 1), grid.h[0] ** 2
+    for a, b in [(1, 0), (0, 1), (1, 1), (1, -1), (1, 2), (2, 1), (2, -1), (3, -1)]:
+        i = np.arange(abs(a), n + 1 - abs(a))
+        j = np.arange(abs(b), n + 1 - abs(b))
+        mid = u[np.ix_(i, j)]
+        ahead, behind = u[np.ix_(i + a, j + b)], u[np.ix_(i - a, j - b)]
+        second = (ahead - 2.0 * mid + behind) / h2
+        assert np.all(second >= 2.0 * epsilon * (a * a + b * b) * (1.0 - 1e-9))
+
+
+@pytest.mark.parametrize("problem", START_PROBLEMS, ids=lambda p: p.name)
+def test_at_the_convex_start_every_second_difference_of_malbr_is_positive(problem):
+    """The data are sampled at h/12, every end of an arm of the 48-point stencil
+    that leaves the square: where the scheme reads g (eq. (1.3)), the start's
+    second differences are still those of the convex V, at least 2 eps |e|^2, and
+    the operator is positive at every node."""
+    scheme = MALBR(n=12)
+    grid = scheme.discretize(problem)
+    values, epsilon = convex_extension(grid.box_grid, dirichlet_of(problem).g)
+    second = (grid.operators @ values).reshape(grid.data.shape) + grid.data
+    lengths = np.sum(grid.directions**2, axis=1)[:, None]
+    assert np.all(second >= 2.0 * epsilon * lengths * (1.0 - 1e-9))
+    assert np.all(scheme.operator(grid, values) > 0)
+
+
+def _bowl(x):
+    """``3 |x - (0.2, 0.7)|^2 + x_1 - 2 x_2``, whose sides have second derivative 6."""
+    x = np.asarray(x, dtype=float)
+    return 3.0 * np.sum((x - (0.2, 0.7)) ** 2, axis=-1) + x[..., 0] - 2.0 * x[..., 1]
+
+
+def test_the_convex_start_of_a_paraboloid_with_the_largest_epsilon_is_the_paraboloid():
+    """With the largest eps, 3, g - eps |x|^2 is affine on the boundary, its maximal
+    convex extension affine, and V the paraboloid; with half of it V lies above."""
+    grid = BoxGrid(Box((-1.0, 0.0), (1.0, 2.0)), 10)
+    inner = _bowl(grid.nodes[grid.interior])
+    values, epsilon = convex_extension(grid, _bowl, epsilon_fraction=1.0)
+    assert epsilon == pytest.approx(3.0, rel=1e-9)
+    np.testing.assert_allclose(values, inner, rtol=0, atol=1e-10)
+    half, epsilon = convex_extension(grid, _bowl)
+    assert epsilon == pytest.approx(1.5, rel=1e-9)
+    assert np.all(half >= inner - 1e-10) and np.max(half - inner) > 0.1
+
+
+def test_the_convex_start_needs_data_strictly_convex_on_every_side():
+    grid = BoxGrid(Box((0.0, 0.0), (1.0, 1.0)), 8)
+    with pytest.raises(ValueError, match="strictly convex along every side"):
+        convex_extension(grid, lambda x: x[..., 0] ** 2)  # constant on two sides
+
+
+def test_the_convex_extension_is_a_start_of_no_step():
+    result = ConvexExtension(scheme=MALBR(n=12)).solve(T24)
+    values, epsilon = convex_extension(
+        BoxGrid(T24.domain.bbox, 12), dirichlet_of(T24).g
+    )
+    assert result.info["iterations"] == 0 and result.info["converged"]
+    assert result.info["epsilon"] == epsilon
+    np.testing.assert_array_equal(present(result.values)[result.interior], values)
+
+
+def test_newton_from_the_convex_extension_reaches_the_root_of_fdmalbr():
+    n = 16
+    start = ConvexExtension(scheme=MALBR(n=n))
+    result = Newton(scheme=MALBR(n=n), start=start, max_iter=200).solve(T24)
+    assert result.info["converged"]
+    assert result.info["start_iterations"] == 0 and result.info["start_converged"]
+    reference = FDMALBR(n=n).solve(T24)
+    np.testing.assert_allclose(
+        present(result.values), present(reference.values), rtol=0, atol=1e-9
+    )
+
+
+def test_the_convex_extension_needs_a_scheme_on_a_box_grid():
+    with pytest.raises(TypeError, match="box_grid"):
+        ConvexExtension(scheme=Standard9(n=8)).solve(T1)
+    assert not ConvexExtension(scheme=Standard9(n=8)).supports(T8)  # a disk
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"epsilon_fraction": 0.0}, {"epsilon_fraction": 1.5}, {"subdivisions": 0}],
+)
+def test_the_convex_extension_parameters_are_checked(kwargs):
+    with pytest.raises(ValueError):
+        ConvexExtension(scheme=MALBR(n=4), **kwargs)
+    with pytest.raises(ValueError):
+        convex_extension(BoxGrid(T24.domain.bbox, 4), dirichlet_of(T24).g, **kwargs)
+
+
+@dataclass(frozen=True, kw_only=True)
+class _Line(Scheme):
+    """One unknown ``v``, the operator ``D(v) = v`` and the Jacobian ``slope``."""
+
+    f: float = 1.0
+    slope: float = 1.0
+
+    def supports(self, problem: Problem) -> bool:
+        return True
+
+    def discretize(self, problem: Problem) -> None:
+        return None
+
+    def rhs(self, grid: Any) -> np.ndarray:
+        return np.array([self.f])
+
+    def operator(self, grid: Any, v: np.ndarray) -> np.ndarray:
+        return np.array(v, dtype=float)
+
+    def jacobian(self, grid: Any, v: np.ndarray) -> sp.csc_matrix:
+        return sp.csc_matrix([[self.slope]])
+
+    def solve_laplace(self, grid: Any, rhs: np.ndarray) -> np.ndarray:
+        return np.array([2.0])
+
+    def solution(self, grid: Any, v: np.ndarray) -> Any:
+        raise NotImplementedError
+
+
+def test_positive_newton_takes_the_smallest_positive_local_minimum_in_k():
+    """From v = 2 the direction -4 overshoots the root 1: v = 2 - 4 (0.7)^k is not
+    positive for k = 0, 1, and the residual |v - 1| falls from k = 2 to k = 4
+    and rises at k = 5, so footnote 2 takes k = 4, where Newton's halving takes 1."""
+    solver = PositiveNewton(scheme=_Line(slope=0.25))
+    stepped = solver.step(T1, None, np.array([2.0]))
+    assert stepped is not None
+    new, residual = stepped
+    assert new[0] == pytest.approx(2.0 - 4.0 * 0.7**4, rel=1e-14)
+    assert residual == pytest.approx(abs(new[0] - 1.0), rel=1e-14)
+    halved = Newton(scheme=_Line(slope=0.25)).step(T1, None, np.array([2.0]))
+    assert halved is not None and halved[0][0] == pytest.approx(1.0)
+
+
+def test_positive_newton_stops_where_the_root_is_not_positive():
+    """With f = 0 the full step reaches the root v = 0, where the operator is not
+    positive, and every damped step has a larger residual than the one before:
+    no power is a local minimum where the operator is positive, as on T20."""
+    solver = PositiveNewton(scheme=_Line(f=0.0))
+    assert solver.step(T1, None, np.array([2.0])) is None
+
+
+def test_positive_newton_keeps_the_operator_positive_at_every_iterate_on_t24():
+    """From the convex start, every iterate of footnote 2's damping has a positive
+    operator at every node, where Newton's halving from the same start does not,
+    and both reach FDMALBR's root."""
+    n = 20
+    scheme = MALBR(n=n)
+    reference = FDMALBR(n=n).solve(T24)
+    root = present(reference.values)[present(reference.interior)]
+    start = ConvexExtension(scheme=scheme)
+    for solver, always in [
+        (PositiveNewton(scheme=scheme, start=start), True),
+        (Newton(scheme=scheme, start=start), False),
+    ]:
+        grid = solver.setup(T24)
+        iterate = start.run(T24, start.setup(T24), ()).state
+        assert np.all(scheme.operator(grid, iterate) > 0)
+        positive = []
+        for _ in range(solver.max_iter):
+            stepped = solver.step(T24, grid, iterate)
+            assert stepped is not None
+            iterate, residual = stepped
+            positive.append(bool(np.all(scheme.operator(grid, iterate) > 0)))
+            if solver.converged(T24, grid, residual):
+                break
+        assert solver.converged(T24, grid, residual)
+        assert all(positive) is always
+        np.testing.assert_allclose(iterate, root, rtol=0, atol=1e-9)
+
+
+def test_positive_newton_needs_the_operator_and_takes_no_equation_form():
+    with pytest.raises(TypeError, match="operator"):
+        PositiveNewton(scheme=Monotone17(n=8)).solve(T1)
+    assert PositiveNewton.forms == frozenset()
+
+
+@pytest.mark.parametrize("damping", [0.0, 1.0, 1.5])
+def test_the_damping_is_between_0_and_1(damping):
+    with pytest.raises(ValueError, match="damping"):
+        PositiveNewton(scheme=MALBR(n=4), damping=damping)
