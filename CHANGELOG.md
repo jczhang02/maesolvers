@@ -49,6 +49,10 @@ Every change to the public interface is listed here; 0.x may break the interface
   0006: its count of `fem` presets is a snapshot, six as of 0.4.0, so a new preset no longer edits the ADR.
   The glossary's headword for scheme is 格式, with 差分格式 and 有限元格式 as its two kinds (#144); `CLAUDE.md` says that Chen-Wan-Lin 2018's Tables 1 and 2 fit $N$ cells (#147), and that a bit-for-bit A/B digest check is not an experiment, while a diagnostic run whose numbers a finding cites is (#153).
 
+### Fixed
+
+- The `git.branch` tag of `maesolvers.tracking` is no longer empty for runs on a100server (#137): `just push` checks the server worktree out at a detached HEAD, so `git_tags` now takes the branch of a detached HEAD from the environment variable `MAESOLVERS_GIT_BRANCH` (`tracking.BRANCH_VARIABLE`), which `just remote` and `just remote-bg` set; a checked-out branch still wins, and outside a checkout the tag stays `unknown`.
+
 ## 0.4.0 (2026-12-06)
 
 This release covers the roadmaps of 0.3 and 0.4, whose merges interleave, so no 0.3.0 was tagged: the finite-element family on scikit-fem behind the new `fem` extra (`FETwoScale`, `FEAugmentedLagrangian`, `FELeastSquares`, `SplineElement`, `FEVanishingMoment` and `FEC0IP`), the Oliker-Prussner discretisation (`OlikerPrussnerNewton`), the MA-LBR scheme (`FDMALBR`), the meshfree scheme of Froese 2017 (`FDMeshfree`) and three neural presets, `DirichletKAN`, `DeepRitzSplitting` and `CPINN`.

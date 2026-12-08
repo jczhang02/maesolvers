@@ -316,6 +316,52 @@ def test_the_moment_matrix_reads_the_penalty(problem, sigma):
     assert abs(difference - expected).max() < 1e-10 * abs(expected).max()
 
 
+@pytest.mark.parametrize(("mesh", "k"), CASES)
+def test_boundary_data_of_degree_2k_enter_the_residual_exactly(mesh, k):
+    """The facets' quadrature, of order ``3k``, integrates the data ``g`` exactly.
+
+    ``g`` enters the residual only through the boundary terms
+    ``int_e (cof(D^2 u_h) grad v . n) g - sigma / h_e int_e g v``, whose
+    integrands have degree at most ``3k`` for a quadratic ``u_h`` and a ``g`` of
+    degree ``2k``; they are assembled here at a far higher order. A facet
+    quadrature of order ``2k``, which still integrates the polynomial parts of
+    the residual exactly at every degree here, misses them by about ``1e-6``
+    to ``1e-4`` (#145).
+    """
+    mesh = MESHES[mesh]()
+    dim = mesh.dim()
+    m, u = _quadratic(dim)
+    direction = np.array([0.7, -1.1, 0.9][:dim])
+
+    def g(x):
+        return (0.4 + x @ direction) ** (2 * k)
+
+    with_data = P.Discretization(mesh, k, 100.0, _one, g)
+    without = P.Discretization(mesh, k, 100.0, _one, _zero)
+    x = with_data.interpolate(u)
+    measured = with_data.residual(x) - without.residual(x)
+    c = np.linalg.det(m) * np.linalg.inv(m)  # cof of the constant Hessian
+
+    @skfem.LinearForm
+    def data(v, w):
+        flux = np.einsum("i...,ij,j...->...", w.n, c, v.grad)
+        value = g(np.moveaxis(np.asarray(w.x), 0, -1))
+        return flux * value - 100.0 / w["he"] * value * v
+
+    fine = skfem.FacetBasis(
+        mesh,
+        with_data.basis.elem,
+        intorder=30 if dim == 2 else 19,
+        dofs=with_data.basis.dofs,
+    )
+    he = np.repeat(
+        P._facet_diameters(mesh, fine.find)[:, None], fine.X.shape[-1], axis=1
+    )
+    expected = np.asarray(data.assemble(fine, he=he))
+    assert np.max(np.abs(expected)) > 1.0
+    assert np.max(np.abs(measured - expected)) < 1e-11 * np.max(np.abs(expected))
+
+
 def test_the_discretisation_refuses_a_curved_mesh_and_a_missing_degree():
     with pytest.raises(TypeError, match="affine"):
         P.Discretization(skfem.MeshTri2.init_circle(1), 2, 100.0, _one, _zero)
@@ -452,6 +498,24 @@ def test_a_stage_solves_the_regularised_equations():
     assert np.max(np.abs(grid.residual(x) + 1e-2 * (grid.moment() @ x))) < 1e-8 * scale
 
 
+@pytest.mark.parametrize(("degree", "bound"), [(3, 4e-4), (4, 7e-5)])
+def test_cubic_and_quartic_elements_solve_t1_through_solve_and_evaluate(degree, bound):
+    """P3 and P4 through ``solve``, ``fem.solution`` and ``evaluate`` (issue #145).
+
+    At ``n = 4`` the errors are ``3.0e-4`` and ``5.3e-5``, against ``3.5e-3``
+    for P2; the solution carries no Hessian above degree 2, so ``evaluate``
+    reports no convexity measure.
+    """
+    result = FEC0IP(n=4, degree=degree).solve(T1)
+    assert result.info["converged"] and result.info["stop"] == "converged"
+    assert result.node_hessian is None and result.hessian is None
+    assert result.info["unknowns"] == (degree * 4 + 1) ** 2
+    assert result.values is not None and result.values.shape == (25,)
+    metrics = evaluate(result)
+    assert metrics["max"] < bound and metrics["max_grid"] < bound
+    assert not {"nonconvex_fraction", "eigmin"} & set(metrics)
+
+
 def test_the_papers_start_converges_on_a_coarse_mesh():
     result = FEC0IP(n=8, start="quadratic").solve(T1)
     assert result.info["converged"]
@@ -586,7 +650,7 @@ def test_the_preset_checks_its_parameters(kwargs, message):
         (3, T26, True),
         (4, T3, True),
         (3, T9, False),  # no cubic tetrahedron in scikit-fem 12
-        (2, T27, False),  # an ellipsoid: curved cells are #112
+        (2, T27, False),  # an ellipsoid: curved tetrahedra are #158
         (2, T12, False),  # a transport boundary condition
         (2, T10, False),  # 4D
     ],
