@@ -193,6 +193,10 @@ def test_a_pinn_row_takes_the_first_probe_below_the_threshold():
     assert metrics == {"success": 1.0, "wall_time": 4.0,
                        "final_relative_hessian_error": 0.02, "load_start": 12.0,
                        "load_end": 14.0}  # fmt: skip
+    # Below 5% at the first probe, index 0.
+    row = drs.pinn_row("T1", 0, 25, _probed([0.04, 0.03]), _INFO, 12.0, 14.0)
+    assert row["reached"] == 1 and row["steps_to_threshold"] == 25
+    assert row["time_to_threshold"] == drs.pinn_metrics(row)["wall_time"] == 1.0
 
 
 def test_a_pinn_row_that_never_reaches_the_threshold_takes_the_cap():
