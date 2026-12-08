@@ -61,6 +61,10 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ### Documentation
 
+- `docs/guide.md` opens with "Quick start: your method in five minutes" (#81): a one-shot solver that overrides `finalize` alone, its `solve` and `evaluate` on T1, the same from a YAML file through `maesolvers solve` and `from_config`, `compare` beside `FDPoisson` and `FDNewton` on the shared test set, and an iteration and a scheme swapped, with pointers to the sections on solvers with steps, schemes, iterations and neural parts.
+  `tests/test_guide.py` runs every block of it, and README's Quick Start links it.
+- The top-level exports of `maesolvers` stay as they are; #81 proposed moving the names a quick start does not need to their subpackages, and JC's ruling of 2026-12-07 keeps them.
+  A top-level name is the stable address `maesolvers.<Name>` under which `Result.hparams`, and so every recorded configuration, names a class that `maesolvers` exports, whatever module defines it (`_class_path` in `maesolvers.core.solver`; the tests of the presets' `hparams` pin the form).
 - The second December 2026 addenda of ADRs 0001 and 0006 are corrected (#144, #155); no decision text changes.
   0001: Benamou-Froese-Oberman 2010 states $h = L/N$ (Section 3.3) while its own Table 7 counts nodes, and the two 2011 papers whose tables decided the ADR do not state their grid; the list names the papers whose benchmarks compare them at $n = N - 1$, with the monotone and hybrid T21 (cone) columns of the two 2011 papers apart (they run there only to put the cone's vertex on a node) and Benamou-Collino-Mirebeau 2016 apart (it fits $n + 1$ cells and is judged on $n$); a column that fits $h = 1/(N - 1)$ at every size, as the T2 hybrid column of Froese-Oberman 2011 (J. Comput. Phys.) does, stays a finding of its benchmark; Liu-Froese-Oberman-Xiao 2017 is cited for $h = 1/N$ alone, since it prints the index range $1, \ldots, N$.
   0006: its count of `fem` presets is a snapshot, six as of 0.4.0, so a new preset no longer edits the ADR.
