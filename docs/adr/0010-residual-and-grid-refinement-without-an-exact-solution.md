@@ -16,17 +16,19 @@ $$r = \det H - F$$
 over the points where `evaluate` measures convexity, with the same Hessian $H$: the method's node Hessian at its interior nodes (`Result.interior`, else the nodes inside the domain), else its callable Hessian on the shared evaluation grid.
 $F$ is the right-hand side of the problem's equation on the result: $f(x)$; $F(x, u, \nabla u)$ for an `RHS`; and $f(x) / g(\nabla u)$ for a transport problem with a target density $g$, whose second boundary condition the residual does not check.
 $u$ is the result's node values at its nodes and `result.u` on the grid; $\nabla u$ is `gradient_fd` of `result.u`, since a `Result` carries no gradient.
-Points where the problem's data $f(x)$ is not finite are left out, such as T2's corner $(1, 1)$, which is on the shared grid; a non-finite Hessian at any point gives NaN, as it does for convexity, so a broken result never passes.
+Points where the problem's data $f(x)$ is not finite are left out, such as T2's corner $(1, 1)$, which is on the shared grid; a non-finite Hessian at any point gives NaN, as it does for convexity, and so does a non-finite $F$, infinite or NaN, at a point left in, so a broken result never passes.
+An `RHS` has no data apart from the result, so all its points are left in: a singularity that $f(x)$ would leave out gives NaN in an `RHS`, and so does a target density that vanishes or is NaN at $\nabla u$.
 A result without a Hessian has no residual, as it has no convexity, and the function returns an empty dict.
 
 The residual comes in one dict with `evaluate`'s convexity fields at the same points (`nonconvex_fraction`, `eigmin`, and `eigmin_exact` when the problem has an exact solution), because the equation does not see the sign of the Hessian.
-`FDNewton` on T2 reaches a non-convex discrete root at every $n$ from $32$ to $256$, non-convex at $0.3$% to $1.2$% of the interior nodes, with a max error of $0.017$ to $0.021$ at the nodes that does not fall, and a residual of at most $5.9 \times 10^{-8}$; T8's concave solution $(1 - \lvert x \rvert^2) / 2$ has residual $0$.
+`FDNewton` on T2 reaches a non-convex discrete root at every $n$ from $32$ to $256$, non-convex at $0.3$% to $1.2$% of the interior nodes, with a max error of $0.017$ to $0.021$ at the nodes that does not fall, and a residual of at most $6.0 \times 10^{-8}$; T8's concave solution $(1 - \lvert x \rvert^2) / 2$ has residual $0$.
 
 What the residual measures depends on the Hessian a method reports.
 For the standard 9-point scheme, whose node Hessian is the one it solves with, it is the scheme's own residual, near the solver's tolerance once Newton converged, and says only that.
 Where $F$ depends on $\nabla u$, it also holds the difference between $F$ at the scheme's gradient and at the interpolant's: on test problem 2 of #97 at $R = 2$ it falls from $1.6 \times 10^{-3}$ at $n = 16$ to $1.1 \times 10^{-5}$ at $n = 256$.
 For the monotone schemes, which report the centred Hessian, it is the consistency error of their root measured by that Hessian, and it is what shows that `FDMonotone`'s solutions converge to a limit off the solution: on T1 it rises from $0.34$ at $n = 16$ to $0.43$ at $n = 256$, while the refinement check below sees second order.
-Where the solution is not classical the residual need not fall: on T7, which has no classical solution at the corners, `FDMonotone`'s grows from $26$ at $n = 16$ to $7946$ at $n = 256$, and its centred Hessian is non-convex at $7$% to $10$% of the nodes, while its solutions settle at first order (refinement orders $1.10$, $1.04$ and $1.02$); there the residual and convexity say that the solution is not classical, and cannot tell a failure of the method from the problem's own singularity.
+Where the solution is not classical the residual need not fall: on T7, which has no classical solution at the corners, `FDMonotone`'s grows from $26$ at $n = 16$ to $1960$ at $n = 128$, and its centred Hessian is non-convex at $7$% to $10$% of the nodes, while its solutions settle at first order (refinement orders $1.10$ and $1.04$ in the max norm); there the residual and convexity say that the solution is not classical, and cannot tell a failure of the method from the problem's own singularity.
+At $n = 256$ its Newton iteration stops after $40$ iterations without converging, so that solve is left out here.
 
 ## The grid-refinement check
 
@@ -56,7 +58,7 @@ A method that reaches the same wrong solution at every grid, such as T8's concav
 | The same on T20, where $f = 0$ on a disk | catches: does not fall | flags every solver there | passes |
 | The concave branch (T8) | passes | catches | passes |
 
-`nonconvex_fraction` counts every negative eigenvalue, so where $f$ vanishes it flags every solver, and it is read with `eigmin`: on T20 `FDPoisson`, which converges, is non-convex at $2$% to $6$% of the nodes with `eigmin` at least $-6.4 \times 10^{-8}$, rounding in the flat disk, `FDNewton` at $10$% to $12$% with `eigmin` down to $-0.23$, and `FDMonotone` at $4$% to $9$% with `eigmin` down to $-0.13$.
+`nonconvex_fraction` counts every negative eigenvalue, so where $f$ vanishes it flags every solver, and it is read with `eigmin`: on T20 `FDPoisson`, which converges, is non-convex at $2$% to $6$% of the nodes with `eigmin` down to $-6.4 \times 10^{-8}$, rounding in the flat disk, `FDNewton` at $10$% to $12$% with `eigmin` down to $-0.23$, and `FDMonotone` at $4$% to $9$% with `eigmin` down to $-0.13$.
 
 The numbers above come from `benchmarks/run_metrics_without_exact.py` at commit ade9d17, run on a100server with one BLAS thread per process: MLflow runs `diagnostic-metrics-n=<n>` in `maesolvers-<solver>-<problem>`, log `/jczhang02/maesolvers-data/logs/w4-metrics-adr-diagnostic.log`; `FDPoisson` on T7, which the script does not run, from `w4-metrics-adr-t7-guide.py` at the same commit, log `w4-metrics-adr-t7-guide.log` in the same directory.
 
