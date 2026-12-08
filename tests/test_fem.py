@@ -691,7 +691,7 @@ def test_on_curved_cells_the_interpolant_is_scikit_fems_isoparametric_function(m
     assert isinstance(theirs, skfem.DiscreteField)
     x = np.moveaxis(np.asarray(basis.mapping.F(basis.X)), 0, -1)
     np.testing.assert_allclose(
-        interpolant(basis, dofs)(x), theirs.value, rtol=0, atol=1e-12
+        interpolant(basis, dofs)(x), np.asarray(theirs), rtol=0, atol=1e-12
     )
     locator = functions._CurvedLocator(mesh)
     flat = x.reshape(-1, 2)
@@ -912,3 +912,56 @@ def test_on_the_curved_disk_p2_converges_on_t8_and_its_vertex_hessian_to_one():
     assert np.all(rates > 2.7), rates
     assert errors[1, 0] < 1e-5
     assert 0.9 < eigmin[0] < eigmin[1] < 1.0, eigmin
+
+
+# The receipt script ----------------------------------------------------------
+
+
+def _receipt():
+    """benchmarks/run_fem_poisson.py as a module."""
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).parent.parent / "benchmarks" / "run_fem_poisson.py"
+    spec = importlib.util.spec_from_file_location("run_fem_poisson", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_receipt_merges_its_rows_by_problem_degree_n_and_mesh():
+    receipt = _receipt()
+
+    def row(problem, n, mesh, value):
+        return {"problem": problem, "degree": 2, "n": n, "max": value, "mesh": mesh}
+
+    kept = [
+        {k: str(v) for k, v in row(p, n, "straight", 0.0).items()}
+        for p, n in (("T1", 8), ("T8", 8), ("T8", 16), ("T9", 4))
+    ]
+    new = [row("T8", 16, "straight", 1.0), row("T8", 8, "curved", 2.0)]
+    merged = receipt.merge(kept, new)
+    assert [(r["problem"], r["n"], r["mesh"], r["max"]) for r in merged] == [
+        ("T1", "8", "straight", "0.0"),
+        ("T8", "8", "straight", "0.0"),
+        ("T8", 16, "straight", 1.0),
+        ("T8", 8, "curved", 2.0),
+        ("T9", "4", "straight", "0.0"),
+    ]
+    assert receipt.merge(kept, [row("T3", 8, "curved", 3.0)])[-1]["problem"] == "T3"
+    with pytest.raises(ValueError, match="columns"):
+        receipt.merge(kept, [{"problem": "T8"}])
+
+
+def test_the_receipt_selects_its_cases_by_mesh():
+    receipt = _receipt()
+    assert receipt.selected([]) == receipt.CASES
+    cases = receipt.selected(["curved"])
+    assert [(c[0].name, c[2], c[3]) for c in cases] == [
+        ("expdisk", {2: receipt.PLANE}, "curved"),
+        ("T8", {2: receipt.PLANE}, "curved"),
+    ]
+    assert receipt.selected(["straight", "curved"]) == receipt.CASES
+    with pytest.raises(ValueError, match="no mesh"):
+        receipt.selected(["polygon"])
