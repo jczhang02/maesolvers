@@ -18,8 +18,9 @@ and the 1-minute load average at the start and the end, and the records of the
 linear solves as the artifact ``linear_solves.json``; each record is also
 printed as it ends. A solve still running after --limit seconds stops at its
 next Krylov step and is logged with ``stopped`` = 1, and one whose LU
-factorisation runs out of memory (SuperLU's ``MemoryError``) with ``failed``
-= 1 and ``lu_failed`` = 1. Run it on a100server::
+factorisation fails (SuperLU's ``MemoryError``, or an exception with an
+overflowed exit code) with ``failed`` = 1, ``lu_failed`` = 1 and the error as
+the parameter ``failure``. Run it on a100server::
 
     just remote-bg w4-semilagrangian-budget env OMP_NUM_THREADS=1 \\
         OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \\
@@ -149,12 +150,15 @@ def time_one(task: tuple[str, int, float, int, float, bool]) -> dict[str, Any]:
     load_start = os.getloadavg()[0]
     solver = FDSemiLagrangian(n=n, stencil_factor=m)
     metrics: dict[str, Any] = {"budget": budget, "load_start": load_start}
+    failure = ""
     try:
         result = solver.solve(PROBLEMS[name])
     except OutOfTime:
         metrics.update(stopped=1, time_s=time.perf_counter() - recorder.start)
-    except MemoryError:
-        # SuperLU runs out of memory factorising a wide-stencil system.
+    except Exception as error:
+        # SuperLU fails on a wide-stencil system: MemoryError, or a bare
+        # Exception with an overflowed exit code.
+        failure = f"{type(error).__name__}: {error}"
         metrics.update(failed=1, time_s=time.perf_counter() - recorder.start)
     else:
         metrics.update(
@@ -176,7 +180,7 @@ def time_one(task: tuple[str, int, float, int, float, bool]) -> dict[str, Any]:
         ):
             import mlflow
 
-            mlflow.log_param("limit_s", limit)
+            mlflow.log_params({"limit_s": limit, "failure": failure[:500]})
             mlflow.log_metrics({k: float(v) for k, v in metrics.items()})
             mlflow.log_dict({"linear_solves": recorder.records}, "linear_solves.json")
     print(f"{name} n={n} m={m:g} budget={budget}: {json.dumps(metrics)}", flush=True)
