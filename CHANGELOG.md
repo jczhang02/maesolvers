@@ -14,6 +14,9 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ### Changed
 
+- `Howard.step` solves its linear system with the scheme's `solve_linear(grid, matrix, rhs)` where the scheme has that method, as `Newton.step` does, and with `spsolve` otherwise (#72).
+  The new `SemiLagrangian.solve_linear`, and `SemiLagrangian.solve_laplace`, solve by BiCGSTAB, then GMRES, then LU as `Howard` did, but with at most `KRYLOV_BUDGET` $= 2000$ steps of each Krylov method (a constant of `maesolvers.classical.semilagrangian`) where the budget was $10$ times the size of the system, so that the LU factorisation is reached.
+  So `Newton(scheme=SemiLagrangian(...))` no longer factorises every step by LU, `Howard(scheme=Standard9(...))` solves by LU without trying the Krylov methods first, and `FDSemiLagrangian` changes only where a Krylov method needed more than $2000$ steps: $9$ of the $141$ earlier rows of `benchmarks/feng_jensen2017.csv` move at the rounding level, the three solves it lacked at $n = 1280$ now finish, in $20$ minutes to $4.3$ hours, and the `FDSemiLagrangian` rows of `benchmarks/comparison.csv` do not change.
 - `filter_function(x, sigma=1.0)` and `filter_slope(x, sigma=1.0)` in `maesolvers.classical.filtered` take the width $\sigma$ of the filter's band, the $F_\sigma$ of Nochetto-Ntogkas (2.2); at the default they are Froese-Oberman's filter and its slope as before, bit for bit.
 
 ## 0.4.0 (2026-12-06)
