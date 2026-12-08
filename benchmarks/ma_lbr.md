@@ -96,7 +96,7 @@ At $n \le 10$ the curve lies between the two grids (Finding 1).
 
 The $L^2$ column on $n$ cells is the CSV's $h$-weighted norm; the one on $n + 1$ cells is the root mean square over the $n \times n$ interior nodes, $(n + 1)/n$ times the CSV's (Conventions).
 At $n = 200$ the paper's $L^2$ curve has left its plot, whose floor is about $1.6 \times 10^{-6}$, and ours is $1.66 \times 10^{-6}$.
-Newton takes $3$ or $4$ steps from the monotone root at every $n$ on either grid, the paper "never more than $5$"; the start takes $4$ to $22$.
+Newton takes $3$ or $4$ steps from the monotone root at every $n$ on either grid, where the paper's damped Newton "here never needs more than 5 iterations" (p. 2770); the start takes $4$ to $22$.
 Slopes between $n = 20$ and $200$ in $L^\infty$: ours $1.68$ ($1.65$), the curve's $1.64$; in $L^2$ between $20$ and $100$: ours $1.98$, the curve's $1.98$.
 
 Verdict: figure only, and close: on $n + 1$ cells, within $2$% of the $L^\infty$ curve and $3$% of the $L^2$ curve at every $n$; on $n$ cells, $27$% above the $L^\infty$ curve and $14$% above the $L^2$ curve at $n = 6$, and within $8$% and $4.2$% of them from $n = 20$ on (`ma_lbr.csv`).
@@ -260,7 +260,7 @@ So, from our start, the literal reading cannot produce Figure 8, whose solver co
 On T24 `PositiveNewton` from `ConvexExtension` takes $8$ to $23$ steps on $n$ cells and $7$ to $23$ on $n + 1$ cells, against Figure 8's $7$ to $13$: as many at $n = 6$ on $n + 1$ cells, $1.8$ times as many at $n = 200$ (the section on the paper's solver).
 The gap lies in the damped steps: the first takes $1$% to $3$% of Newton's step ($0.7^{13}$ to $0.7^{10}$), the damped steps grow from $4$ to $19$ with $n$, and only $3$ to $5$ steps are full, so a looser stopping rule than ours, which the paper does not state, would remove at most those few.
 The two places where ours may differ from the paper's in that phase are the start's $\varepsilon$, half the largest admissible value (Conventions), and the reading of footnote 2 (Finding 6); we varied neither.
-On T2 it takes $5$ to $7$ steps, the first one or two damped, against fewer than $4$ up to $n = 50$ and $5$ from $n = 70$ on in Figure 8, and the text's "never more than $5$": one step more from $n = 70$ on.
+On T2 it takes $5$ to $7$ steps, the first one or two damped, against fewer than $4$ up to $n = 50$ and $5$ from $n = 70$ on in Figure 8, and the text's "here never needs more than 5 iterations" (p. 2770): one step more from $n = 70$ on.
 On the flat test it takes $16$ to $27$ steps where it converges, at $n \le 30$ on $n$ cells and $n \le 20$ or $n = 50$ on $n + 1$ cells, against Figure 8's $12$ to $15.6$ at those $n$; on the other $20$ grids it does not converge in $200$ (Finding 8).
 `FDMALBR`'s steps, from the monotone root, are not comparable with either (Finding 5).
 
@@ -285,3 +285,4 @@ At its root the operator is below $0$ at $0.55$% of the nodes, down to $-6.8 \ti
 So on T20 too the start removes the stall and the paper's damping brings it back, with a larger error than `FDMALBR`'s stalled iterate.
 `monotone-positive` takes no step: the monotone root is not positive at $3.6$% of the nodes.
 T20 lies outside the paper's assumption $f > 0$ (`docs/methods/ma_lbr.md`, Known limits), and the flat test, with $f = 10^{-12}$ on its disk, barely inside it.
+JC ruled on #116 that `FDMALBR` keeps its start from the root of `FDMonotone` and `Newton`'s halving, since the convex start, which removes the stalls of T20 and of Finding 4, stalls on four other grids of the flat test and on T24 at $n = 70$ and $100$, and that `ConvexExtension` and `PositiveNewton` stay opt-in parts (#175).

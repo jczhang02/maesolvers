@@ -103,9 +103,9 @@ $$
 with the Dirichlet data at the boundary nodes, where $\Delta$ is $D_{xx} + D_{yy}$, factorised once by sparse LU.
 For a convex solution the right-hand side equals its Laplacian, since $(u_{xx} + u_{yy})^2 = u_{xx}^2 + u_{yy}^2 + 2 u_{xy}^2 + 2 f$, and it is never negative, so the iteration selects the convex branch in practice (Froese-Oberman 2011, Section 8.1).
 It stops when two successive iterates differ by at most `tol` at every node; the measure in `Result.info["history"]` is that difference (`update`).
-The number of steps grows with the singularity of the problem: about $50$ on T1 at every $n$, about $n^2$ on T7, $5 n^2$ to $6 n^2$ on T40, whose $f$ is $0$ (Finding 2 of "T39 and T40 on `DiskUnionSquare`" below).
+The number of steps grows with the singularity of the problem: about $50$ on T1 at every $n$, about $n^2$ on T7, $5.3 n^2$ to $6.1 n^2$ on T40, whose $f$ is $0$ (Finding 2 of "T39 and T40 on `DiskUnionSquare`" below).
 
-`PoissonIteration` declares neither of the equation forms `rhs_u` and `rhs_gradient` (ADR 0009), so `FDPoisson`, and `Newton` with a Poisson start, refuse a problem whose `f` is an `RHS` $F(x, u, \nabla u)$, naming the form, although `Standard9` declares both (#101).
+`PoissonIteration` declares neither of the equation forms `rhs_u` and `rhs_gradient` (ADR 0009), so `FDPoisson`, and `Newton` with `start=PoissonIteration(...)`, refuse a problem whose `f` is an `RHS` $F(x, u, \nabla u)$, naming the form, although `Standard9` declares both (#101).
 Lagging $F$, with $F(x, u_k, D u_k)$ for $f$ in the step from $u_k$, would keep the fixed points, the roots of the scheme, but each change of $u_k$ would feed back into the right-hand side, and the iteration may stop contracting where $F_u$ or $F_p$ is large; nothing here measures where.
 `FDNewton` takes both forms (below).
 
@@ -221,7 +221,7 @@ The presets take the scheme's parameters flat: `FDPoisson(n=128, tol=1e-10)` is 
 - Newton's default `tol` $= 10^{-10}$, relative to $\max f$, meets the rounding floor of the nine-point stencil near $n = 512$: on T1 it still converges on the box, by $10$ percent, but not on the inscribed disk, whose $\max f$ is half as large (Finding 3 of `benchmarks/shortley_weller.md`); pass a larger `tol` there.
   With an `RHS` the scale is the reference $\max (1, \max \lvert F \rvert)$, often $1$: at $n = 512$ Newton stops unconverged on test problem 2 of #97, whose reference $F$ is below $1$, with errors still of order $2$ (Finding 2 of `benchmarks/equation_forms_rhs.md`).
 - The Poisson iteration converges slowly on problems whose solution is singular at the boundary: T7 at $n = 140$ needs about $15000$ steps, more than the default `max_iter`, so pass `max_iter=100_000` there.
-  On T40, whose $f$ is $0$, it needs $5 n^2$ to $6 n^2$ steps, more than the default from $n = 64$ on (Finding 2 of "T39 and T40 on `DiskUnionSquare`").
+  On T40, whose $f$ is $0$, it needs $5.3 n^2$ to $6.1 n^2$ steps, more than the default from $n = 64$ on (Finding 2 of "T39 and T40 on `DiskUnionSquare`").
 - On T2 the error converges at about order $h^{0.5}$, against $h^2$ on T1, and the spline overshoots near the corner, so `max_grid` exceeds the node error at coarse $n$.
 
 ## Reproduction

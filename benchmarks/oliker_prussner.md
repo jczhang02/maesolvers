@@ -149,6 +149,7 @@ Newton from the Poisson start, with the floor of the Jacobian, needs no fallback
 `scipy.spatial.ConvexHull` always triangulates (Qhull's option `Qt`), and where it merges nearly coplanar facets into one polygon whose corners include collinear nodes, the triangulation can hold a face of zero area.
 On T2 at $n = 361$ the envelope of the Poisson start, where Newton's first step finds no decrease and the fallback begins, has one: three nodes on the line $x_1 + x_2 = 1.800554$ (log `op-degen2.log`); the gradient from its corners divided by zero, and the first comparison run failed there (`comparison.md`, Receipt; log `op-t2dbg-first.log`).
 Values flat up to noise of $10^{-13}$ on lattices of $n = 4$ to $16$ cells give such a face in $91$ of $3000$ cases (MLflow run `diagnostic-slivers` in `maesolvers-oliker_prussner-slivers`, at 7f2c5f3 with scipy 1.18.1; the same $91$, and the same first eight cases, as `op-degen6.log`).
+The experiment is named after the check, not a problem, because the check solves no `Problem`: it builds hulls of random flat values.
 `lower_hull` now gives such a face the gradient of its plane, which Qhull keeps from the merged polygon, and the order of corners that its neighbours' shared edges give; `tests/test_oliker_prussner.py` checks both on one of those cases, and the Table 1 and 2 receipts did not change.
 
 ## Finding 8: on Example 4 the agreement of $m$ is two offsets of one run that cancel

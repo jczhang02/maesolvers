@@ -179,4 +179,4 @@ Issue #112 makes them take isoparametric P2 on a `MeshTri2` and leaves the strai
    SciPy's incomplete LU drops entries by size, so its factors are not each other's transposes and conjugate gradients lose their guarantee with it; they still reached the tolerance on every row.
    In 2D the direct solve takes under a minute up to about $2.6 \times 10^5$ unknowns ($44$ to $49$ s for P2 at $n = 256$ in this receipt), and `"auto"` keeps it there.
    The Newton steps of `FEC0IP` still solve their systems directly, in 3D too (#159); the Poisson start of `C0IP` takes the solve of `poisson` through its `poisson_solver`.
-   Which part owns the linear solve of the classical family's Newton steps is open (#72).
+   In the classical family the scheme owns that solve since #178: `Newton` and `Howard` call a scheme's `solve_linear` where it has one (#72).

@@ -81,7 +81,7 @@ The preset takes the parameters of its parts flat: `DirichletICNN(width=20, seed
 
 ## Known limits
 
-- Dirichlet only, and only on domains that sample their boundary (`Box` in any dimension, `Disk`, `Ellipse`, `CutQuarterDisk`, `DiskUnionSquare`, `ConvexPolygon`): `solve` raises `UnsupportedProblemError` for the transport problems T12 and T16, which `TransportICNN` solves.
+- Dirichlet only, and only on domains that sample their boundary (`Box` in any dimension, `Disk`, `Ellipse`, `CutQuarterDisk`, `DiskUnionSquare`, `ConvexPolygon`): `solve` raises `UnsupportedProblemError` for the transport problems T12, T14, T15a, T15b and T16, which `TransportICNN` takes.
 - The boundary condition is a penalty, so $u$ meets it only approximately: on T1 and T6 the max error lies on the boundary in every seed.
 - Within the $10000$-step budget no seed meets the stopping test, and on T6 the errors are about $13$ times those of the paper's Table 1 (`benchmarks/icnn.md`, T6).
   The printed sum explains part of it: read as a mean, the equation term weighs the boundary misfit, where the max error is, $3400$ times more.
@@ -149,7 +149,7 @@ TransportICNN() = NeuralSolver(
 
 A. Caboussat, A. Peruso, "Convex physics informed neural networks for the Monge-Ampere optimal transport problem", arXiv 2501.10162v2 (2025-08-16), the version read here; also in Eng. Comput. 43(8), a version we have not read.
 Section 3.3 defines the loss, Section 4.1 the network, the start and the training (Table 1), and Section 4.2 the disk-to-ellipse problem (T12) with Table 2 (Adam against L-BFGS over ten runs) and Figures 2 to 6.
-Sections 4.3 to 4.5 (an ellipse onto a rotated ellipse, Gaussian densities on the square, T13 to T15) are figures only, not compared.
+Sections 4.3 to 4.7 (an ellipse onto a rotated ellipse, T13; Gaussian densities on the square, T14, T15a and T15b, and on the cube, T15c) are figures only, not compared.
 
 ### Parameters
 
