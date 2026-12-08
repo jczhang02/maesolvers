@@ -18,6 +18,9 @@ Every change to the public interface is listed here; 0.x may break the interface
 - `Comparison(rows, problems, solvers, relative_threshold)`, exported from `maesolvers`, holds the rows, each with the fields of `evaluate`, the status and reason, the seed, the grid $n$, the iterations, the stop, the device and the solver's `hparams` as JSON; `to_csv(path)` and `Comparison.read_csv(path)` write and read them, `markdown()` gives README's three tables and their notes, `notes()` the notes alone and `summary(solver, problem)` a pair's `Summary` over its seeds.
   `maesolvers.comparison` also holds `SEEDS`, `FIELDS`, `STATUSES`, `RELATIVE_THRESHOLD`, `threshold(problem)` and `unsupported_reason`.
 - `maesolvers compare` on the command line (the `cli` extra): `--solver` configures a solver as `maesolvers solve` does, `--with` names presets of `SOLVERS` run with their defaults, `--problems`, `--seeds`, `--workers` and `--output` (a CSV) as `compare` takes them, and it prints `Comparison.markdown()`.
+- `SplittingSolver` and `DeepRitzSplitting` take `target`, the network a resampling projects the target at the new points from: `"frozen"`, the default, the frozen iterate $u^n$ of eq. (2.4) as before, or `"live"`, the network being trained, a reading the paper does not state that gives its adaptive curve on T1 (`benchmarks/deep_ritz_splitting.md`, Finding 2; #117).
+  It acts only at a resampling, and the density that places the points stays the misfit to the projection of $u^n$ with either; it replaces the subclass `LiveTarget` of `benchmarks/run_deep_ritz_splitting.py`, whose `--target live` now sets it.
+  `hparams` gain `"target": "frozen"`, and so do the $40$ `DeepRitzSplitting` rows of `benchmarks/comparison.csv`, which were not rerun: the iterates of `target="frozen"` are those of before, bit for bit (`benchmarks/comparison.md`).
 
 ### Changed
 

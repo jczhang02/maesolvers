@@ -41,7 +41,8 @@ The adaptive sampling (Section 4.3) is `VoronoiResampler`.
 Before an epoch where it is due, it draws $S$ seeds $X_s$ uniformly in the domain, which split it into Voronoi cells $C_s$, and evaluates the loss density $d(X_s) = \lvert D^2 v(X_s) - P^n(X_s) \rvert_F^2$ at the seeds with the network $v$ being trained.
 Cell $s$ gets $n_s = M d(X_s) / \sum_j d(X_j)$ of the $M$ interior points, rounded to integers by largest remainder, drawn uniformly in the cell, and each of them the weight $\lvert C_s \rvert / n_s$, so that the weighted sum $\sum_s (\lvert C_s \rvert / n_s) \sum_i \lvert D^2 v(X_{s,i}) - P^n(X_{s,i}) \rvert^2$ replaces the mean of $E$ (the paper's $\tilde L_{PDE}$).
 The volumes $\lvert C_s \rvert$ are the shares of a uniform pool of $30000$ points in each cell, divided by the pool, so the weights sum to $1$ (the losses are means over the domain, not integrals).
-$P^n$ is projected anew at the new points from the frozen $u^n$; the boundary points never change.
+$P^n$ is projected anew at the new points from the frozen $u^n$, as eq. (2.4) reads (`target="frozen"`, the default); with `target="live"` the target at the new points is instead the projection of the Hessian of the network being trained at that moment, so each resampling is also a step of the splitting, while the density $d$ that places the points stays the misfit to $P^n$.
+The boundary points never change.
 
 A solve is one `run` of the solver lifecycle (ADR 0003): the start's training, then `iterations` splitting iterations, each training one call of the shared training loop of ADR 0008 with its own loss, optimizer and step budget.
 Training $k$ ($0$ the start, $n$ iteration $n$) has `epochs[k]` epochs: Adam (`pretrain`) takes one step per epoch first, then L-BFGS takes `epoch_steps` steps per epoch for the last `refine_epochs[k]` (Section 5); an integer for `epochs` or `refine_epochs` gives every training the same.
@@ -71,6 +72,7 @@ The Deep Ritz method is that of W. E, B. Yu, "The Deep Ritz method", Commun. Mat
 | `SplittingSolver` | `epochs` | $226$, $192$ ($\times 6$), $135$, $117$, $110$ ($\times 17$) | Figures 3(b), 4, 8 | epochs of each training, the start's first; $3500$ in all |
 | `SplittingSolver` | `refine_epochs` | $70$ ($\times 7$), $24$, $9$, $4$ ($\times 17$) | ours, from Section 5 | L-BFGS epochs of each training; Adam takes the rest |
 | `SplittingSolver` | `epoch_steps` | $20$ | Table 1 | L-BFGS iterations per epoch ("max iterations / call") |
+| `SplittingSolver` | `target` | `"frozen"` | eq. (2.4) | the network a resampling projects the target at the new points from: `"frozen"`, $u^n$, or `"live"`, the network being trained (Finding 2 of the benchmark); without a resampler the two give the same solve |
 | `NeuralSolver` | `tol` | $10^{-7}$ | Table 1 | a training stops when its largest gradient component is at most this |
 | `NeuralSolver` | `seed` | $0$ | | seeds the points, the initial network and the resampling |
 | `NeuralSolver` | `accelerator` | `"cpu"` | | `"cpu"`, `"gpu"` or `"auto"` |
@@ -93,6 +95,7 @@ The preset takes the parameters of its parts flat: `DeepRitzSplitting(cells=0, s
 - Each iteration's training starts from the sampler's fixed points, the same in every iteration; v1 (Section 6.1) says the points of each iteration are "initialized randomly uniformly", which may mean a fresh draw.
 - The start trains on the sampler's points without resampling, our reading: the paper does not say whether the adaptive sampling runs during the start, and its adaptive starts sit above its uniform ones in Figures 4(c) and 8(c), so it may.
 - The resampling does not reset L-BFGS: its curvature pairs from before a resampling stay in its memory, as nothing in the paper says otherwise.
+- The paper does not say which network a resampling projects the target from; `target` takes either reading, eq. (2.4) by default.
 - The splitting has no convergence test, as in the paper: it always makes `iterations` iterations, and `Result.info["converged"]` is False.
 
 ## Known limits
@@ -100,7 +103,7 @@ The preset takes the parameters of its parts flat: `DeepRitzSplitting(cells=0, s
 - The reproduction of Table 2 is a mismatch (`benchmarks/deep_ritz_splitting.md`).
   On T1 the splitting reaches a relative Hessian error below $5$% in $9$ of $10$ seeds in every setting, against $10$ of $10$, and without resampling it follows the paper's own no-resampling curve, on the paper's epochs; on T1b ($\alpha = 4$) no seed reaches it in $25$ iterations, against $6$ to $10$ of $10$.
 - The adaptive sampling, with $P^n$ projected from the frozen $u^n$ as eq. (2.4) reads, barely changes the iterates: every resampled loss estimates the same integral, so on T1 `cells=30`, $60$ and $150$ end within $1.3$ percentage points of `cells=0`, seed for seed, and none gives a speed-up (Finding 1 there).
-  Projecting from the network being trained instead gives the paper's adaptive curve on T1 (Finding 2 there); the preset keeps eq. (2.4).
+  Projecting from the network being trained instead, `target="live"`, gives the paper's adaptive curve on T1 (Finding 2 there); the preset keeps eq. (2.4) by default.
 - On T1b the Deep Ritz start is far from the solution (median relative Hessian error $42$%, two seeds above $100$%) and changes much from one schedule to another, and the splitting stagnates from there (Finding 3 there); a boundary weight of $1000$ or $10000$ halves the start's median error, which suggests $C = 100$ holds the boundary too loosely at $\alpha = 4$, but the whole schedule is not measured with it (issue #111).
 - 2D Dirichlet problems only for the preset: the projection is the $2 \times 2$ one, and the Poisson start needs Dirichlet data.
   The preset takes a `ConvexPolygon`, as its sampler and resampler draw points in one, but its accuracy on a polygon is not measured.
