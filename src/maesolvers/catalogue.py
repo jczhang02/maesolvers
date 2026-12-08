@@ -15,7 +15,12 @@ have shape ``(..., d)`` and raises ``ValueError`` otherwise.
 
 T60 is the one problem whose ``f`` is an :class:`~maesolvers.core.problem.RHS`,
 a function of ``grad u`` (ADR 0009); only a solver that declares the form
-``rhs_gradient`` solves it.
+``rhs_gradient`` solves it. T15a is the one transport problem with a target
+density, so only a solver that declares the form ``target_density`` solves it.
+
+T14, T15a and T15b, the Gaussian transports of the neural papers of
+Caboussat and Peruso, have no exact solution in the catalogue and no
+observables: their papers show figures only.
 
 T21 of the specification (the cone ``|x - x0|``, whose ``f`` is a Dirac mass at
 ``x0``) is not in the catalogue: ``Problem.f`` is a function and cannot hold a
@@ -25,6 +30,7 @@ measure.
 from __future__ import annotations
 
 import functools
+import math
 from collections.abc import Mapping
 from types import MappingProxyType
 
@@ -60,6 +66,7 @@ __all__ = [
     "T9",
     "T10",
     "T12",
+    "T14",
     "T16",
     "T20",
     "T22",
@@ -82,6 +89,8 @@ __all__ = [
     "T2b",
     "T3b",
     "T3c",
+    "T15a",
+    "T15b",
     "T20c",
     "T26b",
     "T34b",
@@ -276,6 +285,61 @@ def _t8_exact(x: np.ndarray) -> np.ndarray:
 
 def _t12_exact(x: np.ndarray) -> np.ndarray:
     return x[..., 0] ** 2 + 3.5 * x[..., 0] + 0.25 * x[..., 1] ** 2
+
+
+# T14, T15a, T15b: Gaussian densities on the unit square (Caboussat-Peruso 2025,
+# Sections 4.4 to 4.6; Caboussat-Leclercq-Peruso 2026, eqs. (7.1) and (7.2)),
+# each a sum of products of one-dimensional factors, so its mass on the
+# square is a sum of products of the masses _gaussian_mass gives through erf.
+
+
+def _gaussian_mass(center: float, variance: float) -> float:
+    """Integral of ``exp(-(t - center)^2 / (2 variance))`` over ``[0, 1]``."""
+    scale = math.sqrt(2.0 * variance)
+    erfs = math.erf((1.0 - center) / scale) + math.erf(center / scale)
+    return 0.5 * math.sqrt(math.pi) * scale * erfs
+
+
+def _gaussian(
+    x: np.ndarray, center: tuple[float, float], variance: tuple[float, float]
+) -> np.ndarray:
+    """``exp(-sum_k (x_k - center_k)^2 / (2 variance_k))``, not normalised."""
+    return np.exp(-0.5 * np.sum((x - center) ** 2 / np.asarray(variance), axis=-1))
+
+
+# T14 and T15a: sigma^2 = 0.25 about (0.25, 0.75); T15a's target density the
+# same about (0.75, 0.25), with the same constant by the symmetry t -> 1 - t.
+_T14_CENTER = (0.25, 0.75)
+_T15A_TARGET_CENTER = (0.75, 0.25)
+_T14_VARIANCE = (0.25, 0.25)
+_T14_C = 1.0 / (_gaussian_mass(0.25, 0.25) * _gaussian_mass(0.75, 0.25))
+
+# T15b: sigma_xx^2 = 0.25, sigma_yy^2 = 0.015625 = 1/64, modes at x2 = 0.2, 0.8.
+_T15B_VARIANCE = (0.25, 0.015625)
+_T15B_C = 1.0 / (
+    _gaussian_mass(0.5, 0.25)
+    * (_gaussian_mass(0.2, 0.015625) + _gaussian_mass(0.8, 0.015625))
+)
+
+
+def _t14_f(x: np.ndarray) -> np.ndarray:
+    return _T14_C * _gaussian(x, _T14_CENTER, _T14_VARIANCE)
+
+
+def _t15a_g(y: np.ndarray) -> np.ndarray:
+    # The Gaussian continued past the square, positive everywhere.
+    return _T14_C * _gaussian(y, _T15A_TARGET_CENTER, _T14_VARIANCE)
+
+
+def _t15a_grad_g(y: np.ndarray) -> np.ndarray:
+    shift = (y - _T15A_TARGET_CENTER) / np.asarray(_T14_VARIANCE)
+    return -_t15a_g(y)[..., None] * shift
+
+
+def _t15b_f(x: np.ndarray) -> np.ndarray:
+    lower = _gaussian(x, (0.5, 0.2), _T15B_VARIANCE)
+    upper = _gaussian(x, (0.5, 0.8), _T15B_VARIANCE)
+    return _T15B_C * (lower + upper)
 
 
 # T16: Benamou-Froese-Oberman 2014, Section 6.1. With
@@ -687,6 +751,66 @@ T12 = Problem(
     ),
 )
 
+_UNIT_SQUARE = _unit_box(2)
+
+T14 = Problem(
+    "T14",
+    _UNIT_SQUARE,
+    _field(2, _t14_f),
+    Transport(_UNIT_SQUARE),
+    note=(
+        "Second boundary value problem from a Gaussian source density on (0, 1)^2 "
+        "to the uniform density on the same square: "
+        "f = c1 exp(-|x - x1|^2 / (2 sigma^2)), x1 = (0.25, 0.75), "
+        "sigma^2 = 0.25, with c1 in closed form through erf so that f has unit "
+        "mass (Caboussat-Peruso 2025, Section 4.4, eq. (4.1); "
+        "Caboussat-Leclercq-Peruso 2026, eq. (7.1); figures only). The papers "
+        "truncate f to the square, which here is the domain. No exact solution "
+        "in the catalogue: the papers print none. From the survey; the shared "
+        "test-set specification does not define it yet."
+    ),
+)
+
+T15a = Problem(
+    "T15a",
+    _UNIT_SQUARE,
+    _field(2, _t14_f),
+    Transport(
+        _UNIT_SQUARE,
+        density=_field(2, _t15a_g),
+        density_gradient=_field(2, _t15a_grad_g),
+    ),
+    note=(
+        "T14's Gaussian source density onto a Gaussian target density on the "
+        "same square, g = c1 exp(-|y - y1|^2 / (2 sigma^2)), y1 = (0.75, 0.25), "
+        "sigma^2 = 0.25, unit mass on the square (Caboussat-Peruso 2025, "
+        "Section 4.5; figures only). The paper truncates g to the square; here "
+        "g is the Gaussian continued past it, positive everywhere as a target "
+        "density must be, which changes the problem only where grad u leaves "
+        "the square. The equation form target_density (ADR 0009). No exact "
+        "solution in the catalogue. From the survey; the shared test-set "
+        "specification does not define it yet."
+    ),
+)
+
+T15b = Problem(
+    "T15b",
+    _UNIT_SQUARE,
+    _field(2, _t15b_f),
+    Transport(_UNIT_SQUARE),
+    note=(
+        "An anisotropic bimodal Gaussian source density on (0, 1)^2 to the "
+        "uniform density on the same square: f = c2 (exp(-(x1 - 0.5)^2 / "
+        "(2 sigma_xx^2) - (x2 - 0.2)^2 / (2 sigma_yy^2)) + the same with 0.8 "
+        "for 0.2), sigma_xx^2 = 0.25, sigma_yy^2 = 0.015625, with c2 in closed "
+        "form through erf so that f has unit mass (Caboussat-Peruso 2025, "
+        "Section 4.6, eq. (4.2); Caboussat-Leclercq-Peruso 2026, eq. (7.2); "
+        "figures only). No exact solution in the catalogue: the papers print "
+        "none. From the survey; the shared test-set specification does not "
+        "define it yet."
+    ),
+)
+
 T16 = Problem(
     "T16",
     Box((-0.5, -0.5), (0.5, 0.5)),
@@ -946,6 +1070,9 @@ CATALOGUE: Mapping[str, Problem] = MappingProxyType(
             T9,
             T10,
             T12,
+            T14,
+            T15a,
+            T15b,
             T16,
             T20,
             T20c,

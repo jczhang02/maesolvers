@@ -19,7 +19,7 @@ lightning (the ``neural`` extra) are imported then.
 import dataclasses
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
@@ -35,6 +35,9 @@ from maesolvers.neural.solver import NeuralSolver, _Context, _Trained
 
 _RESAMPLING_STREAM = 1
 """Second word of the seed of the resampling generator, apart from the collocation's."""
+
+Target = Literal["frozen", "live"]
+"""The network a resampling projects the target from: the frozen ``u^n`` or the live one."""
 
 PAPER_EPOCHS: tuple[int, ...] = (226,) + (192,) * 6 + (135, 117) + (110,) * 17
 """Epochs of the start and of each of the 25 iterations, read from the paper's figures.
@@ -114,11 +117,16 @@ class SplittingSolver(NeuralSolver):
     start as the sampler drew them and are redrawn before every epoch the
     resampler's :meth:`~maesolvers.neural.samplers.Resampler.due` names
     (an epoch of ``optimizer`` counts once), from the local loss density
-    ``|D^2 u - P^n|^2`` of the network being trained, ``P^n`` projected
-    anew at the new points from the frozen ``u^n``, with the quadrature
+    ``|D^2 u - P^n|^2`` of the network being trained, with the quadrature
     weights in ``batch.weights``; the start trains on the sampler's
     points. The boundary points never change. The resampling draws from
-    its own generator, seeded from ``seed``.
+    its own generator, seeded from ``seed``. ``target`` says which network
+    the target at the new points is projected from: ``"frozen"``, ``P^n``
+    projected anew there from the frozen ``u^n``, as eq. (2.4) reads, or
+    ``"live"``, the projection of the Hessian of the network being trained
+    at the moment of the resampling, so that each resampling is also a
+    step of the splitting; the loss density that places the points is the
+    misfit to ``P^n`` of the frozen ``u^n`` with either.
 
     The iteration count is fixed, as in the paper: there is no convergence
     test of the splitting, so ``Result.info["stop"]`` is ``"max_steps"``
@@ -141,6 +149,11 @@ class SplittingSolver(NeuralSolver):
         The adaptive resampling of the interior points
         (:class:`~maesolvers.neural.samplers.Resampler`), or None to keep
         the sampler's points.
+    target
+        The network a resampling projects the target at the new points
+        from: ``"frozen"`` (``u^n``, eq. (2.4)) or ``"live"`` (the network
+        being trained). It acts only at a resampling, so without a
+        ``resampler`` the two give the same solve.
     pretrain
         The optimizer of the first epochs of each training, one step per
         epoch, or None for none.
@@ -190,6 +203,7 @@ class SplittingSolver(NeuralSolver):
     projection: Projection
     start: Loss | None = None
     resampler: Resampler | None = None
+    target: Target = "frozen"
     pretrain: Optimizer | None = None
     iterations: int = 25
     epochs: int | tuple[int, ...] = PAPER_EPOCHS
@@ -205,6 +219,8 @@ class SplittingSolver(NeuralSolver):
             check_part(f"{name}.resampler", self.resampler, Resampler)
         if self.pretrain is not None:
             check_part(f"{name}.pretrain", self.pretrain, Optimizer)
+        if self.target not in ("frozen", "live"):
+            raise ValueError(f"target must be 'frozen' or 'live', got {self.target!r}")
         object.__setattr__(
             self, "iterations", integer("iterations", self.iterations, 1)
         )
@@ -481,7 +497,12 @@ class SplittingSolver(NeuralSolver):
         target: Callable[[np.ndarray], np.ndarray],
         rng: np.random.Generator,
     ) -> Callable[[Any, int], Batch | None]:
-        """Return the data refresh of one iteration's training, for the training loop."""
+        """Return the data refresh of one iteration's training, for the training loop.
+
+        ``target`` is ``P^n``, the projection of the frozen ``u^n``. The
+        indicator is the misfit to it; the target at the new points is
+        ``P^n`` there too, unless :attr:`target` is ``"live"``.
+        """
         resampler = self.resampler
         assert resampler is not None
         count = base.interior.shape[0]
@@ -495,11 +516,17 @@ class SplittingSolver(NeuralSolver):
                 return np.sum(misfit**2, axis=(-2, -1))
 
             points, weights = resampler.resample(problem.domain, count, indicator, rng)
+            f = f_of_x(problem)(points)
+            projected = (
+                self.projection(_hessians(model, points), f)
+                if self.target == "live"
+                else target(points)
+            )
             return dataclasses.replace(
                 base,
                 interior=_tensor(points),
-                f=_tensor(f_of_x(problem)(points)),
-                hessian_target=_tensor(target(points)),
+                f=_tensor(f),
+                hessian_target=_tensor(projected),
                 weights=_tensor(weights),
             )
 

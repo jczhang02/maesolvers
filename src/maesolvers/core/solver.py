@@ -4,7 +4,9 @@ Every solver subclasses :class:`Solver`, whose :meth:`Solver.solve` is fixed:
 ``check -> setup -> run -> finalize``. A method author writes the hooks; the
 base class times the solve, calls the callbacks, records the hyperparameters
 and builds the :class:`~maesolvers.core.result.Result`, so every method
-reports the same fields. :class:`IterativeSolver` fills in ``run`` for the
+reports the same fields. ``setup`` and ``run`` have defaults that build no
+context and take no step, so a method that computes its solution in one shot
+writes ``finalize`` alone. :class:`IterativeSolver` fills in ``run`` for the
 classical iterations.
 
 Solvers are frozen dataclasses: their fields are the hyperparameters, and a
@@ -27,7 +29,7 @@ import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass, field, fields, is_dataclass
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar, cast
 
 import numpy as np
 
@@ -375,6 +377,55 @@ def _refuse_forms(solver: Solver, problem: Problem) -> None:
         )
 
 
+_HOOKS = ("setup", "run", "finalize")
+"""The hooks :meth:`Solver.solve` calls, whose arguments every override must take."""
+
+
+def _hook_signature(name: str) -> str:
+    """Return ``def name(...) -> ...``, a hook's signature as :class:`Solver` declares it."""
+    signature = inspect.signature(Solver.__dict__[name])
+    returns = str(signature.return_annotation).split("[")[0]
+    return f"def {name}({', '.join(signature.parameters)}) -> {returns}"
+
+
+def _check_hooks(cls: type) -> None:
+    """Raise TypeError if an override of a hook cannot take the arguments solve passes.
+
+    :meth:`Solver.solve` passes the arguments by position, so the names of
+    the parameters may differ from the base class's, and an override may add
+    parameters with defaults. An override whose signature :mod:`inspect`
+    cannot read, or that is not a plain function, is not checked.
+
+    Parameters
+    ----------
+    cls
+        A subclass of :class:`Solver`.
+
+    Raises
+    ------
+    TypeError
+        Giving the hook's signature, if an override of ``setup``, ``run`` or
+        ``finalize`` cannot take the arguments ``solve`` passes it: it
+        accepts fewer of them, requires more, or takes one by keyword only.
+    """
+    for name in _HOOKS:
+        declared = Solver.__dict__[name]
+        hook = inspect.getattr_static(cls, name)
+        if hook is declared or not inspect.isfunction(hook):
+            continue
+        try:
+            signature = inspect.signature(hook)
+        except (TypeError, ValueError):
+            continue
+        try:
+            signature.bind(*inspect.signature(declared).parameters)
+        except TypeError:
+            raise TypeError(
+                f"{cls.__name__}.{name} must be {_hook_signature(name)}, "
+                f"got def {name}{signature}"
+            ) from None
+
+
 class Solver(DeclaresForms, ABC, Generic[ContextT, StateT]):
     """Base class of every solver.
 
@@ -382,9 +433,14 @@ class Solver(DeclaresForms, ABC, Generic[ContextT, StateT]):
     its fields are its hyperparameters. A subclass without new fields may
     omit ``kw_only=True``, but not the decorator. It declares the problems it supports
     in the class variables ``domains``, ``boundaries`` and, if it is limited
-    in dimension, ``dims``, and implements :meth:`setup`, :meth:`run` and
-    :meth:`finalize`. A solver composed of parts (ADR 0004) may instead
-    override :meth:`supports` and ask its parts. A subclass that defines
+    in dimension, ``dims``, and implements :meth:`finalize`. A solver
+    composed of parts (ADR 0004) may instead override :meth:`supports` and
+    ask its parts. :meth:`setup` and :meth:`run` have defaults that build no
+    context and take no step, so a method that computes its solution in one
+    shot overrides :meth:`finalize` alone and computes it there, with
+    ``context`` and ``state`` None; a method with working data overrides
+    :meth:`setup`, and one with steps :meth:`run` (or subclasses
+    :class:`IterativeSolver`, which fills in :meth:`run`). A subclass that defines
     ``__post_init__`` calls ``super().__post_init__()`` from it. A solver
     that handles an equation form (ADR 0009), such as a target density,
     declares it in ``forms`` (:class:`DeclaresForms`); without the
@@ -411,7 +467,12 @@ class Solver(DeclaresForms, ABC, Generic[ContextT, StateT]):
         itself is not decorated as a frozen dataclass (an inherited
         decoration does not count: its new fields would miss from
         :attr:`hparams`), if a constructor parameter can be passed by
-        position, or if one is not a field (an ``InitVar``).
+        position, if one is not a field (an ``InitVar``), or if an override
+        of :meth:`setup`, :meth:`run` or :meth:`finalize` cannot take the
+        arguments :meth:`solve` passes it; that message gives the hook's
+        signature, such as ``def run(self, problem, context, callbacks) ->
+        Trace``. On construction, if the class does not implement
+        :meth:`finalize`.
     """
 
     domains: ClassVar[tuple[type, ...]]
@@ -426,6 +487,7 @@ class Solver(DeclaresForms, ABC, Generic[ContextT, StateT]):
     def _check_definition(cls) -> None:
         """Raise TypeError if the class misses a declaration its base needs."""
         _check_part_definition(cls, cls.__name__)
+        _check_hooks(cls)
 
     def supports(self, problem: Problem) -> bool:
         """Whether the solver handles the problem's domain, boundary and dimension.
@@ -478,9 +540,11 @@ class Solver(DeclaresForms, ABC, Generic[ContextT, StateT]):
                 f"{type(problem.boundary).__name__} boundary"
             )
 
-    @abstractmethod
     def setup(self, problem: Problem) -> ContextT:
         """Build the working data of one solve: grid, operators, network.
+
+        The default builds none and returns None, for a method that needs no
+        working data between its hooks.
 
         Parameters
         ----------
@@ -492,12 +556,16 @@ class Solver(DeclaresForms, ABC, Generic[ContextT, StateT]):
         ContextT
             Passed to :meth:`run` and :meth:`finalize`.
         """
+        return cast("ContextT", None)
 
-    @abstractmethod
     def run(
         self, problem: Problem, context: ContextT, callbacks: Sequence[Callback]
     ) -> Trace[StateT]:
         """Compute the solution; call ``on_step_end`` after every step.
+
+        The default takes no step and returns ``Trace(state=None,
+        iterations=0, converged=True)``, for a method that computes its
+        solution in one shot, in :meth:`finalize`.
 
         Parameters
         ----------
@@ -512,19 +580,24 @@ class Solver(DeclaresForms, ABC, Generic[ContextT, StateT]):
         -------
         Trace
         """
+        return Trace(state=cast("StateT", None), iterations=0, converged=True)
 
     @abstractmethod
     def finalize(self, problem: Problem, context: ContextT, state: StateT) -> Solution:
         """Turn the final state into the solution fields of the result.
+
+        The one hook every solver implements; a method that computes its
+        solution in one shot computes it here, and the time
+        ``Result.info["time"]`` reports includes this hook.
 
         Parameters
         ----------
         problem
             The problem.
         context
-            What :meth:`setup` returned.
+            What :meth:`setup` returned, None by default.
         state
-            ``Trace.state`` from :meth:`run`.
+            ``Trace.state`` from :meth:`run`, None by default.
 
         Returns
         -------
@@ -627,12 +700,12 @@ IterateT = TypeVar("IterateT")
 class IterativeSolver(Solver[ContextT, IterateT]):
     """A solver that repeats one step until a convergence measure is small.
 
-    Subclasses implement :meth:`initial_guess`, :meth:`step` and
-    :meth:`converged` besides :meth:`Solver.setup` and
-    :meth:`Solver.finalize` and set the class variable ``measure`` to the
-    name of what :meth:`step` measures (the key of ``on_step_end`` metrics).
-    Every hook after :meth:`Solver.setup` takes the problem and the context
-    first.
+    Subclasses implement :meth:`initial_guess`, :meth:`step`,
+    :meth:`converged` and :meth:`Solver.finalize` and set the class variable
+    ``measure`` to the name of what :meth:`step` measures (the key of
+    ``on_step_end`` metrics). :meth:`Solver.setup` is optional: without an
+    override the context is None. Every hook after :meth:`Solver.setup` takes
+    the problem and the context first.
 
     Parameters
     ----------
