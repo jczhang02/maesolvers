@@ -662,8 +662,8 @@ def test_the_poisson_solvers_are_the_literal_type():
 )
 def test_conjugate_gradients_agree_with_the_direct_solve_on_t9(n):
     # The controls of the receipt's iterative rows (fem_poisson.md, Finding 4):
-    # P2 on T9, where the direct solve takes about a second at n = 8 and
-    # tens of seconds at n = 16.
+    # P2 on T9, where the direct solve takes under a second at n = 8 and
+    # 18 to 95 s at n = 16. The receipt's largest difference is 1.0e-9.
     basis = lagrange_basis(domain_mesh(T9.domain, n), 2)
     direct = _solve(basis, solver="direct")[0]
     for solver in ("cg-jacobi", "cg-ilu"):
