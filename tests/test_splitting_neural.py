@@ -42,6 +42,7 @@ from maesolvers.neural import (  # noqa: E402
     functional,
     monge_ampere_projection,
 )
+from maesolvers.neural.splitting import Target  # noqa: E402
 
 pytestmark = pytest.mark.neural
 
@@ -185,10 +186,15 @@ def test_the_poisson_ritz_energy_takes_the_root_of_a_varying_f(dim):
 
 
 def _small(
-    *, seed: int = 0, cells: int = 5, epochs: int | tuple[int, ...] = 6
+    *,
+    seed: int = 0,
+    cells: int = 5,
+    epochs: int | tuple[int, ...] = 6,
+    target: Target = "frozen",
 ) -> DeepRitzSplitting:
     """The preset on a schedule of a few epochs and a few points."""
     return DeepRitzSplitting(
+        target=target,
         interior_points=80,
         boundary_points=24,
         iterations=2,
@@ -267,6 +273,22 @@ def test_a_seed_fixes_the_result():
     np.testing.assert_array_equal(first.u(points), second.u(points))
     other = _small(seed=1).solve(T1)
     assert not np.array_equal(first.u(points), other.u(points))
+
+
+def test_the_live_target_changes_the_iterates_only_through_a_resampling(t1_run):
+    frozen = t1_run[0].info["splitting"]
+    live = _small(target="live").solve(T1).info["splitting"]
+    # The start trains without resampling, so it is the same; the iterations
+    # train on the live targets after their resamplings.
+    assert live[0]["parameters"] == frozen[0]["parameters"]
+    assert all(
+        a["parameters"] != b["parameters"]
+        for a, b in zip(live[1:], frozen[1:], strict=True)
+    )
+    # Without a resampler there is nothing for the target to act on.
+    plain = _small(cells=0).solve(T1).info["splitting"]
+    still = _small(cells=0, target="live").solve(T1).info["splitting"]
+    assert [r["parameters"] for r in still] == [r["parameters"] for r in plain]
 
 
 def test_the_points_are_redrawn_when_the_resampler_is_due(monkeypatch):
@@ -387,6 +409,22 @@ class _Measuring(_Recording):
 
 
 @dataclass(frozen=True, kw_only=True)
+class _Hessians(_Recording):
+    """The recording Ritz loss, also keeping the Hessians of ``u`` at each evaluation.
+
+    ``hessians[i]`` is the Hessian of the network ``u`` the loss is evaluated
+    on, at the points of ``seen[i]``, with the parameters of that evaluation.
+    """
+
+    hessians: ClassVar[list[np.ndarray]] = []
+
+    def __call__(self, u, batch):
+        hessians = functional.hessian(u, batch.interior, create_graph=False)
+        self.hessians.append(hessians.detach().numpy())
+        return super().__call__(u, batch)
+
+
+@dataclass(frozen=True, kw_only=True)
 class _Known(Resampler):
     """A resampler that draws known points and weights, every other epoch."""
 
@@ -426,6 +464,7 @@ def _tiny(
     start: Loss | None = _POISSON,
     resampler: Resampler | None = None,
     iterations: int = 2,
+    target: Target = "frozen",
 ) -> SplittingSolver:
     """A splitting of a few epochs on a few points; Adam moves the network visibly."""
     return SplittingSolver(
@@ -436,6 +475,7 @@ def _tiny(
         projection=MongeAmpereProjection(),
         start=start,
         resampler=resampler,
+        target=target,
         pretrain=Adam(lr=1e-2),
         iterations=iterations,
         epochs=6,
@@ -521,6 +561,46 @@ def test_a_refresh_brings_the_resampler_points_and_the_frozen_target_there():
     # the loss terms of the result are on the last refreshed data.
     assert base.weights is None
     assert np.array_equal(_Recording.seen[-1].interior.numpy(), _Known.drawn[-1][0])
+
+
+def test_a_live_refresh_projects_the_target_from_the_network_being_trained():
+    _Recording.seen.clear()
+    _Hessians.hessians.clear()
+    _Known.drawn.clear()
+    _Known.indicated.clear()
+    solver = _tiny(
+        loss=_Hessians(boundary_weight=100.0),
+        resampler=_Known(),
+        iterations=1,
+        target="live",
+    )
+    result = solver.solve(T1)
+    assert len(_Known.drawn) == 2  # before epochs 3 (Adam) and 5 (L-BFGS)
+    frozen = _iterate(solver, result.info["splitting"][0])  # u^0, after the start
+    for (points, weights), indicated in zip(
+        _Known.drawn, _Known.indicated, strict=True
+    ):
+        # The first evaluation on the new points sees the parameters of the
+        # network v that the refresh saw (as in the test below).
+        first = next(
+            i
+            for i, batch in enumerate(_Recording.seen)
+            if np.array_equal(batch.interior.numpy(), points)
+        )
+        batch, hessians = _Recording.seen[first], _Hessians.hessians[first]
+        f = f_of_x(T1)(points)
+        np.testing.assert_array_equal(batch.f.numpy(), f)
+        assert batch.weights is not None and batch.hessian_target is not None
+        np.testing.assert_array_equal(batch.weights.numpy(), weights)
+        # The target there is the projection of D^2 v, not of the frozen u^0.
+        target = batch.hessian_target.numpy()
+        np.testing.assert_allclose(
+            target, monge_ampere_projection(hessians, f), rtol=1e-10
+        )
+        assert not np.allclose(target, _projected(frozen, points), rtol=1e-6)
+        # The points are still placed by the misfit of v to P^n of u^0.
+        stale = np.sum((hessians - _projected(frozen, points)) ** 2, axis=(-2, -1))
+        np.testing.assert_allclose(indicated, stale, rtol=1e-10, atol=0.0)
 
 
 def test_the_resampler_reads_the_misfit_of_the_network_being_trained():

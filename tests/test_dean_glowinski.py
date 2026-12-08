@@ -35,9 +35,9 @@ from maesolvers import (
 )
 from maesolvers.catalogue import T6
 from maesolvers.core import f_of_x
+from maesolvers.core.projections import monge_ampere_projection
 from maesolvers.fem.dean_glowinski import hessian_operators, least_squares_step
 from maesolvers.metrics import evaluate
-from maesolvers.neural.projections import monge_ampere_projection
 
 skfem = pytest.importorskip("skfem")
 
@@ -534,6 +534,23 @@ def test_the_presets_solve_on_the_disk_and_measure_convexity():
     assert result.info["converged"]
     assert metrics["max"] < 1e-2 and metrics["nonconvex_fraction"] == 0.0
     assert np.isfinite(metrics["eigmin"])
+
+
+@pytest.mark.parametrize("preset", [FEAugmentedLagrangian, FELeastSquares])
+def test_the_presets_are_second_order_on_the_disk(preset):
+    # On the ring mesh of disk_mesh the stars of the vertices differ in area,
+    # so these pin the weight 1/(A_k/3) of eqs. (55)-(56) vertex by vertex: a
+    # common weight, the median, makes both errors about ten times larger and
+    # the order 1.73 (log w4-splines-dg-disk-explore.log on a100server).
+    rms = {}
+    for n, max_error, rms_error in ((8, 2.09e-3, 8.99e-4), (16, 7.59e-4, 2.36e-4)):
+        result = preset(n=n).solve(T8)
+        metrics = evaluate(result)
+        assert result.info["converged"]
+        assert metrics["max"] == pytest.approx(max_error, rel=1e-2)
+        assert metrics["rms"] == pytest.approx(rms_error, rel=1e-2)
+        rms[n] = metrics["rms"]
+    assert np.log2(rms[8] / rms[16]) > 1.9
 
 
 @pytest.mark.parametrize(

@@ -30,7 +30,10 @@ The conditions are linear constraints $C c = r$ on the coefficients, many of the
 `SplineSpace` does the same, as an iterative refinement of the saddle point problem through one factorisation of $K + C^T C / \mu$: each correction step shrinks the constraint residual by about $\mu / (\mu + s)$, $s$ the smallest eigenvalue of $C K^{-1} C^T$, and the limit does not depend on $\mu$.
 `penalty` is $\mu$ relative to the largest diagonal entry of $K$; the default $10^{-9}$ needs three steps where $10^{-5}$, the order the paper quotes in its own scaling, needs sixty at $n = 32$, $d = 5$.
 
-Integrals over a cell use the collapsed Gauss-Jacobi rule exact for polynomials of degree $\max(3d - 4, 2d) + 2$, enough for the cubic terms of $\det D^2 u$ in 3D; the error norms use degree $2d + 6$.
+Integrals over a cell use the collapsed Gauss-Jacobi rule exact for polynomials of degree $\max(3d - 4, 2d) + 2$; the error norms use degree $2d + 6$.
+The rule integrates Newton's term $(\operatorname{cof} D^2 u^k\, \nabla u^{k+1}) \cdot \nabla v$ exactly in 2D, where it has degree $3d - 4$, and in 3D only for $d \le 4$: there it has degree $4d - 6$, $14$ and $18$ for $d = 5$ and $6$ against the rule's $13$ and $16$.
+The eight 3D solves with $d \ge 5$ that the review of #127 reran with a rule exact to that degree changed in no printed digit but one $H^2$ error, in its fifth ($8.6465 \times 10^{-3}$ against $8.6464 \times 10^{-3}$; log `rev127-mutants.log`, run Q, in `/jczhang02/maesolvers-data/logs/` on a100server).
+The load $\int f v$ and the nonlinear right-hand sides take $f$ itself at the quadrature points, not the spline interpolant of $f$ that the paper's Section 4.1 prints in the load $M F$; with the interpolant the tables come no closer overall ([`benchmarks/awanou_splines.md`](../../benchmarks/awanou_splines.md), Finding 1).
 
 ### The boundary data
 
@@ -38,7 +41,7 @@ The paper imposes $u_h = g_h$ on the boundary with $g_h$ "the natural interpolan
 `boundary="fit"`, the default, takes for $g_h$ the spline of the space nearest to $g$ in the least-squares sense at the domain points of every cell, $g$ evaluated inside the box as its own smooth extension; for $C^0$ that is the Lagrange interpolant.
 `boundary="interpolant"` takes the Lagrange interpolant of $g$ at the boundary domain points and imposes it with the $C^1$ conditions as one system $R c = G$, which is inconsistent for $C^1$ (the interpolant is only $C^0$ along the boundary); the augmented Lagrangian iteration with $M = I$ then converges to the solution with $G$ replaced by its projection on the range of $R$, which `SplineSpace` computes once.
 Its solutions are not quite $C^1$: `info["smoothness_residual"]` reports the largest residual of the conditions.
-It matches the paper's 3D tables where the fit does not, and on T2 in 2D Newton's method does not converge with it at any $h$ from $1/2$ to $1/16$ ([`benchmarks/awanou_splines.md`](../../benchmarks/awanou_splines.md), Finding 3).
+It matches the paper's 3D tables where the fit does not, and on T2 in 2D Newton's method does not converge with it in $30$ steps at any $h$ from $1/2$ to $1/16$ ([`benchmarks/awanou_splines.md`](../../benchmarks/awanou_splines.md), Finding 3).
 
 ## The iterations
 
