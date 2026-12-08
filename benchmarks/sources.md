@@ -1514,7 +1514,7 @@ Norms: $L^2$, the $H^1$ seminorm, and the piecewise $H^2$ seminorm $\lvert v \rv
 Problems:
 
 - Example 1 (T26): $u = 20 \exp(x_1^6/6 + x_2)$ on $(0,1)^2$; the survey prints $x_2^2$ for $x_2$, the paper's exponent is checked on the rendered p. 1992.
-  $f = 2000 x_1^4 \exp(x_1^6/3 + 2 x_2)$ vanishes on $x_1 = 0$.
+  The paper prints no $f$ for it; $f = \det D^2 u = 2000 x_1^4 \exp(x_1^6/3 + 2 x_2)$, derived from $u$, vanishes on $x_1 = 0$.
 - Example 2 (T26b): the same $u$ on the unit disk, with isoparametric elements on the curved cells.
 - Example 3 (T3): $u = (4 (x_1^2 + x_2^2))^{3/4} / 3 = (2 \sqrt 2 / 3) \lvert x \rvert^{3/2}$ on $(0,1)^2$, $f = 1 / \lvert x \rvert$, $k = 2$.
 
