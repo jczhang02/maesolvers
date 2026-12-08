@@ -11,8 +11,18 @@ Every change to the public interface is listed here; 0.x may break the interface
   Both take a 2D `Box` with Dirichlet data and an even `n`, and no equation form beyond $f(x)$ (ADR 0009); the defaults are the paper's smooth example ($\delta_a = h^{1/2}$, $\theta_a = 3.5 h^{2/3}$, $\tau = 6 e^2 h$, $\sigma = 10^{-4}$).
   The kernels `p2_weights`, `five_point_operators`, `two_scale_filter`, `two_scale_filter_slope`, `default_accurate_delta`, `default_accurate_theta` and `default_tau` live in `maesolvers.fem.two_scale_filtered`.
   `benchmarks/two_scale.md` compares both with the paper's Tables 1 to 4, with the receipt `two_scale_filtered.csv` written by `run_two_scale_filtered.py`.
+- `compare(solvers, problems=SHARED_TEST_SET, seeds=SEEDS, *, callbacks, context, workers, relative_threshold, verbose) -> Comparison`, exported from `maesolvers`, runs solvers of one's own beside the presets on the test problems and measures each run with `evaluate`, as README's comparison table does (#80).
+  A solver is an instance, a class built with its defaults, or a factory of the problem and the seed (None for a solver run once), so each pair can have its own grid; a solver with a parameter `seed` runs once per seed, $0$ to $9$ by default (ADR 0008).
+  A pair whose solver does not support the problem is not run and has the status `unsupported` with `unsupported_reason(solver, problem)`; a run that raises, stops as `"diverged"` or has a non-finite max error has the status `failed` and counts as an infinite error (ADR 0007).
+  `callbacks` go to every solve, `context(name, problem, seed)` returns a context manager entered around each (an MLflow run, say), and `workers` runs the solves in spawned processes.
+- `Comparison(rows, problems, solvers, relative_threshold)`, exported from `maesolvers`, holds the rows, each with the fields of `evaluate`, the status and reason, the seed, the grid $n$, the iterations, the stop, the device and the solver's `hparams` as JSON; `to_csv(path)` and `Comparison.read_csv(path)` write and read them, `markdown()` gives README's three tables and their notes, `notes()` the notes alone and `summary(solver, problem)` a pair's `Summary` over its seeds.
+  `maesolvers.comparison` also holds `SEEDS`, `FIELDS`, `STATUSES`, `RELATIVE_THRESHOLD`, `threshold(problem)` and `unsupported_reason`.
+- `maesolvers compare` on the command line (the `cli` extra): `--solver` configures a solver as `maesolvers solve` does, `--with` names presets of `SOLVERS` run with their defaults, `--problems`, `--seeds`, `--workers` and `--output` (a CSV) as `compare` takes them, and it prints `Comparison.markdown()`.
 
 ### Changed
+
+- `benchmarks/run_comparison.py` runs README's comparison through `compare`, with the factory `comparison.Preset` for the grids of the papers and a context for one torch thread and the MLflow run; `benchmarks/comparison.py` renders README's block through `Comparison.markdown`, byte for byte as before, and keeps the receipt's own columns (`gpu`, `shared`, `threads`, `cpu`, `commit`), `ACCELERATORS` and `--merge` (#80).
+  `SEEDS`, `STATUSES`, `threshold` and `unsupported_reason` moved from `benchmarks/comparison.py` to `maesolvers.comparison`, which the script re-exports.
 
 - `filter_function(x, sigma=1.0)` and `filter_slope(x, sigma=1.0)` in `maesolvers.classical.filtered` take the width $\sigma$ of the filter's band, the $F_\sigma$ of Nochetto-Ntogkas (2.2); at the default they are Froese-Oberman's filter and its slope as before, bit for bit.
 
