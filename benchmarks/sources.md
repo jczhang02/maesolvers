@@ -1263,7 +1263,8 @@ The paper does not say which six tetrahedra; Kuhn's six around a diagonal, refin
 Grid: $h$ is the side of the squares or cubes, $h = 1/n$ with $n$ cells per side (ADR 0001).
 Norms: the $L^2$, $H^1$ and $H^2$ norms of $u - u_h$ (Section 2 defines the $H^m$ norm as the full norm, the sum over the derivatives of order up to $m$); Tables 1 and 2 use "Lagrange finite elements", the $C^0$ splines.
 Tables 3 to 7 print the degree $d$ and no smoothness; that they use $C^1$ splines, the paper's $C^1$ conforming approximations, is our reading.
-Table 4 prints only $d = 3$, and Section 4.4 says that "the subharmonicity preserving iterations can be used with $C^0$ approximations", so its BFO half may be $C^0$; BFO on $C^0$ cubics drifts further from it as $h$ falls (`awanou_splines.md`, Conventions), so we read $C^1$ there too.
+For the 3D Tables 5 to 7 the text supports it: Section 4.5 (p. 642) says that "the possibility of using $C^1$ finite elements in three dimension" had "no numerical evidence" and "can be addressed with the spline element method", and Test 4 (p. 643) is solved "with $C^1$ splines", which supports the reading only indirectly, since Tables 5 to 7 are Test 3 and Test 4 has Figure 3 and no table (the text layer of the Zotero PDF).
+Table 4 prints only $d = 3$, and Section 4.4 says that "the subharmonicity preserving iterations can be used with $C^0$ approximations", so its BFO half may be $C^0$; BFO on $C^0$ cubics drifts further from it as $h$ falls from $1/4$ (`awanou_splines.md`, Conventions), so we read $C^1$ there too.
 Iterations: "It" is the number of iterations.
 
 Problems:
@@ -1518,9 +1519,9 @@ Norms: $L^2$, the $H^1$ seminorm, and the piecewise $H^2$ seminorm $\lvert v \rv
 Problems:
 
 - Example 1 (T26): $u = 20 \exp(x_1^6/6 + x_2)$ on $(0,1)^2$; the survey prints $x_2^2$ for $x_2$, the paper's exponent is checked on the rendered p. 1992.
-  The paper prints no $f$ for it; $f = \det D^2 u = 2000 x_1^4 \exp(x_1^6/3 + 2 x_2)$, derived from $u$, vanishes on $x_1 = 0$.
+  The paper prints no $f$ for it, only that it chooses "our data such that the exact solution ... is" this $u$ (p. 1992, rechecked in the text layer of the Zotero PDF, attachment EI99FN9N); $f = \det D^2 u = 2000 x_1^4 \exp(x_1^6/3 + 2 x_2)$, derived from $u$, vanishes on $x_1 = 0$.
 - Example 2 (T26b): the same $u$ on the unit disk, with isoparametric elements on the curved cells.
-- Example 3 (T3): $u = (4 (x_1^2 + x_2^2))^{3/4} / 3 = (2 \sqrt 2 / 3) \lvert x \rvert^{3/2}$ on $(0,1)^2$, $f = 1 / \lvert x \rvert$, $k = 2$.
+- Example 3 (T3): $u = (4 (x_1^2 + x_2^2))^{3/4} / 3 = (2 \sqrt 2 / 3) \lvert x \rvert^{3/2}$ on $(0,1)^2$, $k = 2$; the paper prints $u$ alone (p. 1993), and $f = \det D^2 u = 1 / \lvert x \rvert$ is derived from it.
 
 ### Table 1, Example 1
 
@@ -1690,7 +1691,7 @@ The survey files the first two as T59 and T60; we add them under those ids, neit
 
 A. Caboussat, A. Peruso, "Convex physics informed neural networks for the Monge-Ampère optimal transport problem", arXiv 2501.10162v2 [math.NA], 16 Aug 2025; journal Eng. Comput. 43(8), not compared.
 A. Caboussat, M. Leclercq, A. Peruso, "An adaptive Deep Ritz framework for second-order fully nonlinear partial differential equations", arXiv 2604.27731v2 [math.NA], 29 Sep 2026.
-Read: the local PDFs of 2501.10162v2 (Zotero attachment YG62XJ8G) and of 2604.27731v2 (Zotero item MTP6LCPI, attachment DBZ4WALR); the definitions below were checked against rendered images of pp. 14 and 15 of the first and pp. 19 and 20 of the second.
+Read: the local PDFs of 2501.10162v2 (Zotero attachment YG62XJ8G) and of 2604.27731v2 (Zotero item MTP6LCPI, attachment DBZ4WALR); the definitions below were checked against rendered images of pp. 14 and 15 of the first, with the quote of Section 4.6 (p. 16) and eq. (4.3) (p. 17) read from its text layer, and pp. 19 and 20 of the second.
 The text layer of 2501.10162v3 (29 Sep 2026, attachment PXJJFNXI) prints the same definitions in the same sections.
 Neither paper prints a table for these problems: each shows histograms of points sampled from the source and pushed forward by the computed map (Figures 11, 13 and 14 of the first, Figure 21 of the second), so a reproduction is at most figure only (ADR 0002).
 The catalogue's T14, T15a and T15b follow these definitions.

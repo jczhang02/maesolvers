@@ -81,7 +81,7 @@ The preset takes the parameters of its parts flat: `DirichletICNN(width=20, seed
 
 ## Known limits
 
-- Dirichlet only, and only on domains that sample their boundary (`Box` in any dimension, `Disk`, `Ellipse`, `CutQuarterDisk`, `DiskUnionSquare`, `ConvexPolygon`): `solve` raises `UnsupportedProblemError` for the transport problems T12 and T16, which `TransportICNN` solves.
+- Dirichlet only, and only on domains that sample their boundary (`Box` in any dimension, `Disk`, `Ellipse`, `CutQuarterDisk`, `DiskUnionSquare`, `ConvexPolygon`): `solve` raises `UnsupportedProblemError` for the transport problems T12, T14, T15a, T15b and T16, whose domain and target `TransportICNN` takes (a `Box`, `Disk` or `Ellipse` each).
 - The boundary condition is a penalty, so $u$ meets it only approximately: on T1 and T6 the max error lies on the boundary in every seed.
 - Within the $10000$-step budget no seed meets the stopping test, and on T6 the errors are about $13$ times those of the paper's Table 1 (`benchmarks/icnn.md`, T6).
   The printed sum explains part of it: read as a mean, the equation term weighs the boundary misfit, where the max error is, $3400$ times more.
