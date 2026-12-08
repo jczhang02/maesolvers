@@ -866,12 +866,14 @@ def diagnosis_summary(checks_csv: Path) -> None:
     """Print, for each state of the checks CSV, the median and range over the seeds.
 
     The non-convex share, the smallest eigenvalue and the largest error on
-    the shared grid, the largest error at its boundary points, the
+    the shared grid, and the first and last in the group farthest from the
+    corner, the largest error at the grid's boundary points, the
     collocation points with a cofactor that is not positive definite and
-    the median Cordes weights there and elsewhere, and the share of the
-    groups within 0.1 of the corner (:data:`NEAR`) and of the largest single
-    point in the loss that starts, the loss that ends and the equation's
-    residual.
+    the median Cordes weights there and elsewhere, the loss that starts and
+    the loss that ends, the collocation points within 0.1 of the corner
+    (:data:`NEAR`), and the share of these points, of the farthest group
+    and of the largest single point in the loss that starts, the loss that
+    ends and the equation's residual.
     """
     with checks_csv.open() as file:
         rows = list(csv.DictReader(file))
@@ -899,16 +901,24 @@ def diagnosis_summary(checks_csv: Path) -> None:
                 "not_pd",
                 "weight_not_pd_median",
                 "weight_pd_median",
+                "loss",
+                "stage_loss",
             )
         ]
+        far = GROUPS[-1][0]
+        for key in ("grid_nonconvex_fraction", "grid_max"):
+            lines.append(show(f"{far} {key}", [at[seed, far, key] for seed in seeds]))
         boundary = [at[seed, "boundary", "grid_max"] for seed in seeds]
         lines.append(show("boundary grid_max", boundary))
+        points = [sum(at[seed, group, "points"] for group in NEAR) for seed in seeds]
+        lines.append(show("near points", points))
         for key in ("loss", "stage_loss", "equation"):
-            near = [
-                sum(at[seed, group, key] for group in NEAR) / at[seed, "all", key]
-                for seed in seeds
-            ]
-            lines.append(show(f"near share of {key}", near))
+            for name, groups in (("near", NEAR), (far, (far,))):
+                share = [
+                    sum(at[seed, group, key] for group in groups) / at[seed, "all", key]
+                    for seed in seeds
+                ]
+                lines.append(show(f"{name} share of {key}", share))
         largest = [
             at[seed, "all", "loss_point_max"] / at[seed, "all", "loss"]
             for seed in seeds
