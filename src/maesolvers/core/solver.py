@@ -700,12 +700,12 @@ IterateT = TypeVar("IterateT")
 class IterativeSolver(Solver[ContextT, IterateT]):
     """A solver that repeats one step until a convergence measure is small.
 
-    Subclasses implement :meth:`initial_guess`, :meth:`step` and
-    :meth:`converged` besides :meth:`Solver.setup` and
-    :meth:`Solver.finalize` and set the class variable ``measure`` to the
-    name of what :meth:`step` measures (the key of ``on_step_end`` metrics).
-    Every hook after :meth:`Solver.setup` takes the problem and the context
-    first.
+    Subclasses implement :meth:`initial_guess`, :meth:`step`,
+    :meth:`converged` and :meth:`Solver.finalize` and set the class variable
+    ``measure`` to the name of what :meth:`step` measures (the key of
+    ``on_step_end`` metrics). :meth:`Solver.setup` is optional: without an
+    override the context is None. Every hook after :meth:`Solver.setup` takes
+    the problem and the context first.
 
     Parameters
     ----------

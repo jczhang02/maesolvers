@@ -18,6 +18,7 @@ Every change to the public interface is listed here; 0.x may break the interface
 - `Solver.setup` and `Solver.run` have defaults, so a method that computes its solution in one shot subclasses `Solver` and overrides `finalize(problem, context, state)` alone (#79).
   The default `setup` returns None and the default `run` returns `Trace(state=None, iterations=0, converged=True)`, so `Result.info` reports $0$ iterations and convergence, and `time` still runs from `setup` to the end of `finalize`.
   `finalize` stays abstract and `IterativeSolver` keeps its hooks, but one of its subclasses that does not override `setup` now constructs and gets the context None, where it raised `TypeError` before.
+  An iteration that forgets `setup` therefore fails later, in the first hook that uses the context, instead of on construction.
   Construction, or at the latest `solve`, raises `TypeError` for an override of `setup`, `run` or `finalize` that cannot take the arguments `solve` passes it, and the message gives the hook's signature, such as `def run(self, problem, context, callbacks) -> Trace`; the names of the parameters may differ, and an override may add parameters with defaults.
 
 ## 0.4.0 (2026-12-06)

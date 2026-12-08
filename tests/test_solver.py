@@ -359,6 +359,42 @@ def test_the_solve_time_includes_finalize():
     assert Slow().solve(T1).info["time"] >= 0.05
 
 
+def test_an_iterative_solver_without_setup_gets_the_context_none():
+    received = []
+
+    @dataclass(frozen=True, kw_only=True)
+    class Contextless(IterativeSolver[None, float]):
+        """Halving from 1 without a setup of its own."""
+
+        domains: ClassVar = (Box,)
+        boundaries: ClassVar = (Dirichlet,)
+        measure: ClassVar = "size"
+
+        def initial_guess(self, problem, context):
+            received.append(("initial_guess", context))
+            return 1.0
+
+        def step(self, problem, context, iterate):
+            received.append(("step", context))
+            return iterate / 2, iterate / 2
+
+        def converged(self, problem, context, measure):
+            return measure < 0.1
+
+        def finalize(self, problem, context, state):
+            received.append(("finalize", context))
+            return Solution(u=_zero, info={"final": state})
+
+    result = Contextless().solve(T1)
+    assert result.info["converged"] and result.info["iterations"] == 4
+    assert result.info["final"] == 0.0625
+    assert received == [
+        ("initial_guess", None),
+        *[("step", None)] * 4,
+        ("finalize", None),
+    ]
+
+
 def test_a_solver_must_implement_finalize():
     @dataclass(frozen=True, kw_only=True)
     class Unfinished(Solver):
