@@ -12,6 +12,7 @@ changing its training.
 import csv
 import importlib.util
 import sys
+import time
 from pathlib import Path
 from unittest import mock
 
@@ -157,6 +158,24 @@ def test_the_first_probe_below_the_threshold_is_strictly_below():
     assert probe.first_below(0.05) == 3
     probe.errors = [float("nan"), 0.06]
     assert probe.first_below(0.05) is None
+
+
+def test_the_probe_times_leave_out_the_probes_own(monkeypatch):
+    # Each measure takes 0.1 s and the training between them none, so the
+    # training time stays near 0 however many measures ran.
+    def slow(module, at):
+        time.sleep(0.1)
+        return {"relative_hessian_error": 0.5}
+
+    monkeypatch.setattr(drs, "errors", slow)
+    monkeypatch.setattr(drs, "_BUILT", [object()])
+    probe = drs.HessianProbe(drs.measure("T1"), every=1)
+    probe.on_solve_start(None, T1)
+    for step in range(1, 5):
+        probe.on_step_end(None, step, {})
+    probe.on_solve_end(None, None)
+    assert probe.steps == [1, 2, 3, 4] and probe.errors == [0.5] * 4
+    assert max(*probe.times, probe.end) < 0.05
 
 
 def test_the_pinn_rows_of_table_2_take_the_time_to_the_threshold_or_the_cap(
