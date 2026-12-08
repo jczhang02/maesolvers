@@ -1263,8 +1263,8 @@ The paper does not say which six tetrahedra; Kuhn's six around a diagonal, refin
 Grid: $h$ is the side of the squares or cubes, $h = 1/n$ with $n$ cells per side (ADR 0001).
 Norms: the $L^2$, $H^1$ and $H^2$ norms of $u - u_h$ (Section 2 defines the $H^m$ norm as the full norm, the sum over the derivatives of order up to $m$); Tables 1 and 2 use "Lagrange finite elements", the $C^0$ splines.
 Tables 3 to 7 print the degree $d$ and no smoothness; that they use $C^1$ splines, the paper's $C^1$ conforming approximations, is our reading.
-For the 3D Tables 5 to 7 the text supports it: Section 4.5 (p. 642) says that "the possibility of using $C^1$ finite elements in three dimension" had "no numerical evidence" and "can be addressed with the spline element method", and Test 4 (p. 643) is solved "with $C^1$ splines" (the text layer of the Zotero PDF).
-Table 4 prints only $d = 3$, and Section 4.4 says that "the subharmonicity preserving iterations can be used with $C^0$ approximations", so its BFO half may be $C^0$; BFO on $C^0$ cubics drifts further from it as $h$ falls (`awanou_splines.md`, Conventions), so we read $C^1$ there too.
+For the 3D Tables 5 to 7 the text supports it: Section 4.5 (p. 642) says that "the possibility of using $C^1$ finite elements in three dimension" had "no numerical evidence" and "can be addressed with the spline element method", and Test 4 (p. 643) is solved "with $C^1$ splines", which supports the reading only indirectly, since Tables 5 to 7 are Test 3 and Test 4 has Figure 3 and no table (the text layer of the Zotero PDF).
+Table 4 prints only $d = 3$, and Section 4.4 says that "the subharmonicity preserving iterations can be used with $C^0$ approximations", so its BFO half may be $C^0$; BFO on $C^0$ cubics drifts further from it as $h$ falls from $1/4$ (`awanou_splines.md`, Conventions), so we read $C^1$ there too.
 Iterations: "It" is the number of iterations.
 
 Problems:
