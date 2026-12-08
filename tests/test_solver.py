@@ -390,36 +390,40 @@ def _solver_with(**hooks):
 @pytest.mark.parametrize(
     ("name", "hook", "expected", "got"),
     [
-        # the signature of the issue's second attempt
-        (
+        pytest.param(  # the signature of the issue's second attempt
             "run",
             lambda self, problem, context: None,
             "def run(self, problem, context, callbacks) -> Trace",
             "(self, problem, context)",
+            id="run-without-callbacks",
         ),
-        (
+        pytest.param(
             "finalize",
             lambda self, problem: None,
             "def finalize(self, problem, context, state) -> Solution",
             "(self, problem)",
+            id="finalize-without-context-and-state",
         ),
-        (
+        pytest.param(
             "setup",
             lambda self: None,
             "def setup(self, problem) -> ContextT",
             "(self)",
+            id="setup-without-problem",
         ),
-        (
+        pytest.param(
             "finalize",
             lambda self, problem, context, state, scale: None,
             "def finalize(self, problem, context, state) -> Solution",
             "(self, problem, context, state, scale)",
+            id="finalize-requiring-one-more",
         ),
-        (
+        pytest.param(
             "finalize",
             lambda self, problem, *, context, state: None,
             "def finalize(self, problem, context, state) -> Solution",
             "(self, problem, *, context, state)",
+            id="finalize-keyword-only",
         ),
     ],
 )
@@ -458,11 +462,17 @@ def test_an_iterative_solver_with_a_wrong_run_is_named_too():
 @pytest.mark.parametrize(
     "hook",
     [
-        lambda self, p, ctx, s: Solution(u=_zero),  # other names
-        lambda self, problem, context, state, scale=1.0: Solution(u=_zero),
-        lambda self, problem, *rest: Solution(u=_zero),
-        lambda *args, **kwargs: Solution(u=_zero),
-        staticmethod(lambda problem, context, state: Solution(u=_zero)),
+        pytest.param(lambda self, p, ctx, s: Solution(u=_zero), id="other-names"),
+        pytest.param(
+            lambda self, problem, context, state, scale=1.0: Solution(u=_zero),
+            id="one-more-with-a-default",
+        ),
+        pytest.param(lambda self, problem, *rest: Solution(u=_zero), id="star-rest"),
+        pytest.param(lambda *args, **kwargs: Solution(u=_zero), id="star-args"),
+        pytest.param(
+            staticmethod(lambda problem, context, state: Solution(u=_zero)),
+            id="staticmethod",
+        ),
     ],
 )
 def test_a_hook_that_takes_the_arguments_solve_passes_is_accepted(hook):
