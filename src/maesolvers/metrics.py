@@ -558,8 +558,10 @@ def grid_refinement(results: Sequence[Result], ratio: float = 2.0) -> dict[str, 
         ``log(d_1 / d_2) / log(ratio)`` for the differences ``d_1`` of the
         first two solutions and ``d_2`` of the last two in that norm, NaN
         unless both are positive and finite (no order shows when the
-        solutions agree exactly or one of them is broken). NaN in a
-        solution gives NaN differences.
+        solutions agree exactly or one of them is broken); differences at
+        the level of rounding, as from a method exact on the problem, give
+        an order that means nothing. NaN in a solution gives NaN
+        differences.
 
     Raises
     ------

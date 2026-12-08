@@ -74,6 +74,49 @@ FDPoisson(n=16).solve(T2, callbacks=[EveryTenth()])
 
 `maesolvers.tracking.MLflowLogger` is a callback that logs a solve into MLflow; it needs mlflow, which is not a dependency of the library.
 
+## Judge a solution without the exact one
+
+For a problem without an exact solution `evaluate` reports no error, only convexity, cost and the problem's observables.
+Two functions beside it say more (ADR 0010).
+`equation_residual(result)` returns the residual $\det H - f$ of the method's own Hessian $H$, at the points where `evaluate` measures convexity, together with the convexity fields there.
+`grid_refinement(results)` takes the results of one method at $n$, $2 n$ and $4 n$ cells per side, coarse to fine, and returns the difference of the last two solutions on the shared evaluation grid and the order the three show; with two results, the difference only.
+
+T7, $\det D^2 u = 1$ with $u = 1$ on the boundary of $[-1, 1]^2$, has no exact solution.
+The Poisson iteration solves it at every grid with a small residual, convex, and the solutions converge at first order, the corners being singular:
+
+```python
+from maesolvers import T7, FDNewton
+from maesolvers.metrics import equation_residual, grid_refinement
+
+t7_sizes = (16, 32, 64)
+poisson_t7 = [FDPoisson(n=n).solve(T7) for n in t7_sizes]
+for run in poisson_t7:
+    print(equation_residual(run))  # residual at most 3.2e-08, nonconvex_fraction 0
+print(grid_refinement(poisson_t7))
+# refinement_max 0.0099 between n = 32 and 64, refinement_order_max 0.95
+assert all(equation_residual(run)["nonconvex_fraction"] == 0.0 for run in poisson_t7)
+assert grid_refinement(poisson_t7)["refinement_order_max"] > 0.8
+```
+
+Newton's method on the same scheme has an even smaller residual, because the residual is its own scheme's, but from $n = 32$ on it reaches a non-convex root, and its solutions move apart as the grid is refined:
+
+```python
+newton_t7 = [FDNewton(n=n).solve(T7) for n in t7_sizes]
+checks = [equation_residual(run) for run in newton_t7]
+print(checks)  # residual at most 1.9e-12; non-convex at 1.2% and 4.5% of the nodes
+print(grid_refinement(newton_t7))  # refinement_order_max -1.16: no convergence
+assert all(check["equation_residual_max"] < 1e-9 for check in checks)
+assert checks[-1]["nonconvex_fraction"] > 0.0
+assert grid_refinement(newton_t7)["refinement_order_max"] < 0.0
+```
+
+So read the residual only next to convexity, which is why `equation_residual` returns them together: the equation does not see the sign of the Hessian.
+Neither check proves a solution right.
+A scheme whose solutions converge to a limit off the solution passes the refinement check: `FDMonotone` on T1 shows the order $1.98$ over $n = 64$, $128$ and $256$ while its error stays near $4.4 \times 10^{-4}$, the angular error of its stencil; its residual, which does not fall, shows it.
+A method that reaches the same wrong solution at every grid, such as T8's concave solution $(1 - \lvert x \rvert^2) / 2$, passes both, and only convexity catches it.
+Where the solution is not classical the residual need not fall: `FDMonotone`'s grows with $n$ on T7, at the corners.
+A neural result has a residual on the shared grid, through its callable Hessian, but no grid to refine; its seeds' spread (`summarize`) is its measure.
+
 ## Pass parameters
 
 A solver's parameters are the fields of its class, and there are three ways to set them.
