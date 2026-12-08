@@ -4,9 +4,11 @@ Each test pins one part of what the script adds for the diagnostics of the
 start (Finding 3) and the PINN baseline (Finding 4) with a check that a
 plausible slip there fails: the settings that reach the preset, the problem
 of ``u / c`` and its measure, the point sets and their weights, the file of
-each point set, the first measure below the threshold, the PINN's rows of
-Table 2, and a probe that measures the network being trained without
-changing its training.
+each point set, the first measure below the threshold, the row and the
+metrics of a PINN run, the PINN's rows of Table 2, a probe that measures the
+network being trained without changing its training, also in the second
+solve of a process, and the errors themselves, on a module whose errors are
+known in closed form.
 """
 
 import csv
@@ -160,6 +162,49 @@ def test_the_first_probe_below_the_threshold_is_strictly_below():
     assert probe.first_below(0.05) is None
 
 
+def _probed(errors, end=5.5, final=0.02):
+    """A probe after a solve, every 25 steps, one training second between probes."""
+    probe = drs.HessianProbe(drs.measure("T1"), every=25)
+    probe.steps = [25 * (k + 1) for k in range(len(errors))]
+    probe.times = [float(k + 1) for k in range(len(errors))]
+    probe.errors = list(errors)
+    probe.end, probe.final = end, final
+    return probe
+
+
+_INFO = {"iterations": 130, "stop": "max_steps", "loss_terms": {"loss": 1e-6},
+         "device": "cpu"}  # fmt: skip
+
+
+def test_a_pinn_row_takes_the_first_probe_below_the_threshold():
+    # Below 5% first at the fourth probe (step 100, 4 s), and again after it.
+    probe = _probed([float("nan"), 0.2, 0.06, 0.049, 0.03])
+    row = drs.pinn_row("T1b", 3, 25, probe, _INFO, 12.0, 14.0)
+    assert tuple(row) == drs.PINN_FIELDS
+    assert row["reached"] == 1
+    assert (row["steps_to_threshold"], row["time_to_threshold"]) == (100, 4.0)
+    assert (row["steps"], row["stop"], row["time"]) == (130, "max_steps", 5.5)
+    assert row["relative_hessian_error"] == 0.02
+    assert row["min_relative_hessian_error"] == 0.03
+    assert (row["problem"], row["seed"], row["every"]) == ("T1b", 3, 25)
+    assert (row["loss"], row["device"]) == (1e-6, "cpu")
+    assert (row["load_start"], row["load_end"]) == (12.0, 14.0)
+    metrics = drs.pinn_metrics(row)
+    assert metrics == {"success": 1.0, "wall_time": 4.0,
+                       "final_relative_hessian_error": 0.02, "load_start": 12.0,
+                       "load_end": 14.0}  # fmt: skip
+
+
+def test_a_pinn_row_that_never_reaches_the_threshold_takes_the_cap():
+    probe = _probed([0.4, 0.2, 0.06], end=3.5, final=0.055)
+    row = drs.pinn_row("T1b", 0, 25, probe, _INFO, 12.0, 14.0)
+    assert row["reached"] == 0
+    assert (row["steps_to_threshold"], row["time_to_threshold"]) == ("", "")
+    assert row["min_relative_hessian_error"] == 0.06
+    metrics = drs.pinn_metrics(row)
+    assert (metrics["success"], metrics["wall_time"]) == (0.0, 3.5)
+
+
 def test_the_probe_times_leave_out_the_probes_own(monkeypatch):
     # Each measure takes 0.1 s and the training between them none, so the
     # training time stays near 0 however many measures ran.
@@ -226,6 +271,64 @@ def test_the_probe_measures_the_network_being_trained_and_changes_nothing():
     final = drs.errors(module, drs.measure("T1"))["relative_hessian_error"]
     assert probe.errors[-1] == final == probe.final
     assert probe.errors[0] != final
+
+
+def _relative_hessian_error(result, at):
+    """The relative Hessian error of a solve's ``Result.hessian`` on a measure."""
+    h = result.hessian(at.x) - at.hessian
+    return np.sqrt(np.sum(at.weights * np.sum(h**2, axis=(-2, -1)))) / _norm(at)
+
+
+@pytest.mark.neural
+def test_a_second_probed_solve_in_one_process_is_measured_on_its_own_network(
+    monkeypatch,
+):
+    # The default --pinn run gives each worker process two seeds; the
+    # probe of the second must measure the second network, not the first.
+    pytest.importorskip("torch")
+    pytest.importorskip("lightning")
+    monkeypatch.setattr(drs, "_BUILT", [])
+    at = drs.measure("T1")
+    results, probes = [], []
+    for seed in (0, 1):
+        bare = DirichletICNN(
+            seed=seed, max_steps=4, interior_points=40, boundary_points=16
+        )
+        solver = drs.with_parts(bare, network=drs.Probed(network=bare.network))
+        probes.append(drs.HessianProbe(at, every=2))
+        results.append(solver.solve(T1, callbacks=[probes[-1]]))
+    assert len(drs._BUILT) == 2
+    first, second = (_relative_hessian_error(r, at) for r in results)
+    assert first != pytest.approx(second, rel=1e-6)
+    assert probes[0].final == pytest.approx(first, rel=1e-12)
+    assert probes[1].final == pytest.approx(second, rel=1e-12)
+    assert probes[1].errors[-1] == probes[1].final
+
+
+@pytest.mark.neural
+def test_the_errors_of_the_exact_solution_times_one_plus_eps_are_eps_times_its_norms():
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("lightning")
+
+    class Multiple(torch.nn.Module):
+        """T1's exact solution exp(|x|^2 / 2) times a parameter."""
+
+        def __init__(self, factor):
+            super().__init__()
+            self.factor = torch.nn.Parameter(torch.tensor(factor, dtype=torch.float64))
+
+        def forward(self, x):
+            return self.factor * torch.exp(0.5 * torch.sum(x**2, dim=-1))
+
+    eps = 0.01
+    at = drs.measure("T1")
+    got = drs.errors(Multiple(1.0 + eps), at)
+    # D^2 ((1 + eps) u) - D^2 u = eps D^2 u, and likewise for u.
+    assert got["relative_hessian_error"] == pytest.approx(eps, rel=1e-10)
+    assert got["hessian_error"] == pytest.approx(eps * _norm(at), rel=1e-10)
+    assert _norm(at) == pytest.approx(3.156, abs=5e-4)
+    l2 = np.sqrt(np.sum(at.weights * at.u**2))
+    assert got["l2_error"] == pytest.approx(eps * l2, rel=1e-10)
 
 
 @pytest.mark.neural

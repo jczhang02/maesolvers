@@ -773,12 +773,80 @@ class HessianProbe(Callback):
         return next((i for i, e in enumerate(self.errors) if e < threshold), None)
 
 
+def pinn_row(
+    problem: str,
+    seed: int,
+    every: int,
+    probe: HessianProbe,
+    info: Mapping[str, Any],
+    load_start: float,
+    load_end: float,
+) -> dict[str, Any]:
+    """The receipt's row of one PINN run, from its probe and ``Result.info``.
+
+    Parameters
+    ----------
+    problem, seed, every
+        The run's problem, seed and steps between two probes.
+    probe
+        The run's :class:`HessianProbe`, after the solve.
+    info
+        The solve's ``Result.info``: ``iterations``, ``stop``,
+        ``loss_terms`` and ``device``.
+    load_start, load_end
+        The 1-minute load average before and after the solve.
+
+    Returns
+    -------
+    dict
+        The fields of :data:`PINN_FIELDS`: ``steps_to_threshold`` and
+        ``time_to_threshold`` those of the first probe below
+        :data:`THRESHOLD`, empty if none; ``steps`` and ``time`` those of the
+        whole training, the cap; ``relative_hessian_error`` the measure at
+        the end of the solve and ``min_relative_hessian_error`` the smallest
+        finite probe.
+    """
+    first = probe.first_below(THRESHOLD)
+    finite = [e for e in probe.errors if np.isfinite(e)]
+    return {
+        "problem": problem,
+        "seed": seed,
+        "every": every,
+        "reached": int(first is not None),
+        "steps_to_threshold": "" if first is None else probe.steps[first],
+        "time_to_threshold": "" if first is None else probe.times[first],
+        "steps": info["iterations"],
+        "stop": info["stop"],
+        "time": probe.end,
+        "loss": info["loss_terms"]["loss"],
+        "relative_hessian_error": probe.final,
+        "min_relative_hessian_error": min(finite, default=float("nan")),
+        "device": info["device"],
+        "load_start": load_start,
+        "load_end": load_end,
+    }
+
+
+def pinn_metrics(row: Mapping[str, Any]) -> dict[str, float]:
+    """The MLflow metrics of one PINN run, from its row (:func:`pinn_row`).
+
+    ``wall_time`` is Table 2's: the training's time to the threshold, or
+    the cap if the run never reached it.
+    """
+    reached = bool(row["reached"])
+    return {
+        "success": float(reached),
+        "wall_time": float(row["time_to_threshold"] if reached else row["time"]),
+        "final_relative_hessian_error": float(row["relative_hessian_error"]),
+        "load_start": float(row["load_start"]),
+        "load_end": float(row["load_end"]),
+    }
+
+
 def pinn_seed(problem: str, seed: int, every: int, name: str) -> dict[str, Any]:
     """Train ``DirichletICNN(seed=seed)`` with a :class:`HessianProbe`; log it, return its row.
 
-    The row's ``time_to_threshold`` and ``steps_to_threshold`` are those of
-    the first probe below :data:`THRESHOLD`, empty if none; ``time`` and
-    ``steps`` those of the whole training, the cap.
+    The row is :func:`pinn_row`'s and the run's metrics :func:`pinn_metrics`'.
     """
     import mlflow
     import torch
@@ -805,35 +873,8 @@ def pinn_seed(problem: str, seed: int, every: int, name: str) -> dict[str, Any]:
             for step, value in zip(probe.steps, values, strict=True)
         ]
         mlflow.MlflowClient().log_batch(active.info.run_id, metrics=curve)
-        first = probe.first_below(THRESHOLD)
-        finite = [e for e in probe.errors if np.isfinite(e)]
-        info = result.info
-        row: dict[str, Any] = {
-            "problem": problem,
-            "seed": seed,
-            "every": every,
-            "reached": int(first is not None),
-            "steps_to_threshold": "" if first is None else probe.steps[first],
-            "time_to_threshold": "" if first is None else probe.times[first],
-            "steps": info["iterations"],
-            "stop": info["stop"],
-            "time": probe.end,
-            "loss": info["loss_terms"]["loss"],
-            "relative_hessian_error": probe.final,
-            "min_relative_hessian_error": min(finite, default=float("nan")),
-            "device": info["device"],
-            "load_start": load_start,
-            "load_end": load_end,
-        }
-        mlflow.log_metrics(
-            {
-                "success": float(first is not None),
-                "wall_time": probe.end if first is None else probe.times[first],
-                "final_relative_hessian_error": probe.final,
-                "load_start": load_start,
-                "load_end": load_end,
-            }
-        )
+        row = pinn_row(problem, seed, every, probe, result.info, load_start, load_end)
+        mlflow.log_metrics(pinn_metrics(row))
         mlflow.log_params({"every": every})
     return row
 
