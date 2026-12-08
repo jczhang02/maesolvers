@@ -24,6 +24,10 @@ The numerical kernels are module-level pure functions:
 :func:`stern_brocot_stencil`. :class:`MALBR` composes them into a
 :class:`~maesolvers.classical.schemes.Scheme` that
 :class:`~maesolvers.classical.iterations.Newton` solves.
+:func:`convex_extension` is the paper's start (Remark 4.1), a strictly
+convex function built from the boundary data alone, which
+:class:`~maesolvers.classical.iterations.ConvexExtension` hands to an
+iteration as its start.
 """
 
 from __future__ import annotations
@@ -43,10 +47,11 @@ from maesolvers.classical.monotone import (
     frame_jacobian,
     monotone_kappa,
 )
+from maesolvers.classical.oliker_prussner import convex_envelope
 from maesolvers.classical.schemes import Scheme
 from maesolvers.core._params import integer, positive
 from maesolvers.core.boundary import Dirichlet
-from maesolvers.core.domains import Box
+from maesolvers.core.domains import Box, Field
 from maesolvers.core.problem import Problem, f_of_x
 from maesolvers.core.solver import Solution, UnsupportedProblemError
 
@@ -248,6 +253,108 @@ def stern_brocot_stencil(width: int) -> np.ndarray:
         keep = np.abs(e).max(axis=1) <= width
         e, f, g = e[keep], f[keep], g[keep]
     return np.concatenate(rows)
+
+
+def convex_extension(
+    grid: BoxGrid,
+    g: Field,
+    epsilon_fraction: float = 0.5,
+    subdivisions: int = 12,
+) -> tuple[np.ndarray, float]:
+    """Return the paper's strictly convex start at the interior nodes, and its ``epsilon``.
+
+    Remark 4.1 of Benamou, Collino and Mirebeau builds the start of their
+    damped Newton iteration from the boundary data ``g`` alone: (i) an
+    ``epsilon > 0`` such that ``g - epsilon |x|^2`` is convex on every
+    side of the square; (ii) ``Sigma``, the maximal convex extension of
+    ``g - epsilon |x|^2`` into the square, the lower convex envelope of its
+    graph over the boundary, a 3D convex hull
+    (:func:`~maesolvers.classical.oliker_prussner.convex_envelope`);
+    (iii) the strictly convex ``V = Sigma + epsilon |x|^2``, equal to ``g``
+    on the boundary.
+
+    The data are sampled at ``subdivisions`` points per cell along each
+    side of the box, corners included. ``epsilon`` is ``epsilon_fraction``
+    times the largest value at which ``g - epsilon |x|^2`` is convex at the
+    samples of every side, ``min(second difference of g) / (2 s^2)`` for a
+    side sampled at spacing ``s``. The default 12, the least common
+    multiple of 1 to 4, puts a sample at every point where an arm of the
+    48-point stencil leaves the square, where :class:`MALBR` reads ``g``, so
+    that every second difference of the scheme at the start, with its arms
+    shortened to the boundary or not, is one of the convex ``V``, at least
+    ``2 epsilon |e|^2`` along ``e``, and the operator is positive at every
+    node. ``|x|^2`` is taken about the centre of the box; another centre
+    changes ``g - epsilon |x|^2`` by an affine function, and ``V`` not.
+
+    Parameters
+    ----------
+    grid
+        A 2D grid; the start is computed at its interior nodes.
+    g
+        The Dirichlet data, a function of points of shape ``(..., 2)``.
+    epsilon_fraction
+        In ``(0, 1]``; at 1 ``g - epsilon |x|^2`` is affine on some cell of
+        a side.
+    subdivisions
+        Samples of ``g`` per cell along each side, at least 1.
+
+    Returns
+    -------
+    tuple
+        ``(values, epsilon)``: ``V`` at the interior nodes in flat order,
+        shape ``((n - 1)^2,)``, and ``epsilon``.
+
+    Raises
+    ------
+    ValueError
+        If the grid is not 2D, ``epsilon_fraction`` is not in ``(0, 1]``,
+        ``subdivisions`` is not an integer of at least 1, or ``g`` is not
+        finite or not strictly convex at the samples of some side, so that
+        no ``epsilon > 0`` exists.
+    """
+    if grid.dim != 2:
+        raise ValueError(f"convex_extension needs a 2D grid, got {grid.dim}D")
+    epsilon_fraction = positive("epsilon_fraction", epsilon_fraction)
+    if epsilon_fraction > 1.0:
+        raise ValueError(f"epsilon_fraction must be at most 1, got {epsilon_fraction}")
+    subdivisions = integer("subdivisions", subdivisions, 1)
+    lo, hi = np.asarray(grid.box.lo, dtype=float), np.asarray(grid.box.hi, dtype=float)
+    centre = 0.5 * (lo + hi)
+    cells = grid.n * subdivisions
+    t = np.linspace(0.0, 1.0, cells + 1)[:, None]
+    corners = [lo, np.array([hi[0], lo[1]]), hi, np.array([lo[0], hi[1]])]
+    samples, data = [], []
+    largest = np.inf
+    for a, b in zip(corners, corners[1:] + corners[:1], strict=True):
+        side = a + t * (b - a)  # the constant coordinate stays exact
+        values = np.asarray(g(side), dtype=float)
+        if not np.all(np.isfinite(values)):
+            raise ValueError("convex_extension needs finite boundary data")
+        spacing = float(np.linalg.norm(b - a)) / cells
+        second = values[2:] - 2.0 * values[1:-1] + values[:-2]  # n >= 2: not empty
+        largest = min(largest, float(np.min(second)) / (2.0 * spacing**2))
+        samples.append(side[:-1])  # the next side starts at its last corner
+        data.append(values[:-1])
+    if not largest > 0.0:
+        raise ValueError(
+            "convex_extension needs boundary data strictly convex along every "
+            f"side, so that some epsilon > 0 exists (Remark 4.1); the largest "
+            f"admissible epsilon is {largest:.3g}"
+        )
+    epsilon = epsilon_fraction * largest
+    edge = np.concatenate(samples)
+    lowered = np.concatenate(data) - epsilon * np.sum((edge - centre) ** 2, axis=1)
+    inner = grid.nodes[grid.interior]
+    # Above every convex combination of the lowered data, so the envelope of
+    # all the points is the envelope of the boundary samples alone.
+    top = float(np.max(lowered)) + 1.0 + float(np.ptp(lowered))
+    envelope = convex_envelope(
+        np.concatenate([edge, inner]),
+        np.concatenate([lowered, np.full(len(inner), top)]),
+        np.arange(len(edge) + len(inner)) < len(edge),
+    )
+    sigma = envelope[len(edge) :]
+    return sigma + epsilon * np.sum((inner - centre) ** 2, axis=1), epsilon
 
 
 class _Front(NamedTuple):

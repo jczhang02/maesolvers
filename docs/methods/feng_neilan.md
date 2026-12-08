@@ -58,6 +58,14 @@ The default $\varepsilon$ is $h^2$, the relation $h = \sqrt{\varepsilon}$ that t
 Then $u_h^\varepsilon$ differs from $u$ by a multiple of $\varepsilon$ in $L^\infty$ (the paper's Table 3).
 `epsilon=0.0` targets the Galerkin form of $\det D^2 u = f$ itself, whose error is that of the quintic elements where Newton reaches it: on T1 it does at $n = 12$ and $24$ from the schedule's last level, and at $n = 111$ only after three more levels, $10^{-4}$, $10^{-5}$ and $10^{-6}$ (`benchmarks/feng_neilan.md`, Finding 3).
 
+`MomentNewton`, the iteration of the $C^0$ interior penalty method ([`c0ip.md`](c0ip.md)), runs the same kind of continuation; the two stay apart, each the algorithm of its own paper (#139), and `c0ip.md` tabulates their five differences.
+`MomentContinuation` solves the scheme's own `residual` and `jacobian` at each $\varepsilon$, where `MomentNewton` adds $\varepsilon A_h u$ to the scheme's equations.
+It ends at the scheme's target, $h^2$ by default, where `MomentNewton` ends at the last entry of its `epsilons`, $0$ by default.
+It stops at the first level that does not converge, where `MomentNewton` hands that stage's iterate on to the next.
+It stops a level when no scaled unknown changes by more than `tol`, where `MomentNewton` stops a stage when $\max \lvert \delta u \rvert \le \mathrm{tol} \cdot \max(1, \max \lvert u \rvert)$.
+It starts from the scheme's `start`, where `MomentNewton` takes its own `start`, the scheme's Poisson start or the interpolant of $\lvert x \rvert^2$.
+`Result.info` holds `epsilon`, `levels` and `mesh_size` here and `stages` there, both beside `stop`, `time`, `iterations`, `history`, `converged` and `unknowns`.
+
 ## Source paper
 
 - X. Feng, M. Neilan, "Analysis of Galerkin methods for the fully nonlinear Monge-Ampere equation", J. Sci. Comput. 47 (2011) 303-327, DOI 10.1007/s10915-010-9439-1: the regularised problem (eqs. (1.7) to (1.9)), the Galerkin form (2.5) and the error analysis of Section 4, and Section 5, Tables 1 to 3, on T1 (Test 1a and Test 4), T25 (Test 1b and Test 3a) and the manufactured Tests 2a and 2b.

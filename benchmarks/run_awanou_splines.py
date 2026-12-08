@@ -21,7 +21,10 @@ Findings 1 and 3). Each row holds the iterations, why the iteration stopped,
 the L2, H1 and H2 errors (H2 for ``C^1`` only), the largest residual of the
 ``C^1`` conditions, the time, and the paper's numbers. The rows are appended
 to awanou_splines.partial.csv as the solves end, then sorted into
-awanou_splines.csv.
+awanou_splines.csv. With --skip-blowups it leaves out the four Newton solves
+on the finest grids, Table 3 with eps = 1e-3 at h = 1/32 and Table 4 with
+eps = 0 at h = 1/64 on both diagonals, where the paper's iterations blow up:
+the committed awanou_splines.csv holds the other 92.
 
 With --variants it runs, instead, the two variants the findings rest on
 into awanou_splines_variants.csv, with a ``load`` column:
@@ -38,7 +41,7 @@ Every solve is one MLflow run in maesolvers-awanou_splines-<problem> unless
 it on a100server from the repository root::
 
     just remote-bg awanou-splines env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
-        python benchmarks/run_awanou_splines.py
+        python benchmarks/run_awanou_splines.py --skip-blowups
     just remote-bg awanou-splines-variants env OMP_NUM_THREADS=1 \
         OPENBLAS_NUM_THREADS=1 python benchmarks/run_awanou_splines.py --variants
 """
@@ -147,6 +150,11 @@ PROBLEMS = {"T1": T1, "T2": T2, "T35": T35}
 TOL = 1e-10
 """The iterations stop when no coefficient changes by more than this (the
 paper states no stopping rule)."""
+BLOWUPS = frozenset({("3 eps=1e-3", 32), ("4 Newton", 64)})
+"""The (table, n) of the solves --skip-blowups leaves out: Newton's method on
+the finest grids, where the paper's iterations blow up (L2 errors 1.9830e4 and
+1.8452e4) and ours does not converge on the next coarser grid either, in runs
+of up to 43 minutes (awanou_splines.md, Receipts)."""
 NEWTON_STEPS = 30
 """Most Newton steps: the paper's take at most 7 where they converge; a run
 that has not converged in 30 oscillates (a step refactorises, so 100 steps on
@@ -214,8 +222,8 @@ class InterpolatedLoad(SplineSpace):
         return grid
 
 
-def tasks(log: str | None) -> list[Task]:
-    """Every solve of the receipt, the largest first."""
+def tasks(log: str | None, skip_blowups: bool = False) -> list[Task]:
+    """Every solve of the tables, the largest first; without :data:`BLOWUPS` if asked."""
     out: list[Task] = []
     q = "quadrature"
     for diagonal in ("positive", "negative"):
@@ -236,6 +244,8 @@ def tasks(log: str | None) -> list[Task]:
                 )
         for eps in TABLE_7:
             out.append(("7", "T35", 2, 5, 1, "positive", boundary, eps, q, log))
+    if skip_blowups:
+        out = [task for task in out if (task[0], task[2]) not in BLOWUPS]
     return _largest_first(out)
 
 
@@ -422,12 +432,20 @@ def main() -> None:
         action="store_true",
         help="run the variants of Findings 1 and 3 into awanou_splines_variants.csv",
     )
+    parser.add_argument(
+        "--skip-blowups",
+        action="store_true",
+        help="leave out the four Newton solves on the finest grids (BLOWUPS), "
+        "as the committed awanou_splines.csv does",
+    )
     args = parser.parse_args()
     stem = "awanou_splines_variants" if args.variants else "awanou_splines"
     fields = VARIANT_FIELDS if args.variants else FIELDS
-    prefix = "variants: " if args.variants else ""
-    todo = (variant_tasks if args.variants else tasks)(
-        None if args.no_mlflow else prefix
+    log = None if args.no_mlflow else ("variants: " if args.variants else "")
+    todo = (
+        variant_tasks(log)
+        if args.variants
+        else tasks(log, skip_blowups=args.skip_blowups)
     )
     partial = HERE / f"{stem}.partial.csv"
     rows = []

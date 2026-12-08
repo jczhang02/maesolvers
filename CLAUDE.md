@@ -37,7 +37,7 @@ Python library of solvers for the Monge-Ampere equation $\det D^2 u = f$, classi
 - A reproduction is judged against the source paper's own table, on the paper's own test problem, at one of the five levels of ADR 0002 (exact, order of magnitude, statistical, figure only, mismatch); `benchmarks/<method>.md` states the level.
 - `benchmarks/sources.md` transcribes the published tables with their conventions; `benchmarks/standard_fd.md` compares them with ours; the CSVs and `plot_standard_fd.py` next to them draw the README figure.
 - A paper's $N$ is read as cells per side, $h = 1/N$, unless a fit to its published numbers shows otherwise; ADR 0001 and its addenda list the papers that count nodes.
-  A paper's own statement of its grid is checked by the same fit, and the fit decides: Chen-Wan-Lin 2018 states $N + 1$ cells per side, and its tables fit $N$ (`benchmarks/chen_wan_lin2018.md`, Finding 1).
+  A paper's own statement of its grid is checked by the same fit, and the fit decides: Chen-Wan-Lin 2018 states $N + 1$ cells per side, and its Tables 1 and 2 fit $N$ cells (`benchmarks/chen_wan_lin2018.md`, Finding 1).
 - A mismatch is recorded as a finding in the comparison file, not tuned away.
 - `tests/test_reproduction.py` pins the published numbers; change a pinned value only together with the finding that justifies it.
 
@@ -48,6 +48,7 @@ Python library of solvers for the Monge-Ampere equation $\det D^2 u = f$, classi
   After a change to `uv.lock`, run `just server-sync` (it installs every extra into the shared venv, under a lock): the server reaches PyPI only through the Shanhe mirror.
   Pick a free GPU with `nvidia-smi` and set `CUDA_VISIBLE_DEVICES`; other runs may share the server.
 - Log every experiment to MLflow with `maesolvers.tracking.run`; it tags the git commit and whether the checkout was dirty.
+  A bit-for-bit A/B digest check is not an experiment: its script and log stay in the a100server data directory and the receipt cites them; a diagnostic run whose numbers a finding cites is an experiment and goes to MLflow.
   The server is shared with the research repository; name experiments `maesolvers-<method>-<problem>`.
   The UI is at `just mlflow-ui` (port 30000); it is started from the research repository, not from here.
 - Reproduction receipts (the CSVs and the comparison under `benchmarks/`) stay in the repo.

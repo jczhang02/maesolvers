@@ -28,10 +28,13 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import LinearOperator, bicgstab, spilu, spsolve
 
-from maesolvers.classical._linear import solve_m_matrix
+from maesolvers.classical.grid import BoxGrid
+from maesolvers.classical.malbr import convex_extension
 from maesolvers.classical.schemes import Scheme
 from maesolvers.core._params import boolean, integer, positive
+from maesolvers.core.boundary import Dirichlet
 from maesolvers.core.callbacks import Callback
+from maesolvers.core.domains import Box
 from maesolvers.core.problem import Problem
 from maesolvers.core.solver import IterativeSolver, Solution, Trace, check_part
 
@@ -46,6 +49,10 @@ _ILU_DROP_TOL = 1e-4
 
 _ILU_FILL = 10.0
 """Fill factor of that incomplete LU: at most ten times the matrix's nonzeros."""
+
+_DAMPINGS = 80
+"""Largest power ``k`` of the damping factor :class:`PositiveNewton` tries in a step
+(``0.7^80`` is about ``4e-13``)."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -208,6 +215,22 @@ class _JacobianScheme(Protocol):
     def solve_laplace(self, grid: Any, rhs: np.ndarray) -> np.ndarray: ...
 
 
+def _solve_step(
+    scheme: object, grid: Any, matrix: sp.spmatrix, rhs: np.ndarray
+) -> np.ndarray:
+    """Solve a step's linear system ``matrix x = rhs``, as the scheme chooses.
+
+    By the scheme's ``solve_linear(grid, matrix, rhs)`` where it has that
+    method, for a Jacobian whose structure a factorisation does not use;
+    by SciPy's sparse LU factorisation otherwise. :class:`Newton` and
+    :class:`Howard` call it.
+    """
+    solve_linear = getattr(scheme, "solve_linear", None)
+    if solve_linear is None:
+        return np.asarray(spsolve(matrix, rhs))
+    return solve_linear(grid, matrix, rhs)
+
+
 class _LaplaceScheme(Protocol):
     """The scheme methods :func:`_convex_start` calls."""
 
@@ -271,7 +294,9 @@ class Newton(SchemeIteration):
         ``solve_linear(grid, matrix, rhs)``, by that method, for a scheme
         whose Jacobian has a structure a factorisation does not use, such
         as the M-matrix of a wide stencil
-        (:meth:`TwoScale.solve_linear <maesolvers.fem.TwoScale.solve_linear>`).
+        (:meth:`TwoScale.solve_linear <maesolvers.fem.TwoScale.solve_linear>`,
+        :meth:`SemiLagrangian.solve_linear
+        <maesolvers.classical.semilagrangian.SemiLagrangian.solve_linear>`).
     max_iter
         Most Newton steps on ``scheme``.
     tol
@@ -463,12 +488,7 @@ class Newton(SchemeIteration):
         norm = float(np.max(np.abs(r)))
         if self.converged(problem, context, norm):
             return iterate, norm
-        jacobian = self._scheme.jacobian(context, iterate)
-        solve_linear = getattr(self.scheme, "solve_linear", None)
-        if solve_linear is None:
-            direction = spsolve(jacobian, -r)
-        else:
-            direction = solve_linear(context, jacobian, -r)
+        direction = self._direction(context, iterate, r)
         t = 1.0
         for _ in range(_BACKTRACKS):
             candidate = iterate + t * direction
@@ -477,6 +497,13 @@ class Newton(SchemeIteration):
                 return candidate, new_norm
             t *= 0.5
         return None
+
+    def _direction(
+        self, context: Any, iterate: np.ndarray, r: np.ndarray
+    ) -> np.ndarray:
+        """Newton's direction ``-J^{-1} r``, by sparse LU or the scheme's ``solve_linear``."""
+        jacobian = self._scheme.jacobian(context, iterate)
+        return _solve_step(self._scheme, context, jacobian, -r)
 
     def converged(self, problem: Problem, context: Any, measure: float) -> bool:
         """Whether the max residual is at most ``tol * max(1, max |f|)``.
@@ -794,20 +821,22 @@ class Howard(SchemeIteration):
     Newton. :class:`PolicyIteration` runs the same algorithm on a scheme that
     provides ``policy_system`` instead, and stops on the residual.
 
-    Each step's linear system is solved by BiCGSTAB with diagonal scaling;
-    where BiCGSTAB stops short of a relative residual of ``1e-8``, by
-    restarted GMRES from its last iterate; where GMRES does too, by a sparse
-    LU factorisation. The Krylov methods converge in fewer steps the wider a
-    monotone scheme's stencil, where an LU factorisation fills in; on a
-    Jacobian that is not an M-matrix, such as
-    :class:`~maesolvers.classical.schemes.Standard9`'s, they may not
-    converge, and the step then rests on the LU factorisation.
+    Each step's linear system is solved as under :class:`Newton`: by the
+    scheme's ``solve_linear(grid, matrix, rhs)`` where it has that method,
+    by SciPy's sparse LU factorisation otherwise. The semi-Lagrangian
+    scheme's (:meth:`SemiLagrangian.solve_linear
+    <maesolvers.classical.semilagrangian.SemiLagrangian.solve_linear>`) runs
+    a capped number of Krylov steps before the factorisation, since a
+    factorisation fills in on its wide stencil; on
+    :class:`~maesolvers.classical.schemes.Standard9`, whose Jacobian is not
+    an M-matrix, every step is the factorisation, as in :class:`Newton`.
 
     Parameters
     ----------
     scheme
         A scheme with ``residual(grid, v)``, its sparse ``jacobian(grid, v)``
-        and ``solve_laplace(grid, rhs)``.
+        and ``solve_laplace(grid, rhs)``, and optionally
+        ``solve_linear(grid, matrix, rhs)``.
     max_iter
         Most steps.
     tol
@@ -863,7 +892,8 @@ class Howard(SchemeIteration):
             The next unknowns and the max change at the unknowns.
         """
         r = self._scheme.residual(context, iterate)
-        new = iterate - solve_m_matrix(self._scheme.jacobian(context, iterate), r)
+        jacobian = self._scheme.jacobian(context, iterate)
+        new = iterate - _solve_step(self._scheme, context, jacobian, r)
         return new, float(np.max(np.abs(new - iterate)))
 
     def converged(self, problem: Problem, context: Any, measure: float) -> bool:
@@ -1174,3 +1204,305 @@ class SweepNewton(Newton):
             rounds.append(trace.iterations)
         info = {"newton_rounds": tuple(rounds), "fallback_sweeps": tuple(swept)}
         return Trace(trace.state, len(history), trace.converged, tuple(history), info)
+
+
+@dataclass(frozen=True, kw_only=True)
+class ConvexExtension(SchemeIteration):
+    """The start of Benamou-Collino-Mirebeau 2016 (Remark 4.1), from the boundary data alone.
+
+    A start for :class:`Newton` and :class:`PositiveNewton`, given as their
+    ``start``: ``PositiveNewton(scheme=MALBR(n=n),
+    start=ConvexExtension(scheme=MALBR(n=n)))`` is the paper's solver. Its
+    unknowns are the strictly convex ``V = Sigma + epsilon |x|^2`` at the
+    interior nodes of the scheme's grid, ``Sigma`` the maximal convex
+    extension of ``g - epsilon |x|^2`` into the square, a 3D convex hull
+    (:func:`~maesolvers.classical.malbr.convex_extension`). ``V`` equals
+    ``g`` on the boundary, and ``f`` does not enter it. It is computed
+    directly, in no step: :meth:`run` returns it with 0 steps, converged,
+    and ``epsilon`` in ``Trace.info``, so a solve of the start alone has
+    ``Result.info["epsilon"]``.
+
+    Parameters
+    ----------
+    scheme
+        A scheme whose grid, what its ``discretize`` returns, has a 2D
+        :class:`~maesolvers.classical.grid.BoxGrid` as ``box_grid``, and
+        whose unknowns are the values at the grid's interior nodes in flat
+        order, such as :class:`~maesolvers.classical.malbr.MALBR` or
+        :class:`~maesolvers.classical.monotone.Monotone17`.
+    max_iter
+        Not read: the start takes no step.
+    tol
+        Not read: the start takes no step.
+    epsilon_fraction
+        ``epsilon`` is this fraction, in ``(0, 1]``, of the largest value at
+        which ``g - epsilon |x|^2`` is convex at the samples of every side;
+        the paper does not state its ``epsilon``.
+    subdivisions
+        Samples of ``g`` per cell along each side, at least 1; the default
+        12 samples every point where an arm of :class:`MALBR
+        <maesolvers.classical.malbr.MALBR>`'s 48-point stencil leaves the
+        square, so that the scheme's operator at the start is positive at
+        every node.
+
+    Raises
+    ------
+    ValueError
+        On construction, if ``epsilon_fraction`` is not in ``(0, 1]`` or
+        ``subdivisions`` is not an integer of at least 1; in :meth:`run`, if
+        the boundary data are not strictly convex along every side.
+    TypeError
+        In :meth:`run`, if the scheme's grid has no 2D ``box_grid``.
+    """
+
+    measure: ClassVar[str] = "update"
+
+    max_iter: int = 1
+    tol: float = 1.0
+    epsilon_fraction: float = 0.5
+    subdivisions: int = 12
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        fraction = positive("epsilon_fraction", self.epsilon_fraction)
+        if fraction > 1.0:
+            raise ValueError(f"epsilon_fraction must be at most 1, got {fraction}")
+        object.__setattr__(self, "epsilon_fraction", fraction)
+        object.__setattr__(
+            self, "subdivisions", integer("subdivisions", self.subdivisions, 1)
+        )
+
+    def supports(self, problem: Problem) -> bool:
+        """Whether the scheme supports the problem, a 2D box with Dirichlet data.
+
+        Parameters
+        ----------
+        problem
+            Any problem.
+
+        Returns
+        -------
+        bool
+        """
+        return (
+            super().supports(problem)
+            and isinstance(problem.domain, Box)
+            and isinstance(problem.boundary, Dirichlet)
+            and problem.dim == 2
+        )
+
+    def _extension(self, problem: Problem, context: Any) -> tuple[np.ndarray, float]:
+        """``V`` at the interior nodes of the context's ``box_grid``, and ``epsilon``."""
+        grid = getattr(context, "box_grid", None)
+        if not isinstance(grid, BoxGrid) or grid.dim != 2:
+            raise TypeError(
+                f"{type(self).__name__} needs a scheme whose grid has a 2D "
+                f"box_grid, and {type(self.scheme).__name__}'s has none"
+            )
+        assert isinstance(problem.boundary, Dirichlet)  # supports guarantees it
+        return convex_extension(
+            grid, problem.boundary.g, self.epsilon_fraction, self.subdivisions
+        )
+
+    def run(
+        self, problem: Problem, context: Any, callbacks: Sequence[Callback]
+    ) -> Trace[np.ndarray]:
+        """Return the start, in no step.
+
+        Parameters
+        ----------
+        problem
+            The problem.
+        context
+            The scheme's grid.
+        callbacks
+            Not called: there is no step.
+
+        Returns
+        -------
+        Trace
+            The unknowns, 0 steps, converged, and ``info["epsilon"]``.
+        """
+        values, epsilon = self._extension(problem, context)
+        return Trace(values, 0, True, (), {"epsilon": epsilon})
+
+    def initial_guess(self, problem: Problem, context: Any) -> np.ndarray:
+        """Return ``V`` at the interior nodes.
+
+        Parameters
+        ----------
+        problem
+            The problem.
+        context
+            The scheme's grid.
+
+        Returns
+        -------
+        numpy.ndarray
+            The unknowns.
+        """
+        return self._extension(problem, context)[0]
+
+    def step(
+        self, problem: Problem, context: Any, iterate: np.ndarray
+    ) -> tuple[np.ndarray, float]:
+        """Return the iterate unchanged; :meth:`run` takes no step.
+
+        Parameters
+        ----------
+        problem
+            The problem.
+        context
+            The scheme's grid.
+        iterate
+            The current unknowns.
+
+        Returns
+        -------
+        tuple
+            ``iterate`` and the change, 0.
+        """
+        return iterate, 0.0
+
+    def converged(self, problem: Problem, context: Any, measure: float) -> bool:
+        """Whether a step changed the unknowns by at most ``tol``; a step changes none.
+
+        Parameters
+        ----------
+        problem
+            The problem.
+        context
+            The scheme's grid.
+        measure
+            The change.
+
+        Returns
+        -------
+        bool
+        """
+        return measure <= self.tol
+
+
+class _PositiveScheme(Protocol):
+    """The scheme methods :class:`PositiveNewton` calls: ``rhs`` and its ``requires``."""
+
+    def rhs(self, grid: Any) -> np.ndarray: ...
+    def operator(self, grid: Any, v: np.ndarray) -> np.ndarray: ...
+    def jacobian(self, grid: Any, v: np.ndarray) -> sp.spmatrix: ...
+    def solve_laplace(self, grid: Any, rhs: np.ndarray) -> np.ndarray: ...
+
+
+@dataclass(frozen=True, kw_only=True)
+class PositiveNewton(Newton):
+    """Newton's method damped to keep the operator positive, after Benamou-Collino-Mirebeau 2016.
+
+    Footnote 2 of the paper: from the unknowns ``u``, with Newton's
+    direction ``v``, the next unknowns are ``u + delta^k v``, ``delta``
+    the ``damping``, with ``k >= 0`` the smallest integer such that the
+    operator ``D(u + delta^k v)`` is positive at every unknown and the max
+    residual ``r(k) = max |D(u + delta^k v) - f|`` is a local minimum in
+    ``k``. Here that is ``r(k) <= r(k + 1)``: the smallest such ``k``
+    also has ``r(k) < r(k - 1)`` unless the operator is not positive at
+    ``k - 1``, where the literal two-sided minimum is waived; with it, no
+    power qualifies at the first step on the paper's smoothed cone
+    (``benchmarks/ma_lbr.md``, Finding 6). It tries ``k`` up to 80 and
+    stops, unconverged, where none qualifies. Unlike :class:`Newton`'s
+    halving, the rule does not ask the residual to decrease, and it keeps
+    every iterate where the operator is positive,
+    where Theorem 1.21 of the paper makes :class:`MALBR
+    <maesolvers.classical.malbr.MALBR>`'s refined operator equal to the
+    extensive one. The paper starts it from :class:`ConvexExtension`, at
+    which the operator is positive; from a start where it is not, the
+    first step must reach a positive iterate.
+
+    The residual is the paper's ``D u - f``, the scheme's ``operator``
+    minus its ``rhs``, which is :class:`MALBR
+    <maesolvers.classical.malbr.MALBR>`'s ``residual``; one evaluation of
+    the operator per trial gives both the residual and the positivity. The
+    stopping rule is :class:`Newton`'s, which the paper does not state.
+
+    Parameters
+    ----------
+    scheme
+        A scheme with ``operator(grid, v)``, its sparse ``jacobian(grid, v)``
+        and ``solve_laplace(grid, rhs)``, whose equation is ``operator =
+        rhs``, such as :class:`~maesolvers.classical.malbr.MALBR`.
+    max_iter
+        Most steps.
+    tol
+        Stop when ``max |operator - f| <= tol * max(1, max |f|)``.
+    start
+        As in :class:`Newton`; the paper's is :class:`ConvexExtension`.
+    damping
+        ``delta``, in ``(0, 1)``; the paper's 0.7.
+
+    Notes
+    -----
+    It declares no equation form beyond ``f(x)`` (ADR 0009), unlike
+    :class:`Newton`: with a right-hand side that depends on ``u``, ``rhs``
+    is not the right-hand side at the iterate.
+    """
+
+    forms = frozenset()
+
+    requires: ClassVar[tuple[str, ...]] = ("operator", "jacobian", "solve_laplace")
+
+    damping: float = 0.7
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        damping = positive("damping", self.damping)
+        if damping >= 1.0:
+            raise ValueError(f"damping must be below 1, got {damping}")
+        object.__setattr__(self, "damping", damping)
+
+    @property
+    def _positive(self) -> _PositiveScheme:
+        """The scheme, typed by the methods :meth:`check` makes sure it has."""
+        return cast(_PositiveScheme, self.scheme)
+
+    def step(
+        self, problem: Problem, context: Any, iterate: np.ndarray
+    ) -> tuple[np.ndarray, float] | None:
+        """One Newton step, damped by the smallest power that footnote 2 admits.
+
+        Parameters
+        ----------
+        problem
+            The problem.
+        context
+            The scheme's grid.
+        iterate
+            The current unknowns.
+
+        Returns
+        -------
+        tuple or None
+            The next unknowns and their max residual. An iterate that already
+            meets the stopping criterion is returned unchanged. None when no
+            power up to 80 qualifies.
+        """
+        f = self._positive.rhs(context)
+        r = self._positive.operator(context, iterate) - f
+        norm = float(np.max(np.abs(r)))
+        if self.converged(problem, context, norm):
+            return iterate, norm
+        damped = self._damped(context, iterate, self._direction(context, iterate, r))
+        return None if damped is None else damped[:2]
+
+    def _damped(
+        self, context: Any, iterate: np.ndarray, direction: np.ndarray
+    ) -> tuple[np.ndarray, float, int] | None:
+        """Return the iterate of the smallest admissible power, its max residual and the power."""
+        f = self._positive.rhs(context)
+        # the iterate of power k - 1 and its residual, if the operator is positive there
+        held: tuple[np.ndarray, float] | None = None
+        for k in range(_DAMPINGS + 2):
+            candidate = iterate + self.damping**k * direction
+            value = self._positive.operator(context, candidate)
+            norm = float(np.max(np.abs(value - f)))
+            if held is not None and held[1] <= norm:  # r(k - 1) <= r(k)
+                return held[0], held[1], k - 1
+            positive = k <= _DAMPINGS and bool(np.all(value > 0.0))
+            held = (candidate, norm) if positive else None
+        return None

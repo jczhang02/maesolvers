@@ -43,7 +43,7 @@ from skfem.element import DiscreteField
 from maesolvers.core.domains import Field
 from maesolvers.core.solver import Solution
 from maesolvers.fem.functions import solution as fem_solution
-from maesolvers.fem.linear import poisson
+from maesolvers.fem.linear import PoissonSolver, poisson
 
 
 def exponents(dim: int, degree: int) -> np.ndarray:
@@ -434,6 +434,11 @@ class Discretization:
         The right-hand side, read at the cells' quadrature points.
     g
         The Dirichlet data, read at the boundary facets' quadrature points.
+    poisson_solver
+        The ``solver`` of :meth:`poisson`'s linear solve, one of
+        :data:`~maesolvers.fem.linear.POISSON_SOLVERS`.
+    poisson_rtol
+        The ``rtol`` of that solve.
 
     Attributes
     ----------
@@ -443,6 +448,9 @@ class Discretization:
         The same on the interior facets, seen from side 0 and side 1.
     outer : skfem.FacetBasis
         The same on the boundary facets.
+    poisson_report : dict or None
+        The ``report`` of the last :meth:`poisson` solve
+        (:func:`maesolvers.fem.poisson`), None before the first.
 
     Raises
     ------
@@ -453,7 +461,15 @@ class Discretization:
     """
 
     def __init__(
-        self, mesh: skfem.Mesh, degree: int, penalty: float, f: Field, g: Field
+        self,
+        mesh: skfem.Mesh,
+        degree: int,
+        penalty: float,
+        f: Field,
+        g: Field,
+        *,
+        poisson_solver: PoissonSolver = "auto",
+        poisson_rtol: float = 1e-10,
     ) -> None:
         if not mesh.affine:
             raise TypeError(
@@ -493,6 +509,9 @@ class Discretization:
             axis=1,
         )
         self._moment: sp.csr_matrix | None = None
+        self.poisson_solver: PoissonSolver = poisson_solver
+        self.poisson_rtol = poisson_rtol
+        self.poisson_report: dict[str, Any] | None = None
 
     @property
     def size(self) -> int:
@@ -510,8 +529,10 @@ class Discretization:
     def poisson(self) -> np.ndarray:
         """Return the solution of ``laplace u = d f^(1/d)``, ``u = g`` at the boundary nodes.
 
-        Through :func:`maesolvers.fem.poisson` in the scheme's elements; ``f``
-        is read at the cells' quadrature points and clipped at 0.
+        Through :func:`maesolvers.fem.poisson` in the scheme's elements, with
+        ``poisson_solver`` and ``poisson_rtol``; ``f`` is read at the cells'
+        quadrature points and clipped at 0. The solve's report is kept in
+        ``poisson_report``.
         """
         d = self.basis.mesh.dim()
 
@@ -520,7 +541,17 @@ class Discretization:
                 1 / d
             )
 
-        return poisson(self.basis, source, self.data)
+        report: dict[str, Any] = {}
+        x = poisson(
+            self.basis,
+            source,
+            self.data,
+            solver=self.poisson_solver,
+            rtol=self.poisson_rtol,
+            report=report,
+        )
+        self.poisson_report = report
+        return x
 
     def residual(self, x: np.ndarray) -> np.ndarray:
         """Return ``<F_h(x), v>`` for every basis function ``v``.
@@ -610,6 +641,9 @@ class Discretization:
         """Return the finite-element function of ``x`` as a solver's Solution.
 
         Through :func:`maesolvers.fem.solution`, with every degree of freedom
-        counted as an unknown.
+        counted as an unknown. After a :meth:`poisson` solve, ``info`` gains
+        ``"poisson"``, its ``poisson_report``.
         """
+        if self.poisson_report is not None:
+            info = {**(info or {}), "poisson": dict(self.poisson_report)}
         return fem_solution(self.basis, x, unknowns=self.size, info=info)
