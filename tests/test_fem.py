@@ -9,7 +9,8 @@ small ``n``; ``benchmarks/fem_poisson.md`` records them up to large ``n``.
 """
 
 from dataclasses import dataclass
-from typing import ClassVar
+from types import SimpleNamespace
+from typing import Any, ClassVar, cast
 
 import numpy as np
 import pytest
@@ -592,6 +593,21 @@ def test_auto_is_the_direct_solve_in_2d_and_up_to_the_limit_in_3d(monkeypatch):
     monkeypatch.setattr(linear, "DIRECT_LIMIT", 0)
     assert _solve(cube)[1]["solver"] == "cg-jacobi"
     assert _solve(plane)[1] == {"solver": "direct"}  # in 2D whatever the size
+
+
+def test_auto_takes_conjugate_gradients_above_1e5_dofs_in_3d():
+    # The limit as shipped, not patched: every earlier 3D receipt (up to P2 on
+    # the cube at n = 20, 68921 dofs) stays direct, and so bit for bit; P2 at
+    # n = 32 (274625 dofs), whose direct solve never finished, does not.
+    from maesolvers.fem import linear
+
+    def auto(dim, dofs):
+        mesh = SimpleNamespace(dim=lambda: dim)
+        return linear._resolve(cast(Any, SimpleNamespace(mesh=mesh, N=dofs)), "auto")
+
+    assert [auto(3, n) for n in (35_937, 68_921, 100_000)] == ["direct"] * 3
+    assert [auto(3, n) for n in (100_001, 274_625)] == ["cg-jacobi"] * 2
+    assert auto(2, 274_625) == "direct"
 
 
 def test_conjugate_gradients_get_the_tolerance_and_the_preconditioner(monkeypatch):
