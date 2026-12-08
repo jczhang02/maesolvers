@@ -105,7 +105,7 @@ The $61$ rows rerun above took $0.13$ (`FDMALBR` on T1) to $1.57$ (`FDMultigrid`
 
 Issue #80 moved the runner onto `maesolvers.compare`: `run_comparison.py` builds each preset on its grid through the factory `comparison.Preset`, wraps each solve in the context `Environment` (one torch thread, the MLflow run) and leaves the loop over presets, problems and seeds, the failed runs and the unsupported pairs to `compare`.
 JC ruled on 2026-12-07 that the rows keep their own runs and that the new path is checked against them: the cheap presets rerun through `compare` and compared field by field with their rows, and `DirichletKAN`, `CPINN`, `FEC0IP` and `FEVanishingMoment`, one of whose rows takes hours, compared by the A/B digests of the release audit.
-Every check came back equal, so no row was rerun into this CSV and `comparison.csv` is unchanged; README's block, now written through `Comparison.markdown`, is the old one byte for byte (`python benchmarks/comparison.py --check` exits $0$).
+Every check came back equal, so no row was rerun into this CSV and `comparison.csv` is unchanged; README's block, now written through `Comparison.markdown`, is the old one byte for byte (`python benchmarks/comparison.py --check` exits $0$ at e82ec31, log `w4-compare-check.log`).
 
 - Code: the run path, `src/maesolvers/comparison.py`, `benchmarks/comparison.py` and `benchmarks/run_comparison.py`, as at commit 88b745b of the branch `feat/public-compare`; the branch's later commits change `cli.py`, `_jsonargparse.py`, tests and documents only (`git diff --stat 88b745b` on the branch).
   The scripts and logs named below are in `/jczhang02/maesolvers-data/logs/` on a100server.
