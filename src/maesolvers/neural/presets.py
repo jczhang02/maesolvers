@@ -16,7 +16,14 @@ from typing import ClassVar
 
 from maesolvers.core._params import integer, positive
 from maesolvers.core.boundary import Dirichlet, Transport
-from maesolvers.core.domains import Box, ConvexPolygon, CutQuarterDisk, Disk, Ellipse
+from maesolvers.core.domains import (
+    Box,
+    ConvexPolygon,
+    CutQuarterDisk,
+    Disk,
+    DiskUnionSquare,
+    Ellipse,
+)
 from maesolvers.core.problem import Problem
 from maesolvers.core.transport import check_mass_balance
 from maesolvers.neural.losses import (
@@ -101,7 +108,13 @@ class PenaltyMLP(NeuralSolver):
         ``"cpu"``, ``"gpu"`` or ``"auto"`` (a GPU when there is one).
     """
 
-    domains: ClassVar[tuple[type, ...]] = (Box, Disk, CutQuarterDisk, ConvexPolygon)
+    domains: ClassVar[tuple[type, ...]] = (
+        Box,
+        Disk,
+        CutQuarterDisk,
+        DiskUnionSquare,
+        ConvexPolygon,
+    )
     boundaries: ClassVar[tuple[type, ...]] = (Dirichlet,)
     dims: ClassVar[tuple[int, ...] | None] = (2,)
 
@@ -197,6 +210,7 @@ class DirichletICNN(NeuralSolver):
         Disk,
         Ellipse,
         CutQuarterDisk,
+        DiskUnionSquare,
         ConvexPolygon,
     )
     boundaries: ClassVar[tuple[type, ...]] = (Dirichlet,)
@@ -620,6 +634,7 @@ class DeepRitzSplitting(SplittingSolver):
         Disk,
         Ellipse,
         CutQuarterDisk,
+        DiskUnionSquare,
         ConvexPolygon,
     )
     boundaries: ClassVar[tuple[type, ...]] = (Dirichlet,)

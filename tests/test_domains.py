@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from scipy.spatial import KDTree
 
 from maesolvers.core import (
     BoundaryDistance,
@@ -246,6 +247,7 @@ SAMPLED = [
     Box((-1,), (3,)),
     Disk((1, -1), 2),
     CutQuarterDisk(),
+    DiskUnionSquare(),
     HEXAGON,
 ]
 
@@ -313,6 +315,22 @@ def test_cut_quarter_disk_sides_get_points_in_proportion_to_their_length():
     np.testing.assert_allclose([bottom, cut, arc, left], expected, atol=1.0)
 
 
+def test_disk_union_square_pieces_get_points_in_proportion_to_their_length():
+    points = DiskUnionSquare().sample_boundary(1000, np.random.default_rng(0))
+    x, y = points[:, 0], points[:, 1]
+    on_arc = np.isclose(x**2 + y**2, 1.0) & ((x < 0) | (y < 0))
+    arc, right, top = (int(np.sum(on)) for on in (on_arc, x == 1.0, y == 1.0))
+    assert arc + right + top == 1000  # every point on one piece
+    lengths = np.array([1.5 * np.pi, 1.0, 1.0])
+    assert (arc, right, top) == tuple(int(v) for v in _allocate(1000, lengths))
+    # Uniform in angle from pi/2 to 2 pi: a third of the arc's points in each
+    # of the second, third and fourth quadrants.
+    angle = np.mod(np.arctan2(y[on_arc], x[on_arc]), 2.0 * np.pi)
+    quadrant = (angle // (np.pi / 2.0)).astype(int)
+    share = np.bincount(quadrant, minlength=4) / arc
+    np.testing.assert_allclose(share, [0.0, 1 / 3, 1 / 3, 1 / 3], atol=0.05)
+
+
 def test_polygon_edges_get_points_in_proportion_to_their_length():
     points = HEXAGON.sample_boundary(1000, np.random.default_rng(0))
     x, y = points[:, 0], points[:, 1]
@@ -378,6 +396,11 @@ def test_allocation_adds_up_and_rounds_by_largest_remainder():
         (CutQuarterDisk(), (0.1, 0.5), 0.1),  # the y axis is nearest
         (CutQuarterDisk(), (0.5, 0.1), 0.1 / np.sqrt(2.0)),  # the cut
         (CutQuarterDisk(), (0.3, 0.8), 1.0 - np.hypot(0.3, 0.8)),  # the arc
+        (DiskUnionSquare(), (0.9, 0.6), 0.1),  # the side x = 1, outside the disk
+        (DiskUnionSquare(), (0.2, 0.7), 0.3),  # the side y = 1, inside the disk
+        (DiskUnionSquare(), (-0.3, 0.4), 0.5),  # the arc, in the second quadrant
+        (DiskUnionSquare(), (0.6, -0.8), 0.0),  # on the arc
+        (DiskUnionSquare(), (0.0, 0.0), 1.0),
         (HEXAGON, (0.0, 0.0), 1.0 / np.sqrt(2.0)),  # the two cuts
         (HEXAGON, (-0.8, 0.5), 0.2),  # the side x = -1
         (HEXAGON, (0.5, 0.3), 0.2 / np.sqrt(2.0)),  # the cut x + y = 1
@@ -385,6 +408,39 @@ def test_allocation_adds_up_and_rounds_by_largest_remainder():
 )
 def test_boundary_distance_is_the_distance_to_the_nearest_side(domain, point, distance):
     assert domain.boundary_distance(np.array(point)) == pytest.approx(distance)
+
+
+def _disk_union_square_boundary(count):
+    """``count`` evenly spaced points on each of its three pieces, ends included."""
+    s = np.linspace(0.0, 1.0, count)[:, None]
+    theta = np.linspace(np.pi / 2.0, 2.0 * np.pi, count)[:, None]
+    return np.concatenate(
+        [
+            np.hstack([np.cos(theta), np.sin(theta)]),
+            np.hstack([np.ones_like(s), s]),
+            np.hstack([s, np.ones_like(s)]),
+        ]
+    )
+
+
+def test_disk_union_square_distance_is_the_brute_force_distance():
+    """Against the nearest of many points on the boundary, all four quadrants."""
+    domain = DiskUnionSquare()
+    rng = np.random.default_rng(5)
+    x = rng.uniform(-1.0, 1.0, size=(4000, 2))
+    x = x[domain.contains(x)]
+    assert all(
+        np.any((x[:, 0] * sx > 0) & (x[:, 1] * sy > 0))
+        for sx in (-1, 1)
+        for sy in (-1, 1)
+    )
+    count = 20_001
+    nearest, _ = KDTree(_disk_union_square_boundary(count)).query(x)
+    # The nearest boundary point lies within half a spacing of a sampled one.
+    spacing = 1.5 * np.pi / (count - 1)
+    distance = domain.boundary_distance(x)
+    assert np.all(distance <= nearest + 1e-12)
+    np.testing.assert_allclose(distance, nearest, rtol=0.0, atol=spacing / 2.0)
 
 
 def test_boundary_distance_keeps_the_leading_shape():

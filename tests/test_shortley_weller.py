@@ -13,6 +13,8 @@ from maesolvers import (
     T1,
     T6,
     T8,
+    T39,
+    T40,
     Box,
     CutQuarterDisk,
     Dirichlet,
@@ -36,6 +38,7 @@ DOMAINS = [
     Disk((0.5, 0.5), 0.5),
     Ellipse((0.2, -0.1), (0.7, 0.4)),
     CutQuarterDisk(),
+    DiskUnionSquare(),
 ]
 
 
@@ -375,6 +378,15 @@ def test_second_order_on_curved_domains(preset, problem):
         errors.append(evaluate(result)["max"])
     rates = np.log2(np.array(errors[:-1]) / np.array(errors[1:]))
     assert np.all(rates > 1.8), rates
+
+
+@pytest.mark.parametrize("problem", [T39, T40], ids=["T39", "T40"])
+def test_the_scheme_and_its_presets_take_the_disk_union_square(problem):
+    assert isinstance(problem.domain, DiskUnionSquare)
+    assert Standard9().supports(problem)
+    assert FDNewton().supports(problem) and FDPoisson().supports(problem)
+    grid = Standard9(n=8).discretize(problem)
+    assert np.all(problem.domain.interior(grid.nodes[grid.interior]))
 
 
 def test_newton_meets_its_tolerance_next_to_short_steps():
