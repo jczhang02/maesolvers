@@ -1,6 +1,6 @@
 # Guide
 
-This guide shows how to solve a problem, how to pass parameters to a solver, and how to write a solver of your own.
+This guide starts with a quick start for a method of your own, then shows how to solve a problem, how to pass parameters to a solver, and how to write a solver of your own.
 It assumes maesolvers is installed (see the README); the parts marked "needs the `cli` extra" also need `pip install "maesolvers[cli] @ git+https://github.com/jczhang02/maesolvers"`.
 The Python blocks build on each other, as one session; `tests/test_guide.py` runs every code block below, so the code here works as written.
 
@@ -9,6 +9,183 @@ Three things make up the interface:
 - a `Problem`: a domain, a right-hand side $f$, a boundary condition, and the exact solution when it is known;
 - a solver, whose `solve(problem)` returns a `Result`: the solution as a callable `u(points)`, and for a grid method its nodes, its values there and its discrete Hessian;
 - `maesolvers.metrics.evaluate(result)`, which measures any result the same way.
+
+## Quick start: your method in five minutes
+
+Five steps take a method of your own from a class to a column in a table like README's comparison table; the sections after this one explain each of them.
+Every block runs with numpy and scipy alone, except those marked as needing the `cli` extra.
+
+### Write the method
+
+A solver is a frozen dataclass whose fields are its parameters, and its `solve` calls its hooks in a fixed order.
+A method that computes its solution in one shot overrides one hook, `finalize(problem, context, state)`, and returns a `Solution` there: the solution `u` as a callable and, for a grid method, the nodes, the values there and the discrete Hessian.
+This one solves a single Poisson equation on the standard grid, $\Delta u = 2 \sqrt{f}$ with the Dirichlet data.
+A convex $u$ has $\Delta u \ge 2 \sqrt{\det D^2 u}$, with equality where $D^2 u$ is a multiple of the identity, so the guess is exact for $u = c \lvert x \rvert^2 / 2$ and an approximation otherwise.
+Put it in a module of your own, here `quick_start.py`.
+
+```python
+# quick_start.py
+from dataclasses import dataclass
+from typing import ClassVar
+
+import numpy as np
+from scipy.sparse.linalg import spsolve
+
+from maesolvers import Box, BoxGrid, Dirichlet, Solution, Solver
+from maesolvers.classical.grid import centred_hessian
+from maesolvers.classical.schemes import difference_operators
+from maesolvers.core import f_of_x
+
+
+@dataclass(frozen=True, kw_only=True)
+class PoissonGuess(Solver):
+    """One Poisson solve, laplace u = 2 sqrt(f), with the Dirichlet data."""
+
+    domains: ClassVar = (Box,)
+    boundaries: ClassVar = (Dirichlet,)
+    dims: ClassVar = (2,)
+
+    n: int = 32  # cells per side, a hyperparameter
+
+    def finalize(self, problem, context, state):  # context and state are None
+        grid = BoxGrid(problem.domain, self.n)
+        inner = grid.interior  # the unknowns; the other nodes carry g
+        dxx, dyy, _ = difference_operators(self.n, *grid.h)
+        laplace = dxx + dyy  # from all nodes to the interior ones
+        u = np.where(inner, 0.0, problem.boundary.g(grid.nodes))
+        source = 2 * np.sqrt(f_of_x(problem)(grid.nodes[inner]))
+        u[inner] = spsolve(laplace[:, inner].tocsc(), source - laplace @ u)
+        return Solution(
+            u=grid.interpolant(u, 3),  # the cubic spline through the values
+            nodes=grid.nodes,
+            values=u,
+            interior=inner,
+            node_hessian=centred_hessian(grid, u),  # for the convexity fields
+        )
+```
+
+`domains`, `boundaries` and `dims` declare the problems it takes, 2D boxes with Dirichlet data; `solve` refuses any other with `UnsupportedProblemError`.
+`setup` and `run` keep their defaults, which build no context and take no step, so `context` and `state` are None.
+
+### Solve a problem and evaluate the result
+
+```python
+from quick_start import PoissonGuess
+
+from maesolvers import T1
+from maesolvers.metrics import evaluate
+
+result = PoissonGuess(n=32).solve(T1)
+metrics = evaluate(result)
+print(metrics)  # {'max': 0.01198..., 'rms': 0.00564..., ..., 'iterations': 0}
+assert f"{metrics['max']:.2e}" == "1.20e-02"  # the max error at the nodes
+assert result.info["iterations"] == 0 and result.info["converged"]
+hparams = {"class_path": "quick_start.PoissonGuess", "init_args": {"n": 32}}
+assert result.hparams == hparams  # the configuration that rebuilds the solver
+```
+
+`solve` checks the problem, times the run, calls the hook and builds the `Result`; `evaluate` measures it as it measures every shipped solver, here with a max error of $1.20 \times 10^{-2}$ at the nodes, where the Poisson iteration on the same grid reaches $6.70 \times 10^{-5}$ (below).
+
+### Configure it from a file (needs the `cli` extra)
+
+A configuration names the solver by its `class_path`, for a class of your own its dotted import path, with its `init_args`.
+`maesolvers solve` reads the solver and the problem's T id from a YAML file, and an argument after `--config` overrides the file.
+
+```yaml
+# quick_start.yaml
+solver:
+  class_path: quick_start.PoissonGuess
+  init_args: {n: 32}
+problem: T1
+```
+
+```sh
+python -m maesolvers solve --config quick_start.yaml
+python -m maesolvers solve --config quick_start.yaml --solver.n 64 --problem T20
+```
+
+`python -m maesolvers` puts the working directory on the import path, so it finds `quick_start.py`; the `maesolvers` command needs the directory on `PYTHONPATH`.
+The command prints `evaluate` as a table.
+In Python, `from_config` builds the solver from the same form, and `Result.hparams` records it in that form, so any result reruns.
+
+```python
+from maesolvers import from_config
+
+solver = from_config({"class_path": "quick_start.PoissonGuess", "init_args": {"n": 32}})
+assert solver == PoissonGuess(n=32) and from_config(result.hparams) == solver
+```
+
+### Compare it with the shipped presets
+
+`compare` runs your method beside the presets on the shared test set, README's rows T1, T2, T20, T8, T12, T9 and T10, and measures every run with `evaluate`; a pair whose solver does not support the problem is not run, and its row gives the reason.
+
+```python
+from maesolvers import FDNewton, FDPoisson, compare
+
+comparison = compare(
+    {
+        "PoissonGuess": PoissonGuess(n=32),
+        "FDPoisson": FDPoisson(n=32),
+        "FDNewton": FDNewton(n=32),
+    }
+)
+print(comparison.markdown())  # README's three tables and their notes
+assert all(row["status"] in ("ok", "unsupported") for row in comparison.rows)
+errors = {(row["solver"], row["problem"]): row["max"] for row in comparison.rows}
+assert f"{errors['PoissonGuess', 'T20']:.2e}" == "9.79e-03"
+assert f"{errors['FDPoisson', 'T20']:.2e}" == "3.76e-04"
+```
+
+The first table, the max error at each method's nodes with the grid $n$ in parentheses, gains a column for your method:
+
+| Problem | `PoissonGuess` | `FDPoisson` | `FDNewton` |
+|---|---|---|---|
+| T1 | $1.20 \times 10^{-2}$ ($32$) | $6.70 \times 10^{-5}$ ($32$) | $6.70 \times 10^{-5}$ ($32$) |
+| T2 | $1.73 \times 10^{-2}$ ($32$) | $1.69 \times 10^{-2}$ ($32$) | $1.78 \times 10^{-2}$ ($32$) |
+| T20 | $9.79 \times 10^{-3}$ ($32$) | $3.76 \times 10^{-4}$ ($32$) | $5.31 \times 10^{-4}$ ($32$) |
+| T8 | not on a Disk | $9.11 \times 10^{-13}$ ($32$) | $9.44 \times 10^{-16}$ ($32$) |
+| T12 | Dirichlet only | Dirichlet only | Dirichlet only |
+| T9 | 2D only | 2D only | 2D only |
+| T10 | 2D only | 2D only | 2D only |
+
+The other two tables give the non-convex fraction and the time, and the notes say what a cell means.
+`comparison.to_csv(path)` writes the rows, one per run, and with the `cli` extra the command line runs the same comparison; it builds the presets that `--with` names with their defaults, $n = 64$ for these two, so `--solver.n 64` puts your method on the same grid:
+
+```sh
+python -m maesolvers compare --solver quick_start.PoissonGuess --solver.n 64 --with FDPoisson,FDNewton
+```
+
+"Compare your method with the shipped ones", below, has the rest: seeds, a factory per problem, MLflow and worker processes.
+
+### Swap a part
+
+A shipped finite-difference solver is a scheme, the discrete equations, under an iteration, which solves them; a neural solver is a network, a loss, a sampler and an optimizer under one training loop (ADR 0004).
+Swap one part and you have another method.
+
+```python
+from maesolvers import Monotone17, Newton, PoissonIteration, Standard9
+
+for swapped in (
+    PoissonIteration(scheme=Standard9(n=32)),  # FDPoisson(n=32), from its parts
+    Newton(scheme=Standard9(n=32)),  # the iteration swapped: FDNewton(n=32)
+    Newton(scheme=Monotone17(n=32)),  # then the scheme: the monotone one
+):
+    solved = swapped.solve(T1)
+    error = evaluate(solved)["max"]
+    print(type(swapped.scheme).__name__, solved.info["iterations"], f"{error:.2e}")
+# Standard9 49 6.70e-05
+# Standard9 4 6.70e-05
+# Monotone17 5 7.08e-04
+assert f"{error:.2e}" == "7.08e-04"
+```
+
+The two iterations reach the same root of the standard scheme, Newton's method in $4$ steps where the Poisson iteration takes $49$; the monotone scheme is another discretisation, made for singular problems, whose error on a smooth one is limited by its stencil's angular resolution (`docs/methods/monotone17.md`).
+
+Where to go next:
+
+- a method with working data or with steps overrides `setup` and `run` too, or subclasses `IterativeSolver`, and checks its parameters on construction ("A solver from scratch");
+- a new iteration for the shipped schemes ("A new iteration"), or a new scheme for the shipped iterations ("A new scheme");
+- a neural solver swaps its network, loss, sampler or optimizer the same way ("Compose the parts"), and a part of your own is a small class ("Write your own network, loss, sampler or optimizer").
 
 ## Solve a problem
 
@@ -73,6 +250,50 @@ FDPoisson(n=16).solve(T2, callbacks=[EveryTenth()])
 ```
 
 `maesolvers.tracking.MLflowLogger` is a callback that logs a solve into MLflow; it needs mlflow, which is not a dependency of the library.
+
+## Judge a solution without the exact one
+
+For a problem without an exact solution `evaluate` reports no error, only convexity, cost and the problem's observables.
+Two functions beside it say more (ADR 0010).
+`equation_residual(result)` returns the residual $\det H - f$ of the method's own Hessian $H$, at the points where `evaluate` measures convexity, together with the convexity fields there.
+`grid_refinement(results)` takes the results of one method at $n$, $2 n$ and $4 n$ cells per side, coarse to fine, and returns the difference of the last two solutions on the shared evaluation grid and the order the three show; with two results, the difference only.
+
+T7, $\det D^2 u = 1$ with $u = 1$ on the boundary of $[-1, 1]^2$, has no exact solution.
+The Poisson iteration solves it at every grid with a small residual, convex, and the solutions converge at first order, the corners being singular:
+
+```python
+from maesolvers import T7, FDNewton
+from maesolvers.metrics import equation_residual, grid_refinement
+
+t7_sizes = (16, 32, 64)
+poisson_t7 = [FDPoisson(n=n).solve(T7) for n in t7_sizes]
+for run in poisson_t7:
+    print(equation_residual(run))  # residual at most 3.2e-08, nonconvex_fraction 0
+print(grid_refinement(poisson_t7))
+# refinement_max 0.0099 between n = 32 and 64, refinement_order_max 0.99
+assert all(equation_residual(run)["nonconvex_fraction"] == 0.0 for run in poisson_t7)
+assert grid_refinement(poisson_t7)["refinement_order_max"] > 0.8
+```
+
+Newton's method on the same scheme has an even smaller residual, as it stops on the residual where the Poisson iteration stops on the step, but from $n = 32$ on it reaches a non-convex root, and on these grids its solutions move apart:
+
+```python
+newton_t7 = [FDNewton(n=n).solve(T7) for n in t7_sizes]
+checks = [equation_residual(run) for run in newton_t7]
+print(checks)  # residual at most 1.9e-12; non-convex fraction 0, 0.012, 0.045
+print(grid_refinement(newton_t7))  # refinement_order_max -1.16: no convergence
+assert all(check["equation_residual_max"] < 1e-9 for check in checks)
+assert checks[-1]["nonconvex_fraction"] > 0.0
+assert grid_refinement(newton_t7)["refinement_order_max"] < 0.0
+```
+
+So read the residual only next to convexity, which is why `equation_residual` returns them together: the equation does not see the sign of the Hessian.
+The refinement check catches such roots on some grids only: over $n = 64$, $128$ and $256$ `FDNewton`'s order on T7 is $1.01$, and `FDPoisson`'s $1.00$ over the same grids, so convexity is the surer test for them.
+Neither check proves a solution right.
+A scheme whose solutions converge to a limit off the solution passes the refinement check: `FDMonotone` on T1 shows the order $1.98$ over $n = 64$, $128$ and $256$ while its error stays near $4.4 \times 10^{-4}$, the angular error of its stencil; its residual, which does not fall, shows it.
+A method that reaches the same wrong solution at every grid, such as T8's concave solution $(1 - \lvert x \rvert^2) / 2$, passes both, and only convexity catches it.
+Where the solution is not classical the residual need not fall: `FDMonotone`'s grows with $n$ on T7, at the corners, so there it cannot tell a failure of the method from the problem's singularity.
+A neural result has a residual on the shared grid, through its callable Hessian, but no grid to refine; its seeds' spread (`summarize`) is its measure.
 
 ## Pass parameters
 
@@ -327,7 +548,7 @@ A new iteration that calls other scheme methods lists them in its own `requires`
 A scheme subclasses `Scheme`, carries its own `@dataclass(frozen=True, kw_only=True)` decorator, so its fields are its parameters (an iteration checks this as the base class checks a solver), and implements `supports`, `discretize`, `rhs` and `solution`, plus the methods the iterations it serves require.
 `Standard9` in `maesolvers/classical/schemes.py` is the model to follow; `docs/methods/standard9.md` describes its mathematics.
 A scheme in HJB form, a maximum over policies of linear operators, runs under `PolicyIteration` if it provides `policy_system(grid, v)`, which returns the sparse matrix $A$ and the vector $F$ of the optimal policy at $v$ (so that $A v - F$ is the residual), and `solve_laplace(grid, rhs)`; `MixedHJB` in `maesolvers/classical/mixed.py` is the model (`docs/methods/chen_wan_lin2018.md`).
-Under `Newton` a scheme may also provide `solve_linear(grid, matrix, rhs)`, which then solves each step's linear system in place of `spsolve`; `TwoScale` does, since its Jacobian is an M-matrix with wide rows, where a sparse LU factorisation fills in, and so do `TwoScaleAccurate` and `TwoScaleFiltered`, whose Jacobians have wider rows still and are not M-matrices (`docs/methods/two_scale.md`).
+Under `Newton` and `Howard` a scheme may also provide `solve_linear(grid, matrix, rhs)`, which then solves each step's linear system in place of `spsolve`; `TwoScale` and `SemiLagrangian` do, since their Jacobians are M-matrices with wide rows, where a sparse LU factorisation fills in, and so do `TwoScaleAccurate` and `TwoScaleFiltered`, whose Jacobians have wider rows still and are not M-matrices (`docs/methods/two_scale.md`, `docs/methods/feng_jensen2017.md`).
 
 ### Grids in any dimension
 
@@ -426,25 +647,17 @@ It imports without scikit-fem; its functions need the `fem` extra (`pip install 
 
 - `domain_mesh(domain, n)` meshes a 2D or 3D `Box` (`box_mesh`) or a `Disk` (`disk_mesh`) with $n$ cells per side of the bounding box, as the grids count them (ADR 0001).
   On a box the vertices are the nodes of `BoxGrid(box, n)`, each cell split into $2$ triangles or $6$ tetrahedra; on a disk, rings of vertices $2 R / n$ apart (for even $n$), the outer ring on the circle, so the mesh covers the inscribed polygon.
+  `domain_mesh(disk, n, curved=True)` makes the same cells curved at the boundary, a scikit-fem `MeshTri2` whose boundary edges' nodes lie on the circle, so that each boundary cell's outer edge is a parabola through three points of the circle; a box's mesh is the same either way.
 - `lagrange_basis(mesh, degree)` puts P1 or P2 elements on it, a scikit-fem `Basis`.
-  It takes straight-edged (affine) cells only, and so do `interpolant` and `solution`: a curved mesh such as scikit-fem's `MeshTri2` raises `TypeError`.
+  On a `MeshTri2` it takes degree $2$ only, isoparametric P2, and `interpolant` and `solution` take that too: they find a point's cell and its reference coordinates by Newton's method on the cell's quadratic map, and differentiate through the map, so the Hessian of a curved cell varies over it; curved tetrahedra (`MeshTet2`) raise `TypeError`.
 - `poisson(basis, source, boundary)` solves $\Delta u = $ `source` with $u = $ `boundary` at the boundary degrees of freedom, and returns the degrees of freedom.
+  Its keyword `solver` chooses the linear solve: `"direct"`, SciPy's sparse direct solve, or conjugate gradients preconditioned by the diagonal (`"cg-jacobi"`) or by an incomplete LU factorisation (`"cg-ilu"`), which stop at the relative residual `rtol` ($10^{-10}$ by default).
+  The default `"auto"` solves directly in 2D and up to $10^5$ degrees of freedom in 3D, and by `"cg-jacobi"` above, where the direct solve of P2 on the unit cube at $n = 32$ did not finish; a dict passed as `report` receives the solve used, and for conjugate gradients their steps and residual (`benchmarks/fem_poisson.md`, Finding 4).
 - `solution(basis, dofs)` returns the `Solution` of a solver's `finalize`: the mesh vertices as `nodes`, the function's values there, `interior` from the mesh (not from the domain's floating-point test), `u` through `interpolant(basis, dofs)`, and for P2 the Hessian, constant on each cell and averaged at each vertex over the cells around it, weighted by their volumes, as `node_hessian`.
 
 So `evaluate` takes the primary error at the vertices and reads `u` only on the shared grid for `max_grid` and `rms_grid` (ADR 0007).
-On a disk the shared grid reaches past the polygon into thin slivers along the circle; there `u` continues the polynomial of the nearest boundary cell, so a quadratic is still exact under P2.
-
-The first finite-element method on them is the $C^0$ interior penalty method of Brenner-Gudi-Neilan-Sung, `FEC0IP`, the scheme `C0IP` under the iteration `MomentNewton` (ADR 0004), in 2D with elements of degree $2$ to $4$ and in 3D of degree $2$:
-
-```python
-from maesolvers import T1, FEC0IP
-from maesolvers.metrics import evaluate
-
-result = FEC0IP(n=16).solve(T1)  # quadratic elements, sigma = 100, the papers' schedule
-print(evaluate(result)["max"], result.info["stages"])
-```
-
-`docs/methods/c0ip.md` gives its mathematics and parameters, and `benchmarks/c0ip.md` its reproduction.
+On a disk the shared grid reaches past the polygon into thin slivers along the circle, on coarse meshes only: on the unit disk $344$, $80$ and $24$ of its points lie there at $n = 8$, $16$ and $32$, and none from $n = 64$ on (`benchmarks/fem_poisson.md`, Finding 3).
+There `u` continues the polynomial of the nearest boundary cell, so a quadratic is still exact under P2.
 
 A finite-element solver is a `Solver` with these in its hooks; here the Poisson start of the iterations, $\Delta u = d f^{1/d}$ with the Dirichlet data, which on T8 ($f = 1$, $u = (\lvert x \rvert^2 - 1) / 2$) is the exact solution.
 
@@ -492,7 +705,9 @@ assert 1e-3 < m["max"] < 2e-3 and abs(m["eigmin"] - 0.6875) < 2e-4
 The error comes from the curved boundary, and it is a limit of straight-edged elements, not of the solve.
 The mesh covers the inscribed polygon, and T8's data $g = 0$ holds on the circle but not on the polygon's edges, where the solution dips to about $-c^2 / 8$ at the midpoint of an edge of length $c$: so the error is of order $h^2$ for P1 and P2 alike, and P2, which reads $g$ at the edges' midpoints, puts a quadratic bump of that height on each boundary cell, whose Hessian is of order $1$.
 The vertex Hessians next to the circle average it in, and `eigmin` stays near $2/3$ however fine the mesh (`benchmarks/fem_poisson.md`, Finding 2).
-Where $g$ is the exact solution continued inside, as for a quadratic in `tests/test_fem.py`, P2 is exact on the disk too, and the Poisson solve converges at order $2$ (P1) and $3$ (P2) on the box, the disk and the cube.
+Where $g$ is the exact solution continued inside, as for a quadratic in `tests/test_fem.py`, P2 is exact on the straight-edged disk mesh too, and the Poisson solve converges at order $2$ (P1) and $3$ (P2) on the box, the disk and the cube.
+`fem.domain_mesh(problem.domain, self.n, curved=True)` in `setup` removes both errors: isoparametric P2 reads $g$ on the circle, and on T8 at $n = 16$ `max` is $8.39 \times 10^{-6}$ and `eigmin` $0.961$, which tends to $1$ as the mesh is refined, while the error falls at order $3$.
+P2 on curved cells holds the affine functions only: a quadratic of $x$ is a quartic of a curved cell's reference coordinates, so T8's quadratic solution, and the quadratic of `tests/test_fem.py`, are held to the element's order there, not to rounding (Finding 2).
 
 The two-scale method is a finite-element solver built this way: `TwoScale` is a `Scheme` part on these meshes with P1 elements, which `Newton` solves, and `FETwoScale` is the preset (`docs/methods/two_scale.md`); `TwoScaleFiltered` is a scheme made of two such parts, `TwoScale` and `TwoScaleAccurate`, P2 elements on the mesh of size $2 h$ with the same vertices, and `FETwoScaleFiltered` is its preset.
 The presets `FEAugmentedLagrangian` and `FELeastSquares` (Dean-Glowinski 2006) are built this way from the part `MixedP1`, which puts P1 elements and a discrete Hessian at the vertices on `domain_mesh`, and an iteration, `AugmentedLagrangian` or `LeastSquaresSplitting`: `FEAugmentedLagrangian(n=64)` is `AugmentedLagrangian(mixed=MixedP1(n=64))` ([`docs/methods/dean_glowinski.md`](methods/dean_glowinski.md)).
@@ -501,6 +716,18 @@ The spline element method of Awanou 2015 is a scheme and two iterations on the s
 
 The vanishing moment method of Feng and Neilan needs $C^1$ elements: `argyris_basis(mesh)` puts the Argyris quintics on a mesh of triangles, in scaled local coordinates, and `argyris_solution(basis, dofs)` turns an Argyris function into a `Solution` whose `node_hessian` is its Hessian degrees of freedom at the vertices.
 Its preset `FEVanishingMoment` solves a problem like any other solver, and `MomentContinuation.levels` yields its solution at each $\varepsilon$ of the continuation ([`docs/methods/feng_neilan.md`](methods/feng_neilan.md)).
+
+The $C^0$ interior penalty method of Brenner-Gudi-Neilan-Sung is built the same way: its preset `FEC0IP` is the scheme `C0IP`, Lagrange elements on `domain_mesh` with the papers' penalty forms, under the iteration `MomentNewton` (ADR 0004), in 2D with elements of degree $2$ to $4$ and in 3D of degree $2$; on a disk it takes the straight-edged mesh:
+
+```python
+from maesolvers import T1, FEC0IP
+from maesolvers.metrics import evaluate
+
+result = FEC0IP(n=16).solve(T1)  # quadratic elements, sigma = 100, the papers' schedule
+print(evaluate(result)["max"], result.info["stages"])
+```
+
+`docs/methods/c0ip.md` gives its mathematics and parameters, and `benchmarks/c0ip.md` its reproduction.
 
 ## Neural solvers (needs the `neural` extra)
 
@@ -759,7 +986,7 @@ What each part does:
 - `supports(problem)` says which problems a part handles; the solver supports a problem when its network, loss and sampler all do.
   A problem with an equation form (ADR 0009), such as a target density (Transport problems, below), is supported only when the loss declares the form in its class variable `forms`, whatever its `supports` checks.
   A loss supports the Dirichlet problems by default, because `batch.g` is Dirichlet data; `LaplacianPenaltyLoss` reads it and so keeps the default, and a loss for another boundary condition overrides `supports` and does not read `batch.g`.
-  `UniformSampler` asks the domain for `BoundarySampling`, and `HardDirichlet` for `BoundaryDistance` as well, protocols of `maesolvers.core` that `Box`, `Disk`, `CutQuarterDisk` and `ConvexPolygon` implement; `Ellipse` implements `BoundarySampling` only.
+  `UniformSampler` asks the domain for `BoundarySampling`, and `HardDirichlet` for `BoundaryDistance` as well, protocols of `maesolvers.core` that `Box`, `Disk`, `CutQuarterDisk`, `DiskUnionSquare` and `ConvexPolygon` implement; `Ellipse` implements `BoundarySampling` only.
 - `__post_init__` checks every parameter with `integer`, `positive`, `nonnegative` or `boolean`, and a part it takes with `check_part`, as the shipped parts do: `PlusQuadratic(network=MLP)`, the class for an instance, then fails at construction with a message that says to write `MLP(...)`.
 - A loss term built on `functional.mean_squared_misfit` raises `ValueError` when its points are empty, so a boundary term cannot drop out because the sampler gave no boundary points.
 - An optimizer's `build(parameters)` returns a torch optimizer of the trainable parameters whose `step(closure)` makes one update (one iteration, with its line search if it has one): the training loop counts its steps by the calls of `step`, so `max_steps` and the step count in the result and in MLflow mean one update each.

@@ -511,8 +511,14 @@ def test_two_scale_degenerate_example_matches_nochetto_ntogkas_zhang(n, printed)
 # At the paper's h = 0.009 (n = 111, 111109 unknowns) one level of the
 # continuation takes over two minutes on one thread, so only the first, eps =
 # 0.75 from the Poisson start, is pinned, and behind the slow marker: CI skips
-# it, `pytest --slow -k feng_neilan` runs it. The eps = 0 row (a mismatch),
-# Test 1b (order of magnitude) and Table 2 (a mismatch) are not pinned.
+# it, `pytest --slow -k feng_neilan` runs it, and `just remote-pins` runs every
+# slow pin on a100server. The eps = 0 row (a mismatch), Test 1b (order of
+# magnitude) and Table 2 (a mismatch) are not pinned. The H1 value sits next to
+# its rounding edge: ours is 0.528560, only 6e-5 above 0.5285, below which it
+# would print 5.28e-01. A legitimate change to the error integration of
+# run_feng_neilan.errors could flip it; judge such a failure against Finding 4
+# of benchmarks/feng_neilan.md (the paper does not state its quadrature), not
+# as a regression of the solver.
 FN2011_TEST1A = {0.75: ("1.09e-01", "5.29e-01", "3.40e+00")}  # L2, H1, H2
 
 
@@ -555,7 +561,8 @@ def test_vanishing_moment_matches_feng_neilan_table_3(epsilon):
 # with the masses of the exact nodal values and the neighbours of Section 2.4
 # (benchmarks/oliker_prussner.md, Finding 2). They agree to the printed digits;
 # Examples 1 and 2 (29 and 30 against 31) and Table 1 are order of magnitude and
-# not pinned.
+# not pinned. On Example 4 the agreement is two offsets of one run that cancel
+# (Finding 8).
 OLIKER_PRUSSNER_TABLE2_M = [(T34, 82), (T34b, 68)]
 
 

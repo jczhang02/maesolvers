@@ -277,7 +277,7 @@ At $\alpha = 4$ the paper finds its adaptive Deep Ritz far ahead of PINNs ($10/1
 - The other test cases (Sections 6.2 to 6.5 and 7: T2b, T8, Pucci's equation, the Minkowski problem, and the transport problems, T12 in Section 7.1 and the three Gaussian transports of Section 7.2): figures only.
   Of the three, eq. (7.1) onto the uniform density is T14 and eq. (7.2) onto the uniform density is T15b; eq. (7.2) onto the centred Gaussian of eq. (7.3) has no survey id.
   The survey files that third case as T15a, but T15a is the Gaussian onto a Gaussian of Caboussat-Peruso 2025, Section 4.5, which this paper does not have (`sources.md`, section 20; issue #110).
-  T2b is in the catalogue and `SplittingSolver` takes a transport problem with `start=None` and `IdentityStart`, but neither is measured here; eq. (7.3) is a target density, which `Transport` takes since ADR 0009 but no shipped projection handles.
+  T2b is in the catalogue and `SplittingSolver` takes a transport problem with `start=None` and `IdentityStart`, but neither is measured here; T14 and T15b are in the catalogue with exact solutions (#110, #160) but not measured here either, and eq. (7.3) is a target density, which `Transport` takes since ADR 0009 but no shipped projection handles.
 
 ## Rerun
 

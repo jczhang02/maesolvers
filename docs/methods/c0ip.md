@@ -33,7 +33,7 @@ The Hessians come from the elements themselves: scikit-fem's Lagrange elements g
 
 `C0IP(n=32, degree=2, penalty=None)`: `penalty=None` takes the papers' $\sigma$, $100$ in 2D and $150$ in 3D.
 It supports Dirichlet problems on a 2D or 3D `Box` and on a `Disk`, in a dimension that has the degree, and declares no equation form beyond $f(x)$ (ADR 0009).
-On a disk the cells are straight and the data are read on the inscribed polygon; the papers use isoparametric elements there (#112).
+On a disk the cells are straight and the data are read on the inscribed polygon; the papers use isoparametric elements there, #112 adds curved cells to the disk meshes, and #157 tracks `C0IP` on them.
 $f$ is read at the cells' quadrature points only, so a right-hand side that is infinite at a vertex (T3, T28) is no obstacle.
 
 ## The iteration
@@ -51,11 +51,31 @@ $A_h$ is symmetric and positive semidefinite with the affine functions as its ke
 
 The first iterate is the one deviation from the papers.
 They start from the interpolant of $\lvert x \rvert^2$; `MomentNewton` starts from the solution of $\Delta u = d f^{1/d}$ with $u = g$ at the boundary nodes, the Poisson start of the finite-difference Newton solvers, which meets the data.
-From $\lvert x \rvert^2$ the full Newton steps of the first stage converge at most on the coarsest mesh run: not on T1 from $n = 16$, the 2D paper's Example 3 (T3) from $h = 1/16$, the 3D paper's Example 5 (T28) from $h = 1/4$, or its Example 1 (T9) on any mesh run, where the Poisson start converges on every mesh run of T1, T3 and T28 and on T9 at $h = 1/4$ ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 1).
+From $\lvert x \rvert^2$ the full Newton steps of the first stage converge at most on the coarsest mesh run: not on T1 from $n = 16$, the 2D paper's Example 3 (T3) from $h = 1/16$, the 3D paper's Example 3 (T28, its Table 5) from $h = 1/4$, or its Example 1 (T9) on any mesh run, where the Poisson start converges on every mesh run of T1, T3 and T28 and on T9 at $h = 1/4$ ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 1).
 `start="quadratic"` restores the papers' start.
 
 A stage stops when the relative step $\max \lvert \delta \rvert / \max(1, \max \lvert u \rvert)$ is at most `tol` or after `max_iter` steps, and hands its iterate on either way; the run stops as diverged when a linear solve is singular or not finite.
 The linear systems are solved by SciPy's SuperLU in COLAMD order, its default ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 6); `result.info["stages"]` lists each stage's $\varepsilon$, steps and convergence, and `result.info["stop"]` says why the run ended.
+
+### `MomentNewton` and `MomentContinuation`
+
+`MomentContinuation`, the iteration of the vanishing moment method on Argyris elements ([`feng_neilan.md`](feng_neilan.md)), also runs undamped Newton's method continued in $\varepsilon$, each stage from the last iterate of the one before.
+The two stay apart, each the algorithm of its own paper (#139), and differ in five places:
+
+| | `MomentNewton` (`FEC0IP`) | `MomentContinuation` (`FEVanishingMoment`) |
+|---|---|---|
+| The regularised equations | the scheme's $F_h(u) + \varepsilon A_h u$, with $A_h$ the scheme's `moment(grid)` (eq. (4.3)) | the scheme's own `residual(grid, v, eps)` and `jacobian(grid, v, eps)` |
+| The last $\varepsilon$ | the last entry of `epsilons`, $0$ by default: the scheme's own equations | the scheme's target, `regularization(grid)`: $h^2$ by default for `ArgyrisMoment` |
+| A stage that does not converge | hands its last iterate on to the next | stops the run |
+| A stage has converged when | $\max \lvert \delta u \rvert \le \mathrm{tol} \cdot \max(1, \max \lvert u \rvert)$, `tol` $10^{-10}$ by default | no scaled unknown, the values and the derivatives times $h$ or $h^2$, changes by more than `tol`, $10^{-8}$ by default |
+| The first iterate | `start="poisson"`, the scheme's `poisson(grid)`, or `"quadratic"`, the interpolant of $\lvert x \rvert^2$ | the scheme's `start(grid)` |
+
+Their `Result.info` differs too.
+`FEC0IP` holds `stages`, one entry per $\varepsilon$ with its `epsilon`, `iterations` and `converged`, and `stop`, whose `"max_iter"` says that the last stage ran out of steps.
+`FEVanishingMoment` holds `levels`, one entry per level with its `epsilon`, `iterations` and `converged`.
+It also holds `epsilon`, the target $\varepsilon$, `mesh_size`, the $h$ of the mesh, and `stop`, whose `"max_iter"` says that the level the run stopped at ran out of steps.
+Both hold `time`, `iterations`, `history`, `converged` and `unknowns`.
+The callbacks see each Newton step's `update`, and under `MomentContinuation` its level's `epsilon` beside it; only `MomentContinuation` has a method that yields each level's result, `levels`.
 
 ## Parameters
 
@@ -83,7 +103,7 @@ For $k = 2$ the result carries the Hessian, constant on each cell and averaged a
   The papers used COMSOL's Newton solver, whose damping and tolerance they do not state.
 - One tolerance serves every stage, and on fine meshes the stages with $\varepsilon > 0$, fourth-order problems, can stop at `max_iter` without meeting it (on T3 the first stage takes $20$ steps at $h = 1/128$); the run still converges if the last stage does, but the cost grows ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 7).
 - The mesh is not the papers': they used COMSOL's unstructured meshes, which at the same $h$ have more cells (in 3D, $943$ tetrahedra at $h = 1/4$ against our $384$), so errors at equal $h$ are larger here: on our meshes the interpolant of the exact solution already has larger $H^1$ and $H^2$ errors than the papers' discrete solutions ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 3).
-- Curved boundaries are polygons (#112); T27, on an ellipsoid, is refused, and no domain but a box or a disk is meshed.
-- No cubic or quartic tetrahedra, so the 3D paper's $k = 3$ rows are not computed.
-- The direct solver bounds the size: each Newton step factors the Jacobian anew, and on the shared server a step took about $406$ s in 2D at $n = 361$ ($522{,}729$ unknowns, T2) and $684$ s in 3D at $n = 20$ ($68{,}921$ unknowns, T9), the largest meshes run here; a run of $20$ or more steps there takes hours ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 6).
-  An iterative solver is #113.
+- Curved boundaries are polygons: #112 adds curved cells to the disk meshes, and #157 tracks `C0IP` on them; T27, on an ellipsoid, is refused, and no domain but a box or a disk is meshed (#158).
+- No cubic or quartic tetrahedra, so the 3D paper's $k = 3$ rows are not computed (#158).
+- The direct solver bounds the size: each Newton step factors the Jacobian anew, and on the shared server a step took $235$ s to $307$ s in 2D at $n = 361$, from $394{,}219$ unknowns on the disk (T8) to $522{,}729$ on the square (T1), a comparison row's time over its steps, and $684$ s in 3D at $n = 20$ ($68{,}921$ unknowns, T9), the largest meshes run here; a run of $20$ or more steps there takes hours ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 6).
+  An iterative solver for the Newton systems is #159; #113 covers the Poisson system of the start.

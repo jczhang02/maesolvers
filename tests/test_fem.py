@@ -6,18 +6,27 @@ reproduce exactly, goes through the finite-element ``Result`` and
 and on a disk, where the shared grid reaches past the inscribed polygon.
 The convergence orders of the Poisson solve are checked with loose bounds at
 small ``n``; ``benchmarks/fem_poisson.md`` records them up to large ``n``.
+
+On the curved disk mesh (issue #112), isoparametric P2 reproduces the affine
+fields only: on a curved cell a quadratic of ``x`` is a quartic of the
+reference coordinates. So the smoke test there takes an affine solution, at
+the rounding level, and the quadratic one at the element's order.
 """
 
 from dataclasses import dataclass
-from typing import ClassVar
+from types import SimpleNamespace
+from typing import Any, ClassVar, cast
 
 import numpy as np
 import pytest
 
 skfem = pytest.importorskip("skfem")
 
+from skfem.mapping import MappingIsoparametric  # noqa: E402
+
 from maesolvers import (  # noqa: E402
     T1,
+    T8,
     T9,
     Box,
     BoxGrid,
@@ -29,6 +38,7 @@ from maesolvers import (  # noqa: E402
     Solver,
     Trace,
 )
+from maesolvers.core import f_of_x  # noqa: E402
 from maesolvers.fem import (  # noqa: E402
     box_mesh,
     disk_mesh,
@@ -185,11 +195,16 @@ def test_lagrange_basis_takes_degree_1_or_2_on_triangles_and_tetrahedra():
         lagrange_basis(box_mesh(UNIT_SQUARE, 2), 3)
     with pytest.raises(TypeError, match="triangles or tetrahedra, got MeshQuad1"):
         lagrange_basis(skfem.MeshQuad(), 1)
-    # The curved meshes subclass MeshTri1 and MeshTet1 but are not affine.
-    for curved in (skfem.MeshTri2.init_circle(1), skfem.MeshTet2.init_ball(1)):
-        name = type(curved).__name__
-        with pytest.raises(TypeError, match=f"affine .* cells, got {name}"):
-            lagrange_basis(curved, 2)
+    # The curved meshes subclass MeshTri1 and MeshTet1 but are not affine:
+    # quadratic triangles take isoparametric P2 only, curved tetrahedra nothing.
+    triangles = skfem.MeshTri2.init_circle(1)
+    basis = lagrange_basis(triangles, 2)
+    assert type(basis.elem) is skfem.ElementTriP2
+    assert isinstance(basis.mapping, MappingIsoparametric)
+    with pytest.raises(ValueError, match=r"MeshTri2 takes degree 2, .* got 1"):
+        lagrange_basis(triangles, 1)
+    with pytest.raises(TypeError, match=r"affine .* MeshTri2 .*, got MeshTet2"):
+        lagrange_basis(skfem.MeshTet2.init_ball(1), 2)
 
 
 # The interpolant -------------------------------------------------------------
@@ -276,17 +291,26 @@ def test_a_point_its_nearest_cells_miss_is_found_among_every_cell(
     # of the box's right-angled cells lie in neither (on the disk's
     # near-equilateral cells hardly any), and only the search over every cell
     # finds their cell.
+    # With as many pairs per block as there are cells, the search over every
+    # cell takes one missed point at a time, so a block of points that the
+    # nearest cells miss more than once needs it to run over several blocks.
     from maesolvers.fem import functions
 
     monkeypatch.setattr(functions, "_CANDIDATES", {2: 2, 3: 2})
     rng = np.random.default_rng(3)
     basis = lagrange_basis(domain_mesh(domain, n), 2)
+    cells = basis.mesh.t.shape[1]
+    monkeypatch.setattr(functions, "_PAIRS_PER_BLOCK", cells)
     dofs = rng.normal(size=basis.N)
     points = _inside(basis.mesh, rng, per_cell=2)
     locator = functions._Locator(basis.mesh)
     _, nearest = locator.tree.query(points, k=locator.candidates)
     best = locator._score(points, nearest).max(axis=1)
-    assert np.any(best < -functions._INSIDE)  # the nearest cells miss some points
+    missed = best < -functions._INSIDE
+    assert np.any(missed)  # the nearest cells miss some points
+    block = cells // locator.candidates  # the points of find's blocks
+    per_block = np.add.reduceat(missed, np.arange(0, len(points), block))
+    assert per_block.max() > 1  # the search over every cell needs a second block
     ours = interpolant(basis, dofs)(points)
     theirs = basis.interpolator(dofs)(points.T)
     np.testing.assert_allclose(ours, theirs, rtol=0, atol=1e-12)
@@ -390,22 +414,23 @@ def test_solution_refuses_other_elements_and_a_wrong_size():
         interpolant(quad, np.zeros(quad.N))
 
 
-@pytest.mark.parametrize("dim", [2, 3])
-def test_solution_refuses_a_curved_mesh(dim):
+def test_solution_refuses_curved_tetrahedra_and_other_elements_on_curved_cells():
     # MeshTri2 and MeshTet2 subclass MeshTri1 and MeshTet1, but their points
-    # include the edge nodes and their cells are not affine: solution would
-    # return more nodes than values, and NaN vertex Hessians.
-    if dim == 2:
-        mesh, element = skfem.MeshTri2.init_circle(3), skfem.ElementTriP2()
-    else:
-        mesh, element = skfem.MeshTet2.init_ball(1), skfem.ElementTetP2()
-    basis = skfem.Basis(mesh, element)
-    dofs = np.zeros(basis.N)
-    match = f"affine .* cells, got {type(mesh).__name__}"
-    with pytest.raises(TypeError, match=match):
-        solution(basis, dofs)
-    with pytest.raises(TypeError, match=match):
-        interpolant(basis, dofs)
+    # include the edge nodes and their cells are not affine. Only
+    # isoparametric P2 on quadratic triangles is taken.
+    cases = [
+        (skfem.MeshTet2.init_ball(1), skfem.ElementTetP2()),
+        (skfem.MeshTri2.init_circle(1), skfem.ElementTriP1()),
+    ]
+    for mesh, element in cases:
+        basis = skfem.Basis(mesh, element)
+        dofs = np.zeros(basis.N)
+        match = f"isoparametric P2 .* got {type(element).__name__} on "
+        match += type(mesh).__name__
+        with pytest.raises(TypeError, match=match):
+            solution(basis, dofs)
+        with pytest.raises(TypeError, match=match):
+            interpolant(basis, dofs)
 
 
 def test_the_dofs_are_copied():
@@ -431,16 +456,16 @@ class PoissonStart(Solver):
 
     n: int = 8
     degree: int = 2
+    curved: bool = False
 
     def setup(self, problem):
-        return lagrange_basis(domain_mesh(problem.domain, self.n), self.degree)
+        mesh = domain_mesh(problem.domain, self.n, curved=self.curved)
+        return lagrange_basis(mesh, self.degree)
 
     def run(self, problem, context, callbacks):
         assert isinstance(problem.boundary, Dirichlet)
-        d = problem.dim
-        dofs = poisson(
-            context, lambda x: d * problem.f(x) ** (1 / d), problem.boundary.g
-        )
+        d, f = problem.dim, f_of_x(problem)
+        dofs = poisson(context, lambda x: d * f(x) ** (1 / d), problem.boundary.g)
         return Trace(dofs, iterations=1, converged=True)
 
     def finalize(self, problem, context, state):
@@ -473,7 +498,7 @@ def test_p2_reproduces_a_quadratic_through_result_and_evaluate(domain):
     assert metrics["eigmin_exact"] == pytest.approx(2.0, abs=1e-6)
     assert metrics["unknowns"] == result.info["unknowns"]
     assert result.info["degree"] == 2
-    assert result.hparams["init_args"] == {"n": 4, "degree": 2}
+    assert result.hparams["init_args"] == {"n": 4, "degree": 2, "curved": False}
     assert result.nodes is not None
     assert result.interior is not None
     assert len(result.nodes) == len(domain_mesh(domain, 4).p.T)
@@ -485,7 +510,7 @@ def test_p1_has_no_hessian_through_evaluate():
     assert {"max", "rms", "max_grid", "rms_grid"} <= set(metrics)
 
 
-def _poisson_errors(problem, degree, sizes):
+def _poisson_errors(problem, degree, sizes, curved=False):
     """``max`` and ``max_grid`` of the Poisson solve with the exact solution's Laplacian."""
     assert problem.exact is not None
     d = problem.dim
@@ -496,7 +521,8 @@ def _poisson_errors(problem, degree, sizes):
 
     out = []
     for n in sizes:
-        basis = lagrange_basis(domain_mesh(problem.domain, n), degree)
+        mesh = domain_mesh(problem.domain, n, curved=curved)
+        basis = lagrange_basis(mesh, degree)
         s = solution(basis, poisson(basis, laplacian, problem.exact))
         result = Result(
             problem, s.u, nodes=s.nodes, values=s.values, interior=s.interior
@@ -512,21 +538,647 @@ EXPDISK = Problem("expdisk", Disk((0.0, 0.0), 1.0), T1.f, T1.boundary, exact=T1.
 
 # Bounds below the orders of benchmarks/fem_poisson.md at the same n: P1 at
 # 1.9 to 2.0 in 2D and 1.6 to 1.7 at n = 4 to 8 in 3D, P2 at 2.8 to 3.8 in 2D
-# and 2.7 to 3.2 in 3D (max at the vertices, then max_grid).
+# and 2.7 to 3.2 in 3D (max at the vertices, then max_grid); isoparametric
+# P2 on the curved disk at 2.8 to 3.0.
 @pytest.mark.parametrize(
-    ("problem", "degree", "sizes", "order"),
+    ("problem", "degree", "sizes", "order", "curved"),
     [
-        (T1, 1, (16, 32), 1.8),
-        (T1, 2, (16, 32), 2.7),
-        (EXPDISK, 1, (16, 32), 1.8),
-        (EXPDISK, 2, (16, 32), 2.7),
-        (T9, 1, (4, 8), 1.5),
-        (T9, 2, (4, 8), 2.5),
+        (T1, 1, (16, 32), 1.8, False),
+        (T1, 2, (16, 32), 2.7, False),
+        (EXPDISK, 1, (16, 32), 1.8, False),
+        (EXPDISK, 2, (16, 32), 2.7, False),
+        (EXPDISK, 2, (16, 32), 2.7, True),
+        (T9, 1, (4, 8), 1.5, False),
+        (T9, 2, (4, 8), 2.5, False),
     ],
 )
 def test_the_poisson_solve_converges_at_the_elements_order(
-    problem, degree, sizes, order
+    problem, degree, sizes, order, curved
 ):
-    errors = _poisson_errors(problem, degree, sizes)
+    errors = _poisson_errors(problem, degree, sizes, curved)
     rates = np.log2(errors[0] / errors[1])
     assert np.all(rates > order), rates
+
+
+# Isoparametric P2 on the curved disk mesh (issue #112) -----------------------
+
+
+def _boundary_edge_nodes(mesh):
+    """The vertices of each boundary edge of a MeshTri2, and the edge's node."""
+    vertices = np.asarray(mesh.p).T
+    outer = np.asarray(mesh.boundary_facets())
+    a, b = np.asarray(mesh.facets)[:, outer]
+    return vertices[a], vertices[b], vertices[mesh.t.max() + 1 + outer]
+
+
+def _forward(basis, xi, cells):
+    """The points ``F_c(xi[i])`` of ``cells[i]`` and the P2 reference values there."""
+    x = basis.mapping.F(xi.T[:, :, None], tind=cells)[:, :, 0].T
+    values = np.stack([basis.elem.lbasis(xi.T, i)[0] for i in range(6)], axis=1)
+    return x, values
+
+
+def _affine_problem(domain):
+    """``u = slope . x + 0.1``, ``f = 0``: the Poisson start is ``u``."""
+    slope = np.array([0.3, -0.6])
+
+    def exact(x):
+        return np.asarray(x, dtype=float) @ slope + 0.1
+
+    return Problem(
+        "affine",
+        domain,
+        lambda x: np.zeros(np.shape(x)[:-1]),
+        Dirichlet(exact),
+        exact=exact,
+    )
+
+
+@pytest.mark.parametrize("n", [2, 3, 8])
+def test_the_curved_disk_mesh_puts_the_boundary_edge_nodes_on_the_circle(n):
+    straight = disk_mesh(OFF_DISK, n)
+    mesh = disk_mesh(OFF_DISK, n, curved=True)
+    assert type(mesh) is skfem.MeshTri2
+    vertices = straight.p.shape[1]
+    np.testing.assert_array_equal(mesh.p[:, :vertices], straight.p)
+    np.testing.assert_array_equal(mesh.t, straight.t)
+    assert mesh.p.shape[1] == vertices + straight.facets.shape[1]
+    # Inner edges keep their midpoints; boundary edges' nodes lie on the
+    # circle, halfway along the arc, outside the chord.
+    a, b = np.asarray(straight.facets)
+    midpoints = 0.5 * (straight.p[:, a] + straight.p[:, b])
+    inner = np.setdiff1d(np.arange(len(a)), straight.boundary_facets())
+    np.testing.assert_array_equal(mesh.p[:, vertices + inner], midpoints[:, inner])
+    start, end, node = _boundary_edge_nodes(mesh)
+    centre = np.asarray(OFF_DISK.center)
+    radius = np.linalg.norm(node - centre, axis=-1)
+    np.testing.assert_allclose(radius, OFF_DISK.radius, rtol=1e-14)
+    np.testing.assert_allclose(
+        np.linalg.norm(node - start, axis=-1),
+        np.linalg.norm(node - end, axis=-1),
+        rtol=1e-12,
+    )
+    chord = np.linalg.norm(0.5 * (start + end) - centre, axis=-1)
+    assert np.all(radius > chord)
+
+
+def test_the_curved_cells_miss_the_disk_by_order_h4_where_the_polygon_misses_by_h2():
+    # The area through scikit-fem's isoparametric quadrature, cell by cell,
+    # is the locator's; the mesh misses less of the disk at each refinement,
+    # 16 times less, where the polygon misses 4 times less.
+    from maesolvers.fem import functions
+
+    disk = np.pi * OFF_DISK.radius**2
+    missed = []
+    for n in (2, 8, 16):
+        mesh = disk_mesh(OFF_DISK, n, curved=True)
+        ones = skfem.Functional(lambda w: 1.0 + 0.0 * w.x[0])
+        areas = np.asarray(ones.elemental(lagrange_basis(mesh)))
+        np.testing.assert_allclose(
+            functions._CurvedLocator(mesh).areas(), areas, rtol=1e-13
+        )
+        polygon = np.sum(_volumes(disk_mesh(OFF_DISK, n)))
+        missed.append([disk - areas.sum(), disk - polygon])
+    missed = np.array(missed)
+    assert np.all(missed > 0.0)
+    assert np.all(missed[:, 0] < 0.02 * missed[:, 1])
+    curved, polygon = np.log2(missed[1] / missed[2])
+    assert curved > 3.9 and 1.9 < polygon < 2.1, (curved, polygon)
+
+
+def test_domain_mesh_curves_a_disk_and_leaves_a_box_as_it_is():
+    curved = domain_mesh(OFF_DISK, 4, curved=True)
+    assert type(curved) is skfem.MeshTri2
+    np.testing.assert_array_equal(curved.p, disk_mesh(OFF_DISK, 4, curved=True).p)
+    for box in (UNIT_SQUARE, UNIT_CUBE):
+        mesh = domain_mesh(box, 2, curved=True)
+        assert mesh.affine
+        np.testing.assert_array_equal(mesh.p, box_mesh(box, 2).p)
+        np.testing.assert_array_equal(mesh.t, box_mesh(box, 2).t)
+
+
+def test_the_reference_p2_functions_are_scikit_fems():
+    from maesolvers.fem import functions
+
+    xi = np.random.default_rng(4).uniform(-0.2, 1.2, size=(40, 2))
+    values, gradients = functions._p2(xi)
+    element = skfem.ElementTriP2()
+    step = 1e-3  # the gradients are affine: central differences are exact
+    for i in range(6):
+        phi, dphi = element.lbasis(xi.T, i)
+        np.testing.assert_allclose(values[:, i], phi, rtol=0, atol=1e-14)
+        np.testing.assert_allclose(gradients[:, i], np.asarray(dphi).T, atol=1e-14)
+        for k in range(2):
+            e = step * np.eye(2)[k]
+            plus = np.asarray(element.lbasis((xi + e).T, i)[1])
+            minus = np.asarray(element.lbasis((xi - e).T, i)[1])
+            np.testing.assert_allclose(
+                (plus - minus).T / (2 * step),
+                np.broadcast_to(functions._P2_HESSIANS[i][:, k], (len(xi), 2)),
+                atol=1e-10,
+            )
+
+
+@pytest.mark.parametrize(
+    "mesh",
+    [
+        disk_mesh(OFF_DISK, 2, curved=True),
+        disk_mesh(OFF_DISK, 8, curved=True),
+        skfem.MeshTri2.init_circle(2),
+    ],
+    ids=["disk-2", "disk-8", "init_circle"],
+)
+def test_on_curved_cells_the_interpolant_is_scikit_fems_isoparametric_function(mesh):
+    # scikit-fem cannot locate points in a MeshTri2, but it maps its
+    # quadrature points forward and evaluates the function there.
+    from maesolvers.fem import functions
+
+    rng = np.random.default_rng(5)
+    basis = lagrange_basis(mesh)
+    dofs = rng.normal(size=basis.N)
+    theirs = basis.interpolate(dofs)
+    assert isinstance(theirs, skfem.DiscreteField)
+    x = np.moveaxis(np.asarray(basis.mapping.F(basis.X)), 0, -1)
+    np.testing.assert_allclose(
+        interpolant(basis, dofs)(x), np.asarray(theirs), rtol=0, atol=1e-12
+    )
+    locator = functions._CurvedLocator(mesh)
+    flat = x.reshape(-1, 2)
+    cells = np.repeat(np.arange(mesh.t.shape[1]), x.shape[1])
+    xi = locator.reference(flat, cells)
+    gradient = locator.derivatives(basis, dofs, xi, cells)[1]
+    np.testing.assert_allclose(
+        gradient.reshape(x.shape),
+        np.moveaxis(np.asarray(theirs.grad), 0, -1),
+        rtol=0,
+        atol=1e-10,
+    )
+
+
+def test_a_point_in_the_bulge_of_a_curved_edge_takes_the_bulging_cell():
+    # Bend an inner edge: the cell on one side bulges into the straight
+    # triangle of the other, where the straight search puts the points, and
+    # only the search among the nearest cells finds the cell they lie in.
+    straight = disk_mesh(Disk((0.0, 0.0), 1.0), 4)
+    curved = disk_mesh(Disk((0.0, 0.0), 1.0), 4, curved=True)
+    p = curved.p.copy()
+    vertices = straight.p.shape[1]
+    inner = np.setdiff1d(
+        np.arange(straight.facets.shape[1]), straight.boundary_facets()
+    )
+    edge = inner[0]
+    a, b = straight.facets[:, edge]
+    along = straight.p[:, b] - straight.p[:, a]
+    normal = np.array([-along[1], along[0]])
+    p[:, vertices + edge] += 0.15 * normal
+    mesh = skfem.MeshTri2(p, curved.t)
+    basis = lagrange_basis(mesh)
+    dofs = np.random.default_rng(6).normal(size=basis.N)
+    # Points just inside both cells of the bent edge, along all of it.
+    cells = np.flatnonzero(np.sum(np.isin(mesh.t, [a, b]), axis=0) == 2)
+    assert len(cells) == 2
+    t = np.linspace(0.05, 0.95, 19)
+    xi, owner = [], []
+    for cell in cells:
+        corner = {int(v): k for k, v in enumerate(mesh.t[:, cell])}
+        start = np.eye(3)[corner[int(a)]]
+        end = np.eye(3)[corner[int(b)]]
+        bary = (1 - t)[:, None] * start + t[:, None] * end
+        bary = 0.999 * bary + 0.001 / 3
+        xi.append(bary[:, 1:])
+        owner.append(np.full(len(t), cell))
+    xi, owner = np.concatenate(xi), np.concatenate(owner)
+    x, values = _forward(basis, xi, owner)
+    expected = np.einsum("mi,mi->m", values, dofs[basis.element_dofs[:, owner].T])
+    from maesolvers.fem import functions
+
+    locator = functions._CurvedLocator(mesh)
+    assert np.any(locator.straight.find(x) != owner)  # the bulge is there
+    np.testing.assert_array_equal(locator.find(x), owner)
+    np.testing.assert_allclose(interpolant(basis, dofs)(x), expected, atol=1e-12)
+
+
+def test_past_the_curved_boundary_the_interpolant_continues_the_boundary_cell():
+    # Points of the circle between the nodes of a boundary edge lie outside
+    # the mesh, whose edge is a parabola inside the circle; an affine field,
+    # which isoparametric P2 holds, is exact there too.
+    from maesolvers.fem import functions
+
+    mesh = disk_mesh(OFF_DISK, 4, curved=True)
+    start, end, _ = _boundary_edge_nodes(mesh)
+    centre = np.asarray(OFF_DISK.center)
+    angles = []
+    for s, e in zip(start - centre, end - centre, strict=True):
+        a0, a1 = np.arctan2(s[1], s[0]), np.arctan2(e[1], e[0])
+        a1 = a0 + np.angle(np.exp(1j * (a1 - a0)))
+        angles.append(a0 + np.array([0.2, 0.3, 0.7, 0.8]) * (a1 - a0))
+    angles = np.concatenate(angles)
+    points = centre + OFF_DISK.radius * np.stack(
+        [np.cos(angles), np.sin(angles)], axis=1
+    )
+    locator = functions._CurvedLocator(mesh)
+    cells = locator.find(points)
+    score = locator._score(points, cells[:, None])[:, 0]
+    assert np.all(score < -functions._INSIDE) and np.all(score > -1e-2)
+    basis = lagrange_basis(mesh)
+    exact = _affine_problem(OFF_DISK).exact
+    assert exact is not None
+    u = interpolant(basis, exact(np.asarray(basis.doflocs).T))
+    np.testing.assert_allclose(u(points), exact(points), rtol=0, atol=1e-14)
+
+
+def test_a_point_whose_map_newton_cannot_invert_raises(monkeypatch):
+    from maesolvers.fem import functions
+
+    monkeypatch.setattr(functions, "_NEWTON_STEPS", 1)
+    basis = lagrange_basis(disk_mesh(OFF_DISK, 2, curved=True))  # every cell curved
+    u = interpolant(basis, np.zeros(basis.N))
+    with pytest.raises(RuntimeError, match="Newton's method did not invert"):
+        u(np.asarray(OFF_DISK.center) + np.array([0.3, 0.1]))
+
+
+@pytest.mark.parametrize("domain", [OFF_DISK, Disk((0.0, 0.0), 1.0)])
+def test_p2_on_the_curved_disk_reproduces_an_affine_field_through_evaluate(domain):
+    problem = _affine_problem(domain)
+    result = PoissonStart(n=4, curved=True).solve(problem)
+    metrics = evaluate(result)
+    for key in ("max", "rms", "max_grid", "rms_grid"):
+        assert metrics[key] < 1e-12, key
+    mesh = domain_mesh(domain, 4, curved=True)
+    vertices = mesh.t.max() + 1
+    assert result.nodes is not None
+    assert result.interior is not None
+    assert result.node_hessian is not None
+    assert result.hessian is not None
+    np.testing.assert_array_equal(result.nodes, mesh.p[:, :vertices].T)
+    assert result.interior.sum() == vertices - 12  # the 6 m on the circle, m = 2
+    # The map's curvature cancels the reference Hessian of an affine field.
+    np.testing.assert_allclose(result.node_hessian, 0.0, atol=1e-10)
+    points = shared_grid(domain)
+    np.testing.assert_allclose(result.hessian(points), 0.0, atol=1e-10)
+    assert result.info["unknowns"] == mesh.p.shape[1] - 2 * 12
+
+
+def test_p2_on_the_curved_disk_holds_a_quadratic_to_the_elements_order():
+    # Not to rounding: on a curved cell a quadratic of x is a quartic of the
+    # reference coordinates (benchmarks/fem_poisson.md, Finding 2).
+    errors, eigmin = [], []
+    for n in (4, 8, 16):
+        metrics = evaluate(
+            PoissonStart(n=n, curved=True).solve(_quadratic_problem(OFF_DISK))
+        )
+        errors.append([metrics["max"], metrics["max_grid"]])
+        eigmin.append(metrics["eigmin"])
+    errors = np.array(errors)
+    assert errors[0, 0] > 1e-4
+    rates = np.log2(errors[:-1] / errors[1:])
+    assert np.all(rates > 2.6), rates
+    gaps = np.abs(np.array(eigmin) - 2.0)
+    assert np.all(np.diff(gaps) < 0) and gaps[-1] < 0.2, eigmin
+
+
+def test_on_curved_cells_the_hessian_is_the_second_derivative_of_the_interpolant():
+    from maesolvers.fem import functions
+
+    mesh = disk_mesh(OFF_DISK, 4, curved=True)
+    basis = lagrange_basis(mesh)
+    dofs = np.random.default_rng(7).normal(size=basis.N)
+    s = solution(basis, dofs)
+    assert s.hessian is not None
+    u = interpolant(basis, dofs)
+    curved = np.flatnonzero(functions._CurvedLocator(mesh).curved)
+    assert len(curved) == 12
+    xi = np.tile([[0.3, 0.3], [0.2, 0.5], [0.6, 0.1]], (len(curved), 1))
+    x, _ = _forward(basis, xi, np.repeat(curved, 3))
+    step = 1e-4
+    fd = np.zeros((len(x), 2, 2))
+    for i in range(2):
+        for j in range(2):
+            ei, ej = step * np.eye(2)[i], step * np.eye(2)[j]
+            fd[:, i, j] = (
+                u(x + ei + ej) - u(x + ei - ej) - u(x - ei + ej) + u(x - ei - ej)
+            ) / (4 * step**2)
+    hessian = s.hessian(x)
+    scale = np.max(np.abs(hessian))
+    np.testing.assert_allclose(hessian, fd, rtol=0, atol=1e-5 * scale)
+
+
+def test_on_curved_cells_the_vertex_hessian_weighs_each_cells_own_by_its_area():
+    # Each cell's Hessian at the vertex, read just inside its corner, weighted
+    # by the cell's area through scikit-fem's isoparametric quadrature.
+    mesh = disk_mesh(OFF_DISK, 4, curved=True)
+    basis = lagrange_basis(mesh)
+    dofs = np.random.default_rng(8).normal(size=basis.N)
+    s = solution(basis, dofs)
+    assert s.hessian is not None
+    assert s.node_hessian is not None
+    t = np.asarray(mesh.t)
+    ones = skfem.Functional(lambda w: 1.0 + 0.0 * w.x[0])
+    area = np.asarray(ones.elemental(basis))
+    straight = _volumes(disk_mesh(OFF_DISK, 4))
+    inward = 1e-7
+    corner = np.zeros((t.shape[1], 3, 2, 2))
+    for k, ref in enumerate([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]]):
+        xi = np.broadcast_to(
+            (1 - 3 * inward) * np.asarray(ref) + inward, (t.shape[1], 2)
+        )
+        x, _ = _forward(basis, np.array(xi), np.arange(t.shape[1]))
+        corner[:, k] = s.hessian(x)
+    scale = np.max(np.abs(corner))
+    gaps = {"unweighted": 0.0, "straight areas": 0.0, "centroid": 0.0}
+    centroid, _ = _forward(
+        basis, np.full((t.shape[1], 2), 1 / 3), np.arange(t.shape[1])
+    )
+    middle = s.hessian(centroid)
+    for vertex in range(t.max() + 1):
+        cells, local = np.nonzero(np.equal(t.T, vertex))
+        weights = area[cells] / area[cells].sum()
+        expected = np.einsum("c,cij->ij", weights, corner[cells, local])
+        np.testing.assert_allclose(
+            s.node_hessian[vertex], expected, rtol=0, atol=1e-5 * scale
+        )
+        flat = straight[cells] / straight[cells].sum()
+        others = {
+            "unweighted": corner[cells, local].mean(axis=0),
+            "straight areas": np.einsum("c,cij->ij", flat, corner[cells, local]),
+            "centroid": np.einsum("c,cij->ij", weights, middle[cells]),
+        }
+        for name, other in others.items():
+            gaps[name] = max(gaps[name], np.max(np.abs(other - expected)))
+    assert all(gap > 1e-3 * scale for gap in gaps.values()), gaps
+
+
+def test_on_the_curved_disk_p2_converges_on_t8_and_its_vertex_hessian_to_one():
+    # T8's g = 0 holds on the circle; the straight mesh reads it on the
+    # polygon, and its eigmin stays near 2/3 (0.6875 at n = 16).
+    errors, eigmin = [], []
+    for n in (8, 16):
+        metrics = evaluate(PoissonStart(n=n, curved=True).solve(T8))
+        errors.append([metrics["max"], metrics["max_grid"]])
+        eigmin.append(metrics["eigmin"])
+    errors = np.array(errors)
+    rates = np.log2(errors[0] / errors[1])
+    assert np.all(rates > 2.7), rates
+    assert errors[1, 0] < 1e-5
+    assert 0.9 < eigmin[0] < eigmin[1] < 1.0, eigmin
+
+
+# The linear solve of poisson ------------------------------------------------
+
+
+def _exp_laplacian(x):
+    """The Laplacian of ``exp(|x|^2 / 2)``, the exact solution of T1 and T9."""
+    r2 = np.sum(x**2, axis=-1)
+    return (x.shape[-1] + r2) * np.exp(r2 / 2)
+
+
+def _exp(x):
+    """``exp(|x|^2 / 2)``, the exact solution of T1 and T9."""
+    return np.exp(np.sum(x**2, axis=-1) / 2)
+
+
+def _solve(basis, **kwargs):
+    """The Poisson solve of T1 or T9's solution on the basis, and its report."""
+    report: dict = {}
+    x = poisson(basis, _exp_laplacian, _exp, report=report, **kwargs)
+    return x, report
+
+
+@pytest.mark.parametrize("solver", ["cg-jacobi", "cg-ilu"])
+@pytest.mark.parametrize(("domain", "n"), [(OFF_DISK, 8), (UNIT_CUBE, 4)])
+def test_conjugate_gradients_agree_with_the_direct_solve(domain, n, solver):
+    basis = lagrange_basis(domain_mesh(domain, n), 2)
+    direct, report = _solve(basis, solver="direct")
+    assert report == {"solver": "direct"}
+    x, report = _solve(basis, solver=solver, rtol=1e-12)
+    assert set(report) == {"solver", "rtol", "iterations", "converged", "residual"}
+    assert report["solver"] == solver and report["rtol"] == 1e-12
+    assert report["converged"] and report["residual"] < 1e-11  # rtol, to rounding
+    assert report["iterations"] >= 1
+    np.testing.assert_allclose(x, direct, rtol=0, atol=1e-10)
+
+
+def test_auto_is_the_direct_solve_in_2d_and_up_to_the_limit_in_3d(monkeypatch):
+    from maesolvers.fem import linear
+
+    plane = lagrange_basis(domain_mesh(UNIT_SQUARE, 8), 2)
+    cube = lagrange_basis(domain_mesh(UNIT_CUBE, 4), 2)
+    for basis in (plane, cube):
+        x, report = _solve(basis)
+        assert report == {"solver": "direct"}
+        assert np.array_equal(x, _solve(basis, solver="direct")[0])
+    monkeypatch.setattr(linear, "DIRECT_LIMIT", cube.N)
+    assert _solve(cube)[1] == {"solver": "direct"}  # at the limit
+    monkeypatch.setattr(linear, "DIRECT_LIMIT", cube.N - 1)
+    assert _solve(cube)[1]["solver"] == "cg-jacobi"
+    monkeypatch.setattr(linear, "DIRECT_LIMIT", 0)
+    assert _solve(cube)[1]["solver"] == "cg-jacobi"
+    assert _solve(plane)[1] == {"solver": "direct"}  # in 2D whatever the size
+
+
+def test_auto_takes_conjugate_gradients_above_1e5_dofs_in_3d():
+    # The limit as shipped, not patched: every earlier 3D receipt (up to P2 on
+    # the cube at n = 20, 68921 dofs) stays direct, and so bit for bit; P2 at
+    # n = 32 (274625 dofs), whose direct solve never finished, does not.
+    from maesolvers.fem import linear
+
+    def auto(dim, dofs):
+        mesh = SimpleNamespace(dim=lambda: dim)
+        return linear._resolve(cast(Any, SimpleNamespace(mesh=mesh, N=dofs)), "auto")
+
+    assert [auto(3, n) for n in (35_937, 68_921, 100_000)] == ["direct"] * 3
+    assert [auto(3, n) for n in (100_001, 274_625)] == ["cg-jacobi"] * 2
+    assert auto(2, 274_625) == "direct"
+
+
+def test_conjugate_gradients_get_the_tolerance_and_the_preconditioner(monkeypatch):
+    from scipy.sparse.linalg import LinearOperator, cg
+
+    from maesolvers.fem import linear
+
+    calls = []
+
+    def spy(matrix, b, **kwargs):
+        calls.append((matrix, kwargs))
+        return cg(matrix, b, **kwargs)
+
+    monkeypatch.setattr(linear, "cg", spy)
+    basis = lagrange_basis(domain_mesh(UNIT_CUBE, 4), 2)
+    report = _solve(basis, solver="cg-jacobi", rtol=1e-3)[1]
+    (matrix, kwargs), *_ = calls
+    assert kwargs["rtol"] == 1e-3 and kwargs["atol"] == 0.0
+    jacobi = kwargs["M"]
+    np.testing.assert_array_equal(
+        jacobi @ np.ones(matrix.shape[0]), 1.0 / matrix.diagonal()
+    )
+    tight = _solve(basis, solver="cg-jacobi")[1]
+    assert calls[1][1]["rtol"] == 1e-10
+    assert report["iterations"] < tight["iterations"]
+    assert 1e-10 < report["residual"] < 1.01e-3
+    _solve(basis, solver="cg-ilu")
+    ilu = calls[2][1]["M"]
+    assert isinstance(ilu, LinearOperator)
+    r = np.random.default_rng(4).normal(size=matrix.shape[0])
+    # Closer to the inverse than the diagonal is: one application leaves less
+    # of a residual.
+    left = np.linalg.norm(r - matrix @ (ilu @ r))
+    assert left < 0.5 * np.linalg.norm(r - matrix @ (jacobi @ r))
+
+
+def test_conjugate_gradients_that_stop_short_warn_and_report_it(monkeypatch):
+    from maesolvers.fem import linear
+
+    monkeypatch.setattr(linear, "_MAX_STEPS", 2)
+    basis = lagrange_basis(domain_mesh(UNIT_CUBE, 4), 2)
+    with pytest.warns(RuntimeWarning, match="stopped after 2 steps"):
+        x, report = _solve(basis, solver="cg-jacobi")
+    assert not report["converged"] and report["iterations"] == 2
+    assert report["residual"] > 1e-10
+    assert np.all(np.isfinite(x))
+
+
+def test_poisson_refuses_an_unknown_solver_or_a_tolerance_not_positive():
+    basis = lagrange_basis(domain_mesh(UNIT_SQUARE, 2), 1)
+    with pytest.raises(ValueError, match="solver must be one of"):
+        poisson(basis, _exp_laplacian, _exp, solver="lu")  # ty: ignore[invalid-argument-type]
+    for rtol in (0.0, -1e-3, float("nan")):
+        with pytest.raises(ValueError, match="rtol must be positive"):
+            poisson(basis, _exp_laplacian, _exp, solver="cg-jacobi", rtol=rtol)
+
+
+def test_the_poisson_solvers_are_the_literal_type():
+    from typing import get_args
+
+    from maesolvers.fem import linear
+
+    assert get_args(linear.PoissonSolver) == linear.POISSON_SOLVERS
+
+
+@pytest.mark.parametrize(
+    "n", [8, pytest.param(16, marks=pytest.mark.slow, id="16-slow")]
+)
+def test_conjugate_gradients_agree_with_the_direct_solve_on_t9(n):
+    # The controls of the receipt's iterative rows (fem_poisson.md, Finding 4):
+    # P2 on T9, where the direct solve takes under a second at n = 8 and
+    # 18 to 95 s at n = 16. The receipt's largest difference is 1.0e-9.
+    basis = lagrange_basis(domain_mesh(T9.domain, n), 2)
+    direct = _solve(basis, solver="direct")[0]
+    for solver in ("cg-jacobi", "cg-ilu"):
+        x, report = _solve(basis, solver=solver)
+        assert report["converged"]
+        np.testing.assert_allclose(x, direct, rtol=0, atol=1e-8)
+
+
+# The receipt's script --------------------------------------------------------
+
+
+def _receipt():
+    """benchmarks/run_fem_poisson.py as a module."""
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).parent.parent / "benchmarks" / "run_fem_poisson.py"
+    spec = importlib.util.spec_from_file_location("run_fem_poisson", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_receipt_logs_every_number_and_raises_on_other_columns():
+    receipt = _receipt()
+    row = {"problem": "T9", "dofs": np.int32(729), "max": np.float32(0.5), "n": 4}
+    params = {"problem": "T9", "n": 4}
+    assert receipt.metrics(row, params) == {"dofs": 729.0, "max": 0.5, "n": 4.0}
+    assert all(type(v) is float for v in receipt.metrics(row, params).values())
+    with pytest.raises(TypeError, match="column stop = 'converged'"):
+        receipt.metrics({**row, "stop": "converged"}, params)
+    with pytest.raises(TypeError, match="column ok"):
+        receipt.metrics({**row, "ok": np.bool_(True)}, params)
+
+
+def test_the_receipt_merges_its_rows_by_problem_degree_n_and_solver():
+    receipt = _receipt()
+
+    def row(problem, n, solver, value):
+        return {
+            "problem": problem,
+            "degree": 2,
+            "n": n,
+            "solver": solver,
+            "max": value,
+            "mesh": "straight",
+        }
+
+    kept = [
+        {k: str(v) for k, v in row(p, n, "direct", 0.0).items()}
+        for p, n in (("T1", 8), ("T9", 8), ("T9", 16), ("T8", 8))
+    ]
+    new = [row("T9", 16, "direct", 1.0), row("T9", 8, "cg-jacobi", 2.0)]
+    merged = receipt.merge(kept, new)
+    assert [(r["problem"], r["n"], r["solver"], r["max"]) for r in merged] == [
+        ("T1", "8", "direct", "0.0"),
+        ("T9", "8", "direct", "0.0"),
+        ("T9", 16, "direct", 1.0),
+        ("T9", 8, "cg-jacobi", 2.0),
+        ("T8", "8", "direct", "0.0"),
+    ]
+    assert receipt.merge(kept, [row("T3", 8, "direct", 3.0)])[-1]["problem"] == "T3"
+    with pytest.raises(ValueError, match="columns"):
+        receipt.merge(kept, [{"problem": "T9"}])
+
+
+def test_the_receipt_selects_its_cases_by_problem_and_solver():
+    receipt = _receipt()
+    assert receipt.selected([]) == receipt.CASES
+    cases = receipt.selected(["T9:cg-jacobi"])
+    assert [(c[0].name, c[3], c[2]) for c in cases] == [
+        ("T9", "cg-jacobi", {2: (8, 16, 32)})
+    ]
+    with pytest.raises(ValueError, match="no case"):
+        receipt.selected(["T9:lu"])
+
+
+def test_the_receipt_merges_its_rows_by_problem_degree_n_and_mesh():
+    receipt = _receipt()
+
+    def row(problem, n, mesh, value):
+        return {
+            "problem": problem,
+            "degree": 2,
+            "n": n,
+            "solver": "direct",
+            "max": value,
+            "mesh": mesh,
+        }
+
+    kept = [
+        {k: str(v) for k, v in row(p, n, "straight", 0.0).items()}
+        for p, n in (("T1", 8), ("T8", 8), ("T8", 16), ("T9", 4))
+    ]
+    new = [row("T8", 16, "straight", 1.0), row("T8", 8, "curved", 2.0)]
+    merged = receipt.merge(kept, new)
+    assert [(r["problem"], r["n"], r["mesh"], r["max"]) for r in merged] == [
+        ("T1", "8", "straight", "0.0"),
+        ("T8", "8", "straight", "0.0"),
+        ("T8", 16, "straight", 1.0),
+        ("T8", 8, "curved", 2.0),
+        ("T9", "4", "straight", "0.0"),
+    ]
+    assert receipt.merge(kept, [row("T3", 8, "curved", 3.0)])[-1]["problem"] == "T3"
+    with pytest.raises(ValueError, match="columns"):
+        receipt.merge(kept, [{"problem": "T8"}])
+
+
+def test_the_receipt_selects_its_cases_by_mesh():
+    receipt = _receipt()
+    assert receipt.selected([], []) == receipt.CASES
+    cases = receipt.selected([], ["curved"])
+    assert [(c[0].name, c[2], c[4]) for c in cases] == [
+        ("expdisk", {2: receipt.PLANE}, "curved"),
+        ("T8", {2: receipt.PLANE}, "curved"),
+    ]
+    assert receipt.selected([], ["straight", "curved"]) == receipt.CASES
+    assert receipt.selected(["T8:direct"], ["curved"]) == cases[1:]
+    with pytest.raises(ValueError, match="no mesh"):
+        receipt.selected([], ["polygon"])

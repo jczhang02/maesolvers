@@ -316,6 +316,52 @@ def test_the_moment_matrix_reads_the_penalty(problem, sigma):
     assert abs(difference - expected).max() < 1e-10 * abs(expected).max()
 
 
+@pytest.mark.parametrize(("mesh", "k"), CASES)
+def test_boundary_data_of_degree_2k_enter_the_residual_exactly(mesh, k):
+    """The facets' quadrature, of order ``3k``, integrates the data ``g`` exactly.
+
+    ``g`` enters the residual only through the boundary terms
+    ``int_e (cof(D^2 u_h) grad v . n) g - sigma / h_e int_e g v``, whose
+    integrands have degree at most ``3k`` for a quadratic ``u_h`` and a ``g`` of
+    degree ``2k``; they are assembled here at a far higher order. A facet
+    quadrature of order ``2k``, which still integrates the polynomial parts of
+    the residual exactly at every degree here, misses them by about ``1e-6``
+    to ``1e-4`` (#145).
+    """
+    mesh = MESHES[mesh]()
+    dim = mesh.dim()
+    m, u = _quadratic(dim)
+    direction = np.array([0.7, -1.1, 0.9][:dim])
+
+    def g(x):
+        return (0.4 + x @ direction) ** (2 * k)
+
+    with_data = P.Discretization(mesh, k, 100.0, _one, g)
+    without = P.Discretization(mesh, k, 100.0, _one, _zero)
+    x = with_data.interpolate(u)
+    measured = with_data.residual(x) - without.residual(x)
+    c = np.linalg.det(m) * np.linalg.inv(m)  # cof of the constant Hessian
+
+    @skfem.LinearForm
+    def data(v, w):
+        flux = np.einsum("i...,ij,j...->...", w.n, c, v.grad)
+        value = g(np.moveaxis(np.asarray(w.x), 0, -1))
+        return flux * value - 100.0 / w["he"] * value * v
+
+    fine = skfem.FacetBasis(
+        mesh,
+        with_data.basis.elem,
+        intorder=30 if dim == 2 else 19,
+        dofs=with_data.basis.dofs,
+    )
+    he = np.repeat(
+        P._facet_diameters(mesh, fine.find)[:, None], fine.X.shape[-1], axis=1
+    )
+    expected = np.asarray(data.assemble(fine, he=he))
+    assert np.max(np.abs(expected)) > 1.0
+    assert np.max(np.abs(measured - expected)) < 1e-11 * np.max(np.abs(expected))
+
+
 def test_the_discretisation_refuses_a_curved_mesh_and_a_missing_degree():
     with pytest.raises(TypeError, match="affine"):
         P.Discretization(skfem.MeshTri2.init_circle(1), 2, 100.0, _one, _zero)
@@ -341,6 +387,57 @@ def test_the_poisson_start_meets_the_data_and_has_the_laplacian():
 
 def _squared(x):
     return np.sum(x**2, axis=-1)
+
+
+@pytest.mark.parametrize("dim", [2, 3])
+def test_the_poisson_start_solves_as_the_scheme_says_and_reports_it(dim):
+    box = Box((0.0,) * dim, (1.0,) * dim)
+    problem = Problem("start", box, _one, Dirichlet(_squared), note="")
+    n = 4 if dim == 2 else 2
+    direct = MomentNewton(scheme=C0IP(n=n), epsilons=(0.0,), max_iter=1)
+    grid = direct.setup(problem)
+    reference = grid.poisson()
+    assert grid.poisson_report == {"solver": "direct"}  # "auto" on a small mesh
+    for solver in ("cg-jacobi", "cg-ilu"):
+        scheme = C0IP(n=n, poisson_solver=solver, poisson_rtol=1e-12)
+        grid = scheme.discretize(problem)
+        assert grid.poisson_report is None
+        np.testing.assert_allclose(grid.poisson(), reference, rtol=0, atol=1e-9)
+        report = grid.poisson_report
+        assert report["solver"] == solver and report["rtol"] == 1e-12
+        assert report["converged"] and report["residual"] < 1e-11  # rtol, to rounding
+    loose = C0IP(n=n, poisson_solver="cg-jacobi", poisson_rtol=1e-2).discretize(problem)
+    loose.poisson()
+    assert 1e-12 < loose.poisson_report["residual"] < 1.01e-2
+
+
+def test_a_result_from_the_poisson_start_records_its_solve():
+    scheme = C0IP(n=4, poisson_solver="cg-jacobi")
+    result = MomentNewton(scheme=scheme, epsilons=(0.0,), max_iter=1).solve(T1)
+    assert result.info["poisson"]["solver"] == "cg-jacobi"
+    assert result.info["poisson"]["rtol"] == 1e-10
+    assert result.info["poisson"]["converged"]
+    assert FEC0IP(n=4, epsilons=(0.0,), max_iter=1).solve(T1).info["poisson"] == {
+        "solver": "direct"
+    }
+    quadratic = FEC0IP(n=4, epsilons=(0.0,), max_iter=1, start="quadratic")
+    assert "poisson" not in quadratic.solve(T1).info
+
+
+def test_the_scheme_checks_its_poisson_solve():
+    from typing import get_args
+
+    from maesolvers.fem import c0ip
+    from maesolvers.fem.linear import POISSON_SOLVERS
+
+    assert get_args(c0ip.PoissonSolve) == POISSON_SOLVERS
+    with pytest.raises(ValueError, match="poisson_solver must be one of"):
+        C0IP(poisson_solver="lu")  # ty: ignore[invalid-argument-type]
+    with pytest.raises(ValueError, match="poisson_rtol"):
+        C0IP(poisson_rtol=0.0)
+    assert type(C0IP(poisson_rtol=np.float64(1e-6)).poisson_rtol) is float
+    assert FEC0IP().scheme.poisson_solver == "auto"
+    assert "poisson_solver" not in FEC0IP().hparams["init_args"]
 
 
 # The iteration and the preset
@@ -399,6 +496,24 @@ def test_a_stage_solves_the_regularised_equations():
     scale = np.max(np.abs(grid.residual(x)))
     assert scale > 1e-4
     assert np.max(np.abs(grid.residual(x) + 1e-2 * (grid.moment() @ x))) < 1e-8 * scale
+
+
+@pytest.mark.parametrize(("degree", "bound"), [(3, 4e-4), (4, 7e-5)])
+def test_cubic_and_quartic_elements_solve_t1_through_solve_and_evaluate(degree, bound):
+    """P3 and P4 through ``solve``, ``fem.solution`` and ``evaluate`` (issue #145).
+
+    At ``n = 4`` the errors are ``3.0e-4`` and ``5.3e-5``, against ``3.5e-3``
+    for P2; the solution carries no Hessian above degree 2, so ``evaluate``
+    reports no convexity measure.
+    """
+    result = FEC0IP(n=4, degree=degree).solve(T1)
+    assert result.info["converged"] and result.info["stop"] == "converged"
+    assert result.node_hessian is None and result.hessian is None
+    assert result.info["unknowns"] == (degree * 4 + 1) ** 2
+    assert result.values is not None and result.values.shape == (25,)
+    metrics = evaluate(result)
+    assert metrics["max"] < bound and metrics["max_grid"] < bound
+    assert not {"nonconvex_fraction", "eigmin"} & set(metrics)
 
 
 def test_the_papers_start_converges_on_a_coarse_mesh():
@@ -499,6 +614,11 @@ def test_the_preset_is_configured_from_its_signature():
         "init_args": {"scheme": {"class_path": "C0IP", "init_args": {"degree": 4}}},
     }
     assert from_config(nested) == MomentNewton(scheme=C0IP(degree=4))
+    solve = {"degree": 4, "poisson_solver": "cg-ilu", "poisson_rtol": 1e-8}
+    scheme = {"class_path": "C0IP", "init_args": solve}
+    assert from_config(
+        {"class_path": "MomentNewton", "init_args": {"scheme": scheme}}
+    ) == MomentNewton(scheme=C0IP(degree=4, poisson_solver="cg-ilu", poisson_rtol=1e-8))
 
 
 @pytest.mark.parametrize(
@@ -530,7 +650,7 @@ def test_the_preset_checks_its_parameters(kwargs, message):
         (3, T26, True),
         (4, T3, True),
         (3, T9, False),  # no cubic tetrahedron in scikit-fem 12
-        (2, T27, False),  # an ellipsoid: curved cells are #112
+        (2, T27, False),  # an ellipsoid: curved tetrahedra are #158
         (2, T12, False),  # a transport boundary condition
         (2, T10, False),  # 4D
     ],

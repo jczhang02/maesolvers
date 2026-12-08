@@ -7,10 +7,13 @@ Four independent checks:
 - for every problem with an exact solution, ``det D^2 u`` by central finite
   differences of ``u`` (a stencil written here, not the library's) against
   ``f``, or against ``F(x, u, grad u)`` with the gradient by central
-  differences for T60, whose ``f`` is an RHS, at random interior points away
-  from the sets where ``u`` is not smooth; and the Dirichlet data against
-  ``u`` on the boundary;
-- values worked out by hand at special points of the catalogue-only problems;
+  differences for T60, whose ``f`` is an RHS, and ``f / g(grad u)`` for T15a,
+  whose target has a density ``g``, at random interior points away from the
+  sets where ``u`` is not smooth; and the Dirichlet data against ``u`` on the
+  boundary;
+- values worked out by hand at special points of the catalogue-only problems,
+  and for the Gaussian transports T14, T15a and T15b their separable maps
+  written here and values of their exact solutions from mpmath;
 - the gradient of ``u`` maps the domain onto a set whose area is the integral
   of ``f``: onto the target for the transport problems, and for T1 and the
   Dirichlet problems with a kink or a singular point, so that a singular part
@@ -22,7 +25,7 @@ The last section runs every included solver on every catalogue problem.
 import numpy as np
 import pytest
 from narrow import dirichlet_of, present, transport_of
-from scipy.special import erfi
+from scipy.special import erf, erfi, erfinv
 
 import maesolvers
 from maesolvers import FDMultigrid, FDNewton, FDPoisson, FDSemiLagrangian
@@ -40,6 +43,7 @@ from maesolvers.core import (
     Result,
     Transport,
     UnsupportedProblemError,
+    check_mass_balance,
     f_of_x,
 )
 from maesolvers.core.problem import RHS
@@ -65,6 +69,9 @@ def test_catalogue_is_keyed_by_t_id():
         "T9",
         "T10",
         "T12",
+        "T14",
+        "T15a",
+        "T15b",
         "T16",
         "T20",
         "T20c",
@@ -111,11 +118,13 @@ def test_fields_reject_points_of_the_wrong_dimension(name):
     fields = [None if isinstance(problem.f, RHS) else f_of_x(problem), problem.exact]
     if isinstance(problem.boundary, Dirichlet):
         fields.append(problem.boundary.g)
+    else:
+        fields += [problem.boundary.density, problem.boundary.density_gradient]
     for field in filter(None, fields):
         for shape in [(3, problem.dim + 1), (problem.dim + 1,), (problem.dim, 3)]:
             if shape[-1] == problem.dim:
                 continue
-            with pytest.raises(ValueError, match="shape"):
+            with pytest.raises(ValueError, match=r"points must have shape \(\.\.\., "):
                 field(np.zeros(shape))
 
 
@@ -443,8 +452,8 @@ def test_f_and_exact_are_finite_on_the_shared_grid_away_from_singular_points(nam
 # det D^2 u = f by finite differences
 
 
-def _hessian_det(u, p, h=1e-4):
-    """det of the central-difference Hessian of ``u`` at points ``p`` (M, d)."""
+def _hessian(u, p, h=1e-4):
+    """The central-difference Hessian of ``u`` at points ``p`` (M, d), (M, d, d)."""
     d = p.shape[-1]
     e = h * np.eye(d)
     hess = np.empty((len(p), d, d))
@@ -458,7 +467,12 @@ def _hessian_det(u, p, h=1e-4):
                 + u(p - e[i] - e[j])
             ) / (4.0 * h**2)
             hess[:, i, j] = hess[:, j, i] = cross
-    return np.linalg.det(hess)
+    return hess
+
+
+def _hessian_det(u, p, h=1e-4):
+    """det of the central-difference Hessian of ``u`` at points ``p`` (M, d)."""
+    return np.linalg.det(_hessian(u, p, h))
 
 
 # Sets where u is not smooth: the circles where D^2 u jumps, and the interior
@@ -479,11 +493,18 @@ KINK_LINES = {
 
 
 def _f_at_the_exact_solution(problem, p):
-    """``f`` at points ``p``, or ``F(x, u, grad u)`` at the exact solution for an RHS."""
-    if not isinstance(problem.f, RHS):
-        return f_of_x(problem)(p)
-    u = present(problem.exact)
-    return problem.f.values(p, u(p), _gradient(u, p))
+    """The right-hand side of the equation at points ``p`` and the exact solution.
+
+    ``f``; ``F(x, u, grad u)`` for an RHS; ``f / g(grad u)`` for a transport
+    problem with a target density ``g``.
+    """
+    if isinstance(problem.f, RHS):
+        u = present(problem.exact)
+        return problem.f.values(p, u(p), _gradient(u, p))
+    f = f_of_x(problem)(p)
+    if isinstance(problem.boundary, Transport) and problem.boundary.density is not None:
+        return f / problem.boundary.density(_gradient(present(problem.exact), p))
+    return f
 
 
 def _smooth_interior_points(problem, rng, count=300, margin=0.05):
@@ -656,6 +677,9 @@ INTEGRAL_OF_F = {
     "T20": 1.0 + 0.04 * np.pi - 0.8 * _LN,
     "T20c": 1.0 + 0.01 * np.pi - 0.4 * _LN,
     "T23": 1.0,
+    # T14, T15b: f has unit mass, and grad u maps the square onto itself.
+    "T14": 1.0,
+    "T15b": 1.0,
 }
 
 
@@ -693,36 +717,439 @@ def test_t16_gradient_maps_each_side_of_the_square_into_itself():
     assert np.all(np.abs(_gradient(problem.exact, inside)) <= 0.5 + 1e-8)
 
 
+def _box_integral(box, field, count=200):
+    """Integral of ``field`` over a 2D box by the tensor Gauss-Legendre rule."""
+    nodes, weights = np.polynomial.legendre.leggauss(count)
+    (x0, y0), (x1, y1) = box.lo, box.hi
+    x = x0 + (nodes + 1) * (x1 - x0) / 2
+    y = y0 + (nodes + 1) * (y1 - y0) / 2
+    w = np.outer(weights, weights) * (x1 - x0) * (y1 - y0) / 4
+    p = np.stack(np.meshgrid(x, y, indexing="ij"), axis=-1)
+    return np.sum(w * field(p))
+
+
 @pytest.mark.parametrize(
     "name", [k for k, p in CATALOGUE.items() if isinstance(p.boundary, Transport)]
 )
 def test_transport_mass_balance(name):
-    """The integral of f over the domain equals the target's area."""
+    """The integral of f over the domain equals the target's mass: its area, or
+    the integral of the target density over it."""
     problem = CATALOGUE[name]
-    target = transport_of(problem).target
-    if isinstance(target, Box):
-        area = np.prod(np.subtract(target.hi, target.lo))
+    boundary = transport_of(problem)
+    target = boundary.target
+    if boundary.density is not None:
+        assert isinstance(target, Box)
+        mass = _box_integral(target, boundary.density)
+    elif isinstance(target, Box):
+        mass = np.prod(np.subtract(target.hi, target.lo))
     else:
         assert isinstance(target, Ellipse)
-        area = np.pi * np.prod(target.semi_axes)
+        mass = np.pi * np.prod(target.semi_axes)
     domain = problem.domain
-    nodes, weights = np.polynomial.legendre.leggauss(200)
     if isinstance(domain, Box):
-        (x0, y0), (x1, y1) = domain.lo, domain.hi
-        x = x0 + (nodes + 1) * (x1 - x0) / 2
-        y = y0 + (nodes + 1) * (y1 - y0) / 2
-        w = np.outer(weights, weights) * (x1 - x0) * (y1 - y0) / 4
-        p = np.stack(np.meshgrid(x, y, indexing="ij"), axis=-1)
-        integral = np.sum(w * f_of_x(problem)(p))
+        integral = _box_integral(domain, f_of_x(problem))
     else:
         assert isinstance(domain, Disk) and domain.center == (0.0, 0.0)
+        nodes, weights = np.polynomial.legendre.leggauss(200)
         r = (nodes + 1) / 2 * domain.radius
         t = np.linspace(0.0, 2 * np.pi, 400, endpoint=False)
         rr, tt = np.meshgrid(r, t, indexing="ij")
         p = np.stack([rr * np.cos(tt), rr * np.sin(tt)], axis=-1)
         w = (weights * domain.radius / 2 * r)[:, None] * (2 * np.pi / len(t))
         integral = np.sum(w * f_of_x(problem)(p))
-    assert integral == pytest.approx(area, rel=1e-10)
+    assert integral == pytest.approx(mass, rel=1e-10)
+
+
+# The Gaussian transports T14, T15a and T15b (Caboussat-Peruso 2025, Sections
+# 4.4 to 4.6; Caboussat-Leclercq-Peruso 2026, eqs. (7.1) and (7.2)). Their
+# normalising constants by hand, with
+# m(a, v) = int_0^1 exp(-(t - a)^2 / (2 v)) dt
+#         = sqrt(pi v / 2) (erf((1 - a) / sqrt(2 v)) + erf(a / sqrt(2 v))):
+# c1 = 1 / (m(1/4, 1/4) m(3/4, 1/4))
+#    = 8 / (pi (erf(3 / (2 sqrt 2)) + erf(1 / (2 sqrt 2)))^2),
+# c2 = 1 / (m(1/2, 1/4) (m(1/5, 1/64) + m(4/5, 1/64)))
+#    = 8 / (pi erf(1 / sqrt 2) (erf(3.2 sqrt 2) + erf(0.8 sqrt 2))).
+_C1 = 8.0 / (np.pi * (erf(3.0 / (2.0 * _SQRT2)) + erf(1.0 / (2.0 * _SQRT2))) ** 2)
+_C2 = 8.0 / (np.pi * erf(1.0 / _SQRT2) * (erf(3.2 * _SQRT2) + erf(0.8 * _SQRT2)))
+_GAUSSIANS = ("T14", "T15a", "T15b")
+
+# c1 and c2 by mpmath.quad over the square at 30 digits, to 12 significant
+# digits (/jczhang02/maesolvers-data/logs/w4-catalogue-gaussians-reference.log
+# on a100server, with its script).
+C1_REFERENCE = 1.63154599017
+C2_REFERENCE = 1.97316254030
+
+
+def test_gaussian_constants_match_an_independent_quadrature():
+    np.testing.assert_allclose([_C1, _C2], [C1_REFERENCE, C2_REFERENCE], rtol=1e-11)
+
+
+GAUSSIAN_SOURCE_VALUES = [
+    # T14, sigma^2 = 1/4 about x1 = (1/4, 3/4): c1 at x1, c1 e^(-1/2) at a
+    # distance sigma, and c1 e^(-5/4) at the origin, where |x - x1|^2 = 5/8.
+    ("T14", (0.25, 0.75), _C1),
+    ("T14", (0.75, 0.75), _C1 * np.exp(-0.5)),
+    ("T14", (0.25, 0.25), _C1 * np.exp(-0.5)),
+    ("T14", (0.0, 0.0), _C1 * np.exp(-1.25)),
+    # T15a has T14's source.
+    ("T15a", (0.25, 0.75), _C1),
+    ("T15a", (1.0, 1.0), _C1 * np.exp(-1.25)),
+    # T15b, 1 / (2 sigma_yy^2) = 32 and 1 / (2 sigma_xx^2) = 2: at the lower
+    # mode the upper one, 0.6 away, adds e^(-0.36 * 32); halfway between them
+    # each gives e^(-0.09 * 32); at (1, 0.8), 1/2 off the axis x1 = 1/2.
+    ("T15b", (0.5, 0.2), _C2 * (1.0 + np.exp(-11.52))),
+    ("T15b", (0.5, 0.8), _C2 * (1.0 + np.exp(-11.52))),
+    ("T15b", (0.5, 0.5), 2.0 * _C2 * np.exp(-2.88)),
+    ("T15b", (1.0, 0.8), _C2 * np.exp(-0.5) * (1.0 + np.exp(-11.52))),
+    ("T15b", (0.0, 0.0), _C2 * np.exp(-0.5) * (np.exp(-1.28) + np.exp(-20.48))),
+]
+
+
+@pytest.mark.parametrize(("name", "point", "f"), GAUSSIAN_SOURCE_VALUES)
+def test_gaussian_source_values(name, point, f):
+    assert f_of_x(CATALOGUE[name])(np.array(point)) == pytest.approx(f, rel=1e-13)
+
+
+@pytest.mark.parametrize(
+    ("point", "g"),
+    [
+        # sigma^2 = 1/4 about y1 = (3/4, 1/4): c1 at y1, c1 e^(-1) at x1,
+        # c1 e^(-1/4) at the corner (1, 0), and positive past the square,
+        # c1 e^(-25/4) at (-1/2, 3/2), where |y - y1|^2 = 25/8.
+        ((0.75, 0.25), _C1),
+        ((0.25, 0.75), _C1 * np.exp(-1.0)),
+        ((1.0, 0.0), _C1 * np.exp(-0.25)),
+        ((-0.5, 1.5), _C1 * np.exp(-6.25)),
+        ((2.0, 0.25), _C1 * np.exp(-3.125)),
+    ],
+)
+def test_t15a_target_density_values(point, g):
+    density = present(transport_of(CATALOGUE["T15a"]).density)
+    assert density(np.array(point)) == pytest.approx(g, rel=1e-13)
+
+
+def test_gaussian_transports_are_from_the_unit_square_onto_itself():
+    square = Box((0.0, 0.0), (1.0, 1.0))
+    for name in _GAUSSIANS:
+        problem = CATALOGUE[name]
+        assert problem.domain == square and transport_of(problem).target == square
+        assert (transport_of(problem).density is None) == (name != "T15a")
+
+
+@pytest.mark.parametrize("name", _GAUSSIANS)
+def test_gaussian_densities_have_unit_mass(name):
+    problem = CATALOGUE[name]
+    square = problem.domain
+    assert _box_integral(square, f_of_x(problem)) == pytest.approx(1.0, rel=1e-13)
+    density = transport_of(problem).density
+    if density is not None:
+        assert _box_integral(square, density) == pytest.approx(1.0, rel=1e-13)
+
+
+@pytest.mark.parametrize("name", _GAUSSIANS)
+def test_gaussian_transports_pass_the_library_mass_balance(name):
+    check_mass_balance(CATALOGUE[name], rtol=1e-12)
+
+
+def test_t15a_target_density_is_its_source_turned_about_the_centre():
+    problem = CATALOGUE["T15a"]
+    density = present(transport_of(problem).density)
+    p = np.random.default_rng(5).uniform(-1.0, 2.0, size=(400, 2))
+    f = f_of_x(problem)
+    np.testing.assert_allclose(density(p), f(1.0 - p), rtol=1e-14)
+    np.testing.assert_array_equal(f(p), f_of_x(CATALOGUE["T14"])(p))
+    assert np.all(density(p) > 0.0)
+
+
+def test_t15a_density_gradient_is_the_gradient_of_the_density():
+    boundary = transport_of(CATALOGUE["T15a"])
+    density, gradient = present(boundary.density), present(boundary.density_gradient)
+    p = np.random.default_rng(6).uniform(-0.5, 1.5, size=(200, 2))
+    np.testing.assert_allclose(gradient(p), _gradient(density, p), rtol=1e-6, atol=1e-9)
+
+
+def test_t15b_source_is_symmetric_about_the_midlines():
+    f = f_of_x(CATALOGUE["T15b"])
+    p = np.random.default_rng(7).uniform(0.0, 1.0, size=(400, 2))
+    np.testing.assert_allclose(f(p), f(p * [1.0, -1.0] + [0.0, 1.0]), rtol=1e-13)
+    np.testing.assert_allclose(f(p), f(p * [-1.0, 1.0] + [1.0, 0.0]), rtol=1e-13)
+
+
+# The exact solutions of the Gaussian transports (#160). Every density is a
+# product of one-dimensional factors, each a sum of Gaussian modes (centre a,
+# variance v) with unit mass on [0, 1], so the optimal map is separable: on
+# each axis the monotone rearrangement T = G^-1(F) of the source's factor onto
+# the target's, F and G their distribution functions, and D^2 u is the
+# diagonal of T' = p / q(T), p and q the factors as unit densities. Written
+# here from the definitions, through scipy's erf and erfinv, with
+# int_0^t exp(-(r - a)^2 / (2 v)) dr
+#     = sqrt(pi v / 2) (erf((t - a) / sqrt(2 v)) + erf(a / sqrt(2 v))).
+GAUSSIAN_FACTORS = {
+    # name: (the source's factors along x1 and x2, the target's or None for
+    # the uniform density)
+    "T14": ((((0.25, 0.25),), ((0.75, 0.25),)), None),
+    "T15a": (
+        (((0.25, 0.25),), ((0.75, 0.25),)),
+        (((0.75, 0.25),), ((0.25, 0.25),)),
+    ),
+    "T15b": ((((0.5, 0.25),), ((0.2, 1.0 / 64.0), (0.8, 1.0 / 64.0))), None),
+}
+
+
+def _modes_mass(t, modes):
+    """Integral over ``[0, t]`` of ``sum exp(-(r - a)^2 / (2 v))`` over the modes."""
+    return sum(
+        np.sqrt(np.pi * v / 2.0)
+        * (erf((t - a) / np.sqrt(2.0 * v)) + erf(a / np.sqrt(2.0 * v)))
+        for a, v in modes
+    )
+
+
+def _modes_density(t, modes):
+    """The factor of the modes as a unit density on ``[0, 1]``."""
+    gaussians = sum(np.exp(-((t - a) ** 2) / (2.0 * v)) for a, v in modes)
+    return gaussians / _modes_mass(1.0, modes)
+
+
+def _gaussian_map(name, x):
+    """``grad u = (T1(x1), T2(x2))``, with ``G^-1`` for one mode b through erfinv."""
+    source, target = GAUSSIAN_FACTORS[name]
+    out = []
+    for axis in (0, 1):
+        level = _modes_mass(x[..., axis], source[axis]) / _modes_mass(1.0, source[axis])
+        if target is None:
+            out.append(level)
+            continue
+        ((b, v),) = target[axis]
+        s = np.sqrt(2.0 * v)
+        total = erf((1.0 - b) / s) + erf(b / s)
+        out.append(b + s * erfinv(level * total - erf(b / s)))
+    return np.stack(out, axis=-1)
+
+
+def _gaussian_hessian_diagonal(name, x):
+    """The diagonal of ``D^2 u``, ``T_i'(x_i) = p_i(x_i) / q_i(T_i(x_i))``."""
+    source, target = GAUSSIAN_FACTORS[name]
+    y = _gaussian_map(name, x)
+    out = []
+    for axis in (0, 1):
+        slope = _modes_density(x[..., axis], source[axis])
+        if target is not None:
+            slope = slope / _modes_density(y[..., axis], target[axis])
+        out.append(slope)
+    return np.stack(out, axis=-1)
+
+
+def _square_points(rng, count=200):
+    """Random points of the unit square, and as many on its sides."""
+    square = Box((0.0, 0.0), (1.0, 1.0))
+    inside = rng.uniform(0.0, 1.0, size=(count, 2))
+    return np.concatenate([inside, _boundary_points(square, rng, count)])
+
+
+@pytest.mark.parametrize("name", _GAUSSIANS)
+def test_gaussian_exact_gradient_is_the_separable_map(name):
+    p = _square_points(np.random.default_rng(8))
+    grad = _gradient(present(CATALOGUE[name].exact), p)
+    np.testing.assert_allclose(grad, _gaussian_map(name, p), rtol=0.0, atol=1e-9)
+
+
+@pytest.mark.parametrize("name", _GAUSSIANS)
+def test_gaussian_exact_hessian_is_the_diagonal_of_the_map_derivatives(name):
+    p = _square_points(np.random.default_rng(9))
+    hess = _hessian(present(CATALOGUE[name].exact), p)
+    diagonal = np.diagonal(hess, axis1=-2, axis2=-1)
+    np.testing.assert_allclose(diagonal, _gaussian_hessian_diagonal(name, p), rtol=1e-5)
+    np.testing.assert_allclose(hess[:, 0, 1], 0.0, atol=1e-6)
+
+
+def _rectangle_masses(density, corners, count=64):
+    """Integral of ``density`` over ``[0, c1] x [0, c2]`` for each corner ``c``.
+
+    By the tensor Gauss-Legendre rule; ``corners`` has shape (M, 2).
+    """
+    nodes, weights = np.polynomial.legendre.leggauss(count)
+    s = (nodes + 1.0) / 2.0
+    x = corners[:, None, None, 0] * s[None, :, None]
+    y = corners[:, None, None, 1] * s[None, None, :]
+    p = np.stack(np.broadcast_arrays(x, y), axis=-1)
+    w = np.outer(weights, weights) / 4.0
+    return np.prod(corners, axis=-1) * np.sum(w * density(p), axis=(1, 2))
+
+
+@pytest.mark.parametrize("name", _GAUSSIANS)
+def test_gaussian_exact_map_carries_the_mass_of_each_rectangle(name):
+    """The separable map takes ``[0, x1] x [0, x2]`` onto ``[0, y1] x [0, y2]``,
+    ``y = grad u(x)``, so the mass of ``f`` on the first is that of ``g`` on
+    the second: mass balance at each point, through the problem's own
+    densities and the gradient of its exact solution by central differences.
+    """
+    problem = CATALOGUE[name]
+    x = np.random.default_rng(10).uniform(0.0, 1.0, size=(40, 2))
+    y = _gradient(present(problem.exact), x)
+    density = transport_of(problem).density
+    g = density if density is not None else lambda q: np.ones(q.shape[:-1])
+    np.testing.assert_allclose(
+        _rectangle_masses(f_of_x(problem), x),
+        _rectangle_masses(g, y),
+        rtol=1e-8,
+        atol=1e-10,
+    )
+
+
+@pytest.mark.parametrize("name", _GAUSSIANS)
+def test_gaussian_exact_map_takes_each_side_of_the_square_onto_itself(name):
+    problem = CATALOGUE[name]
+    exact = present(problem.exact)
+    b = _boundary_points(problem.domain, np.random.default_rng(11))
+    grad = _gradient(exact, b)
+    on_side = np.isclose(b, 0.0) | np.isclose(b, 1.0)
+    assert np.allclose(grad[on_side], b[on_side], atol=1e-9)
+    inside = _gradient(exact, shared_grid(problem.domain, size=101))
+    assert np.all((inside >= -1e-9) & (inside <= 1.0 + 1e-9))
+
+
+# u - u(1/2, 1/2), grad u and the diagonal of D^2 u, by mpmath at 30 digits
+# from the definitions alone (F by quadrature of the factor, G^-1 by root
+# finding, the potential by quadrature of the map, D^2 u by differentiation
+# of the map), to 15 significant digits
+# (/jczhang02/maesolvers-data/logs/w4b-gaussian-exact-reference.log on
+# a100server, with its script).
+GAUSSIAN_EXACT_REFERENCE = [
+    (
+        "T14",
+        (0.3, 0.7),
+        0.00237705721844421,
+        (0.37026871197584, 0.62973128802416),
+        (1.2709491871524, 1.2709491871524),
+    ),
+    (
+        "T14",
+        (0.05, 0.9),
+        0.100731552392046,
+        (0.0576969761903414, 0.88225339031892),
+        (1.17911482983521, 1.22111455671526),
+    ),
+    (
+        "T14",
+        (0.9, 0.15),
+        0.244912936381862,
+        (0.951984261980753, 0.0772625671197452),
+        (0.548682138837326, 0.621738316848914),
+    ),
+    (
+        "T14",
+        (1.0, 0.0),
+        0.337218112324862,
+        (1.0, 0.0),
+        (0.414685039760404, 0.414685039760404),
+    ),
+    (
+        "T15a",
+        (0.3, 0.7),
+        -0.0360608296923055,
+        (0.485059903336703, 0.514940096663297),
+        (1.14497924435372, 1.14497924435372),
+    ),
+    (
+        "T15a",
+        (0.05, 0.9),
+        0.0129151482356295,
+        (0.11725515491213, 0.78935561185103),
+        (2.0559377665983, 1.71053972962035),
+    ),
+    (
+        "T15a",
+        (0.9, 0.15),
+        0.27193517729945,
+        (0.958238055816783, 0.0664872622297717),
+        (0.468474398619551, 0.520666191349484),
+    ),
+    (
+        "T15a",
+        (0.0, 1.0),
+        0.0985115991545122,
+        (0.0, 1.0),
+        (2.71828182845905, 2.71828182845905),
+    ),
+    (
+        "T15b",
+        (0.3, 0.7),
+        0.0306572231843555,
+        (0.272339045202244, 0.612052247474429),
+        (1.07888035349861, 1.22651360908183),
+    ),
+    (
+        "T15b",
+        (0.05, 0.9),
+        0.14643761563428,
+        (0.0372129228703597, 0.916919170628294),
+        (0.779520566709775, 1.22594751386672),
+    ),
+    (
+        "T15b",
+        (0.55, 0.5),
+        0.0264597051999753,
+        (0.558339607882864, 0.5),
+        (1.16290803373696, 0.189543068260717),
+    ),
+    (
+        "T15b",
+        (0.9, 0.15),
+        0.155141201962652,
+        (0.922072706164845, 0.153289700132345),
+        (0.84867734481934, 1.55848667146816),
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("name", "point", "u", "gradient", "hessian"), GAUSSIAN_EXACT_REFERENCE
+)
+def test_gaussian_exact_solutions_match_an_independent_reference(
+    name, point, u, gradient, hessian
+):
+    exact = present(CATALOGUE[name].exact)
+    p = np.array([point])
+    assert exact(p)[0] - exact(np.array([0.5, 0.5])) == pytest.approx(u, abs=1e-14)
+    np.testing.assert_allclose(_gradient(exact, p)[0], gradient, rtol=0.0, atol=1e-9)
+    diagonal = np.diagonal(_hessian(exact, p)[0])
+    np.testing.assert_allclose(diagonal, hessian, rtol=1e-6)
+
+
+def test_t15a_exact_solution_is_defined_where_its_map_is():
+    """``x1 > -0.100374`` and ``x2 < 1.100374``, where erfinv's argument is in
+    ``(-1, 1)`` (w4b-gaussian-exact-quadrature.log); NaN beyond, though the
+    points of the quadrature stop short of the point itself. T14's and
+    T15b's are defined everywhere."""
+    exact = present(CATALOGUE["T15a"].exact)
+    inside = np.array([[-0.1003, 0.5], [0.5, 1.1003], [-0.1, 1.1], [3.0, -2.0]])
+    assert np.all(np.isfinite(exact(inside)))
+    outside = np.array([[-0.1004, 0.5], [0.5, 1.1004], [-0.2, 2.0]])
+    assert np.all(np.isnan(exact(outside)))
+    p = np.random.default_rng(12).uniform(-3.0, 4.0, size=(400, 2))
+    for name in ("T14", "T15b"):
+        assert np.all(np.isfinite(present(CATALOGUE[name].exact)(p)))
+
+
+@pytest.mark.parametrize("name", _GAUSSIANS)
+def test_evaluate_reports_errors_on_the_gaussian_transports(name):
+    problem = CATALOGUE[name]
+    exact = present(problem.exact)
+
+    def hessian(x):
+        return np.broadcast_to(np.eye(2), (*np.shape(x)[:-1], 2, 2))
+
+    shifted = evaluate(Result(problem, lambda x: exact(x) + 0.3, hessian=hessian))
+    assert shifted["max"] == pytest.approx(0.0, abs=1e-14)
+    assert shifted["rms"] == pytest.approx(0.0, abs=1e-14)
+    grid = shared_grid(problem.domain)
+    smallest = np.min(_gaussian_hessian_diagonal(name, grid))
+    assert shifted["eigmin_exact"] == pytest.approx(smallest, rel=1e-5)
+    bump = 1e-3 * grid[:, 0] ** 2
+    perturbed = evaluate(Result(problem, lambda x: exact(x) + 1e-3 * x[..., 0] ** 2))
+    assert perturbed["max"] == pytest.approx(np.max(np.abs(bump - bump.mean())))
+    assert perturbed["rms"] == pytest.approx(np.std(bump))
 
 
 # Observables

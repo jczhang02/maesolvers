@@ -21,6 +21,8 @@ from maesolvers import (
     T8,
     T9,
     T12,
+    T39,
+    T40,
     Adam,
     Box,
     DeepRitzSplitting,
@@ -126,6 +128,18 @@ def test_the_projection_scales_with_large_and_small_f():
 def test_the_projection_checks_its_input(hessians, f, message):
     with pytest.raises(ValueError, match=message):
         monge_ampere_projection(hessians, f)
+
+
+def test_the_kernel_lives_in_core_and_neural_re_exports_it():
+    import maesolvers.core
+    import maesolvers.core.projections
+    import maesolvers.neural.projections
+
+    kernel = maesolvers.core.projections.monge_ampere_projection
+    assert kernel.__module__ == "maesolvers.core.projections"
+    assert maesolvers.core.monge_ampere_projection is kernel
+    assert maesolvers.neural.projections.monge_ampere_projection is kernel
+    assert monge_ampere_projection is kernel  # from maesolvers.neural
 
 
 def test_the_projection_part_is_2d_and_calls_the_kernel():
@@ -437,6 +451,7 @@ def test_the_preset_class_declaration_agrees_with_its_parts(name):
 
 def test_the_composed_solver_supports_what_every_part_supports():
     assert DeepRitzSplitting().supports(T1) and DeepRitzSplitting().supports(T8)
+    assert DeepRitzSplitting().supports(T39) and DeepRitzSplitting().supports(T40)
     assert not DeepRitzSplitting().supports(T9)  # the projection is 2D
     assert not DeepRitzSplitting().supports(T12)  # the Poisson start is Dirichlet
     assert _composed(start=None).supports(T12)  # the Ritz loss takes Transport

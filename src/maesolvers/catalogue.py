@@ -15,7 +15,18 @@ have shape ``(..., d)`` and raises ``ValueError`` otherwise.
 
 T60 is the one problem whose ``f`` is an :class:`~maesolvers.core.problem.RHS`,
 a function of ``grad u`` (ADR 0009); only a solver that declares the form
-``rhs_gradient`` solves it.
+``rhs_gradient`` solves it. T15a is the one transport problem with a target
+density, so only a solver that declares the form ``target_density`` solves it.
+
+T14, T15a and T15b, the Gaussian transports of the neural papers of
+Caboussat and Peruso, have exact solutions their papers do not print: every
+density is a product of one-dimensional factors, so the optimal map is
+separable, each component the monotone rearrangement of a factor of the source
+onto the target's (#160; ``benchmarks/sources.md``, section 20). The
+solutions of T14 and T15b are in closed form through erf; T15a's map is in
+closed form through erfinv, its potential a Gauss-Legendre quadrature of the
+map, defined where the map is, for ``x1 > -0.100374`` and ``x2 < 1.100374``
+(NaN beyond).
 
 T21 of the specification (the cone ``|x - x0|``, whose ``f`` is a Dirac mass at
 ``x0``) is not in the catalogue: ``Problem.f`` is a function and cannot hold a
@@ -24,11 +35,14 @@ measure.
 
 from __future__ import annotations
 
+import dataclasses
 import functools
+import math
 from collections.abc import Mapping
 from types import MappingProxyType
 
 import numpy as np
+from scipy.special import erf, erfinv
 
 from maesolvers.core._params import points
 from maesolvers.core.boundary import Dirichlet, Transport
@@ -60,6 +74,7 @@ __all__ = [
     "T9",
     "T10",
     "T12",
+    "T14",
     "T16",
     "T20",
     "T22",
@@ -82,6 +97,8 @@ __all__ = [
     "T2b",
     "T3b",
     "T3c",
+    "T15a",
+    "T15b",
     "T20c",
     "T26b",
     "T34b",
@@ -276,6 +293,182 @@ def _t8_exact(x: np.ndarray) -> np.ndarray:
 
 def _t12_exact(x: np.ndarray) -> np.ndarray:
     return x[..., 0] ** 2 + 3.5 * x[..., 0] + 0.25 * x[..., 1] ** 2
+
+
+# T14, T15a, T15b: Gaussian densities on the unit square (Caboussat-Peruso 2025,
+# Sections 4.4 to 4.6; Caboussat-Leclercq-Peruso 2026, eqs. (7.1) and (7.2)),
+# each a sum of products of one-dimensional factors, so its mass on the
+# square is a sum of products of the masses _gaussian_mass gives through erf.
+
+
+def _gaussian_mass(center: float, variance: float) -> float:
+    """Integral of ``exp(-(t - center)^2 / (2 variance))`` over ``[0, 1]``."""
+    scale = math.sqrt(2.0 * variance)
+    erfs = math.erf((1.0 - center) / scale) + math.erf(center / scale)
+    return 0.5 * math.sqrt(math.pi) * scale * erfs
+
+
+def _gaussian(
+    x: np.ndarray, center: tuple[float, float], variance: tuple[float, float]
+) -> np.ndarray:
+    """``exp(-sum_k (x_k - center_k)^2 / (2 variance_k))``, not normalised."""
+    return np.exp(-0.5 * np.sum((x - center) ** 2 / np.asarray(variance), axis=-1))
+
+
+# T14 and T15a: sigma^2 = 0.25 about (0.25, 0.75); T15a's target density the
+# same about (0.75, 0.25), with the same constant by the symmetry t -> 1 - t.
+_T14_CENTER = (0.25, 0.75)
+_T15A_TARGET_CENTER = (0.75, 0.25)
+_T14_VARIANCE = (0.25, 0.25)
+_T14_C = 1.0 / (_gaussian_mass(0.25, 0.25) * _gaussian_mass(0.75, 0.25))
+
+# T15b: sigma_xx^2 = 0.25, sigma_yy^2 = 0.015625 = 1/64, modes at x2 = 0.2, 0.8.
+_T15B_VARIANCE = (0.25, 0.015625)
+_T15B_C = 1.0 / (
+    _gaussian_mass(0.5, 0.25)
+    * (_gaussian_mass(0.2, 0.015625) + _gaussian_mass(0.8, 0.015625))
+)
+
+
+def _t14_f(x: np.ndarray) -> np.ndarray:
+    return _T14_C * _gaussian(x, _T14_CENTER, _T14_VARIANCE)
+
+
+def _t15a_g(y: np.ndarray) -> np.ndarray:
+    # The Gaussian continued past the square, positive everywhere.
+    return _T14_C * _gaussian(y, _T15A_TARGET_CENTER, _T14_VARIANCE)
+
+
+def _t15a_grad_g(y: np.ndarray) -> np.ndarray:
+    shift = (y - _T15A_TARGET_CENTER) / np.asarray(_T14_VARIANCE)
+    return -_t15a_g(y)[..., None] * shift
+
+
+def _t15b_f(x: np.ndarray) -> np.ndarray:
+    lower = _gaussian(x, (0.5, 0.2), _T15B_VARIANCE)
+    upper = _gaussian(x, (0.5, 0.8), _T15B_VARIANCE)
+    return _T15B_C * (lower + upper)
+
+
+# Their exact solutions (#160; benchmarks/sources.md, section 20). Every
+# density, source and target, is a product of one-dimensional factors on
+# [0, 1], each a sum of Gaussian modes of one variance (the two modes of
+# T15b share their x1 factor), and so is the uniform density. Between product
+# densities the optimal map is separable: grad u(x) = (T1(x1), T2(x2)) with
+# T_i = G_i^-1 o F_i, F_i and G_i the distribution functions of the source's
+# and the target's factor, the gradient of the convex u = phi1(x1) + phi2(x2)
+# with phi_i' = T_i, so optimal by Brenier's theorem; D^2 u is the diagonal
+# of T_i' = p_i / q_i(T_i), p_i and q_i the factors as unit densities. Onto
+# the uniform density (T14, T15b) T_i = F_i, and phi_i is in closed form
+# through erf (_Factor.potential); T15a's T_i is in closed form through erfinv
+# (_Factor.quantile) and phi_i is its integral by Gauss-Legendre.
+
+
+@dataclasses.dataclass(frozen=True)
+class _Factor:
+    """``sum_a exp(-(t - a)^2 / s^2)`` over ``centers``, ``s = sqrt(2 variance)``.
+
+    A factor of a density as a unit density on ``[0, 1]``: its mass there is
+    ``sqrt(pi) s D / 2`` with ``D = sum_a erf((1 - a) / s) + erf(a / s)``.
+    """
+
+    centers: tuple[float, ...]
+    variance: float
+
+    @property
+    def scale(self) -> float:
+        return math.sqrt(2.0 * self.variance)
+
+    @property
+    def erf_mass(self) -> float:
+        """``D``, the mass on ``[0, 1]`` over ``sqrt(pi) s / 2``."""
+        s = self.scale
+        return sum(math.erf((1.0 - a) / s) + math.erf(a / s) for a in self.centers)
+
+    def cdf(self, t: np.ndarray) -> np.ndarray:
+        """Return ``F(t) = sum_a (erf((t - a) / s) + erf(a / s)) / D``, 0 at ``t = 0``."""
+        s = self.scale
+        total = np.zeros(np.shape(t))
+        for a in self.centers:
+            total += erf((t - a) / s) + math.erf(a / s)
+        return total / self.erf_mass
+
+    def potential(self, t: np.ndarray) -> np.ndarray:
+        """Return an antiderivative of :meth:`cdf`, in closed form.
+
+        ``sum_a ((t - a) erf((t - a) / s) + s exp(-(t - a)^2 / s^2) / sqrt(pi)
+        + t erf(a / s)) / D``: the derivative of the first two terms is
+        ``erf((t - a) / s)``, their other parts cancelling.
+        """
+        s = self.scale
+        total = np.zeros(np.shape(t))
+        for a in self.centers:
+            z = (t - a) / s
+            total += (t - a) * erf(z) + s * np.exp(-(z**2)) / math.sqrt(math.pi)
+            total += t * math.erf(a / s)
+        return total / self.erf_mass
+
+    def quantile(self, q: np.ndarray) -> np.ndarray:
+        """Return the inverse of :meth:`cdf` for a factor of one centre ``b``.
+
+        ``G^-1(q) = b + s erfinv(q D - erf(b / s))``, defined where
+        ``|q D - erf(b / s)| < 1``, a little past ``[0, 1]``.
+        """
+        (b,) = self.centers
+        s = self.scale
+        return b + s * erfinv(q * self.erf_mass - math.erf(b / s))
+
+
+def _separable_potential(x: np.ndarray, factors: tuple[_Factor, _Factor]) -> np.ndarray:
+    """``u = phi1(x1) + phi2(x2)`` onto the uniform density, ``phi_i' = F_i``."""
+    return factors[0].potential(x[..., 0]) + factors[1].potential(x[..., 1])
+
+
+_T14_FACTORS = (_Factor((0.25,), 0.25), _Factor((0.75,), 0.25))
+_T15B_FACTORS = (_Factor((0.5,), 0.25), _Factor((0.2, 0.8), 0.015625))
+# T15a: on each axis T14's factor onto the target's, its centre at 1 minus the
+# source's.
+_T15A_AXES = (
+    (_T14_FACTORS[0], _Factor((0.75,), 0.25)),
+    (_T14_FACTORS[1], _Factor((0.25,), 0.25)),
+)
+# The points of the Gauss-Legendre rule of T15a's potential, with a margin:
+# from 20 points on it is within 6e-16 of the potential of 96 points and of
+# mpmath at 30 digits (/jczhang02/maesolvers-data/logs/
+# w4b-gaussian-exact-quadrature.log on a100server).
+_T15A_QUADRATURE_POINTS = 32
+_LEGENDRE = np.polynomial.legendre.leggauss(_T15A_QUADRATURE_POINTS)
+
+
+def _t14_exact(x: np.ndarray) -> np.ndarray:
+    return _separable_potential(x, _T14_FACTORS)
+
+
+def _t15a_potential(t: np.ndarray, source: _Factor, target: _Factor) -> np.ndarray:
+    """``int_{1/2}^t G^-1(F(r)) dr`` by Gauss-Legendre.
+
+    The map ``G^-1(F(r))`` is defined, and analytic, for ``r`` above
+    ``-0.100374`` on the first axis and below ``1.100374`` on the second,
+    where the argument of erfinv reaches ``-1`` and ``1``, and so is the
+    potential; beyond, where the map is NaN, the potential is NaN too, which
+    the rule alone would not give, as its points stop short of ``t``.
+    """
+    t = np.asarray(t, dtype=float)
+    nodes, weights = _LEGENDRE
+    half = 0.5 * (t - 0.5)
+    r = 0.5 + half[..., None] * (1.0 + nodes)
+    potential = half * (target.quantile(source.cdf(r)) @ weights)
+    return np.where(np.isnan(target.quantile(source.cdf(t))), np.nan, potential)
+
+
+def _t15a_exact(x: np.ndarray) -> np.ndarray:
+    (source1, target1), (source2, target2) = _T15A_AXES
+    first = _t15a_potential(x[..., 0], source1, target1)
+    return first + _t15a_potential(x[..., 1], source2, target2)
+
+
+def _t15b_exact(x: np.ndarray) -> np.ndarray:
+    return _separable_potential(x, _T15B_FACTORS)
 
 
 # T16: Benamou-Froese-Oberman 2014, Section 6.1. With
@@ -687,6 +880,76 @@ T12 = Problem(
     ),
 )
 
+_UNIT_SQUARE = _unit_box(2)
+
+T14 = Problem(
+    "T14",
+    _UNIT_SQUARE,
+    _field(2, _t14_f),
+    Transport(_UNIT_SQUARE),
+    exact=_field(2, _t14_exact),
+    note=(
+        "Second boundary value problem from a Gaussian source density on (0, 1)^2 "
+        "to the uniform density on the same square: "
+        "f = c1 exp(-|x - x1|^2 / (2 sigma^2)), x1 = (0.25, 0.75), "
+        "sigma^2 = 0.25, with c1 in closed form through erf so that f has unit "
+        "mass (Caboussat-Peruso 2025, Section 4.4, eq. (4.1); "
+        "Caboussat-Leclercq-Peruso 2026, eq. (7.1); figures only). The papers "
+        "truncate f to the square, which here is the domain. The exact solution, "
+        "which the papers do not print, is separable: grad u = (F1(x1), F2(x2)), "
+        "F_i the distribution functions of the factors of f, and u in closed "
+        "form through erf. From the survey; the shared test-set specification "
+        "does not define it yet."
+    ),
+)
+
+T15a = Problem(
+    "T15a",
+    _UNIT_SQUARE,
+    _field(2, _t14_f),
+    Transport(
+        _UNIT_SQUARE,
+        density=_field(2, _t15a_g),
+        density_gradient=_field(2, _t15a_grad_g),
+    ),
+    exact=_field(2, _t15a_exact),
+    note=(
+        "T14's Gaussian source density onto a Gaussian target density on the "
+        "same square, g = c1 exp(-|y - y1|^2 / (2 sigma^2)), y1 = (0.75, 0.25), "
+        "sigma^2 = 0.25, unit mass on the square (Caboussat-Peruso 2025, "
+        "Section 4.5; figures only). The paper truncates g to the square; here "
+        "g is the Gaussian continued past it, positive everywhere as a target "
+        "density must be, which changes the problem only where grad u leaves "
+        "the square. The equation form target_density (ADR 0009). The paper "
+        "says there is no analytical solution; the exact solution is separable, "
+        "grad u = (G1^-1(F1(x1)), G2^-1(F2(x2))), F_i and G_i the distribution "
+        "functions of the factors of f and g, in closed form through erfinv, "
+        "and u its integral by Gauss-Legendre quadrature, defined for "
+        "x1 > -0.1004 and x2 < 1.1004. From the survey; the shared test-set "
+        "specification does not define it yet."
+    ),
+)
+
+T15b = Problem(
+    "T15b",
+    _UNIT_SQUARE,
+    _field(2, _t15b_f),
+    Transport(_UNIT_SQUARE),
+    exact=_field(2, _t15b_exact),
+    note=(
+        "An anisotropic bimodal Gaussian source density on (0, 1)^2 to the "
+        "uniform density on the same square: f = c2 (exp(-(x1 - 0.5)^2 / "
+        "(2 sigma_xx^2) - (x2 - 0.2)^2 / (2 sigma_yy^2)) + the same with 0.8 "
+        "for 0.2), sigma_xx^2 = 0.25, sigma_yy^2 = 0.015625, with c2 in closed "
+        "form through erf so that f has unit mass (Caboussat-Peruso 2025, "
+        "Section 4.6, eq. (4.2); Caboussat-Leclercq-Peruso 2026, eq. (7.2); "
+        "figures only). The exact solution, which the 2025 paper calls unknown, is "
+        "separable: grad u = (F1(x1), F2(x2)), F_i the distribution functions "
+        "of the factors of f, and u in closed form through erf. From the "
+        "survey; the shared test-set specification does not define it yet."
+    ),
+)
+
 T16 = Problem(
     "T16",
     Box((-0.5, -0.5), (0.5, 0.5)),
@@ -946,6 +1209,9 @@ CATALOGUE: Mapping[str, Problem] = MappingProxyType(
             T9,
             T10,
             T12,
+            T14,
+            T15a,
+            T15b,
             T16,
             T20,
             T20c,

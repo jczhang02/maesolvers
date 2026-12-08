@@ -17,9 +17,12 @@ data := "/jczhang02/maesolvers-data"
 venv := "/root/.venvs/maesolvers"
 port := "30000"
 wt_root := "/jczhang02/maesolvers-wt"
+current_branch := `git branch --show-current`
 # Server worktree of the current branch (see push)
-wt := wt_root + "/" + replace(`git branch --show-current`, "/", "-")
-env := "UV_PROJECT_ENVIRONMENT=" + venv + " UV_CACHE_DIR=/jczhang02/.cache/uv MLFLOW_TRACKING_URI=http://127.0.0.1:" + port
+wt := wt_root + "/" + replace(current_branch, "/", "-")
+# push checks the server worktree out detached, so the runs name their branch
+# for maesolvers.tracking (git.branch) through MAESOLVERS_GIT_BRANCH
+env := "UV_PROJECT_ENVIRONMENT=" + venv + " UV_CACHE_DIR=/jczhang02/.cache/uv MLFLOW_TRACKING_URI=http://127.0.0.1:" + port + " MAESOLVERS_GIT_BRANCH=" + current_branch
 
 default:
     @just --list
@@ -83,6 +86,15 @@ remote +cmd:
 remote-bg name +cmd:
     ssh {{ server }} 'cd {{ wt }} && tmux new-session -d -s maesolvers-{{ name }} "{{ env }} PYTHONPATH={{ wt }}/src uv run --no-sync {{ cmd }} 2>&1 | tee -a {{ data }}/logs/{{ name }}.log"'
     @echo "attach: ssh -t {{ server }} tmux attach -t maesolvers-{{ name }}; log: {{ data }}/logs/{{ name }}.log"
+
+# CI and `check` skip the tests marked slow, such as the Test 1a pin of
+# Feng-Neilan (about 200 s on one thread): run remote-pins after a change
+# under src/maesolvers/fem/. The default NAME holds the branch and the commit; a second
+# run at the same commit needs a new NAME, since remote-bg appends to its log
+# and tmux refuses a session name in use.
+
+# Run the reproduction pins with --slow on a100server, one thread, through remote-bg
+remote-pins name=("pins-" + replace(current_branch, "/", "-") + "-" + `git rev-parse --short HEAD`): (remote-bg name "env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 pytest -v -rs --slow -p no:cacheprovider --durations=0 tests/test_reproduction.py")
 
 # URL of the shared MLflow UI
 mlflow-ui:

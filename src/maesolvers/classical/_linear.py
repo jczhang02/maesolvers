@@ -1,8 +1,14 @@
-"""Sparse M-matrix solves, for Howard's algorithm and the wide-stencil schemes.
+"""Sparse M-matrix solves, for the wide-stencil schemes.
 
-:class:`~maesolvers.classical.iterations.Howard`,
-:meth:`~maesolvers.classical.semilagrangian.SemiLagrangian.solve_laplace` and
-:meth:`~maesolvers.fem.TwoScale.solve_linear` use :func:`solve_m_matrix`.
+The schemes whose Jacobians have wide rows, where a sparse LU factorisation
+fills in, solve their linear systems with :func:`solve_m_matrix` in their own
+``solve_linear``, which :class:`~maesolvers.classical.iterations.Newton` and
+:class:`~maesolvers.classical.iterations.Howard` call, each with its own
+budget of Krylov steps:
+:meth:`~maesolvers.classical.semilagrangian.SemiLagrangian.solve_linear` (and
+:meth:`~maesolvers.classical.semilagrangian.SemiLagrangian.solve_laplace`),
+:meth:`~maesolvers.fem.TwoScale.solve_linear` and the two schemes of
+:mod:`maesolvers.fem.two_scale_filtered`.
 """
 
 from __future__ import annotations
