@@ -5,10 +5,11 @@ solution is known, it compares what :func:`~maesolvers.metrics.equation_residual
 and :func:`~maesolvers.metrics.grid_refinement` report with the true error,
 and runs T7, which has no exact solution, for the guide. One chain per
 problem and solver: the solver at each size of ``SIZES`` (``TRANSPORT_SIZES``
-for the transport problems), each solve one MLflow run named
-``diagnostic-metrics-n=<n>`` in ``maesolvers-<solver>-<problem>`` with
-:func:`~maesolvers.metrics.evaluate`, the residual, and the refinement
-check of the pair ending at that size and of the triple ending there.
+for the transport problems), with the parameters of ``SETTINGS``, each solve
+one MLflow run named ``diagnostic-metrics-n=<n>`` in
+``maesolvers-<solver>-<problem>`` with :func:`~maesolvers.metrics.evaluate`,
+the residual, and the refinement check of the pair ending at that size and of
+the triple ending there.
 
 The rows go to a CSV outside the repository (``--out``), since the receipt
 of a diagnostic is its MLflow runs and its log, and print as each chain
@@ -18,6 +19,8 @@ process::
     just remote-bg metrics-diagnostic env OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
         python benchmarks/run_metrics_without_exact.py \
         --out /jczhang02/maesolvers-data/logs/metrics-diagnostic.csv
+
+``--chains T7:FDPoisson`` runs only the chains named.
 """
 
 from __future__ import annotations
@@ -151,12 +154,19 @@ PROBLEMS: dict[str, Callable[[], Problem]] = {
     "density1": _density1,
 }
 
-SOLVERS: dict[str, Callable[[int], Solver]] = {
-    "FDNewton": lambda n: FDNewton(n=n),
-    "FDPoisson": lambda n: FDPoisson(n=n),
-    "FDMonotone": lambda n: FDMonotone(n=n),
-    "FDTransport": lambda n: FDTransport(n=n),
+SOLVERS: dict[str, Callable[..., Solver]] = {
+    "FDNewton": FDNewton,
+    "FDPoisson": FDPoisson,
+    "FDMonotone": FDMonotone,
+    "FDTransport": FDTransport,
 }
+
+SETTINGS: dict[tuple[str, str], dict[str, object]] = {
+    ("T7", "FDPoisson"): {"max_iter": 100_000},
+}
+"""Parameters beyond ``n`` for some chains. The Poisson iteration on T7 takes
+about 3.5 times the iterations at each doubling of ``n`` (3627 at ``n = 64``),
+past the default ``max_iter`` of 10000 from ``n = 128``."""
 
 CHAINS: tuple[tuple[str, str], ...] = (
     ("T1", "FDNewton"),
@@ -171,6 +181,7 @@ CHAINS: tuple[tuple[str, str], ...] = (
     ("T20", "FDPoisson"),
     ("T20", "FDMonotone"),
     ("T7", "FDNewton"),
+    ("T7", "FDPoisson"),
     ("T7", "FDMonotone"),
     ("rhs2", "FDNewton"),
     ("rhs3", "FDNewton"),
@@ -223,7 +234,9 @@ def chain(job: tuple[tuple[str, str], bool]) -> list[dict[str, object]]:
     results: list[Result] = []
     rows = []
     for n in sizes:
-        solver = SOLVERS[solver_name](n)
+        solver = SOLVERS[solver_name](
+            n=n, **SETTINGS.get((problem_name, solver_name), {})
+        )
         experiment = f"maesolvers-{solver_name.lower()}-{problem_name}"
         if log:
             import mlflow
@@ -273,11 +286,23 @@ def main() -> None:
     parser.add_argument("--no-mlflow", action="store_true", help="do not log runs")
     parser.add_argument("--processes", type=int, default=8, help="worker processes")
     parser.add_argument("--out", type=Path, required=True, help="the CSV")
+    parser.add_argument(
+        "--chains",
+        nargs="+",
+        metavar="PROBLEM:SOLVER",
+        help="run only these chains, as T7:FDPoisson (default: every chain)",
+    )
     args = parser.parse_args()
+    pairs: tuple[tuple[str, str], ...] = CHAINS
+    if args.chains:
+        pairs = tuple((p, s) for p, _, s in (c.partition(":") for c in args.chains))
+        unknown = [f"{p}:{s}" for p, s in pairs if (p, s) not in CHAINS]
+        if unknown:
+            parser.error(f"no such chain: {', '.join(unknown)}")
     print(f"load at start: {os.getloadavg()[0]:.1f}", flush=True)
     table: list[dict[str, object]] = []
     with get_context("spawn").Pool(args.processes) as pool:
-        jobs = [(pair, not args.no_mlflow) for pair in CHAINS]
+        jobs = [(pair, not args.no_mlflow) for pair in pairs]
         for rows in pool.imap_unordered(chain, jobs):
             table.extend(rows)
             for row in rows:
