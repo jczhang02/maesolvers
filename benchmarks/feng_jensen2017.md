@@ -1,7 +1,7 @@
 # Semi-Lagrangian scheme: published versus ours
 
 `FDSemiLagrangian` (`Howard` on `SemiLagrangian`) against Feng and Jensen, SIAM J. Numer. Anal. 55 (2017), Section 8, read from the journal PDF (`sources.md`, section 7).
-**Levels (ADR 0002): figure only on T39 in $L^\inf ty$ and $H^1$**, against Figure 6, a table of the best relative errors in $L^2$, $L^\inf ty$ and $H^1$ over the stencil factor $m$ at each level under a figure caption, and the rates of p. 711; **mismatch on T39 in $L^2$**, where ours is $3.8$ to $6.0$ times the paper's at the same best $m$ and nearly the same rate (Finding 4); **mismatch on T40** in all three norms, which our structured grid solves to the rounding level (Finding 1).
+**Levels (ADR 0002): figure only on T39 in $L^\infty$ and $H^1$**, against Figure 6, a table of the best relative errors in $L^2$, $L^\infty$ and $H^1$ over the stencil factor $m$ at each level under a figure caption, and the rates of p. 711; **mismatch on T39 in $L^2$**, where ours is $3.8$ to $6.0$ times the paper's at the same best $m$ and nearly the same rate (Finding 4); **mismatch on T40** in all three norms, which our structured grid solves to the rounding level (Finding 1).
 The paper's nonsmooth behaviour is compared on T40 turned off the grid, a test-local problem without a T id (Finding 2).
 
 Receipt: `feng_jensen2017.csv`, written by `run_feng_jensen2017.py --levels 8` on a100server at commit a2f8f0f, clean checkout (tmux `maesolvers-w4-semilagrangian-sweep`), $6$ worker processes with one thread each, the 1-minute load average $30.7$ at the start and $19.1$ at the end (read with `uptime` by the session that launched it, and recorded in the last line of `w4-semilagrangian-sweep.log` in the data directory's `logs`): T39, T40 and T40 turned on $n = 10 \cdot 2^l$, $l = 0, \ldots, 7$, with $m = 2, 4, \ldots, 64$, $144$ solves, each with its $L^2$ and $H^1$ errors (`rel_l2_err`, `rel_h1_err`).
@@ -9,10 +9,11 @@ It replaces the receipt of 4010174 (tmux `maesolvers-feng-jensen-fe`), whose $14
 With the budget of $2000$ steps of #72 (The Krylov budget, below), they took $1183$ s for T40 at $m = 2$ ($2$ steps), and $15{,}576$ s and $15{,}367$ s, $4.3$ hours each, for T40 turned at $m = 2$ and $4$ ($37$ and $17$ steps; MLflow runs 3c13d2ae1c8e40bb9704f6c7e456bbdb and a70aa20219fc4576afe28071126e413e).
 T40 turned at $m = 4$ ends where the run at dde1578 did, $3.954 \times 10^{-2}$ in $17$ steps, and took longer than its $3.6$ hours, at a load not recorded then: the cap does not speed up this solve (The Krylov budget).
 Of the $141$ rows the two receipts share, $132$ agree in every column but `time_s`; $9$ at $n = 640$ and $1280$ differ, with the same Howard steps (`w4-semilagrangian-receipt-diff.log` in the data directory's `logs`, a column-by-column diff of the two CSVs): the budget changes only the solves whose Krylov methods needed more than $2000$ steps.
+It also raises the cap of a system of fewer than $200$ unknowns, where $10 N$ is below $2000$; none of those rows moved, all $9$ being at $n = 640$ and $1280$.
 Their error columns move at the rounding level, the relative max error by at most $1.7 \times 10^{-13}$ and every error column by at most $8.3 \times 10^{-13}$ (`rel_h1_err` of T40 at $n = 640$, $m = 2$).
 `residual_max` moves in $7$ of them, on T40 by a factor $2$ to $8$ ($7.6 \times 10^{-6}$ to $9.5 \times 10^{-7}$ at $n = 1280$, $m = 4$), on T39 and T40 turned by a relative $3.3 \times 10^{-9}$ at most.
 The fit's `nonconvex_fraction` moves in $7$ of them by $3.4 \times 10^{-4}$ to $6.5 \times 10^{-2}$ (T40 at $n = 1280$: $0.563$ to $0.498$ at $m = 8$, $0.597$ to $0.560$ at $m = 16$, $0.547$ to $0.524$ at $m = 4$), because the fit is sensitive to rounding: where the second differences are $0$ up to rounding, rounding decides the sign of the fitted eigenvalues (Finding 3).
-None of the three new solves is the best $m$ at its level, and the tables below are those of 4010174; T40, which has none, has at $n = 1280$ its best $m$ at $32$ instead of $16$, whose error moved from $1.72 \times 10^{-14}$ to $3.67 \times 10^{-14}$.
+None of the three new solves is the best $m$ at its level, and the tables below are those of 4010174; T40, which has none, has at $n = 1280$ its best $m$ in the max and $L^2$ errors at $32$ instead of $16$, whose max error moved from $1.72 \times 10^{-14}$ to $3.67 \times 10^{-14}$; in $H^1$ it stays at $16$ ($1.11 \times 10^{-13}$).
 4010174 had in turn replaced the receipt of cf16a7c (tmux `maesolvers-feng-jensen3`), which had no $L^2$ and $H^1$ columns, with every column the two share but `time_s` the same string in all $141$ rows; MLflow marks the runs of cf16a7c for the three left-out rows `KILLED`, as it does the six runs of the first runner at 119b73f in `-T39` and the unfinished $m = 2$ run of dde1578 in `-T40_turned`.
 Every solve in the receipt converged (Howard's step below $10^{-6}$).
 Every solve is an MLflow run named `n=<n> m=<m>` in `maesolvers-feng_jensen2017-T39`, `-T40` and `-T40_turned`, status `FINISHED`; the tag `mlflow.source.git.commit` tells the runs of the four commits apart, and those of 4010174 and a2f8f0f log `rel_l2_err` and `rel_h1_err` besides `evaluate`'s metrics.
@@ -24,12 +25,12 @@ Diagnostics behind Finding 3 and the timing of `Newton` (Howard's algorithm): `f
 
 The paper refines a quasi-uniform unstructured triangulation of the domain, from $91$ nodes to $1{,}214{,}465$ in $7$ uniform refinements, and for each level prints the smallest relative error over $m$ in $\lbrace 2, 4, 8, 16, 32, 64 \rbrace$ with the minimising $m$.
 We refine the grid $n = 10, 20, \ldots, 1280$ cells per side of $[-1, 1]^2$, $h = 2/n$, which holds $1.14$ to $1.43$ times as many nodes as the paper's level of the same index ($130$ to $1.38$ million), over the same $m$, and pair the levels by their index.
-The $L^\inf ty$ errors are at the nodes, relative to $\max \lvert u \rvert$ over the domain: $4$ for T39 (at the corner $(1, 1){}$), $1$ for T40.
+The $L^\infty$ errors are at the nodes, relative to $\max \lvert u \rvert$ over the domain: $4$ for T39 (at the corner $(1, 1){}$), $1$ for T40.
 The $L^2$ and $H^1$ errors are those of the piecewise linear solution over the triangulated domain, relative to the norms of $u$ there (Conventions, Error measure); each norm has its own best $m$, as in the paper.
 
-## T39, the quartic problem: figure only in $L^\inf ty$ and $H^1$, mismatch in $L^2$
+## T39, the quartic problem: figure only in $L^\infty$ and $H^1$, mismatch in $L^2$
 
-$L^\inf ty$, the paper's middle column:
+$L^\infty$, the paper's middle column:
 
 | $n$ | nodes | ours | $m$ | steps | paper's DoFs | paper | paper's $m$ |
 |---|---|---|---|---|---|---|---|
@@ -64,7 +65,7 @@ $L^2$ and $H^1$, the paper's first and last columns, each with its own best $m$:
 
 Rates: in $L^2$ ours $h^{0.93}$ end to end ($h^{0.94}$ by least squares) against $h^{1.02}$, and $k^{1.62}$ against $k^{1.79}$; in $H^1$ ours $h^{0.95}$ ($h^{0.96}$) against $h^{0.98}$, and $k^{1.66}$ against $k^{1.72}$.
 
-Verdict in $H^1$: figure only, and close, as in $L^\inf ty$.
+Verdict in $H^1$: figure only, and close, as in $L^\infty$.
 At every level ours is $1.31$ to $1.60$ times the paper's error, the best $m$ is the paper's at $7$ of $8$ levels ($16$ against $8$ at $n = 640$), and the rates differ by $0.03$ in $h$ and $0.06$ in $k$.
 
 Verdict in $L^2$: mismatch.
@@ -123,7 +124,7 @@ $L^2$ and $H^1$, each with its own best $m$, against the paper's T40:
 
 Rates: in $L^2$ ours $h^{0.85}$ end to end and by least squares, against the paper's $h^{1.02}$; in $H^1$ ours $h^{0.32}$ ($h^{0.34}$ by least squares), against $h^{0.33}$.
 The $H^1$ error, the paper's plainest sign of the kink, is within a factor $1.25$ of the paper's T40 error at every level ($0.88$ to $1.25$ times it) and falls at the paper's rate: the gradient of $u_h$ is wrong by $O(1)$ in a strip of triangles along the kink, as on the paper's mesh.
-The $L^2$ error is $0.51$ to $0.80$ times the paper's at the first six levels and stalls with the best $m$ at $64$, as the $L^\inf ty$ error does, so at the finest two levels it is $1.2$ and $1.9$ times the paper's.
+The $L^2$ error is $0.51$ to $0.80$ times the paper's at the first six levels and stalls with the best $m$ at $64$, as the $L^\infty$ error does, so at the finest two levels it is $1.2$ and $1.9$ times the paper's.
 
 This is a comparison with a different problem, not a reproduction; it shows that the nonsmooth behaviour of Figures 6 and 7 comes from a kink across the mesh, which T40 on our grid lacks.
 
@@ -146,12 +147,13 @@ The second differences are nonnegative up to rounding on T39 and T40, and on T20
 The checks also run `evaluate` on the Hessian of the maximising frame, $d_1 s_1 s_1^T + d_2 s_2 s_2^T$, whose eigenvalues are that frame's $d_1$ and $d_2$ (the `frame_` columns, #73).
 Its `eigmin` is the frame's smallest second difference: $-8.1 \times 10^{-4}$ on T20, $-5.4 \times 10^{-7}$ on T39, and within $1.9 \times 10^{-9}$ of $0$ on T40 and T40 turned.
 Its `nonconvex_fraction` counts those rounding-level negatives too, since `evaluate` has no tolerance: $87$% and $89$% of the nodes on T40, more than the fit's, and $70$% on T40 turned; on T20 it is $6.1$%, of which $2.1$% have $\min(d_1, d_2) \lt -10^{-6}$, and on T39 one node.
-Reporting it as `node_hessian` would change the `nonconvex_fraction` and `eigmin` columns of this receipt and of `comparison.csv`; #73 holds that decision.
+Reporting it as `node_hessian` would change the `nonconvex_fraction` and `eigmin` columns of this receipt and of `comparison.csv`, and its `nonconvex_fraction` would count rounding.
+JC ruled on #73 to keep the fit as `node_hessian`; this measurement is recorded as a known limit in `docs/methods/feng_jensen2017.md`.
 The T20 row's $8.9$% differs from the comparison receipt's $8.8$%, solved with one thread: the rounding of the Krylov solves depends on the thread count, and these two metrics are sensitive to it (the max error agrees to six digits).
 
 ## Finding 4: on T39 our $L^2$ error is $4$ to $6$ times the paper's, at the same best $m$
 
-On T39 our $L^\inf ty$ error is $0.62$ to $1.02$ times the paper's and our $H^1$ error $1.31$ to $1.60$ times, but our $L^2$ error is $3.8$ to $6.0$ times the paper's, although its best $m$ is the paper's at every level and its rate ($h^{0.93}$) is within $0.09$ of the paper's.
+On T39 our $L^\infty$ error is $0.62$ to $1.02$ times the paper's and our $H^1$ error $1.31$ to $1.60$ times, but our $L^2$ error is $3.8$ to $6.0$ times the paper's, although its best $m$ is the paper's at every level and its rate ($h^{0.93}$) is within $0.09$ of the paper's.
 The shapes of the errors differ.
 With $\lVert u \rVert_{L^2} = 1.146$ and $\max \lvert u \rvert = 4$ over the domain, our absolute $L^2$ error is $1.16$ to $1.33$ times our absolute max error at the nodes at the best $m$ of each level, near the bound $\sqrt{\lvert \Omega \rvert} = 1.83$ of a function that is as large everywhere as at its maximum: ours is a broad bias.
 The paper's, read the same way, is $0.20$ to $0.23$ times its max error at every level, an error concentrated near where it is largest.
@@ -168,7 +170,8 @@ Ours, over all levels and $m$ of the receipt: $4$ to $7$ on T39 ($4$ or $5$ at t
 
 ## The Krylov budget
 
-`SemiLagrangian.solve_linear`, which Howard's steps call, and `solve_laplace`, which solves the start, run BiCGSTAB with diagonal scaling, then restarted GMRES from its last iterate, then the sparse LU factorisation, each Krylov method for at most `KRYLOV_BUDGET` $= 2000$ steps (#72).
+`SemiLagrangian.solve_linear`, which Howard's steps call, and `solve_laplace`, which solves the start, run BiCGSTAB with diagonal scaling, then restarted GMRES from its last iterate, then the sparse LU factorisation: BiCGSTAB for at most `KRYLOV_BUDGET` $= 2000$ steps, GMRES for at most $41$ restarts of $50$ steps, $2050$ in all (`budget // 50 + 1` restarts, `classical/_linear.py`; #72).
+JC accepted this budget on 2026-12-08 (#72).
 Before, the budget was $10 N$ steps, $1.37 \times 10^7$ at $n = 1280$, so the factorisation was never reached and three solves at $n = 1280$ took hours (Receipt).
 The budget was chosen by timing those three solves at the budgets $500$, $2000$ and $8000$, and T39 at $m = 8$, a wider stencil, at $500$ and $2000$, with `run_feng_jensen2017_budget.py`, which records the steps and the time of every linear solve, on a100server with one thread per solve; the logs are `w4-semilagrangian-budget*.log` in the data directory's `logs`, and each finished solve is an MLflow run named `diagnostic-budget=<B> n=<n> m=<m>` in `maesolvers-feng_jensen2017-<problem>`:
 
@@ -197,7 +200,7 @@ What the records show, per linear solve:
 So no budget tried is the fastest for every solve.
 At $500$ every step at $m = 2$ goes to a factorisation that costs a minute or two, the cheapest way through T40 turned at $m = 2$, but the factorisation fails on the start at $m = 4$ and on a step at $m = 8$, solves that finished before #72.
 $2000$ is the smallest budget tried that solves all four: it exceeds the start's $1595$ steps and the $1219$ of a step at $m = 8$; it is also the budget of `TwoScale`.
-Its price is time at $m = 2$ and $4$ on T40 and T40 turned, where most steps run both Krylov methods to the budget and then factorise anyway: T40 turned at $m = 2$ took $15{,}576$ s against $7638$ s at $500$, at a similar load, and at $m = 4$ longer than the $3.6$ hours of the old budget.
+Its price is time at $m = 2$ and $4$ on T40 and T40 turned, where most steps run both Krylov methods to the budget and then factorise anyway: T40 turned at $m = 2$ took $15{,}576$ s against $7638$ s at $500$, at a similar load average, though at $500$ it ran beside one other solve and at $2000$ beside five, so the load is a weak control; and at $m = 4$ longer than the $3.6$ hours of the old budget.
 $8000$ is slower still, because the steps that BiCGSTAB does not finish spend up to $8050$ GMRES steps before the factorisation.
 
 ## Conventions that differ
@@ -206,11 +209,11 @@ $8000$ is slower still, because the steps that BiCGSTAB does not finish spend up
 - **Mesh size.** The paper's $h$ is the "(average) mesh size" and $k = m h$; ours is the grid spacing $2/n$. The paper does not print its $h$, so $k$ cannot be compared directly.
 - **Stencil size near the boundary.** The paper shrinks the stencil where $m h$ exceeds the distance to the boundary of the triangulated domain, and its Figure 5(b) shows a size that depends on the direction; ours is $\min (m h, \mathrm{distance})$ at each node, the same for every direction.
 - **Split.** The paper discretises the rotations of the frames by $i \pi / 64$ and says nothing about the split $a$ of $\operatorname{diag}(a, 1 - a)$; we take the supremum over $a$ in closed form, which any fine discretisation of $a$ approaches.
-- **Error measure.** Our $L^\inf ty$ error is the max error at the nodes relative to $\max \lvert u \rvert$ over the domain; the paper's is that of the finite element function, whose maximum over the domain is at most the nodal one plus the interpolation error, $O(h^2)$ for T39.
+- **Error measure.** Our $L^\infty$ error is the max error at the nodes relative to $\max \lvert u \rvert$ over the domain; the paper's is that of the finite element function, whose maximum over the domain is at most the nodal one plus the interpolation error, $O(h^2)$ for T39.
   Our $L^2$ and $H^1$ errors are those of the piecewise linear function $u_h$ on the Delaunay triangulation the scheme interpolates on, over the polygon $\Omega_h$ it covers, relative to the norms of $u$ over $\Omega_h$ (`fe_errors` in the runner): every integral by a collapsed Gauss rule of $25$ points per triangle, exact to degree $8$, so exact for T39, with the triangles split along the kink of T40 and T40 turned, so that the rule integrates functions that are smooth on each piece.
   The paper says neither how it integrates nor which $H^1$ norm it takes; we take the full norm $(\lVert v \rVert^2 + \lVert \nabla v \rVert^2)^{1/2}$, which FEniCS's `errornorm(..., "H1")` computes, and in which the gradient term dominates.
   The paper's $\Omega_h$ is its triangulated domain, inscribed in the same domain as ours.
-- **Linear solver.** The paper used FEniCS without naming its linear solver; ours is BiCGSTAB with diagonal scaling, then GMRES, then LU, each Krylov method for at most $2000$ steps (`SemiLagrangian.solve_linear`, The Krylov budget). The discrete solution is the one an LU factorisation gives, up to the Krylov methods' relative residual of $10^{-8}$.
+- **Linear solver.** The paper used FEniCS without naming its linear solver; ours is BiCGSTAB with diagonal scaling for at most $2000$ steps, then GMRES for at most $2050$, then LU (`SemiLagrangian.solve_linear`, The Krylov budget). The discrete solution is the one an LU factorisation gives, up to the Krylov methods' relative residual of $10^{-8}$.
 
 ## Not compared
 
@@ -238,7 +241,7 @@ just remote-bg w4-semilagrangian-budget-wide env OMP_NUM_THREADS=1 OPENBLAS_NUM_
     python benchmarks/run_feng_jensen2017_budget.py --budgets 500 2000 --processes 2 --task T39 1280 8
 ```
 
-The $144$ solves end; those at $n = 1280$ take $6$ minutes to $4.3$ hours; a worker at $n = 1280$ holds up to $24$ GB where the factorisation runs at $m = 2$ (`peak_rss_gb` of the budget timings).
+The $144$ solves end; those at $n = 1280$ take $6$ minutes to $4.3$ hours; a worker at $n = 1280$ peaks at $16.6$ GB where the factorisation runs at $m = 2$ (T40, `peak_rss_gb` of the budget timings at $2000$ and $8000$ in `w4-semilagrangian-budget.log`; $23.7$ GB at $500$, where the start is factorised too); the receipt's solves of T40 turned at $m = 2$ and $4$, which factorise too, logged no memory, so this is not a bound for them.
 The $144$ rows took $4.8$ hours with $6$ workers at a2f8f0f, most of it the two T40 turned solves at $n = 1280$, $m = 2$ and $4$, which took $4.3$ hours each from their start $25$ minutes in.
 A rerun with the same `--out` solves only the rows it lacks, so a rerun that adds columns needs a fresh `--out`.
 The checks run their solves one after the other, in about $2$ minutes (the 1-minute load average $26.1$ at the start and $28.4$ at the end at a2f8f0f, recorded in the last line of `w4-semilagrangian-checks.log` in the data directory's `logs`); each is an MLflow run named `check=<kind> n=<n> m=<m>` in `maesolvers-feng_jensen2017-<problem>`, T20's in `maesolvers-feng_jensen2017-T20`.

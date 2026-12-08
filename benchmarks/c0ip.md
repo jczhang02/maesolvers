@@ -281,7 +281,7 @@ The catalogue follows the paper; the survey's entry needs the correction, which 
 ## Finding 5: T26b's boundary is a polygon here
 
 The 2D paper uses isoparametric elements on the disk; our cells are straight, so the domain is the inscribed polygon and the data are read on it.
-This adds an $O(h^2)$ geometric error, below the $L^2$ errors of $k = 2$ at the printed $h$ but not those of $k = 3$; curved cells on the disk meshes are #112, and `C0IP` on them is #157.
+This adds an $O(h^2)$ geometric error, below the $L^2$ errors of $k = 2$ at the printed $h$ but not those of $k = 3$; the disk meshes have curved cells since #176 (issue #112), but `C0IP` does not use them yet (#157).
 
 ## Finding 6: the order of the sparse factorisation decides the cost
 

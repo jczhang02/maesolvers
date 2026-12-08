@@ -652,12 +652,12 @@ It imports without scikit-fem; its functions need the `fem` extra (`pip install 
   On a `MeshTri2` it takes degree $2$ only, isoparametric P2, and `interpolant` and `solution` take that too: they find a point's cell and its reference coordinates by Newton's method on the cell's quadratic map, and differentiate through the map, so the Hessian of a curved cell varies over it; curved tetrahedra (`MeshTet2`) raise `TypeError`.
 - `poisson(basis, source, boundary)` solves $\Delta u = $ `source` with $u = $ `boundary` at the boundary degrees of freedom, and returns the degrees of freedom.
   Its keyword `solver` chooses the linear solve: `"direct"`, SciPy's sparse direct solve, or conjugate gradients preconditioned by the diagonal (`"cg-jacobi"`) or by an incomplete LU factorisation (`"cg-ilu"`), which stop at the relative residual `rtol` ($10^{-10}$ by default).
-  The default `"auto"` solves directly in 2D and up to $10^5$ degrees of freedom in 3D, and by `"cg-jacobi"` above, where the direct solve of P2 on the unit cube at $n = 32$ did not finish; a dict passed as `report` receives the solve used, and for conjugate gradients their steps and residual (`benchmarks/fem_poisson.md`, Finding 4).
-- `solution(basis, dofs)` returns the `Solution` of a solver's `finalize`: the mesh vertices as `nodes`, the function's values there, `interior` from the mesh (not from the domain's floating-point test), `u` through `interpolant(basis, dofs)`, and for P2 the Hessian, constant on each cell and averaged at each vertex over the cells around it, weighted by their volumes, as `node_hessian`.
+  The default `"auto"` solves directly in 2D and up to $10^5$ degrees of freedom in 3D, and by `"cg-jacobi"` above, where the direct solve of P2 on the unit cube at $n = 32$ had not finished when its run was stopped; a dict passed as `report` receives the solve used, and for conjugate gradients their steps and residual (`benchmarks/fem_poisson.md`, Finding 4).
+- `solution(basis, dofs)` returns the `Solution` of a solver's `finalize`: the mesh vertices as `nodes`, the function's values there, `interior` from the mesh (not from the domain's floating-point test), `u` through `interpolant(basis, dofs)`, and for P2 the Hessian, on the straight-edged mesh constant on each cell, averaged at each vertex over the cells around it, weighted by their volumes, as `node_hessian`.
 
 So `evaluate` takes the primary error at the vertices and reads `u` only on the shared grid for `max_grid` and `rms_grid` (ADR 0007).
 On a disk the shared grid reaches past the polygon into thin slivers along the circle, on coarse meshes only: on the unit disk $344$, $80$ and $24$ of its points lie there at $n = 8$, $16$ and $32$, and none from $n = 64$ on (`benchmarks/fem_poisson.md`, Finding 3).
-There `u` continues the polynomial of the nearest boundary cell, so a quadratic is still exact under P2.
+There `u` continues the polynomial of the nearest boundary cell, so on the straight-edged mesh a quadratic is still exact under P2.
 
 A finite-element solver is a `Solver` with these in its hooks; here the Poisson start of the iterations, $\Delta u = d f^{1/d}$ with the Dirichlet data, which on T8 ($f = 1$, $u = (\lvert x \rvert^2 - 1) / 2$) is the exact solution.
 
@@ -1035,7 +1035,7 @@ assert from_config(mine.hparams) == mine
 
 ## Transport problems
 
-T12 and T16 carry the boundary condition `Transport(target)`: $\nabla u$ maps the domain onto the target set, the second boundary value problem of optimal transport, with a uniform target density $1$; `Transport(target, density=g)` gives the target a density (A target density, below).
+T12, T14, T15b and T16 carry the boundary condition `Transport(target)`: $\nabla u$ maps the domain onto the target set, the second boundary value problem of optimal transport, with a uniform target density $1$; `Transport(target, density=g)` gives the target a density, as T15a's does (A target density, below).
 Its solution is unique up to a constant, so `evaluate` subtracts each side's mean before it takes the errors of $u$ (ADR 0007).
 The papers on these problems report the error of the transport map $\nabla u$ instead (Benamou-Froese-Oberman 2014, Tables 1 and 2; Caboussat-Peruso 2025, Table 2), which `gradient_map_error` in `maesolvers.metrics` measures, outside `evaluate`.
 `maesolvers.core` holds the geometry of the target sets `Box`, `Disk` and `Ellipse` as pure functions: `signed_distance` (positive outside the target, negative inside, as $H$ in Benamou-Froese-Oberman 2014), `support_function` ($H^\ast(n)$, the largest $y \cdot n$ over the target) and `closest_boundary_point` (the nearest boundary point and the outward unit normal there).
