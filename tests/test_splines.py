@@ -729,30 +729,59 @@ def _runner():
     return module
 
 
-def test_the_runner_with_skip_blowups_has_the_solves_of_the_receipt():
-    runner = _runner()
-    path = Path(__file__).parent.parent / "benchmarks" / "awanou_splines.csv"
+KEYS = ("table", "problem", "n", "degree", "smoothness", "diagonal", "boundary")
+"""The columns of awanou_splines.csv that name a solve, with ``parameter``."""
+
+
+def _solves(path):
+    """The solves of a receipt CSV, in its order."""
     with path.open(newline="") as fh:
-        receipt = sorted(
-            (
-                row["table"],
-                row["problem"],
-                int(row["n"]),
-                int(row["degree"]),
-                int(row["smoothness"]),
-                row["diagonal"],
-                row["boundary"],
-                float(row["parameter"]),
-            )
+        return [
+            (*(row[k] for k in KEYS), float(row["parameter"]))
             for row in csv.DictReader(fh)
-        )
-    solves = sorted(task[:8] for task in runner.tasks(None, skip_blowups=True))
+        ]
+
+
+def _main(runner, tmp_path, monkeypatch, *flags):
+    """The solves of the CSV the runner's main writes, with each solve faked."""
+
+    class Serial:  # the Pool, in this process
+        def __init__(self, processes):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def imap_unordered(self, func, tasks):
+            return map(func, tasks)
+
+    def run(task):
+        return dict(zip((*KEYS, "parameter", "load"), task[:9], strict=True))
+
+    monkeypatch.setattr(runner, "Pool", Serial)
+    monkeypatch.setattr(runner, "run", run)
+    monkeypatch.setattr(runner, "HERE", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["run_awanou_splines.py", "--no-mlflow", *flags])
+    runner.main()
+    return _solves(tmp_path / "awanou_splines.csv")
+
+
+def test_the_runner_with_skip_blowups_writes_the_solves_of_the_receipt(
+    tmp_path, monkeypatch
+):
+    runner = _runner()
+    receipt = _solves(
+        Path(__file__).parent.parent / "benchmarks" / "awanou_splines.csv"
+    )
     assert len(set(receipt)) == 92
-    assert solves == receipt
-    every = {task[:8] for task in runner.tasks(None)}
+    assert _main(runner, tmp_path, monkeypatch, "--skip-blowups") == receipt
+    every = _main(runner, tmp_path, monkeypatch)
     assert len(every) == 96
-    assert {(t[0], t[2], t[5]) for t in every - set(solves)} == {
+    assert {(s[0], s[2], s[5]) for s in set(every) - set(receipt)} == {
         (table, n, diagonal)
-        for table, n in (("3 eps=1e-3", 32), ("4 Newton", 64))
+        for table, n in (("3 eps=1e-3", "32"), ("4 Newton", "64"))
         for diagonal in ("positive", "negative")
     }
