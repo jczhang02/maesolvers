@@ -57,8 +57,9 @@ maesolvers-two_scale_filtered-<problem>:
 - ``damping``: the Newton of FETwoScaleFiltered from laplace u = 2 sqrt(f)
   with the table's constants, on T1 at h = 2^-7 and T2 at h = 2^-5, where
   it stops short of its tolerance, with its step halved until the max
-  residual decreases (Newton's) and until the l2 residual does (the
-  paper's), Finding 9.
+  residual decreases (Newton's) and until the l2 norm of the residual
+  vector does, a stand-in for the L2 norm on which the papers damp the
+  step (Finding 9).
 """
 
 from __future__ import annotations
@@ -543,11 +544,12 @@ def dense_error(problem: Problem, u: Field, n: int) -> dict[str, float]:
 class L2Newton(Newton):
     """``Newton`` with the step halved until the l2 norm of the residual decreases.
 
-    The papers damp the Newton step on the residual's L2 norm, the l2 norm of
-    the vector up to the factor h on the uniform mesh; :class:`Newton` halves
-    it until the max residual decreases. The sufficient decrease, the number
-    of halvings and the stopping rule, on the max residual, are Newton's: only
-    the norm of the line search changes.
+    The papers take the step length that makes the L2 norm of the residual
+    decrease (Math. Comp. Section 6.1, sources.md section 11), without saying
+    how they compute that norm; this takes the l2 norm of the residual vector
+    as a stand-in, where :class:`Newton` takes the max norm. The halving, the
+    sufficient decrease and the stopping rule, on the max residual, are
+    Newton's: only the norm of the line search changes.
     """
 
     def step(
