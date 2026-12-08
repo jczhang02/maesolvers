@@ -82,7 +82,11 @@ def test_every_block_of_the_guide_runs(tmp_path, monkeypatch):
                 pytest.fail(
                     f"guide line {line}: a {language or 'bare'} block cannot run"
                 )
-        assert {"MyPoisson", "RelaxedPoisson"} <= set(namespace)
+        # The quick start's blocks need no extra, so each ran to its end, the
+        # last one's loop included, whichever extras are installed.
+        assert {"PoissonGuess", "swapped", "MyPoisson", "RelaxedPoisson"} <= set(
+            namespace
+        )
         # The worked solver and iteration check their parameters as the shipped
         # solvers do, with the same messages.
         my_poisson, relaxed = namespace["MyPoisson"], namespace["RelaxedPoisson"]
