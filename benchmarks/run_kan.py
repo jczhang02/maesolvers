@@ -59,7 +59,13 @@ its first seed's points (kan.md, Receipts and a fix)::
         --workers 5 --out ...   # seeds 5 to 9 on GPU 0, then concatenated
     python benchmarks/run_kan.py --summary   # the bands of every CSV, for kan.md
 
-and alike for the other tables.
+and alike for the other tables. The diagnostic ran at aa7cb37, all ten
+seeds at once, Table 4.2's on the CPU as its receipt, Table 4.3's two at a
+time on one GPU::
+
+    python benchmarks/run_kan.py 4.2-adaptive --workers 10 --out ...
+    env CUDA_VISIBLE_DEVICES=1 python benchmarks/run_kan.py 4.3-adaptive \\
+        --workers 2 --out ...
 """
 
 from __future__ import annotations

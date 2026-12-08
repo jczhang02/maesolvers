@@ -4,6 +4,7 @@ The Legendre-KAN of Hu, Jin and Li (2025), arXiv 2504.05022v1, read from the PDF
 Table 4.2 is `DirichletKAN` with its defaults, Table 4.1's settings; the other tables are `NeuralSolver` with the same network, loss and optimizer, the points and epochs of each table, and the problem of each table (below).
 **Levels (ADR 0002):** statistical on Table 4.5 (T5-unit-square, T5 on $(0, 1)^2$) and on the MLP column of Table 4.2; statistical for the max error and mismatch for the average on Tables 4.6 (T4-paper, the max form of T4) and 4.7 (T9); mismatch on the Legendre-KAN column of Table 4.2 (T1), on Table 4.8 (T10), and by two orders of magnitude on Tables 4.3 (T3b) and 4.4 (T3c).
 On the smooth T1 the trained network's median errors are about $6$ times Table 4.2's; where a concave or partly concave function also solves the equation at points (2D and 4D), many seeds end on one, and they carry the largest errors, while the seeds that stay nearly convex still miss the published errors (Finding 3).
+Adding points where the error is largest, as Section 3.3 does, with settings of ours (the paper gives none), leaves the median errors of Tables 4.2 and 4.3 as far from the paper's or farther (Finding 6, a diagnostic).
 
 Receipts: `kan_table4_2.csv` to `kan_table4_8.csv` and `kan_table4_2_mlp.csv`, written by `run_kan.py` on a100server at commit d4a8a71, one torch thread per seed (the `threads` column), on the CPU or an A100 GPU (the `device` column); every seed is an MLflow run named `table <k> seed=<s>` in `maesolvers-kan-<problem>`, with its training curve, the paper's two errors at every step, and the device and thread count as parameters.
 Each CSV row is one seed at one printed epoch; the last epoch's row adds `evaluate` on the shared grid, how the training stopped and its final loss terms.
@@ -245,11 +246,49 @@ Adam at learning rate $0.01$, without a schedule, leaves errors that jump betwee
 The paper's own tables show it too: Table 4.5's errors at epoch $20000$ are above those at $16000$, and Table 4.7's max error at $12000$ is above that at $8000$.
 A table that prints one run at five epochs samples one point of such a curve; our bands over the seeds at each epoch are wide for the same reason, so a published number inside a band, as in the MLP column of Table 4.2 and in Table 4.5, is weak support on its own.
 
+## Finding 6: adaptive sampling, with settings of ours, does not close the gap (a diagnostic)
+
+Section 3.3 adds interior points during the training near the training points with the largest error against the exact solution, $\lvert u_\theta - u \rvert$ (eqs. (3.8) to (3.10)), and Figure 3.1 shows such points for Examples 4.1 and 4.2, so the published runs probably used it (Conventions that differ).
+The paper gives none of its settings, so this diagnostic (issue #114) asks only whether adaptive sampling of that kind, with settings of ours, closes part of the gap between our receipts and Tables 4.2 (T1) and 4.3 (T3b).
+`AdaptiveKAN`, a `NeuralSolver` in `run_kan.py` and not a part of the library, draws points before every $500$th step, $19$ draws in $10000$ steps, each of $1$% of the table's interior points, $100$ on T1 and $4000$ on T3b, with `VoronoiResampler`: $100$ uniform random seeds split the domain into Voronoi cells, and the $3$ seeds with the largest $\lvert u_\theta - u \rvert$, the paper's $I_\mathrm{higherror}$ of $k = 3$ points (eq. (3.9)), share the points in proportion to it, uniform in their cells.
+It appends them to the interior points, which grow by the end from $9604$ to $11504$ on T1 and from $400000$ to $476000$ on T3b, and the loss stays the plain mean over all of them (eq. (3.4)); the resampler's quadrature weights are dropped.
+Where the paper perturbs each high-error point by $U(-\delta, \delta)$, ours fills its Voronoi cell, about $0.1$ across on the unit square, the size of the clusters of Figure 3.1 for Example 4.1, which shows four of them.
+Every setting here (every $500$ steps, $1$%, $3$ of $100$ cells, the cell for the perturbation) is ours, so a negative result is only weak evidence against the paper's sampling.
+
+Everything else is the table's: network, loss, optimizer, sampler, seeds and device (T1 on the CPU, T3b on an A100), so a seed starts from the network of the same seed in the receipt.
+Until the first draw the training is the receipt's: on seed $0$ of each table the errors over the sampler's points equal the receipt's MLflow history to every bit through step $501$ (the draw before step $501$ changes that step's loss, not its parameters) and differ from step $502$ (`w4-kan-adaptive-check-t1.log` and `w4-kan-adaptive-check-t3b.log` in `/jczhang02/maesolvers-data/logs/` on a100server, from `w4-kan-adaptive-check.py` there).
+We report the paper's errors over the grown set, the paper's measure if its errors are over all its points at the end, and over the sampler's points alone, those of the receipt; and for each seed the ratio of its max error to the receipt's for the same seed.
+Receipts: `kan_table4_2_adaptive.csv` and `kan_table4_3_adaptive.csv`, written by `run_kan.py` (tables `4.2-adaptive` and `4.3-adaptive`) at commit aa7cb37; every seed is an MLflow run named `diagnostic-adaptive-sampling table <k> seed=<s>` in `maesolvers-kan-T1` or `maesolvers-kan-T3b`; `run_kan.py --summary` prints the bands and the comparison seed by seed.
+
+At epoch $10000$, medians with their $5$% to $95$% bands over seeds $0$ to $9$:
+
+| Table | Error | Published | Receipt (fixed points) | Adaptive, grown set | Adaptive, sampler's points | Median ratio to the receipt |
+|---|---|---|---|---|---|---|
+| 4.2 (T1) | max | $1.64 \times 10^{-3}$ | $9.31 \times 10^{-3}$ $[5.97 \times 10^{-3}, 4.68 \times 10^{-2}]$ | $9.09 \times 10^{-3}$ $[3.98 \times 10^{-3}, 9.10 \times 10^{-2}]$ | $9.09 \times 10^{-3}$ $[3.98 \times 10^{-3}, 9.10 \times 10^{-2}]$ | $0.86$ |
+| 4.2 (T1) | average | $4.76 \times 10^{-4}$ | $2.94 \times 10^{-3}$ $[1.98 \times 10^{-3}, 2.31 \times 10^{-2}]$ | $3.56 \times 10^{-3}$ $[1.61 \times 10^{-3}, 4.66 \times 10^{-2}]$ | $3.24 \times 10^{-3}$ $[1.45 \times 10^{-3}, 4.37 \times 10^{-2}]$ | $0.93$ |
+| 4.3 (T3b) | max | $3.94 \times 10^{-3}$ | $1.14 \times 10^{0}$ $[4.09 \times 10^{-1}, 1.66 \times 10^{0}]$ | $1.36 \times 10^{0}$ $[3.49 \times 10^{-2}, 1.94 \times 10^{0}]$ | $1.36 \times 10^{0}$ $[3.49 \times 10^{-2}, 1.94 \times 10^{0}]$ | $1.06$ |
+| 4.3 (T3b) | average | $5.25 \times 10^{-4}$ | $4.95 \times 10^{-1}$ $[1.49 \times 10^{-1}, 9.47 \times 10^{-1}]$ | $6.96 \times 10^{-1}$ $[1.39 \times 10^{-2}, 1.32 \times 10^{0}]$ | $6.02 \times 10^{-1}$ $[1.27 \times 10^{-2}, 1.21 \times 10^{0}]$ | $1.11$ |
+
+On T1 the mismatch stays as it was: the median max error is $5.5$ times Table 4.2's, against $5.7$ times without the draws, and both published errors still lie below our $5$% quantiles.
+Seed by seed the draws move the max error both ways, by $0.22$ to $11$ times: six seeds end lower, four higher.
+The best seeds, $3$ and $6$, end at $3.98 \times 10^{-3}$, $2.4$ times the published max error, against $3.1$ times for the best seed without the draws.
+The draws change the branch a seed ends on as well: seed $1$ ends non-convex on $39$% of the shared grid ($0.1$% without) with the largest error, $0.115$, and seed $4$ nearly convex ($21$% without); Adam at Table 4.1's learning rate does not settle (Finding 5), so any change of the data moves where a run ends.
+On T3b the median moves away from Table 4.3: its max error is $345$ times the published one, against $289$ times without the draws, and no printed number lies inside its band at any epoch.
+Here too the draws change the branch a seed ends on (Finding 3), in both directions: three seeds, $4$, $5$ and $6$, end nearly convex (non-convex on $2.6$%, $6.5$% and $0$% of the grid, against $46$% to $99$% without) with max errors of $4.33 \times 10^{-2}$, $0.161$ and $2.80 \times 10^{-2}$, while seed $2$, the one seed that reached the convex solution without the draws, ends on the concave branch (non-convex on $99$%, max error $1.96$), and seeds $3$, $7$ and $8$ end non-convex on $85$% to nearly $100$% of the grid, against $40$% to $61$% without.
+Seed by seed the max error changes by $0.027$ to $35$ times.
+The best seed, $6$, ends at $2.80 \times 10^{-2}$, $7.1$ times Table 4.3's max error, against $14$ times for the best seed without the draws.
+At epoch $2000$ nine seeds of ten still sit on the near constant $u \approx 1$ (max error about $1$, average about $0.62$), as in the receipt (Table 4.3 above), so the draws do not shorten that phase.
+So on both tables the draws, with our settings, reshuffle the seeds and lower the best seed's error, but they leave the median where it was on T1 and raise it on T3b, and the best of ten seeds still misses the published max error by $2.4$ and $7.1$ times: adaptive sampling of this kind does not explain the mismatch, though settings closer to the paper's, which we do not know, could do more.
+Reading the published errors as over the grown set does not help either: the added points lie where the error is large, so the average over the grown set is above that over the sampler's points ($3.56 \times 10^{-3}$ against $3.24 \times 10^{-3}$ on T1), and the max errors agree to three digits on both tables.
+
+The ten seeds of T1 ran at once on the CPU, $1.00$ to $1.23$ hours each, with a 1-minute load of $43$ at the start and $30$ to $62$ at the end; the ten seeds of T3b ran two at a time on one A100, $0.90$ to $0.92$ hours each, with a 1-minute load of $23$ to $114$ at the starts and ends of the seeds (the $114$ when seeds $0$ and $1$ ended).
+
 ## Conventions that differ
 
 - Adaptive sampling (Section 3.3): the paper adds points during the training near the training points with the largest error against the exact solution, and Figure 3.1 shows such points "for the examples", so the published runs probably used it; it gives none of its settings (the threshold $\varepsilon$, the perturbation $\delta$, the increment, how often).
   Our runs train on the fixed points.
   If the published errors are over the grown point set, they are over more points near the largest errors.
+  A diagnostic adds points by the paper's criterion, with settings of ours, on Tables 4.2 and 4.3 (Finding 6).
 - Training points: Section 3.2 calls both point sets random, the interior points "the randomly sampled points in the domain" (below eq. (3.4)) and the boundary points "the randomly sampled points on the boundary" (below eq. (3.6)); it describes the 2D case, "with the high-dimensional case following a similar approach".
   Figure 3.1 draws a lattice on the unit square for Examples 4.1 and 4.3, with the boundary points along its sides, and random points in the disk of Example 4.2.
   On the square we follow the figure, not the text: "$100 \times 100$ sampling points" (Table 4.1) is read as the closed $100 \times 100$ grid, its $396$ side nodes the boundary points, for Tables 4.2, 4.5 and 4.6.
@@ -286,6 +325,9 @@ just remote-bg kan-t46 env CUDA_VISIBLE_DEVICES=3 python benchmarks/run_kan.py 4
 just remote-bg kan-t47 env CUDA_VISIBLE_DEVICES=3 python benchmarks/run_kan.py 4.7 --workers 3 --out /jczhang02/maesolvers-data/data/kan_table4_7.csv
 just remote-bg kan-t48a env CUDA_VISIBLE_DEVICES=2 python benchmarks/run_kan.py 4.8 --seeds 0 1 2 3 4 --workers 5 --out /jczhang02/maesolvers-data/data/kan_table4_8_seeds0-4.csv
 just remote-bg kan-t48b env CUDA_VISIBLE_DEVICES=0 python benchmarks/run_kan.py 4.8 --seeds 5 6 7 8 9 --workers 5 --out /jczhang02/maesolvers-data/data/kan_table4_8_seeds5-9.csv
+# the adaptive-sampling diagnostic (Finding 6), at aa7cb37
+just remote-bg w4-kan-adaptive-t1 env OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python benchmarks/run_kan.py 4.2-adaptive --workers 10 --out /jczhang02/maesolvers-data/data/kan_table4_2_adaptive.csv
+just remote-bg w4-kan-adaptive-t3b env CUDA_VISIBLE_DEVICES=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python benchmarks/run_kan.py 4.3-adaptive --workers 2 --out /jczhang02/maesolvers-data/data/kan_table4_3_adaptive.csv
 # copy the CSVs into benchmarks/ (the halves of 4.3 and 4.8 into one each, the header once), then
 uv run python benchmarks/run_kan.py --summary
 ```
