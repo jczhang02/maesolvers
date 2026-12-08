@@ -15,29 +15,39 @@ through the Result `maesolvers.fem.solution` makes. The problems: T1
 problem) and T8 (the unit disk with ``g = 0`` and ``u = (|x|^2 - 1)/2``,
 whose Poisson start ``laplace u = 2 sqrt(f) = 2`` this solve is).
 
-Each case names its mesh: "straight" for ``domain_mesh(domain, n)``, and
+Each case names the linear solve, the ``solver`` of `poisson` (issue #113):
+SciPy's sparse direct solve for every mesh, and conjugate gradients for P2
+on T9 up to n = 32, where the direct solve had not finished. A row solved
+iteratively also solves its system directly when a direct case has the same
+mesh, and records the largest difference of the two solutions
+(``direct_diff``) and the direct solve's time (``direct_s``). Every row
+records the 1-minute load average at its start and end.
+
+Each case names its mesh too: "straight" for ``domain_mesh(domain, n)``, and
 "curved" for ``domain_mesh(domain, n, curved=True)``, isoparametric P2 on the
 disk whose boundary edges follow the circle (issue #112), for expdisk and T8.
-Every row records the 1-minute load average at its start and end.
 
 Each row is one MLflow run in maesolvers-fem-poisson-<problem>, named
-degree=<k>-n=<n>, with -curved after it on the curved mesh, unless
---no-mlflow is given. The CSV is written after the last run, so no run sees a
-dirty checkout. Run it on a100server from the repository root::
+degree=<k>-n=<n>, with -<solver> after it for an iterative solve and -curved
+on the curved mesh, unless --no-mlflow is given. The CSV is written after
+the last run, so no run sees a dirty checkout. Run it on a100server from the
+repository root::
 
     just remote env OMP_NUM_THREADS=8 python benchmarks/run_fem_poisson.py
 
-``--mesh curved`` runs only the cases of that mesh, and with
-``--merge benchmarks/fem_poisson.csv`` the rows of the CSV given that were not
-run are kept, in their order, and the rows run take the place of those with
-the same problem, degree, ``n`` and mesh, or follow the last row of their
-problem.
+``--select T9:cg-jacobi`` runs only the cases of that problem and solve,
+``--mesh curved`` only the cases of that mesh (both given, the cases that
+match both), and with ``--merge benchmarks/fem_poisson.csv`` the rows of the
+CSV given that were not run are kept, in their order, and the rows run take
+the place of those with the same problem, degree, ``n``, solver and mesh, or
+follow the last row of their problem.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import numbers
 import os
 import time
 from collections.abc import Callable, Iterator, Sequence
@@ -48,6 +58,7 @@ import numpy as np
 
 from maesolvers import T1, T8, T9, Dirichlet, Disk, Problem, Result, tracking
 from maesolvers.fem import domain_mesh, lagrange_basis, poisson, solution
+from maesolvers.fem.linear import PoissonSolver
 from maesolvers.metrics import evaluate
 
 HERE = Path(__file__).parent
@@ -78,22 +89,31 @@ MESHES = ("straight", "curved")
 """The meshes of a case: straight-edged, or a disk's boundary cells curved."""
 
 Case = tuple[
-    Problem, Callable[[np.ndarray], np.ndarray], dict[int, tuple[int, ...]], str
+    Problem,
+    Callable[[np.ndarray], np.ndarray],
+    dict[int, tuple[int, ...]],
+    PoissonSolver,
+    str,
 ]
 CASES: tuple[Case, ...] = (
-    (T1, _exp_laplacian, {1: PLANE, 2: PLANE}, "straight"),
-    (EXPDISK, _exp_laplacian, {1: PLANE, 2: PLANE}, "straight"),
-    (T8, _two, {1: PLANE, 2: PLANE}, "straight"),
+    (T1, _exp_laplacian, {1: PLANE, 2: PLANE}, "direct", "straight"),
+    (EXPDISK, _exp_laplacian, {1: PLANE, 2: PLANE}, "direct", "straight"),
+    (T8, _two, {1: PLANE, 2: PLANE}, "direct", "straight"),
     # P2 at n = 32 (250k unknowns) had not finished when the first run was
     # stopped: SciPy's direct solve is the limit in 3D (fem_poisson.md, Finding 4).
-    (T9, _exp_laplacian, {1: (4, 8, 16, 32), 2: (4, 8, 16)}, "straight"),
-    (EXPDISK, _exp_laplacian, {2: PLANE}, "curved"),
-    (T8, _two, {2: PLANE}, "curved"),
+    (T9, _exp_laplacian, {1: (4, 8, 16, 32), 2: (4, 8, 16)}, "direct", "straight"),
+    (T9, _exp_laplacian, {2: (8, 16, 32)}, "cg-jacobi", "straight"),
+    (T9, _exp_laplacian, {2: (8, 16, 32)}, "cg-ilu", "straight"),
+    (EXPDISK, _exp_laplacian, {2: PLANE}, "direct", "curved"),
+    (T8, _two, {2: PLANE}, "direct", "curved"),
 )
 """Each problem with the Laplacian of its exact solution, its meshes in ``n`` by
-degree, and the kind of mesh."""
+degree, the ``solver`` of `poisson` on them, and the kind of mesh."""
 
-KEY = ("problem", "degree", "n", "mesh")
+RTOL = 1e-10
+"""The ``rtol`` of the iterative solves, `poisson`'s default."""
+
+KEY = ("problem", "degree", "n", "solver", "mesh")
 """The columns that name a row: ``--merge`` replaces the row with the same values."""
 
 
@@ -109,19 +129,42 @@ def _load() -> float:
     return os.getloadavg()[0]
 
 
-def selected(meshes: Sequence[str]) -> tuple[Case, ...]:
-    """The cases on the meshes named in ``meshes``, every case if it is empty."""
+def _has_direct(problem: Problem, degree: int, n: int, kind: str) -> bool:
+    """Whether a direct case solves the same problem on the same mesh."""
+    return any(
+        case[0] is problem
+        and case[3] == "direct"
+        and case[4] == kind
+        and n in case[2].get(degree, ())
+        for case in CASES
+    )
+
+
+def selected(select: Sequence[str], meshes: Sequence[str] = ()) -> tuple[Case, ...]:
+    """The cases named by ``PROBLEM:SOLVER`` in ``select`` and on ``meshes``.
+
+    An empty ``select`` or ``meshes`` does not filter.
+    """
+    known = {f"{case[0].name}:{case[3]}" for case in CASES}
+    unknown = sorted(set(select) - known)
+    if unknown:
+        raise ValueError(f"no case {unknown}; the cases are {sorted(known)}")
     unknown = sorted(set(meshes) - set(MESHES))
     if unknown:
         raise ValueError(f"no mesh {unknown}; the meshes are {list(MESHES)}")
-    return tuple(case for case in CASES if not meshes or case[3] in meshes)
+    return tuple(
+        case
+        for case in CASES
+        if (not select or f"{case[0].name}:{case[3]}" in select)
+        and (not meshes or case[4] in meshes)
+    )
 
 
 def rows(
     log: bool, cases: tuple[Case, ...] = CASES
 ) -> Iterator[dict[str, int | float | str]]:
-    """One row of fem_poisson.csv per problem, degree and mesh."""
-    for problem, laplacian, sizes, kind in cases:
+    """One row of fem_poisson.csv per problem, degree, mesh and solve."""
+    for problem, laplacian, sizes, solver, kind in cases:
         assert problem.exact is not None
         assert isinstance(problem.boundary, Dirichlet)
         boundary = problem.boundary.g
@@ -132,7 +175,23 @@ def rows(
                     domain_mesh, problem.domain, n, curved=kind == "curved"
                 )
                 basis = lagrange_basis(mesh, degree)
-                dofs, solve = timed(poisson, basis, laplacian, boundary)
+                report: dict[str, Any] = {}
+                dofs, solve = timed(
+                    poisson,
+                    basis,
+                    laplacian,
+                    boundary,
+                    solver=solver,
+                    rtol=RTOL,
+                    report=report,
+                )
+                assert report["solver"] == solver
+                direct_diff = direct_s = float("nan")
+                if solver != "direct" and _has_direct(problem, degree, n, kind):
+                    reference, direct_s = timed(
+                        poisson, basis, laplacian, boundary, solver="direct"
+                    )
+                    direct_diff = float(np.max(np.abs(dofs - reference)))
                 s, wrap = timed(solution, basis, dofs)
                 result = Result(
                     problem,
@@ -152,7 +211,7 @@ def rows(
                     "n": n,
                     "vertices": len(s.nodes) if s.nodes is not None else 0,
                     "cells": mesh.t.shape[1],
-                    "dofs": basis.N,
+                    "dofs": int(basis.N),
                     "unknowns": s.unknowns or 0,
                     "max": m["max"],
                     "rms": m["rms"],
@@ -164,6 +223,11 @@ def rows(
                     "solve_s": solve,
                     "solution_s": wrap,
                     "evaluate_s": measure,
+                    "solver": solver,
+                    "iterations": int(report.get("iterations", 0)),
+                    "residual": float(report.get("residual", float("nan"))),
+                    "direct_diff": direct_diff,
+                    "direct_s": direct_s,
                     "load_start": load_start,
                     "load_end": _load(),
                     "mesh": kind,
@@ -180,27 +244,56 @@ def rows(
                 yield row
 
 
+def metrics(
+    row: dict[str, int | float | str], params: dict[str, Any]
+) -> dict[str, float]:
+    """The columns of a row that are numbers, as MLflow metrics.
+
+    Every Python or numpy real number is a metric; any other value must be
+    one of ``params``, and raises otherwise, so that no column is dropped
+    without a word (issue #120).
+
+    Raises
+    ------
+    TypeError
+        For a column that is neither a real number nor one of ``params``.
+    """
+    out: dict[str, float] = {}
+    for key, value in row.items():
+        if isinstance(value, numbers.Real):
+            out[key] = float(value)
+        elif key not in params:
+            raise TypeError(f"column {key} = {value!r} is neither a number nor a param")
+    return out
+
+
 def _log(
     problem: Problem, n: int, degree: int, row: dict[str, int | float | str]
 ) -> None:
     """Log one row as an MLflow run."""
     import mlflow
 
+    solver = row["solver"]
     kind = row["mesh"]
-    params = {
+    params: dict[str, Any] = {
         "problem": problem.name,
         "dim": problem.dim,
         "n": n,
         "degree": degree,
+        "solver": solver,
         "mesh": kind,
         "omp_num_threads": os.environ.get("OMP_NUM_THREADS", "unset"),
     }
-    name = f"degree={degree}-n={n}" + ("" if kind == "straight" else f"-{kind}")
+    if solver != "direct":
+        params["rtol"] = RTOL
+    name = (
+        f"degree={degree}-n={n}"
+        + ("" if solver == "direct" else f"-{solver}")
+        + ("" if kind == "straight" else f"-{kind}")
+    )
     experiment = f"maesolvers-fem-poisson-{problem.name}"
     with tracking.run(experiment, params, run_name=name):
-        mlflow.log_metrics(
-            {k: float(v) for k, v in row.items() if isinstance(v, (int, float))}
-        )
+        mlflow.log_metrics(metrics(row, params))
 
 
 def merge(
@@ -245,6 +338,13 @@ def main() -> None:
         "--out", type=Path, default=HERE / "fem_poisson.csv", help="the CSV to write"
     )
     parser.add_argument(
+        "--select",
+        action="append",
+        default=[],
+        metavar="PROBLEM:SOLVER",
+        help="run only these cases (repeatable); every case by default",
+    )
+    parser.add_argument(
         "--mesh",
         action="append",
         default=[],
@@ -255,7 +355,7 @@ def main() -> None:
         "--merge", type=Path, help="keep the rows of this CSV that were not run"
     )
     args = parser.parse_args()
-    cases = selected(args.mesh)
+    cases = selected(args.select, args.mesh)
     table: list[dict[str, Any]] = list(rows(not args.no_mlflow, cases))
     if args.merge is not None:  # read only after every run, as the CSV is written
         with args.merge.open(newline="") as fh:

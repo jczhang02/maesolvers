@@ -54,7 +54,7 @@ for name in SHARED_TEST_SET:
 ```
 
 Solving an unsupported problem raises `UnsupportedProblemError`, before any work is done.
-`benchmarks/run_comparison.py` runs this loop with every preset's defaults to make the README comparison table.
+`compare` runs this loop for solvers of your own beside the presets and measures each run ("Compare your method with the shipped ones", below); README's comparison table is its output for every preset.
 
 A callback observes a solve without changing it.
 Subclass `Callback` and override the hooks you need: `on_solve_start`, `on_step_end` and `on_solve_end`.
@@ -155,6 +155,8 @@ There are three plug-in points, from the smallest to the most general:
 
 Whichever you pick, the base class runs the fixed lifecycle `check -> setup -> run -> finalize`: it times the solve, calls the callbacks, records the hyperparameters and builds the `Result`.
 So `evaluate`, configurations and the command line work for your solver as they do for the solvers maesolvers ships, and it needs no registration.
+`setup` and `run` have defaults that build no context and take no step, so a method that computes its solution in one shot overrides `finalize(problem, context, state)` alone and returns its `Solution` there, with `context` and `state` None; the Poisson start under "Finite elements" below is one.
+An override of `setup`, `run` or `finalize` that cannot take the arguments `solve` passes it fails on construction with a `TypeError` that gives the hook's signature, such as `def run(self, problem, context, callbacks) -> Trace`; the names of its parameters may differ, and it may add parameters with defaults.
 
 ### A solver from scratch
 
@@ -361,6 +363,62 @@ assert m["max"] == 0.0 and m["nonconvex_fraction"] == 0.0
 print(m["max_grid"])  # the spline's error on the 51^3 shared grid
 ```
 
+## Compare your method with the shipped ones
+
+`compare` runs solvers of your own beside the shipped ones on the test problems and measures every run with `evaluate`, as README's comparison table does; the `Comparison` it returns holds one row per run, writes them as a CSV and prints README's tables.
+Name each solver as its column will: give it as an instance, as a class, built with its defaults (so `compare(SOLVERS)` compares every preset), or as a factory of the problem and the seed.
+
+```python
+from maesolvers import Comparison, compare
+
+comparison = compare(
+    {"MyPoisson": MyPoisson(n=32), "FDPoisson": FDPoisson(n=32, tol=1e-10)},
+    problems=["T1", "T8"],
+)
+for row in comparison.rows:
+    outcome = row["reason"] or f"{row['max']:.2e}"
+    print(row["solver"], row["problem"], row["status"], outcome)
+# MyPoisson T1 ok 6.70e-05
+# FDPoisson T1 ok 6.70e-05
+# MyPoisson T8 unsupported not on a Disk
+# FDPoisson T8 ok 5.82e-11
+assert [f"{row['max']:.2e}" for row in comparison.rows[:2]] == ["6.70e-05"] * 2
+```
+
+A pair whose solver does not support the problem is not run: its row has the status `unsupported` and the reason.
+A run that raises, stops as `"diverged"` or ends with a non-finite error is a row with the status `failed` and the reason, never dropped.
+A solver with a parameter `seed`, as every neural preset has, runs once per seed, $0$ to $9$ by default (ADR 0008); its cell is the median of its seeds' errors, their $5$% to $95$% band and the share of seeds that succeeded, a failed seed counting as an infinite error (ADR 0007), and `comparison.summary(solver, problem)` returns these numbers.
+A row carries every field of `evaluate`, the grid $n$, the iterations, whether the run converged, the seed and the solver's `hparams`, so the CSV reruns.
+
+```python
+print(comparison.markdown())  # README's three tables, and their notes
+comparison.to_csv("comparison.csv")
+again = Comparison.read_csv("comparison.csv")
+first = comparison.rows[0]["max"]
+assert again.rows[0]["max"] == float(f"{first:.6e}")  # 7 digits in the CSV
+```
+
+A factory gives each pair a solver of its own, such as the grid for the problem; it is called with the seed, and with None for a solver that runs once and for the check of support.
+
+```python
+def per_problem(problem, seed):
+    return MyPoisson(n=64 if problem.name == "T1" else 32)
+
+
+fine = compare({"MyPoisson": per_problem}, problems=["T1", "T2"])
+print([(row["problem"], row["n"], f"{row['max']:.2e}") for row in fine.rows])
+# [('T1', 64, '1.68e-05'), ('T2', 32, '1.69e-02')]
+```
+
+`callbacks` go to every solve, and `context`, a function of the solver's name, the problem and the seed that returns a context manager, wraps each one, so that a `tracking.MLflowLogger` logs each run into an MLflow run of its own; `workers=8` runs the solves in eight processes, for which the factories and callbacks must pickle, so define them in a module rather than in a session.
+`benchmarks/run_comparison.py` makes README's table this way: `compare` over every preset, with the grids of the papers, one MLflow run per solve, and the machine's columns added to the CSV.
+
+With the `cli` extra, `maesolvers compare` runs the same from the command line and prints the tables: `--solver` configures your solver as `maesolvers solve` does and names it by its class, `--with` names presets of `SOLVERS`, run with their defaults, `--problems` and `--seeds` take lists separated by commas, `--workers` the number of processes, and `--output` writes the CSV.
+
+```sh
+python -m maesolvers compare --solver my_methods.MyPoisson --solver.n 32 --with FDPoisson --problems T1,T8
+```
+
 ## Finite elements (needs the `fem` extra)
 
 `maesolvers.fem` holds what the finite-element methods share, on scikit-fem: meshes of the catalogue domains, the Lagrange elements on them, a Poisson solve, and the way from a finite-element function to a `Result`.
@@ -372,10 +430,13 @@ It imports without scikit-fem; its functions need the `fem` extra (`pip install 
 - `lagrange_basis(mesh, degree)` puts P1 or P2 elements on it, a scikit-fem `Basis`.
   On a `MeshTri2` it takes degree $2$ only, isoparametric P2, and `interpolant` and `solution` take that too: they find a point's cell and its reference coordinates by Newton's method on the cell's quadratic map, and differentiate through the map, so the Hessian of a curved cell varies over it; curved tetrahedra (`MeshTet2`) raise `TypeError`.
 - `poisson(basis, source, boundary)` solves $\Delta u = $ `source` with $u = $ `boundary` at the boundary degrees of freedom, and returns the degrees of freedom.
+  Its keyword `solver` chooses the linear solve: `"direct"`, SciPy's sparse direct solve, or conjugate gradients preconditioned by the diagonal (`"cg-jacobi"`) or by an incomplete LU factorisation (`"cg-ilu"`), which stop at the relative residual `rtol` ($10^{-10}$ by default).
+  The default `"auto"` solves directly in 2D and up to $10^5$ degrees of freedom in 3D, and by `"cg-jacobi"` above, where the direct solve of P2 on the unit cube at $n = 32$ did not finish; a dict passed as `report` receives the solve used, and for conjugate gradients their steps and residual (`benchmarks/fem_poisson.md`, Finding 4).
 - `solution(basis, dofs)` returns the `Solution` of a solver's `finalize`: the mesh vertices as `nodes`, the function's values there, `interior` from the mesh (not from the domain's floating-point test), `u` through `interpolant(basis, dofs)`, and for P2 the Hessian, constant on each cell and averaged at each vertex over the cells around it, weighted by their volumes, as `node_hessian`.
 
 So `evaluate` takes the primary error at the vertices and reads `u` only on the shared grid for `max_grid` and `rms_grid` (ADR 0007).
-On a disk the shared grid reaches past the polygon into thin slivers along the circle; there `u` continues the polynomial of the nearest boundary cell, so a quadratic is still exact under P2.
+On a disk the shared grid reaches past the polygon into thin slivers along the circle, on coarse meshes only: on the unit disk $344$, $80$ and $24$ of its points lie there at $n = 8$, $16$ and $32$, and none from $n = 64$ on (`benchmarks/fem_poisson.md`, Finding 3).
+There `u` continues the polynomial of the nearest boundary cell, so a quadratic is still exact under P2.
 
 A finite-element solver is a `Solver` with these in its hooks; here the Poisson start of the iterations, $\Delta u = d f^{1/d}$ with the Dirichlet data, which on T8 ($f = 1$, $u = (\lvert x \rvert^2 - 1) / 2$) is the exact solution.
 
@@ -383,7 +444,7 @@ A finite-element solver is a `Solver` with these in its hooks; here the Poisson 
 from dataclasses import dataclass
 from typing import ClassVar
 
-from maesolvers import T8, Box, Dirichlet, Disk, Solver, Trace, fem
+from maesolvers import T8, Box, Dirichlet, Disk, Solver, fem
 from maesolvers.core import f_of_x
 from maesolvers.metrics import evaluate
 
@@ -398,21 +459,20 @@ class PoissonStart(Solver):
     n: int = 16  # cells per side of the bounding box
     degree: int = 2  # P1 or P2
 
-    def setup(self, problem):
-        return fem.lagrange_basis(fem.domain_mesh(problem.domain, self.n), self.degree)
+    # One solve, no steps: setup and run keep their defaults, so finalize,
+    # given context and state None, is the only hook.
+    def finalize(self, problem, context, state):
+        mesh = fem.domain_mesh(problem.domain, self.n)
+        basis = fem.lagrange_basis(mesh, self.degree)
 
-    def run(self, problem, basis, callbacks):
         def source(x):
             return problem.dim * f_of_x(problem)(x) ** (1 / problem.dim)
 
-        dofs = fem.poisson(basis, source, problem.boundary.g)
-        return Trace(dofs, iterations=1, converged=True)
-
-    def finalize(self, problem, basis, dofs):
-        return fem.solution(basis, dofs)
+        return fem.solution(basis, fem.poisson(basis, source, problem.boundary.g))
 
 
 result = PoissonStart(n=16).solve(T8)
+assert result.info["iterations"] == 0 and result.info["converged"]
 assert result.nodes.shape == (217, 2)  # 1 + 3 m (m + 1) vertices, m = 8 rings
 assert result.interior.sum() == 217 - 48  # the 6 m vertices on the circle are not
 m = evaluate(result)

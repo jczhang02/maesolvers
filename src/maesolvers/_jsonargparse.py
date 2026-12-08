@@ -38,20 +38,30 @@ def module() -> types.ModuleType:
     return jsonargparse
 
 
-def add_solver_argument(parser: ArgumentParser) -> None:
+def add_solver_argument(parser: ArgumentParser, required: bool = True) -> None:
     """Add ``--solver``, a solver as a ``class_path`` with its ``init_args``.
 
-    The one definition of a solver configuration, so :func:`maesolvers.from_config`
-    and ``maesolvers solve`` read it the same way.
+    The one definition of a solver configuration, so :func:`maesolvers.from_config`,
+    ``maesolvers solve`` and ``maesolvers compare`` read it the same way.
 
     Parameters
     ----------
     parser
         A jsonargparse parser.
+    required
+        Whether the argument must be given; if not, it defaults to None.
     """
-    parser.add_argument(
-        "--solver",
-        type=Solver,
-        required=True,
-        help="The solver: a class_path with its init_args.",
-    )
+    if required:
+        parser.add_argument(
+            "--solver",
+            type=Solver,
+            required=True,
+            help="The solver: a class_path with its init_args.",
+        )
+    else:
+        parser.add_argument(
+            "--solver",
+            type=Solver | None,
+            default=None,
+            help="The solver: a class_path with its init_args.",
+        )

@@ -343,6 +343,57 @@ def _squared(x):
     return np.sum(x**2, axis=-1)
 
 
+@pytest.mark.parametrize("dim", [2, 3])
+def test_the_poisson_start_solves_as_the_scheme_says_and_reports_it(dim):
+    box = Box((0.0,) * dim, (1.0,) * dim)
+    problem = Problem("start", box, _one, Dirichlet(_squared), note="")
+    n = 4 if dim == 2 else 2
+    direct = MomentNewton(scheme=C0IP(n=n), epsilons=(0.0,), max_iter=1)
+    grid = direct.setup(problem)
+    reference = grid.poisson()
+    assert grid.poisson_report == {"solver": "direct"}  # "auto" on a small mesh
+    for solver in ("cg-jacobi", "cg-ilu"):
+        scheme = C0IP(n=n, poisson_solver=solver, poisson_rtol=1e-12)
+        grid = scheme.discretize(problem)
+        assert grid.poisson_report is None
+        np.testing.assert_allclose(grid.poisson(), reference, rtol=0, atol=1e-9)
+        report = grid.poisson_report
+        assert report["solver"] == solver and report["rtol"] == 1e-12
+        assert report["converged"] and report["residual"] < 1e-11  # rtol, to rounding
+    loose = C0IP(n=n, poisson_solver="cg-jacobi", poisson_rtol=1e-2).discretize(problem)
+    loose.poisson()
+    assert 1e-12 < loose.poisson_report["residual"] < 1.01e-2
+
+
+def test_a_result_from_the_poisson_start_records_its_solve():
+    scheme = C0IP(n=4, poisson_solver="cg-jacobi")
+    result = MomentNewton(scheme=scheme, epsilons=(0.0,), max_iter=1).solve(T1)
+    assert result.info["poisson"]["solver"] == "cg-jacobi"
+    assert result.info["poisson"]["rtol"] == 1e-10
+    assert result.info["poisson"]["converged"]
+    assert FEC0IP(n=4, epsilons=(0.0,), max_iter=1).solve(T1).info["poisson"] == {
+        "solver": "direct"
+    }
+    quadratic = FEC0IP(n=4, epsilons=(0.0,), max_iter=1, start="quadratic")
+    assert "poisson" not in quadratic.solve(T1).info
+
+
+def test_the_scheme_checks_its_poisson_solve():
+    from typing import get_args
+
+    from maesolvers.fem import c0ip
+    from maesolvers.fem.linear import POISSON_SOLVERS
+
+    assert get_args(c0ip.PoissonSolve) == POISSON_SOLVERS
+    with pytest.raises(ValueError, match="poisson_solver must be one of"):
+        C0IP(poisson_solver="lu")  # ty: ignore[invalid-argument-type]
+    with pytest.raises(ValueError, match="poisson_rtol"):
+        C0IP(poisson_rtol=0.0)
+    assert type(C0IP(poisson_rtol=np.float64(1e-6)).poisson_rtol) is float
+    assert FEC0IP().scheme.poisson_solver == "auto"
+    assert "poisson_solver" not in FEC0IP().hparams["init_args"]
+
+
 # The iteration and the preset
 
 
@@ -499,6 +550,11 @@ def test_the_preset_is_configured_from_its_signature():
         "init_args": {"scheme": {"class_path": "C0IP", "init_args": {"degree": 4}}},
     }
     assert from_config(nested) == MomentNewton(scheme=C0IP(degree=4))
+    solve = {"degree": 4, "poisson_solver": "cg-ilu", "poisson_rtol": 1e-8}
+    scheme = {"class_path": "C0IP", "init_args": solve}
+    assert from_config(
+        {"class_path": "MomentNewton", "init_args": {"scheme": scheme}}
+    ) == MomentNewton(scheme=C0IP(degree=4, poisson_solver="cg-ilu", poisson_rtol=1e-8))
 
 
 @pytest.mark.parametrize(
