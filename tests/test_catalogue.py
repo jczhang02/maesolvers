@@ -121,7 +121,7 @@ def test_fields_reject_points_of_the_wrong_dimension(name):
         for shape in [(3, problem.dim + 1), (problem.dim + 1,), (problem.dim, 3)]:
             if shape[-1] == problem.dim:
                 continue
-            with pytest.raises(ValueError, match="shape"):
+            with pytest.raises(ValueError, match=r"points must have shape \(\.\.\., "):
                 field(np.zeros(shape))
 
 
