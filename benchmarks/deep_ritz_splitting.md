@@ -184,13 +184,13 @@ The start's Adam epochs change the start alone, which then ends at epoch $70$ or
 | Adam's rate $10^{-4}$ | $27.6$% ($27.4$%) | $53.3$% ($160$%) | $30.7$% to $1001$% | $48.2$% | ruled out |
 | Adam's rate $10^{-2}$ | $18.9$% ($19.4$%) | $43.9$% ($197$%) | $19.6$% to $846$% | $33.6$% | ruled out |
 | no Adam epochs in the start | $29.0$% ($29.6$%) | $43.4$% ($688$%) | $26.2$% to $6434$% | $34.1$% | ruled out |
-| $312$ Adam epochs in the start | $22.8$% ($24.8$%) | $42.9$% ($70.6$%) | $30.4$% to $155$% | $32.8$% | ruled out |
+| $312$ Adam epochs in the start | $22.8$% ($24.8$%) | $42.9$% ($70.5$%) | $30.3$% to $155$% | $32.8$% | ruled out |
 | `init_std` $0.1$ | $19.0$% ($19.4$%) | $31.7$% ($203$%) | $18.3$% to $1751$% | $25.5$% | ruled out |
 | `init_std` $0.3$ | $19.3$% ($24.8$%) | $35.2$% ($205$%) | $20.3$% to $1747$% | $28.6$% | ruled out |
 | $c = 10$ (T1 multiplied by $10$, T1b divided by $10$) | $16.6$% ($17.3$%) | $30.9$% ($40.6$%) | $26.2$% to $100$% | $23.0$% | partial |
 | $c = 100$ (T1 multiplied by $100$, T1b divided by $100$) | $26.3$% ($32.6$%) | $40.0$% ($46.4$%) | $31.1$% to $76.3$% | $33.8$% | ruled out |
 | $C = 1000$ | $23.2$% ($24.0$%) | $20.9$% ($21.0$%) | $15.9$% to $24.8$% | $14.4$% | supported |
-| $C = 10000$ | $23.0$% ($24.4$%) | $16.5$% ($15.0$%) | $3.5$% to $29.6$% | $12.1$% | supported |
+| $C = 10000$ | $23.0$% ($24.3$%) | $16.5$% ($15.0$%) | $3.5$% to $29.6$% | $12.1$% | supported |
 
 Only the boundary weight is supported: with $C = 1000$ and $10000$ the median start on T1b falls to $20.9$% and $16.5$%, within twice Figure 8(c)'s $12.4$%, no start is far off, and T1's stays near $23$%.
 Adam's rate, the length of its phase and the initial spread move T1's median start by up to $7$ percentage points either way and T1b's by up to $12$, down to no less than $31.7$%, and each leaves a start of T1b above $100$%; the smaller spreads come nearest ($31.7$% and $35.2$%), but they lower T1's start about as much ($19.0$% and $19.3$%), so they help both problems alike and do not close the gap between them.
@@ -319,7 +319,7 @@ done
 ```
 
 The diagnostics of issues #118 and #111 (Finding 3), at 6653485, and the PINN baseline (Finding 4); `run_deep_ritz_splitting.py --summary --out <csv>` prints each file's curves, with the mean, median and range of every iterate, and `--pinn --summary` the PINN rows of Table 2.
-`/jczhang02/maesolvers-data/logs/w4b-splitting-runs-merge.py` on a100server adds the rows to `deep_ritz_splitting_checks.csv` with their `candidate`, and `w4b-splitting-runs-analysis.py` there prints every number of Finding 3 and of the PINN rows (`w4b-splitting-runs-analysis.log`):
+`/jczhang02/maesolvers-data/logs/w4b-splitting-runs-merge.py` on a100server adds the rows to `deep_ritz_splitting_checks.csv` with their `candidate`, and `w4b-splitting-runs-analysis.py` there prints every number of Finding 3 and of the PINN rows (`w4b-splitting-runs-analysis.log`), and the three tables of Finding 3 entry by entry, each entry rounded once from the CSVs to the digits printed here:
 
 ```sh
 D=/jczhang02/maesolvers-data/data
