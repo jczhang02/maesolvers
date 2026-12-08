@@ -9,7 +9,15 @@ import textwrap
 
 import pytest
 
-from maesolvers import T1, FDNewton, Newton, Standard9, from_config
+from maesolvers import (
+    SHARED_TEST_SET,
+    T1,
+    Comparison,
+    FDNewton,
+    Newton,
+    Standard9,
+    from_config,
+)
 from maesolvers.metrics import evaluate
 
 pytest.importorskip("jsonargparse")
@@ -349,3 +357,179 @@ def test_numpy_values_and_non_finite_floats_are_written_as_strict_json(
     assert info["history"] == [None]
     assert info["weights"] == [0, 1, 2]
     assert info["eigmin"] is None
+
+
+# maesolvers compare
+
+
+@pytest.fixture
+def shifted_solver(tmp_path, monkeypatch):
+    """Solvers of the user's own: the exact solution plus a constant, once or per seed."""
+    (tmp_path / "shifted_solver.py").write_text(
+        textwrap.dedent(
+            """\
+            from dataclasses import dataclass
+            from typing import ClassVar
+
+            from maesolvers import Box, Dirichlet, Solution, Solver
+            from maesolvers.core import Trace
+
+
+            @dataclass(frozen=True, kw_only=True)
+            class Shifted(Solver):
+                domains: ClassVar[tuple[type, ...]] = (Box,)
+                boundaries: ClassVar[tuple[type, ...]] = (Dirichlet,)
+                dims: ClassVar[tuple[int, ...]] = (2,)
+
+                shift: float = 1e-3
+
+                def total(self):
+                    return self.shift
+
+                def setup(self, problem):
+                    return None
+
+                def run(self, problem, context, callbacks):
+                    return Trace(state=None, iterations=1, converged=True)
+
+                def finalize(self, problem, context, state):
+                    exact, total = problem.exact, self.total()
+                    return Solution(u=lambda x: exact(x) + total, unknowns=1)
+
+
+            @dataclass(frozen=True, kw_only=True)
+            class SeededShift(Shifted):
+                seed: int = 0
+
+                def total(self):
+                    return self.shift * (1 + self.seed)
+            """
+        )
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    yield
+    sys.modules.pop("shifted_solver", None)
+
+
+def _compare(tmp_path, *args):
+    """Run ``maesolvers compare ARGS --output FILE``; return the rows it wrote."""
+    output = tmp_path / "rows.csv"
+    main(["compare", *args, "--output", str(output)])
+    return Comparison.read_csv(output)
+
+
+def test_compare_prints_readme_tables_of_a_solver_beside_presets(
+    shifted_solver, tmp_path, capsys
+):
+    args = ["--solver", "shifted_solver.Shifted", "--solver.shift", "0.002"]
+    written = _compare(tmp_path, *args, "--with", "FDNewton", "--problems", "T1,T9")
+    statuses = [(r["solver"], r["problem"], r["status"]) for r in written.rows]
+    assert statuses == [
+        ("Shifted", "T1", "ok"),
+        ("FDNewton", "T1", "ok"),
+        ("Shifted", "T9", "unsupported"),
+        ("FDNewton", "T9", "unsupported"),
+    ]
+    assert written.rows[0]["max"] == pytest.approx(2e-3, rel=1e-6)
+    newton = evaluate(FDNewton().solve(T1))  # a preset of --with has its defaults
+    assert written.rows[1]["max"] == pytest.approx(newton["max"], rel=1e-6)
+    assert written.rows[1]["n"] == 64
+    assert written.rows[2]["reason"] == "2D only"
+    printed = capsys.readouterr().out.splitlines()
+    expected = written.markdown().splitlines()
+    # Two problems: three tables of seven lines; the times of the third table
+    # are rounded twice through the CSV, so it alone is left out.
+    assert printed[:14] + printed[21:] == expected[:14] + expected[21:]
+    assert printed[14] == "**Time in seconds**"
+    assert printed[2] == "| Problem | `Shifted` | `FDNewton` |"
+
+
+def test_compare_runs_a_seeded_solver_of_ones_own_once_per_seed(
+    shifted_solver, tmp_path
+):
+    written = _compare(
+        tmp_path,
+        "--solver",
+        "shifted_solver.SeededShift",
+        "--problems",
+        "T1",
+        "--seeds",
+        "0,1,2",
+    )
+    assert [r["seed"] for r in written.rows] == [0, 1, 2]
+    errors = [r["max"] for r in written.rows]
+    assert errors == pytest.approx([1e-3, 2e-3, 3e-3], rel=1e-6)
+    assert written.summary("SeededShift", "T1").median == pytest.approx(2e-3)
+
+
+def test_compare_defaults_to_the_shared_test_set_ten_seeds_and_one_percent(
+    shifted_solver, tmp_path, capsys
+):
+    written = _compare(tmp_path, "--solver", "shifted_solver.SeededShift")
+    problems = list(dict.fromkeys(r["problem"] for r in written.rows))
+    assert problems == list(SHARED_TEST_SET)
+    seeds: dict[str, list[int]] = {}
+    for row in written.rows:
+        if row["status"] == "ok":
+            seeds.setdefault(row["problem"], []).append(row["seed"])
+    assert seeds == {problem: list(range(10)) for problem in ("T1", "T2", "T20")}
+    printed = capsys.readouterr().out
+    assert "A neural cell is over seeds $0$ to $9$: " in printed
+    assert "is below $1$% of the exact solution's oscillation" in printed
+
+
+def test_compare_of_presets_alone_needs_no_solver(capsys):
+    main(["compare", "--with", "FDPoisson,FDNewton", "--problems", "T9"])
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[2] == "| Problem | `FDPoisson` | `FDNewton` |"
+    assert lines[4] == "| T9 | 2D only | 2D only |"
+
+
+def test_compare_help_lists_its_options(capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["compare", "--help"])
+    assert exit_info.value.code == 0
+    help_text = capsys.readouterr().out
+    for option in ("--solver", "--with", "--problems", "--seeds", "--workers"):
+        assert option in help_text
+
+
+def test_solve_still_needs_a_solver(capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["solve", "--problem", "T1"])
+    assert exit_info.value.code == 2
+    assert "solver" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--problems", "T1"], "give a solver with --solver, presets with --with"),
+        (["--with", "FDNope", "--problems", "T1"], "--with names FDNope, not among"),
+        (["--with", "FDNewton", "--problems", "T1,T99"], "--problems names T99"),
+        (["--with", "FDNewton", "--seeds", "0,one"], "--seeds must be integers"),
+        (["--with", "FDNewton", "--seeds", "0,0"], "the seeds repeat"),
+        (["--with", "FDNewton", "--workers", "0"], "workers"),
+        (["--with", "FDNewton", "--relative_threshold", "0"], "relative_threshold"),
+        (["--solver", "FDNewton", "--with", "FDNewton"], "two solvers named FDNewton"),
+        (["--solver", "FDNewton", "--solver.n", "1"], "n must be at least 2"),
+        (["--with", "FDNewton", "--output", "/no/dir/rows.csv"], "output"),
+    ],
+    ids=[
+        "no solver",
+        "unknown preset",
+        "unknown problem",
+        "seed not an integer",
+        "seed repeated",
+        "no worker",
+        "threshold not positive",
+        "name repeated",
+        "rejected value",
+        "output dir missing",
+    ],
+)
+def test_a_bad_compare_argument_exits_with_status_2_and_names_it(capsys, args, message):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["compare", *args])
+    assert exit_info.value.code == 2
+    assert message in capsys.readouterr().err
