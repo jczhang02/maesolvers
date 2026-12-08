@@ -451,9 +451,9 @@ def test_a_node_with_two_true_edges_is_not_strict():
 
     It becomes a corner of the hull whose only true edges run along the
     crease, to (1/2, 0) and (1/2, 1), the faces on either side coplanar to
-    within ``_FLAT``: its subdifferential is a segment, up to rounding, and
-    two true edges are not the three of a strict corner. Lowered by 1e-3, it
-    is one.
+    within ``_FLAT``: its subdifferential is a sliver of area 8e-11, and two
+    true edges are not the three of a strict corner. Lowered by 1e-3 more,
+    it is one.
     """
     crease = Problem(
         "crease",
