@@ -184,11 +184,14 @@ def main() -> None:
         nargs=3,
         action="append",
         metavar=("PROBLEM", "N", "M"),
-        help="a solve to time instead of the default three; repeatable",
+        help="a solve to time instead of the default three (T40_turned for "
+        "T40 turned); repeatable",
     )
     args = parser.parse_args()
     tasks = (
-        [(p, int(n), float(m)) for p, n, m in args.task] if args.task else list(TASKS)
+        [(p.replace("_", " "), int(n), float(m)) for p, n, m in args.task]
+        if args.task
+        else list(TASKS)
     )
     work = [
         (name, n, m, budget, args.limit, not args.no_mlflow)
