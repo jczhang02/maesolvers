@@ -7,8 +7,10 @@ other ``python`` block runs, in order, in one namespace; every line of an
 language, or in none, fails the test. Without jsonargparse (the ``cli``
 extra) the ``sh`` blocks are skipped and a Python block stops at the line
 that needs it, and so does a block without torch or lightning (the
-``neural`` extra) or without scikit-fem (the ``fem`` extra); every other
-block still runs, the worked solver's among them.
+``neural`` extra) or without scikit-fem (the ``fem`` extra). The quick start
+promises that its blocks need numpy and scipy alone, except those under a
+heading marked as needing the ``cli`` extra, so a block of it that stops
+anywhere else fails the test, whichever extras are missing.
 """
 
 import importlib.util
@@ -26,6 +28,9 @@ README = Path(__file__).parents[1] / "README.md"
 FENCE = re.compile(r"^```(\w*)\n(.*?)^```$", re.M | re.S)
 FILE_NAME = re.compile(r"# ([\w.-]+\.(?:py|yaml|json))\n")
 COMMAND = re.compile(r"^(?:python -m )?maesolvers (.*)$")
+HEADING = re.compile(r"^(#{2,6}) (.+)$", re.M)
+QUICK_START = "Quick start: your method in five minutes"
+NEEDS_CLI = "(needs the `cli` extra)"
 
 
 def _blocks():
@@ -36,7 +41,28 @@ def _blocks():
         yield match.group(1), match.group(2), line
 
 
+def _headings():
+    """(line, level, title) per heading of the guide, outside its code blocks."""
+    text = GUIDE.read_text(encoding="utf-8")
+    prose = FENCE.sub(lambda block: "\n" * block.group(0).count("\n"), text)
+    for match in HEADING.finditer(prose):
+        line = prose.count("\n", 0, match.start()) + 1
+        yield line, len(match.group(1)), match.group(2)
+
+
+def _may_stop(line):
+    """Whether the block at this line of the guide may stop on a missing extra.
+
+    Any block may, but one in the quick start, the ``##`` section titled
+    QUICK_START, only if the nearest heading above it is marked NEEDS_CLI.
+    """
+    above = [(level, title) for start, level, title in _headings() if start < line]
+    section = next((title for level, title in reversed(above) if level == 2), None)
+    return section != QUICK_START or above[-1][1].endswith(NEEDS_CLI)
+
+
 def _run_python(code, line, namespace, has_cli, has_neural, has_fem):
+    """Run a block; True if it stopped at a line that needs a missing extra."""
     padded = "\n" * (line - 1) + code  # tracebacks point at the guide's lines
     try:
         exec(compile(padded, str(GUIDE), "exec"), namespace)
@@ -46,6 +72,8 @@ def _run_python(code, line, namespace, has_cli, has_neural, has_fem):
         missing_fem = not has_fem and "fem extra" in str(error)
         if not (missing_cli or missing_neural or missing_fem):
             raise
+        return True
+    return False
 
 
 def _run_commands(code):
@@ -77,16 +105,20 @@ def test_every_block_of_the_guide_runs(tmp_path, monkeypatch):
                 if has_cli:
                     _run_commands(code)
             elif language == "python":
-                _run_python(code, line, namespace, has_cli, has_neural, has_fem)
+                stopped = _run_python(
+                    code, line, namespace, has_cli, has_neural, has_fem
+                )
+                # checked here, before a later block fails on a name it left unbound
+                if stopped and not _may_stop(line):
+                    pytest.fail(
+                        f"guide line {line}: a quick-start block stopped on a"
+                        f" missing extra, outside the headings marked {NEEDS_CLI}"
+                    )
             else:
                 pytest.fail(
                     f"guide line {line}: a {language or 'bare'} block cannot run"
                 )
-        # The quick start's blocks need no extra, so each ran to its end, the
-        # last one's loop included, whichever extras are installed.
-        assert {"PoissonGuess", "swapped", "MyPoisson", "RelaxedPoisson"} <= set(
-            namespace
-        )
+        assert {"MyPoisson", "RelaxedPoisson"} <= set(namespace)
         # The worked solver and iteration check their parameters as the shipped
         # solvers do, with the same messages.
         my_poisson, relaxed = namespace["MyPoisson"], namespace["RelaxedPoisson"]
@@ -137,7 +169,7 @@ def _anchor(heading):
 def test_the_guide_opens_with_the_quick_start_and_the_readme_links_it():
     guide = GUIDE.read_text(encoding="utf-8")
     sections = re.findall(r"^## (.+)$", guide, re.M)
-    assert sections[0] == "Quick start: your method in five minutes"
+    assert sections[0] == QUICK_START
     anchors = {
         _anchor(heading) for heading in re.findall(r"^#{2,6} (.+)$", guide, re.M)
     }
