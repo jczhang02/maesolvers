@@ -11,11 +11,35 @@ Every change to the public interface is listed here; 0.x may break the interface
   Both take a 2D `Box` with Dirichlet data and an even `n`, and no equation form beyond $f(x)$ (ADR 0009); the defaults are the paper's smooth example ($\delta_a = h^{1/2}$, $\theta_a = 3.5 h^{2/3}$, $\tau = 6 e^2 h$, $\sigma = 10^{-4}$).
   The kernels `p2_weights`, `five_point_operators`, `two_scale_filter`, `two_scale_filter_slope`, `default_accurate_delta`, `default_accurate_theta` and `default_tau` live in `maesolvers.fem.two_scale_filtered`.
   `benchmarks/two_scale.md` compares both with the paper's Tables 1 to 4, with the receipt `two_scale_filtered.csv` written by `run_two_scale_filtered.py`.
+- `compare(solvers, problems=SHARED_TEST_SET, seeds=SEEDS, *, callbacks, context, workers, relative_threshold, verbose) -> Comparison`, exported from `maesolvers`, runs solvers of one's own beside the presets on the test problems and measures each run with `evaluate`, as README's comparison table does (#80).
+  A solver is an instance, a class built with its defaults, or a factory of the problem and the seed (None for a solver run once), so each pair can have its own grid; a solver with a parameter `seed` runs once per seed, $0$ to $9$ by default (ADR 0008).
+  A pair whose solver does not support the problem is not run and has the status `unsupported` with `unsupported_reason(solver, problem)`; a run that raises, stops as `"diverged"` or has a non-finite max error has the status `failed` and counts as an infinite error (ADR 0007).
+  `callbacks` go to every solve, `context(name, problem, seed)` returns a context manager entered around each (an MLflow run, say), and `workers` runs the solves in spawned processes.
+- `Comparison(rows, problems, solvers, relative_threshold)`, exported from `maesolvers`, holds the rows, each with the fields of `evaluate`, the status and reason, the seed, the grid $n$, the iterations, the stop, the device and the solver's `hparams` as JSON; `to_csv(path)` and `Comparison.read_csv(path)` write and read them, `markdown()` gives README's three tables and their notes, `notes()` the notes alone and `summary(solver, problem)` a pair's `Summary` over its seeds.
+  `maesolvers.comparison` also holds `SEEDS`, `FIELDS`, `STATUSES`, `RELATIVE_THRESHOLD`, `threshold(problem)` and `unsupported_reason`.
+- `maesolvers compare` on the command line (the `cli` extra): `--solver` configures a solver as `maesolvers solve` does, `--with` names presets of `SOLVERS` run with their defaults, `--problems`, `--seeds`, `--workers` and `--output` (a CSV) as `compare` takes them, and it prints `Comparison.markdown()`.
+- `SplittingSolver` and `DeepRitzSplitting` take `target`, the network a resampling projects the target at the new points from: `"frozen"`, the default, the frozen iterate $u^n$ of eq. (2.4) as before, or `"live"`, the network being trained, a reading the paper does not state that gives its adaptive curve on T1 (`benchmarks/deep_ritz_splitting.md`, Finding 2; #117).
+  It acts only at a resampling, and the density that places the points stays the misfit to the projection of $u^n$ with either; it replaces the subclass `LiveTarget` of `benchmarks/run_deep_ritz_splitting.py`, whose `--target live` now sets it.
+  `hparams` gain `"target": "frozen"`, and so do the $40$ `DeepRitzSplitting` rows of `benchmarks/comparison.csv`, which were not rerun: the iterates of `target="frozen"` are those of before, bit for bit (`benchmarks/comparison.md`).
 
 ### Changed
 
+- `benchmarks/run_comparison.py` runs README's comparison through `compare`, with the factory `comparison.Preset` for the grids of the papers and a context for one torch thread and the MLflow run; `benchmarks/comparison.py` renders README's block through `Comparison.markdown`, byte for byte as before, and keeps the receipt's own columns (`gpu`, `shared`, `threads`, `cpu`, `commit`), `ACCELERATORS` and `--merge` (#80).
+  `SEEDS`, `STATUSES`, `RELATIVE_THRESHOLD`, `threshold` and `unsupported_reason` moved from `benchmarks/comparison.py` to `maesolvers.comparison`, from which the script imports them.
 - `CordesLoss` keeps the right-hand side $\tilde f^{(k)}$ of a frozen linearisation under the key `"source"` of `Batch.frozen`, no longer `"rhs"`, so that it is not confused with `Batch.rhs`, the problem's right-hand side (#142); the keys `"coefficients"` and `"weight"` stay.
 - `filter_function(x, sigma=1.0)` and `filter_slope(x, sigma=1.0)` in `maesolvers.classical.filtered` take the width $\sigma$ of the filter's band, the $F_\sigma$ of Nochetto-Ntogkas (2.2); at the default they are Froese-Oberman's filter and its slope as before, bit for bit.
+- `Solver.setup` and `Solver.run` have defaults, so a method that computes its solution in one shot subclasses `Solver` and overrides `finalize(problem, context, state)` alone (#79).
+  The default `setup` returns None and the default `run` returns `Trace(state=None, iterations=0, converged=True)`, so `Result.info` reports $0$ iterations and convergence, and `time` still runs from `setup` to the end of `finalize`.
+  `finalize` stays abstract and `IterativeSolver` keeps its hooks, but one of its subclasses that does not override `setup` now constructs and gets the context None, where it raised `TypeError` before.
+  An iteration that forgets `setup` therefore fails later, in the first hook that uses the context, instead of on construction.
+  Construction, or at the latest `solve`, raises `TypeError` for an override of `setup`, `run` or `finalize` that cannot take the arguments `solve` passes it, and the message gives the hook's signature, such as `def run(self, problem, context, callbacks) -> Trace`; the names of the parameters may differ, and an override may add parameters with defaults.
+
+### Documentation
+
+- The second December 2026 addenda of ADRs 0001 and 0006 are corrected (#144, #155); no decision text changes.
+  0001: Benamou-Froese-Oberman 2010 states $h = L/N$ (Section 3.3) while its own Table 7 counts nodes, and the two 2011 papers whose tables decided the ADR do not state their grid; the list names the papers whose benchmarks compare them at $n = N - 1$, with the monotone and hybrid T21 (cone) columns of the two 2011 papers apart (they run there only to put the cone's vertex on a node) and Benamou-Collino-Mirebeau 2016 apart (it fits $n + 1$ cells and is judged on $n$); a column that fits $h = 1/(N - 1)$ at every size, as the T2 hybrid column of Froese-Oberman 2011 (J. Comput. Phys.) does, stays a finding of its benchmark; Liu-Froese-Oberman-Xiao 2017 is cited for $h = 1/N$ alone, since it prints the index range $1, \ldots, N$.
+  0006: its count of `fem` presets is a snapshot, six as of 0.4.0, so a new preset no longer edits the ADR.
+  The glossary's headword for scheme is 格式, with 差分格式 and 有限元格式 as its two kinds (#144); `CLAUDE.md` says that Chen-Wan-Lin 2018's Tables 1 and 2 fit $N$ cells (#147), and that a bit-for-bit A/B digest check is not an experiment, while a diagnostic run whose numbers a finding cites is (#153).
 
 ## 0.4.0 (2026-12-06)
 
@@ -165,12 +189,11 @@ The comparison table gains a column for each new preset and keeps the rows of ev
 
 ### Documentation
 
-- The second December 2026 addendum of ADR 0006 counts six presets in the `fem` extra, `FEC0IP` (#141) beside the five it named; no decision text changes.
 - The first December 2026 addenda of ADRs 0001, 0004, 0006 and 0008 are corrected (#124); no decision text changes.
   0001: it cites the pages of Benamou-Collino-Mirebeau 2016 (pp. 2744, 2767 and 2768), says that reading its grid as $h \mathbb{Z}^2$ takes the rotation as the identity and the offset as zero, which its experiments do not state, and that the Poisson-start rows of T24 run on $h = 1/n$ only; 0004 and 0008 write `None` as code; 0006: the neural job is `test`, and `just check` runs CI's lint, type and test steps but not its two import checks or the guard against CUDA wheels; 0008: `refresh` gets the step's number within the training, from $1$, and the loss terms in `Result.info` come from the override `SplittingSolver._final_terms`.
   `CLAUDE.md` now reads a paper's $N$ as cells per side, $h = 1/N$, unless a fit to its published numbers shows otherwise, and checks a paper's own statement of its grid by the same fit (Chen-Wan-Lin 2018 states $N + 1$ cells per side and its tables fit $N$), where it said that no paper states its grid.
 - ADRs 0001 and 0006 gain a second dated addendum (December 2026); no decision text changes.
-  0001: its "one known exception", Table 7 of Benamou-Froese-Oberman 2010, is out of date: Froese-Oberman 2013 counts nodes, found by fit, Benamou-Froese-Oberman 2014 states that its $N$ counts nodes, and Liu-Froese-Oberman-Xiao 2017 states $h = 1/N$; 0006: the `fem` extra now carries five presets, `FETwoScale`, `FEAugmentedLagrangian`, `FELeastSquares`, `SplineElement` and `FEVanishingMoment`.
+  0001: its "one known exception", Table 7 of Benamou-Froese-Oberman 2010, is out of date: Froese-Oberman 2013 counts nodes, found by fit, Benamou-Froese-Oberman 2014 states that its $N$ counts nodes, and Liu-Froese-Oberman-Xiao 2017 states $h = 1/N$; 0006: the `fem` extra now carries six presets, `FETwoScale`, `FEAugmentedLagrangian`, `FELeastSquares`, `SplineElement`, `FEVanishingMoment` and `FEC0IP` (#141).
   The comment on the `fem` job in `.github/workflows/ci.yml` no longer calls it "not an amendment".
   The two-scale method on T20 (#39) stays at the order-of-magnitude level, now with the note that it is exact at the coarse scale read off the paper's Figure 2 and a mismatch at the $\delta / h \approx 7$ its text states; no pinned value changes.
   `benchmarks/ma_lbr.md` and the README say that the MA-LBR levels are judged on $n$ cells per side, and the glossary's scheme covers finite-element schemes too.

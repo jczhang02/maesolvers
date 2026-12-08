@@ -1,7 +1,7 @@
 # Monotone 19-point scheme in 3D: published versus ours
 
 Problems, on $(0, 1)^3$ with Dirichlet data from the exact solution, $x_0 = (0.5, 0.5, 0.5)$: T9 (the $C^2$ example (14), $u = \exp(\lvert x \rvert^2 / 2){}$), the $C^1$ example (15) ($u = ((\lvert x - x_0 \rvert - 0.2)^+)^2 / 2$, $f = 0$ on the ball of radius $0.2$; T20 in 3D), and T22 (the example with blow-up (16), $u = -\sqrt{3 - \lvert x \rvert^2}$, $f$ infinite at the corner $(1, 1, 1){}$).
-The $C^1$ example has no T id in the survey or the shared test-set specification, so it is not in the catalogue: `run_monotone19.py` defines it as `C1_3D`, and `tests/test_reproduction.py` checks that its $f$ is $\det D^2 u$ (issue #27 asks JC for an id).
+The $C^1$ example has no T id in the survey or the shared test-set specification, so it is not in the catalogue: `run_monotone19.py` defines it as `C1_3D`, and `tests/test_reproduction.py` checks that its $f$ is $\det D^2 u$ (#156 tracks its id, which waits for registration in the shared specification).
 Published numbers: Froese-Oberman, SIAM J. Numer. Anal. 49 (2011), Table 4 (SINUM below), max error, Newton iterations and CPU time, checked against the page image and transcribed in `sources.md`.
 The paper computes "using a 19 point stencil on an $N^3$ grid" with Newton's method (Section 7) and states neither the stopping rule nor whether $N$ counts nodes or cells.
 

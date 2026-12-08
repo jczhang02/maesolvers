@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import re
+import time
+import types
 from dataclasses import InitVar, dataclass
 from typing import ClassVar
 
 import numpy as np
 import pytest
+from one_shot import ExactSpline
 
 from maesolvers import (
     T1,
@@ -26,6 +30,7 @@ from maesolvers import (
     UnsupportedProblemError,
 )
 from maesolvers.core import Disk, Trace
+from maesolvers.metrics import evaluate
 
 
 def _zero(x):
@@ -307,6 +312,215 @@ def test_a_minimal_solver_plugs_in():
     result = Exact().solve(T1)
     assert result.info["converged"] and "unknowns" not in result.info
     assert result.hparams["init_args"] == {}
+
+
+# One-shot solvers (#79) ------------------------------------------------------
+
+
+def test_a_one_shot_solver_overrides_finalize_alone():
+    recorder = Recorder()
+    result = ExactSpline(n=8).solve(T1, callbacks=[recorder])
+    assert result.info == {
+        "time": result.info["time"],
+        "iterations": 0,
+        "converged": True,
+        "history": (),
+    }
+    assert result.hparams == {
+        "class_path": "one_shot.ExactSpline",
+        "init_args": {"n": 8},
+    }
+    assert recorder.events == [("start", "T1"), ("end", 0)]
+    metrics = evaluate(result)
+    assert metrics["max"] == 0.0  # the exact values at the nodes
+    assert 0.0 < metrics["max_grid"] < 1e-3  # the spline's error between them
+
+
+def test_a_one_shot_solver_gets_no_context_and_no_state():
+    received = []
+
+    @dataclass(frozen=True, kw_only=True)
+    class Watched(ExactSpline):
+        def finalize(self, problem, context, state):
+            received.append((context, state))
+            return super().finalize(problem, context, state)
+
+    Watched().solve(T1)
+    assert received == [(None, None)]
+
+
+def test_the_solve_time_includes_finalize():
+    @dataclass(frozen=True, kw_only=True)
+    class Slow(ExactSpline):
+        def finalize(self, problem, context, state):
+            time.sleep(0.05)
+            return super().finalize(problem, context, state)
+
+    assert Slow().solve(T1).info["time"] >= 0.05
+
+
+def test_an_iterative_solver_without_setup_gets_the_context_none():
+    received = []
+
+    @dataclass(frozen=True, kw_only=True)
+    class Contextless(IterativeSolver[None, float]):
+        """Halving from 1 without a setup of its own."""
+
+        domains: ClassVar = (Box,)
+        boundaries: ClassVar = (Dirichlet,)
+        measure: ClassVar = "size"
+
+        def initial_guess(self, problem, context):
+            received.append(("initial_guess", context))
+            return 1.0
+
+        def step(self, problem, context, iterate):
+            received.append(("step", context))
+            return iterate / 2, iterate / 2
+
+        def converged(self, problem, context, measure):
+            return measure < 0.1
+
+        def finalize(self, problem, context, state):
+            received.append(("finalize", context))
+            return Solution(u=_zero, info={"final": state})
+
+    result = Contextless().solve(T1)
+    assert result.info["converged"] and result.info["iterations"] == 4
+    assert result.info["final"] == 0.0625
+    assert received == [
+        ("initial_guess", None),
+        *[("step", None)] * 4,
+        ("finalize", None),
+    ]
+
+
+def test_a_solver_must_implement_finalize():
+    @dataclass(frozen=True, kw_only=True)
+    class Unfinished(Solver):
+        domains: ClassVar = (Box,)
+        boundaries: ClassVar = (Dirichlet,)
+
+    with pytest.raises(TypeError, match=r"abstract.*finalize"):
+        Unfinished()  # ty: ignore[abstract-class-instantiation]
+
+
+def _finalize(self, problem, context, state):
+    return Solution(u=_zero)
+
+
+def _solver_with(**hooks):
+    """A solver class with these hooks, and ``finalize`` unless one is given."""
+    namespace = {
+        "domains": (Box,),
+        "boundaries": (Dirichlet,),
+        "finalize": _finalize,
+        **hooks,
+    }
+    cls = types.new_class(
+        "Hooked", (Solver,), exec_body=lambda ns: ns.update(namespace)
+    )
+    return dataclass(frozen=True, kw_only=True)(cls)
+
+
+@pytest.mark.parametrize(
+    ("name", "hook", "expected", "got"),
+    [
+        pytest.param(  # the signature of the issue's second attempt
+            "run",
+            lambda self, problem, context: None,
+            "def run(self, problem, context, callbacks) -> Trace",
+            "(self, problem, context)",
+            id="run-without-callbacks",
+        ),
+        pytest.param(
+            "finalize",
+            lambda self, problem: None,
+            "def finalize(self, problem, context, state) -> Solution",
+            "(self, problem)",
+            id="finalize-without-context-and-state",
+        ),
+        pytest.param(
+            "setup",
+            lambda self: None,
+            "def setup(self, problem) -> ContextT",
+            "(self)",
+            id="setup-without-problem",
+        ),
+        pytest.param(
+            "finalize",
+            lambda self, problem, context, state, scale: None,
+            "def finalize(self, problem, context, state) -> Solution",
+            "(self, problem, context, state, scale)",
+            id="finalize-requiring-one-more",
+        ),
+        pytest.param(
+            "finalize",
+            lambda self, problem, *, context, state: None,
+            "def finalize(self, problem, context, state) -> Solution",
+            "(self, problem, *, context, state)",
+            id="finalize-keyword-only",
+        ),
+    ],
+)
+def test_a_wrong_hook_signature_is_named_with_the_expected_one(
+    name, hook, expected, got
+):
+    message = f"Hooked.{name} must be {expected}, got def {name}{got}"
+    with pytest.raises(TypeError, match=re.escape(message)):
+        _solver_with(**{name: hook})()
+
+
+def test_a_wrong_hook_signature_fails_the_solve_if_construction_skips_the_check():
+    @dataclass(frozen=True, kw_only=True)
+    class Unchecked(ExactSpline):
+        def __post_init__(self):  # no super().__post_init__()
+            pass
+
+        def run(self, problem, context):  # ty: ignore[incompatible-method-override]
+            raise AssertionError("run must not be called")
+
+    solver = Unchecked()
+    with pytest.raises(TypeError, match=r"Unchecked\.run must be def run\("):
+        solver.solve(T1)
+
+
+def test_an_iterative_solver_with_a_wrong_run_is_named_too():
+    @dataclass(frozen=True, kw_only=True)
+    class Restarted(Halving):
+        def run(self, problem, context):  # ty: ignore[incompatible-method-override]
+            raise AssertionError("run must not be called")
+
+    with pytest.raises(TypeError, match=r"Restarted\.run must be def run\("):
+        Restarted()
+
+
+@pytest.mark.parametrize(
+    "hook",
+    [
+        pytest.param(lambda self, p, ctx, s: Solution(u=_zero), id="other-names"),
+        pytest.param(
+            lambda self, problem, context, state, scale=1.0: Solution(u=_zero),
+            id="one-more-with-a-default",
+        ),
+        pytest.param(lambda self, problem, *rest: Solution(u=_zero), id="star-rest"),
+        pytest.param(lambda *args, **kwargs: Solution(u=_zero), id="star-args"),
+        pytest.param(
+            staticmethod(lambda problem, context, state: Solution(u=_zero)),
+            id="staticmethod",
+        ),
+    ],
+)
+def test_a_hook_that_takes_the_arguments_solve_passes_is_accepted(hook):
+    assert _solver_with(finalize=hook)().solve(T1).info["converged"]
+
+
+def test_a_hook_whose_signature_cannot_be_read_is_not_checked():
+    def finalize(self, problem, context, state):
+        return Solution(u=_zero)
+
+    finalize.__signature__ = "unreadable"  # ty: ignore[missing-attribute]
+    assert _solver_with(finalize=finalize)().solve(T1).info["converged"]
 
 
 def test_a_solver_that_is_not_a_dataclass_fails_before_setup():
