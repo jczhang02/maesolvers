@@ -385,7 +385,7 @@ assert [f"{row['max']:.2e}" for row in comparison.rows[:2]] == ["6.70e-05"] * 2
 
 A pair whose solver does not support the problem is not run: its row has the status `unsupported` and the reason.
 A run that raises, stops as `"diverged"` or ends with a non-finite error is a row with the status `failed` and the reason, never dropped.
-A solver with a parameter `seed`, as every neural preset has, runs once per seed, $0$ to $9$ by default (ADR 0008); its cell is the median of its seeds' errors, their 5% to 95% band and the share of seeds that succeeded, a failed seed counting as an infinite error (ADR 0007), and `comparison.summary(solver, problem)` returns these numbers.
+A solver with a parameter `seed`, as every neural preset has, runs once per seed, $0$ to $9$ by default (ADR 0008); its cell is the median of its seeds' errors, their $5$% to $95$% band and the share of seeds that succeeded, a failed seed counting as an infinite error (ADR 0007), and `comparison.summary(solver, problem)` returns these numbers.
 A row carries every field of `evaluate`, the grid $n$, the iterations, whether the run converged, the seed and the solver's `hparams`, so the CSV reruns.
 
 ```python

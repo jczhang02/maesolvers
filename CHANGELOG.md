@@ -22,8 +22,7 @@ Every change to the public interface is listed here; 0.x may break the interface
 ### Changed
 
 - `benchmarks/run_comparison.py` runs README's comparison through `compare`, with the factory `comparison.Preset` for the grids of the papers and a context for one torch thread and the MLflow run; `benchmarks/comparison.py` renders README's block through `Comparison.markdown`, byte for byte as before, and keeps the receipt's own columns (`gpu`, `shared`, `threads`, `cpu`, `commit`), `ACCELERATORS` and `--merge` (#80).
-  `SEEDS`, `STATUSES`, `threshold` and `unsupported_reason` moved from `benchmarks/comparison.py` to `maesolvers.comparison`, which the script re-exports.
-
+  `SEEDS`, `STATUSES`, `RELATIVE_THRESHOLD`, `threshold` and `unsupported_reason` moved from `benchmarks/comparison.py` to `maesolvers.comparison`, from which the script imports them.
 - `filter_function(x, sigma=1.0)` and `filter_slope(x, sigma=1.0)` in `maesolvers.classical.filtered` take the width $\sigma$ of the filter's band, the $F_\sigma$ of Nochetto-Ntogkas (2.2); at the default they are Froese-Oberman's filter and its slope as before, bit for bit.
 
 ## 0.4.0 (2026-12-06)
