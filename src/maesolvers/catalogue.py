@@ -25,7 +25,8 @@ separable, each component the monotone rearrangement of a factor of the source
 onto the target's (#160; ``benchmarks/sources.md``, section 20). The
 solutions of T14 and T15b are in closed form through erf; T15a's map is in
 closed form through erfinv, its potential a Gauss-Legendre quadrature of the
-map, defined where the map is, for ``x1 > -0.10`` and ``x2 < 1.10``.
+map, defined where the map is, for ``x1 > -0.100374`` and ``x2 < 1.100374``
+(NaN beyond).
 
 T21 of the specification (the cone ``|x - x0|``, whose ``f`` is a Dirac mass at
 ``x0``) is not in the catalogue: ``Problem.f`` is a function and cannot hold a
@@ -446,15 +447,18 @@ def _t14_exact(x: np.ndarray) -> np.ndarray:
 def _t15a_potential(t: np.ndarray, source: _Factor, target: _Factor) -> np.ndarray:
     """``int_{1/2}^t G^-1(F(r)) dr`` by Gauss-Legendre.
 
-    The map ``G^-1(F(r))`` is defined, and analytic, for ``r`` above about
-    ``-0.10`` on the first axis and below about ``1.10`` on the second, where
-    the argument of erfinv reaches ``-1`` and ``1``; from ``1/2`` the rule
-    stays inside, and beyond it the potential is NaN.
+    The map ``G^-1(F(r))`` is defined, and analytic, for ``r`` above
+    ``-0.100374`` on the first axis and below ``1.100374`` on the second,
+    where the argument of erfinv reaches ``-1`` and ``1``, and so is the
+    potential; beyond, where the map is NaN, the potential is NaN too, which
+    the rule alone would not give, as its points stop short of ``t``.
     """
+    t = np.asarray(t, dtype=float)
     nodes, weights = _LEGENDRE
-    half = 0.5 * (np.asarray(t, dtype=float) - 0.5)
+    half = 0.5 * (t - 0.5)
     r = 0.5 + half[..., None] * (1.0 + nodes)
-    return half * (target.quantile(source.cdf(r)) @ weights)
+    potential = half * (target.quantile(source.cdf(r)) @ weights)
+    return np.where(np.isnan(target.quantile(source.cdf(t))), np.nan, potential)
 
 
 def _t15a_exact(x: np.ndarray) -> np.ndarray:
@@ -916,14 +920,13 @@ T15a = Problem(
         "Section 4.5; figures only). The paper truncates g to the square; here "
         "g is the Gaussian continued past it, positive everywhere as a target "
         "density must be, which changes the problem only where grad u leaves "
-        "the square. The equation form target_density (ADR 0009). The exact "
-        "solution, of which the paper says there is none in closed form, is "
-        "separable: grad u = "
-        "(G1^-1(F1(x1)), G2^-1(F2(x2))), F_i and G_i the distribution functions "
-        "of the factors of f and g, in closed form through erfinv, and u its "
-        "integral by Gauss-Legendre quadrature, defined for x1 > -0.10 and "
-        "x2 < 1.10. From the survey; the shared test-set specification does not "
-        "define it yet."
+        "the square. The equation form target_density (ADR 0009). The paper "
+        "says there is no analytical solution; the exact solution is separable, "
+        "grad u = (G1^-1(F1(x1)), G2^-1(F2(x2))), F_i and G_i the distribution "
+        "functions of the factors of f and g, in closed form through erfinv, "
+        "and u its integral by Gauss-Legendre quadrature, defined for "
+        "x1 > -0.1004 and x2 < 1.1004. From the survey; the shared test-set "
+        "specification does not define it yet."
     ),
 )
 

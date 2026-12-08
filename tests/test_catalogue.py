@@ -1119,11 +1119,14 @@ def test_gaussian_exact_solutions_match_an_independent_reference(
 
 def test_t15a_exact_solution_is_defined_where_its_map_is():
     """``x1 > -0.100374`` and ``x2 < 1.100374``, where erfinv's argument is in
-    ``(-1, 1)``; NaN beyond. T14's and T15b's are defined everywhere."""
+    ``(-1, 1)`` (w4b-gaussian-exact-quadrature.log); NaN beyond, though the
+    points of the quadrature stop short of the point itself. T14's and
+    T15b's are defined everywhere."""
     exact = present(CATALOGUE["T15a"].exact)
-    inside = np.array([[-0.1, 0.5], [0.5, 1.1], [-0.1, 1.1], [3.0, -2.0]])
+    inside = np.array([[-0.1003, 0.5], [0.5, 1.1003], [-0.1, 1.1], [3.0, -2.0]])
     assert np.all(np.isfinite(exact(inside)))
-    assert np.all(np.isnan(exact(np.array([[-0.101, 0.5], [0.5, 1.101]]))))
+    outside = np.array([[-0.1004, 0.5], [0.5, 1.1004], [-0.2, 2.0]])
+    assert np.all(np.isnan(exact(outside)))
     p = np.random.default_rng(12).uniform(-3.0, 4.0, size=(400, 2))
     for name in ("T14", "T15b"):
         assert np.all(np.isfinite(present(CATALOGUE[name].exact)(p)))
