@@ -60,14 +60,14 @@ from maesolvers.classical.schemes import (
 from maesolvers.core import EQUATION_FORMS, equation_forms, f_of_x
 from maesolvers.metrics import evaluate, gradient_fd
 
-# MIXED_ELLIPSE has MIXED_DISK's solution and F; only the order test uses it.
-FIXTURES = [CURVATURE, CURVATURE_T2, CAP, MIXED_SQUARE, MIXED_DISK]
+FIXTURES = [CURVATURE, CURVATURE_T2, CAP, MIXED_SQUARE, MIXED_DISK, MIXED_ELLIPSE]
 RADIUS = {
     "rhs2": 2.0,
     "rhs2-T2": np.sqrt(2.0),
     "rhs3": 1.0,
     "rhs-mixed-square": 2.0,
     "rhs-mixed-disk": 1.0,
+    "rhs-mixed-ellipse": 1.0,
 }
 
 # The test problems
@@ -85,7 +85,8 @@ def test_each_test_problem_solves_its_equation(problem):
     radius = RADIUS[problem.name]
     x = _inside(problem)
     u, p = sphere(radius)(x), sphere_gradient(radius)(x)
-    np.testing.assert_allclose(p, gradient_fd(sphere(radius), x), rtol=1e-8)
+    # atol: rtol alone fails on a component near zero, as on the ellipse
+    np.testing.assert_allclose(p, gradient_fd(sphere(radius), x), rtol=1e-8, atol=1e-10)
     hessian = np.stack(
         [
             gradient_fd(lambda y, i=i: sphere_gradient(radius)(y)[..., i], x)

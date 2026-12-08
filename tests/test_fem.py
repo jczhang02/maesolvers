@@ -29,6 +29,7 @@ from maesolvers import (  # noqa: E402
     Solver,
     Trace,
 )
+from maesolvers.core import f_of_x  # noqa: E402
 from maesolvers.fem import (  # noqa: E402
     box_mesh,
     disk_mesh,
@@ -437,10 +438,8 @@ class PoissonStart(Solver):
 
     def run(self, problem, context, callbacks):
         assert isinstance(problem.boundary, Dirichlet)
-        d = problem.dim
-        dofs = poisson(
-            context, lambda x: d * problem.f(x) ** (1 / d), problem.boundary.g
-        )
+        d, f = problem.dim, f_of_x(problem)
+        dofs = poisson(context, lambda x: d * f(x) ** (1 / d), problem.boundary.g)
         return Trace(dofs, iterations=1, converged=True)
 
     def finalize(self, problem, context, state):
