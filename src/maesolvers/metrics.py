@@ -6,10 +6,15 @@ one problem, and :func:`summarize_errors` does the same for errors measured
 elsewhere, one per seed by :func:`seed_error`. :func:`gradient_map_error`,
 with :func:`gradient_fd`, measures the gradient map of a transport problem
 for the reproduction tables that report it, outside :func:`evaluate`.
+:func:`equation_residual` and :func:`grid_refinement` judge a result
+without the exact solution (ADR 0010): the residual of the equation next to
+convexity, and the difference of solutions on successively refined grids
+with the order it shows.
 """
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -19,14 +24,17 @@ import numpy as np
 from maesolvers.core._params import positive
 from maesolvers.core.boundary import Transport
 from maesolvers.core.domains import Box, Domain, Field
+from maesolvers.core.problem import RHS
 from maesolvers.core.result import Result
 
 __all__ = [
     "SHARED_GRID_SIZE",
     "Summary",
+    "equation_residual",
     "evaluate",
     "gradient_fd",
     "gradient_map_error",
+    "grid_refinement",
     "seed_error",
     "shared_grid",
     "summarize",
@@ -349,6 +357,241 @@ def evaluate(result: Result) -> dict[str, float]:
         if name in _FIELDS:
             raise ValueError(f"observable {name!r} of {problem.name} shadows a metric")
         out[name] = float(observable(result.u))
+    return out
+
+
+def _hessian_points(
+    result: Result,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """Return the points, values and Hessians where :func:`_convexity` looks.
+
+    The interior nodes with the node Hessian (``result.interior``, else the
+    nodes the domain counts as interior), else the shared grid with the
+    callable Hessian; None for a result with neither, or with no points.
+
+    Parameters
+    ----------
+    result
+        Any :class:`~maesolvers.core.result.Result`.
+
+    Returns
+    -------
+    tuple of numpy.ndarray or None
+        ``(points, values, hessians)`` of shapes ``(M, d)``, ``(M,)`` and
+        ``(M, d, d)``: the node values at the nodes, ``result.u`` on the grid.
+    """
+    problem = result.problem
+    if result.node_hessian is not None:
+        assert result.nodes is not None and result.values is not None
+        interior = (
+            result.interior
+            if result.interior is not None
+            else problem.domain.interior(result.nodes)
+        )
+        points = result.nodes[interior]
+        values = result.values[interior]
+        hess = result.node_hessian[interior]
+    elif result.hessian is not None:
+        points = shared_grid(problem.domain)
+        values = np.asarray(result.u(points), dtype=float)
+        hess = np.asarray(result.hessian(points), dtype=float)
+    else:
+        return None
+    if len(points) == 0:
+        return None
+    return points, values, hess
+
+
+def _right_hand_side(
+    result: Result, points: np.ndarray, values: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return the right-hand side of the equation on the result, and where it counts.
+
+    ``f(x)`` for a :data:`Field`, ``F(x, u, grad u)`` for an
+    :class:`~maesolvers.core.problem.RHS`, and ``f(x) / g(grad u)`` for a
+    transport problem with a target density ``g`` (ADR 0009), with ``u`` the
+    result's values and ``grad u`` its :func:`gradient_fd`.
+
+    Parameters
+    ----------
+    result
+        The result.
+    points, values
+        The points, shape ``(M, d)``, and the result's values there, ``(M,)``.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        The right-hand side, shape ``(M,)``, and a boolean mask, shape
+        ``(M,)``, of the points where the problem's data ``f(x)`` is finite;
+        it is all True for an RHS, whose value depends on the result.
+    """
+    problem = result.problem
+    f = problem.f
+    if isinstance(f, RHS):
+        gradient = gradient_fd(result.u, points)
+        rhs = f.values(points, values, gradient)
+        return rhs, np.ones(len(points), dtype=bool)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        source = np.asarray(f(points), dtype=float)
+    data = np.isfinite(source)
+    boundary = problem.boundary
+    if isinstance(boundary, Transport) and boundary.density is not None:
+        gradient = gradient_fd(result.u, points)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            source = source / np.asarray(boundary.density(gradient), dtype=float)
+    return source, data
+
+
+def equation_residual(result: Result) -> dict[str, float]:
+    """Residual of the equation, reported next to convexity (ADR 0010).
+
+    The residual ``det H - F`` at the points where :func:`evaluate` measures
+    convexity, with the same Hessian ``H``: the method's node Hessian at its
+    interior nodes (``result.interior`` if set, else the nodes inside the
+    domain), else its callable Hessian on the shared grid. ``F`` is the
+    right-hand side of the problem's equation on the result: ``f(x)``;
+    ``F(x, u, grad u)`` for an :class:`~maesolvers.core.problem.RHS`; and
+    ``f(x) / g(grad u)`` for a transport problem with a target density ``g``,
+    whose second boundary condition the residual does not check. ``u`` is
+    the result's values at the nodes or ``result.u`` on the grid, and
+    ``grad u`` is :func:`gradient_fd` of ``result.u``, so the caveat of
+    :func:`gradient_fd` at boundary points applies.
+
+    A small residual does not make a solution right: the equation does not
+    see the sign of the Hessian, so a non-convex root of a scheme, such as
+    the one ``FDNewton`` reaches on T2, or the concave solution of T8, has
+    a residual as small as the convex one. So the residual comes only with
+    the convexity fields of :func:`evaluate`, in one dict. For a grid
+    method whose node Hessian is the one its scheme solves with (the
+    standard 9-point scheme), the residual at its nodes is that scheme's
+    residual, near the solver's tolerance once it converged; for a scheme
+    that reports another Hessian (the centred differences of the monotone
+    schemes), it is the consistency error of that Hessian.
+
+    Points where the problem's data ``f(x)`` is not finite, such as T2's
+    corner ``(1, 1)`` on the shared grid, are left out of the residual: the
+    equation does not hold there. A non-finite Hessian at any point, or a
+    non-finite ``F`` of an RHS or a target density, gives NaN.
+
+    Parameters
+    ----------
+    result
+        Any :class:`~maesolvers.core.result.Result`.
+
+    Returns
+    -------
+    dict
+        ``equation_residual_max`` and ``equation_residual_rms``, the max
+        absolute value and the root mean square of ``det H - F`` over the
+        points, with the fields of :func:`evaluate`'s convexity at the same
+        points: ``nonconvex_fraction`` and ``eigmin``, and ``eigmin_exact``
+        when the problem has an exact solution. Empty for a result without
+        a Hessian, for which :func:`evaluate` reports no convexity either.
+        The names do not clash with those of :func:`evaluate`, nor with the
+        scheme's own ``Result.info["residual_max"]``.
+    """
+    found = _hessian_points(result)
+    if found is None:
+        return {}
+    points, values, hess = found
+    out: dict[str, float] = {}
+    if np.all(np.isfinite(hess)):
+        rhs, data = _right_hand_side(result, points, values)
+        residual = np.linalg.det(hess[data]) - rhs[data]
+        if residual.size:
+            out["equation_residual_max"] = float(np.max(np.abs(residual)))
+            out["equation_residual_rms"] = float(np.sqrt(np.mean(residual**2)))
+        else:
+            out["equation_residual_max"] = out["equation_residual_rms"] = float("nan")
+    else:
+        out["equation_residual_max"] = out["equation_residual_rms"] = float("nan")
+    out.update(_convexity(result))
+    return out
+
+
+def _order(coarse: float, fine: float, ratio: float) -> float:
+    """Return ``log(coarse / fine) / log(ratio)``, NaN unless both are in (0, inf)."""
+    if not (0.0 < coarse < np.inf and 0.0 < fine < np.inf):
+        return float("nan")
+    return float(np.log(coarse / fine) / np.log(ratio))
+
+
+def grid_refinement(results: Sequence[Result], ratio: float = 2.0) -> dict[str, float]:
+    """Difference of solutions on refined grids, and the order it shows (ADR 0010).
+
+    For results of one method on one problem at ``n``, ``ratio * n`` and
+    ``ratio**2 * n`` cells per side (coarse to fine), or at the first two:
+    the differences of successive solutions on the shared evaluation grid,
+    through ``result.u``, with each side's mean subtracted first for a
+    transport problem, as in :func:`evaluate`. ``n`` is the caller's: a
+    result does not record a grid, so this function cannot check that the
+    grids refine by ``ratio``, nor that the results come from one method.
+
+    When the method converges at order ``p``, the difference of the
+    solutions at ``n`` and ``ratio * n`` is ``1 - ratio**-p`` times the
+    error at ``n`` (three quarters at ``p = 2`` and ``ratio = 2``), and the
+    observed order is ``p``. A difference that does not fall, or an order
+    far from the method's, says the solutions do not converge, as for
+    ``FDNewton``'s non-convex roots on T2. Small differences do not make a
+    solution right: a method that reaches the same wrong solution at every
+    ``n``, such as T8's concave one, has differences as small as a
+    converging method's, which is why :func:`equation_residual` reports
+    convexity.
+
+    Parameters
+    ----------
+    results
+        Two or three results on the same problem object, coarse to fine.
+    ratio
+        The refinement ratio of successive grids, greater than 1.
+
+    Returns
+    -------
+    dict
+        ``refinement_max`` and ``refinement_rms``, the max absolute and RMS
+        difference of the last two solutions on the shared grid; with three
+        results also ``refinement_order_max`` and ``refinement_order_rms``,
+        ``log(d_1 / d_2) / log(ratio)`` for the differences ``d_1`` of the
+        first two solutions and ``d_2`` of the last two in that norm, NaN
+        unless both are positive and finite (no order shows when the
+        solutions agree exactly or one of them is broken). NaN in a
+        solution gives NaN differences.
+
+    Raises
+    ------
+    ValueError
+        For fewer than two or more than three results, results on different
+        problem objects, or a ratio that is not greater than 1.
+    """
+    if len(results) not in (2, 3):
+        raise ValueError(
+            f"grid_refinement takes two or three results, got {len(results)}"
+        )
+    ratio = positive("ratio", ratio)
+    if not ratio > 1.0:
+        raise ValueError(f"ratio must be greater than 1, got {ratio}")
+    problem = results[0].problem
+    if any(r.problem is not problem for r in results):
+        raise ValueError("grid_refinement needs results on the same problem object")
+    grid = shared_grid(problem.domain)
+    up_to_constant = isinstance(problem.boundary, Transport)
+    values = [np.asarray(r.u(grid), dtype=float) for r in results]
+    differences = [
+        _errors(coarse, fine, up_to_constant)
+        for coarse, fine in itertools.pairwise(values)
+    ]
+    out = {
+        "refinement_max": differences[-1][0],
+        "refinement_rms": differences[-1][1],
+    }
+    if len(differences) == 2:
+        out["refinement_order_max"] = _order(
+            differences[0][0], differences[1][0], ratio
+        )
+        out["refinement_order_rms"] = _order(
+            differences[0][1], differences[1][1], ratio
+        )
     return out
 
 
