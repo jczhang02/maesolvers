@@ -550,8 +550,11 @@ def test_the_convex_start_needs_data_strictly_convex_on_every_side():
         convex_extension(grid, lambda x: x[..., 0] ** 2)  # constant on two sides
 
 
-def test_the_convex_extension_is_a_start_of_no_step():
-    result = ConvexExtension(scheme=MALBR(n=12)).solve(T24)
+@pytest.mark.parametrize(
+    "scheme", [MALBR(n=12), Monotone17(n=12)], ids=["MALBR", "Monotone17"]
+)
+def test_the_convex_extension_is_a_start_of_no_step(scheme):
+    result = ConvexExtension(scheme=scheme).solve(T24)
     values, epsilon = convex_extension(
         BoxGrid(T24.domain.bbox, 12), dirichlet_of(T24).g
     )
