@@ -155,6 +155,8 @@ There are three plug-in points, from the smallest to the most general:
 
 Whichever you pick, the base class runs the fixed lifecycle `check -> setup -> run -> finalize`: it times the solve, calls the callbacks, records the hyperparameters and builds the `Result`.
 So `evaluate`, configurations and the command line work for your solver as they do for the solvers maesolvers ships, and it needs no registration.
+`setup` and `run` have defaults that build no context and take no step, so a method that computes its solution in one shot overrides `finalize(problem, context, state)` alone and returns its `Solution` there, with `context` and `state` None; the Poisson start under "Finite elements" below is one.
+An override of `setup`, `run` or `finalize` that cannot take the arguments `solve` passes it fails on construction with a `TypeError` that gives the hook's signature, such as `def run(self, problem, context, callbacks) -> Trace`; the names of its parameters may differ, and it may add parameters with defaults.
 
 ### A solver from scratch
 
@@ -450,7 +452,7 @@ A finite-element solver is a `Solver` with these in its hooks; here the Poisson 
 from dataclasses import dataclass
 from typing import ClassVar
 
-from maesolvers import T8, Box, Dirichlet, Disk, Solver, Trace, fem
+from maesolvers import T8, Box, Dirichlet, Disk, Solver, fem
 from maesolvers.core import f_of_x
 from maesolvers.metrics import evaluate
 
@@ -465,21 +467,20 @@ class PoissonStart(Solver):
     n: int = 16  # cells per side of the bounding box
     degree: int = 2  # P1 or P2
 
-    def setup(self, problem):
-        return fem.lagrange_basis(fem.domain_mesh(problem.domain, self.n), self.degree)
+    # One solve, no steps: setup and run keep their defaults, so finalize,
+    # given context and state None, is the only hook.
+    def finalize(self, problem, context, state):
+        mesh = fem.domain_mesh(problem.domain, self.n)
+        basis = fem.lagrange_basis(mesh, self.degree)
 
-    def run(self, problem, basis, callbacks):
         def source(x):
             return problem.dim * f_of_x(problem)(x) ** (1 / problem.dim)
 
-        dofs = fem.poisson(basis, source, problem.boundary.g)
-        return Trace(dofs, iterations=1, converged=True)
-
-    def finalize(self, problem, basis, dofs):
-        return fem.solution(basis, dofs)
+        return fem.solution(basis, fem.poisson(basis, source, problem.boundary.g))
 
 
 result = PoissonStart(n=16).solve(T8)
+assert result.info["iterations"] == 0 and result.info["converged"]
 assert result.nodes.shape == (217, 2)  # 1 + 3 m (m + 1) vertices, m = 8 rings
 assert result.interior.sum() == 217 - 48  # the 6 m vertices on the circle are not
 m = evaluate(result)
