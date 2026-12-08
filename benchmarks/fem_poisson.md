@@ -5,6 +5,8 @@ No paper is reproduced here, so none of the five levels of ADR 0002 applies: thi
 `tests/test_fem.py` checks the same construction at small $n$, with loose lower bounds on the orders below, and a quadratic exact solution that P2 reproduces to rounding on a square, a disk and a cube; nothing is pinned.
 
 Raw data: `fem_poisson.csv`, written by `run_fem_poisson.py` on a100server at commit 754012e (`just remote-bg fem-poisson env OMP_NUM_THREADS=8 python benchmarks/run_fem_poisson.py --out <data dir>`; the machine shared with other runs), which also logs every row to MLflow under `maesolvers-fem-poisson-T1`, `maesolvers-fem-poisson-expdisk`, `maesolvers-fem-poisson-T8` and `maesolvers-fem-poisson-T9`.
+Those rows were all solved by SciPy's sparse direct solve: they carry `solver` direct, and `nan` in the columns that run did not record (`residual`, `direct_diff`, `direct_s`, `load_start`, `load_end`).
+The rows of P2 on T9 solved by conjugate gradients (`solver` cg-jacobi and cg-ilu, issue #113) come from commit 21eeab0 (`just remote-bg w4-fem-poisson-cg-receipt env OMP_NUM_THREADS=8 python benchmarks/run_fem_poisson.py --select T9:cg-jacobi --select T9:cg-ilu --merge benchmarks/fem_poisson.csv --out <data dir>`, log `logs/w4-fem-poisson-cg-receipt.log`), which kept the other rows as they were and logged its six to `maesolvers-fem-poisson-T9`, `dofs` among them (#120).
 
 ## The setting
 
@@ -19,7 +21,9 @@ Each row solves $\Delta u = \Delta u_{\text{exact}}$ with $u = g$ at the boundar
 `max` is taken at the vertices, the primary points of a finite-element result; `max_grid` on the shared grid ($201^2$ points in 2D, $51^3$ in 3D) through `u`, which continues the polynomial of the nearest boundary cell into the slivers between the disk's inscribed polygon and its circle; on the unit disk the grid has points there only up to $n = 32$ (Finding 3).
 `eigmin` is the smallest eigenvalue of the P2 vertex Hessian at the interior vertices (the cell Hessians averaged over the cells around a vertex); the exact solution's is $1$ on every problem, at the origin for T1, expdisk and T9 and everywhere for T8.
 The order is $\log_2$ of the ratio to the previous $n$ of the same degree.
-Times are wall-clock seconds: `solve_s` for the assembly and SciPy's sparse direct solve, `evaluate_s` for the whole of `evaluate`.
+Times are wall-clock seconds: `solve_s` for the assembly and the linear solve that `solver` names, `evaluate_s` for the whole of `evaluate`.
+`solver` is the `solver` of `poisson`: direct, SciPy's sparse direct solve (SuperLU), or SciPy's conjugate gradients from zero to a relative residual of $10^{-10}$, preconditioned by the diagonal (cg-jacobi) or by SciPy's incomplete LU with a drop tolerance of $10^{-2}$ and a fill factor of $4$ (cg-ilu); `iterations` and `residual` are the steps of conjugate gradients and the relative residual they reach.
+A row solved by conjugate gradients on a mesh that also has a direct row solves the same system directly in the same run, and records the time of that solve (`direct_s`) and the largest difference of the two solutions (`direct_diff`); `load_start` and `load_end` are the machine's 1-minute load average at the start and the end of the row.
 
 ## Results
 
@@ -86,6 +90,17 @@ T9, $(0, 1)^3$, $51^3$ shared points:
 | P2 | $8$ | $729$ | $4913$ | $2.28 \times 10^{-4}$ | $3.20$ | $2.76 \times 10^{-3}$ | $2.66$ | $1.039$ | $0.94$ | $8$ |
 | P2 | $16$ | $4913$ | $35937$ | $1.93 \times 10^{-5}$ | $3.56$ | $3.31 \times 10^{-4}$ | $3.06$ | $1.009$ | $95$ | $8.6$ |
 
+T9, P2 by conjugate gradients (the rows above solve directly), at commit 21eeab0; the order is to the previous $n$ of the same solver, `direct_s` and `direct_diff` from the direct solve of the same system in the same run (Finding 4):
+
+| `solver` | $n$ | unknowns | `iterations` | `residual` | `max` | order | `max_grid` | order | `eigmin` | `solve_s` | `direct_s` | `direct_diff` |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| cg-jacobi | $8$ | $3375$ | $73$ | $9.91 \times 10^{-11}$ | $2.28 \times 10^{-4}$ |  | $2.76 \times 10^{-3}$ |  | $1.039$ | $0.069$ | $0.17$ | $4.27 \times 10^{-10}$ |
+| cg-jacobi | $16$ | $29791$ | $146$ | $8.54 \times 10^{-11}$ | $1.93 \times 10^{-5}$ | $3.56$ | $3.31 \times 10^{-4}$ | $3.06$ | $1.009$ | $0.71$ | $17.6$ | $8.62 \times 10^{-10}$ |
+| cg-jacobi | $32$ | $250047$ | $284$ | $9.93 \times 10^{-11}$ | $1.41 \times 10^{-6}$ | $3.77$ | $4.38 \times 10^{-5}$ | $2.92$ | $1.002$ | $9.3$ |  |  |
+| cg-ilu | $8$ | $3375$ | $16$ | $5.59 \times 10^{-11}$ | $2.28 \times 10^{-4}$ |  | $2.76 \times 10^{-3}$ |  | $1.039$ | $0.11$ | $0.15$ | $2.65 \times 10^{-10}$ |
+| cg-ilu | $16$ | $29791$ | $32$ | $7.41 \times 10^{-11}$ | $1.93 \times 10^{-5}$ | $3.56$ | $3.31 \times 10^{-4}$ | $3.06$ | $1.009$ | $2.3$ | $17.9$ | $1.01 \times 10^{-9}$ |
+| cg-ilu | $32$ | $250047$ | $73$ | $8.12 \times 10^{-11}$ | $1.41 \times 10^{-6}$ | $3.77$ | $4.38 \times 10^{-5}$ | $2.92$ | $1.002$ | $54$ |  |  |
+
 The CSV also has `rms`, `rms_grid`, the number of cells and unknowns, `nonconvex_fraction` (zero in every P2 row) and the times to build the mesh and the `Solution`.
 The machine was shared with other runs, so the times are indicative only: the first run, stopped in Finding 4, took $9$ to $15$ s for the P2 solves at $n = 256$ in 2D, $16$ s for P2 at $n = 16$ in 3D, and $0.11$ to $0.22$ s and $1.7$ to $2.1$ s for `evaluate` in 2D and 3D, on a quieter machine.
 Its rows agree with this receipt's to the digits it printed; the commits between the two changed only how the points are searched in blocks, the tests and the documentation.
@@ -94,9 +109,9 @@ The commits after 754012e change no number here: besides types, tests and docume
 ## What the numbers say
 
 1. The elements converge at their order, at the vertices and on the shared grid.
-   P1 converges at order $2$: exactly on T1's uniform mesh, at $1.8$ to $2.0$ at the vertices of the disk's unstructured mesh, as the $h^2 \lvert \log h \rvert$ of the max norm allows, and at $1.9$ to $2.0$ on the grid.
-   P2 converges at order $3$ on the grid everywhere ($3.00$ on T1, $2.92$ on the disk at $n = 256$; $3.06$ on T9 at $n = 16$), and at the disk's vertices.
-   At the vertices of the uniform box meshes it converges at order $4$ ($3.98$ on T1 at $n = 256$, $3.56$ on T9 at $n = 16$, still rising), the superconvergence of P2 at the vertices of a uniform mesh: there `max`, the primary error at the nodes (ADR 0007), falls faster than the element's order, so a P2 method on a box is best read with `max_grid` beside it.
+   P1 converges at order $2$: exactly on T1's uniform mesh, at $1.8$ to $2.0$ at the vertices of expdisk's unstructured mesh, as the $h^2 \lvert \log h \rvert$ of the max norm allows, and on the grid at $1.85$ to $2.08$ on T1, $1.81$ to $2.00$ on expdisk, $1.91$ to $2.00$ on T8 and $1.63$ to $1.94$ on T9, lowest between the two coarsest meshes.
+   P2 converges at order $3$ on the grid on T1, expdisk and T9 ($3.00$ on T1, $2.92$ on the disk at $n = 256$; $3.06$ on T9 at $n = 16$, after $2.66$ at $n = 8$ and before $2.92$ at $n = 32$), and at expdisk's vertices; on T8 it converges at order $2.0$ on the grid and at the vertices, since T8's data hold on the circle only (Finding 2).
+   At the vertices of the uniform box meshes it converges at order $4$ ($3.98$ on T1 at $n = 256$; $3.56$ on T9 at $n = 16$ and $3.77$ at $n = 32$, still rising), the superconvergence of P2 at the vertices of a uniform mesh: there `max`, the primary error at the nodes (ADR 0007), falls faster than the element's order, so a P2 method on a box is best read with `max_grid` beside it.
 2. On a curved boundary, data that hold only on the curve cost order $h^2$, and with P2 a Hessian error of order $1$.
    T8's $g = 0$ holds on the circle, but the mesh's boundary is the inscribed polygon, where the solution $(\lvert x \rvert^2 - 1)/2$ dips to about $-c^2/8$ at the midpoint of an edge of length $c$.
    The polygon's Poisson problem with $g = 0$ has another solution, within order $h^2$ of T8's, and both elements converge to it: the error against T8's solution falls at order $2.0$ (P2) and $1.8$ (P1), and P2's at $n = 256$, $5.8 \times 10^{-6}$, is about $260$ times that on expdisk, whose data are the solution continued inside.
@@ -108,12 +123,21 @@ The commits after 754012e change no number here: besides types, tests and docume
    On expdisk the shared grid reaches into the slivers between the polygon and the circle only on the coarse meshes: $344$, $80$ and $24$ of its $31397$ points lie past the polygon at $n = 8$, $16$ and $32$, and none from $n = 64$ on.
    So `max_grid` from $n = 64$ on, and its order at $n = 256$, $2.92$ for P2 and $2.00$ for P1, measures `u` inside the mesh only.
    At $n \le 32$, where `u` continues the boundary cell's polynomial at those points, their largest error stays below the rest of the grid's and falls faster: $0.0139$, $3.44 \times 10^{-3}$ and $7.41 \times 10^{-4}$ for P1, against `max_grid` $0.029$, $8.29 \times 10^{-3}$ and $2.24 \times 10^{-3}$, and $1.94 \times 10^{-4}$, $1.06 \times 10^{-5}$ and $2.70 \times 10^{-7}$ for P2, against $9.72 \times 10^{-4}$, $1.47 \times 10^{-4}$ and $2.01 \times 10^{-5}$.
-   These come from a separate check of the same solve at commit 31a7c10 (log `logs/fem-infra-r6-slivers.log` in the data directory, its script beside it, and MLflow experiment `maesolvers-fem-slivers-expdisk`), which finds the points past the polygon by testing each against the mesh's boundary edges and whose `max_grid` equals this receipt's on all $12$ expdisk rows.
+   These come from `check_fem_slivers.py`, a separate check of the same solve, which finds the points past the polygon by testing each against the mesh's boundary edges and whose `max_grid` equals this receipt's on all $12$ expdisk rows.
+   It first ran at commit 31a7c10 from the data directory (log `logs/fem-infra-r6-slivers.log`), and from the repository at commit f57e61d with the same counts and errors (log `logs/w4-fem-poisson-cg-slivers.log`); both runs are in the MLflow experiment `maesolvers-fem-slivers-expdisk`.
    `tests/test_fem.py` checks that a field of the element's degree, a quadratic under P2, is exact there on the off-centre disk at $n = 8$.
-4. In 3D, SciPy's sparse direct solve is the limit of the Poisson solve.
-   P2 on T9 took $0.94$ s at $n = 8$ and $95$ s at $n = 16$ ($3.0 \times 10^4$ unknowns) in this receipt, and $16$ s at $n = 16$ on the quieter machine.
+4. In 3D, SciPy's sparse direct solve is the limit of the Poisson solve, and conjugate gradients lift it.
+   P2 on T9 took $0.94$ s at $n = 8$ and $95$ s at $n = 16$ ($3.0 \times 10^4$ unknowns) in this receipt's direct rows, and $16$ s at $n = 16$ on the quieter machine; in the run at 21eeab0 the same direct solves took $0.15$ to $0.17$ s and $17.6$ to $17.9$ s (`direct_s`), at a load average of $38.8$ to $40.5$.
    P2 at $n = 32$ ($2.5 \times 10^5$ unknowns) had not finished when the first run (commit 72a6413) was stopped: its log, `logs/fem-poisson-72a6413-stopped.log` in the data directory, ends with the row at $n = 16$, and MLflow holds its other rows but none at $n = 32$.
    No record holds when it was stopped; MLflow brackets that time between 15:47:06, when the first run's T9 P2 row at $n = 16$ ended, and 16:06:08, when this receipt's run logged its first row (2026-12-04, server time, UTC+8).
-   This receipt leaves that row out.
-   In 2D the direct solve takes seconds up to about $2.6 \times 10^5$ unknowns.
-   A 3D finite-element method will need an iterative solver (#113); which part owns the linear solve is open for the classical family too (#72).
+   The direct rows leave that mesh out.
+   Conjugate gradients solve it (the run at 21eeab0, with $8$ BLAS threads, at a load average of $38.8$ to $49.6$ over its six rows): to a relative residual of $10^{-10}$ in $284$ steps and $9.3$ s with the diagonal as preconditioner, assembly included, and in $73$ steps and $54$ s with the incomplete LU.
+   With the diagonal the steps double with $n$ ($73$, $146$, $284$), as the square root of the system's condition number, of order $n^2$, predicts.
+   At $n = 8$ and $16$ the iterative solutions differ from the direct solve of the same system by at most $4.3 \times 10^{-10}$ and $8.6 \times 10^{-10}$ (cg-jacobi) and $2.7 \times 10^{-10}$ and $1.0 \times 10^{-9}$ (cg-ilu), where the solution lies between $1$ and $e^{3/2} \approx 4.5$, so their `max`, `max_grid` and `eigmin` equal the direct rows' to the digits printed.
+   The residual bounds that difference only up to the condition number, so the tolerance of $10^{-10}$ is not a bound on it; here it stays more than four orders of magnitude below the discretisation error.
+   At $n = 32$ P2 keeps its orders: $2.92$ on the grid, and $3.77$ at the vertices, still rising toward the $4$ of Finding 1.
+   The diagonal preconditioner is the faster of the two at every size, $0.71$ s against $2.3$ s at $n = 16$, where the direct solve took $17.6$ s; so `poisson` takes it by default above $10^5$ degrees of freedom in 3D (`solver="auto"`), and keeps the direct solve below, where every earlier receipt lies.
+   SciPy's incomplete LU drops entries by size, so its factors are not each other's transposes and conjugate gradients lose their guarantee with it; they still reached the tolerance on every row.
+   In 2D the direct solve takes under a minute up to about $2.6 \times 10^5$ unknowns ($44$ to $49$ s for P2 at $n = 256$ in this receipt), and `"auto"` keeps it there.
+   The Newton steps of `FEC0IP` still solve their systems directly, in 3D too; the Poisson start of `C0IP` takes the solve of `poisson` through its `poisson_solver`.
+   Which part owns the linear solve of the classical family's Newton steps is open (#72).
