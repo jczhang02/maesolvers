@@ -61,7 +61,7 @@ The Deep Ritz method is that of W. E, B. Yu, "The Deep Ritz method", Commun. Mat
 |---|---|---|---|---|
 | `DeepRitzSplitting` | `width`, `depth` | $10$, $4$ | Section 5 | units per hidden layer and hidden layers of the `ICNN` |
 | `DeepRitzSplitting` | `init_std` | $1$ | ours, as `DirichletICNN` | standard deviation of every initial parameter |
-| `DeepRitzSplitting` | `boundary_weight` | $100$ | ours, from Section 6.1 | $C$, the weight of the boundary penalty in the start and every iteration; Section 6.1's "$3000$ collocation points and $\lambda = 100$" most likely gives it to the PINN baseline only (Finding 4 of the benchmark), and at $\alpha = 4$ a larger $C$ gives the paper's rates (Finding 3) |
+| `DeepRitzSplitting` | `boundary_weight` | $100$ | ours, from Section 6.1 | $C$, the weight of the boundary penalty in the start and every iteration; Section 6.1's "$3000$ collocation points and $\lambda = 100$" may give it to the PINN baseline only, though $\lambda$ is the symbol of $C$ in eq. (4.1) (Finding 4 of the benchmark); at $\alpha = 4$ a larger $C$ gives the paper's rates (Finding 3) |
 | `DeepRitzSplitting` | `interior_points`, `boundary_points` | $3000$, $300$ | Section 6.1, Figure 10 | collocation points inside and on the boundary (`UniformSampler`) |
 | `DeepRitzSplitting` | `cells` | $30$ | Table 2 | $S$, the seeds of the resampling; $0$ keeps the sampler's points (the table's "Deep Ritz") |
 | `DeepRitzSplitting` | `every` | $10$ | v1, Section 6.1 | epochs between two resamplings |
