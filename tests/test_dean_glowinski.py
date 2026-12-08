@@ -35,9 +35,9 @@ from maesolvers import (
 )
 from maesolvers.catalogue import T6
 from maesolvers.core import f_of_x
+from maesolvers.core.projections import monge_ampere_projection
 from maesolvers.fem.dean_glowinski import hessian_operators, least_squares_step
 from maesolvers.metrics import evaluate
-from maesolvers.neural.projections import monge_ampere_projection
 
 skfem = pytest.importorskip("skfem")
 

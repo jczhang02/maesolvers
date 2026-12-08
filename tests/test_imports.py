@@ -98,6 +98,24 @@ else:
     assert run.returncode == 0, run.stderr
 
 
+def test_the_fem_package_does_not_import_the_neural_package():
+    # `import maesolvers` loads every family, so the top-level package is
+    # replaced by a bare one: what loads is what maesolvers.fem itself imports.
+    code = """
+import importlib.util, sys, types
+spec = importlib.util.find_spec("maesolvers")
+package = types.ModuleType("maesolvers")
+package.__path__ = list(spec.submodule_search_locations)
+sys.modules["maesolvers"] = package
+import maesolvers.fem, maesolvers.fem.dean_glowinski, maesolvers.fem.splines
+assert "maesolvers.fem.splines" in sys.modules
+loaded = sorted(name for name in sys.modules if name.startswith("maesolvers.neural"))
+assert not loaded, loaded
+"""
+    run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+
+
 def test_maesolvers_fem_has_no_other_names():
     import maesolvers.fem
 
