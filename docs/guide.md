@@ -103,7 +103,7 @@ Newton's method on the same scheme has an even smaller residual, as it stops on 
 ```python
 newton_t7 = [FDNewton(n=n).solve(T7) for n in t7_sizes]
 checks = [equation_residual(run) for run in newton_t7]
-print(checks)  # residual at most 1.9e-12; non-convex at 1.2% and 4.5% of the nodes at n = 32, 64
+print(checks)  # residual at most 1.9e-12; non-convex fraction 0, 0.012, 0.045
 print(grid_refinement(newton_t7))  # refinement_order_max -1.16: no convergence
 assert all(check["equation_residual_max"] < 1e-9 for check in checks)
 assert checks[-1]["nonconvex_fraction"] > 0.0

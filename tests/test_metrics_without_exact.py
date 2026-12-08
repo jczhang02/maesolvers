@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 from density import DENSITY
 from density import exact as density_exact
+from narrow import present
 from rhs import CAP, CURVATURE, sphere
 
 from maesolvers import (
@@ -27,12 +28,17 @@ from maesolvers import (
     Problem,
     Result,
 )
+from maesolvers.core.problem import f_of_x
 from maesolvers.metrics import (
     equation_residual,
     evaluate,
     grid_refinement,
     shared_grid,
 )
+
+T1_EXACT = present(T1.exact)
+T2_EXACT = present(T2.exact)
+T12_EXACT = present(T12.exact)
 
 
 def _t1_hessian(x):
@@ -77,7 +83,7 @@ def _concave(x):
 
 
 def test_the_exact_solution_has_no_residual():
-    result = Result(T1, T1.exact, hessian=_t1_hessian)
+    result = Result(T1, T1_EXACT, hessian=_t1_hessian)
     out = equation_residual(result)
     assert out["equation_residual_max"] < 1e-12
     assert out["equation_residual_rms"] <= out["equation_residual_max"]
@@ -87,8 +93,8 @@ def test_the_exact_solution_has_no_residual():
 def test_the_residual_is_det_minus_f_on_the_shared_grid():
     """The identity Hessian against T1's f: max and RMS of 1 - f over the grid."""
     grid = shared_grid(T1.domain)
-    expected = 1.0 - T1.f(grid)
-    out = equation_residual(Result(T1, T1.exact, hessian=_identity))
+    expected = 1.0 - f_of_x(T1)(grid)
+    out = equation_residual(Result(T1, T1_EXACT, hessian=_identity))
     assert out["equation_residual_max"] == pytest.approx(np.max(np.abs(expected)))
     assert out["equation_residual_rms"] == pytest.approx(np.sqrt(np.mean(expected**2)))
 
@@ -153,11 +159,11 @@ def test_node_results_use_the_interior_mask_the_method_set():
 
 def test_points_where_f_is_infinite_are_left_out():
     """T2's corner (1, 1) is on the shared grid and f is infinite there."""
-    out = equation_residual(Result(T2, T2.exact, hessian=_identity))
+    out = equation_residual(Result(T2, T2_EXACT, hessian=_identity))
     assert np.isfinite(out["equation_residual_max"])
     grid = shared_grid(T2.domain)
     with np.errstate(divide="ignore"):
-        f = T2.f(grid)
+        f = f_of_x(T2)(grid)
     finite = np.isfinite(f)
     assert not np.all(finite)
     assert out["equation_residual_max"] == pytest.approx(np.max(np.abs(1 - f[finite])))
@@ -172,14 +178,14 @@ def test_a_non_finite_hessian_anywhere_gives_nan():
         hess[np.all(np.asarray(x) == 1.0, axis=-1)] = np.nan
         return hess
 
-    out = equation_residual(Result(T2, T2.exact, hessian=hessian))
+    out = equation_residual(Result(T2, T2_EXACT, hessian=hessian))
     assert np.isnan(out["equation_residual_max"])
     assert np.isnan(out["equation_residual_rms"])
     assert np.isnan(out["nonconvex_fraction"])
 
 
 def test_a_result_without_a_hessian_has_no_residual():
-    assert equation_residual(Result(T1, T1.exact)) == {}
+    assert equation_residual(Result(T1, T1_EXACT)) == {}
 
 
 def test_the_residual_of_an_rhs_takes_the_result_s_gradient():
@@ -224,7 +230,7 @@ def _perturbed(problem, n, scale=0.3):
     def u(x):
         x = np.asarray(x, dtype=float)
         bump = np.sin(np.pi * x[..., 0]) * np.sin(np.pi * x[..., 1])
-        return problem.exact(x) + scale * bump / n**2
+        return present(problem.exact)(x) + scale * bump / n**2
 
     return Result(problem, u)
 
@@ -250,12 +256,12 @@ def test_the_order_follows_the_ratio():
 
 
 def test_the_difference_of_a_transport_problem_is_up_to_a_constant():
-    results = [Result(T12, lambda x, c=c: T12.exact(x) + c) for c in (0.0, 1.0, 5.0)]
+    results = [Result(T12, lambda x, c=c: T12_EXACT(x) + c) for c in (0.0, 1.0, 5.0)]
     assert grid_refinement(results)["refinement_max"] < 1e-12
 
 
 def test_no_order_shows_from_equal_or_broken_solutions():
-    exact = Result(T1, T1.exact)
+    exact = Result(T1, T1_EXACT)
     broken = Result(T1, lambda x: np.full(np.shape(x)[:-1], np.nan))
     out = grid_refinement([_perturbed(T1, 8), exact, exact])
     assert out["refinement_max"] == 0.0
@@ -272,10 +278,10 @@ def test_grid_refinement_checks_its_arguments():
     with pytest.raises(ValueError, match="two or three"):
         grid_refinement(results)
     with pytest.raises(ValueError, match="same problem"):
-        grid_refinement([results[0], Result(T2, T2.exact)])
+        grid_refinement([results[0], Result(T2, T2_EXACT)])
     other = dataclasses.replace(T1)
     with pytest.raises(ValueError, match="same problem"):
-        grid_refinement([results[0], Result(other, T1.exact)])
+        grid_refinement([results[0], Result(other, T1_EXACT)])
     with pytest.raises(ValueError, match="greater than 1"):
         grid_refinement(results[:3], ratio=1.0)
 
