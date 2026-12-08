@@ -169,7 +169,8 @@ def _conjugate_gradients(
 ) -> tuple[np.ndarray, dict[str, Any]]:
     """Solve by preconditioned conjugate gradients from zero; return the solution and its report."""
     if solver == "cg-jacobi":
-        preconditioner: Any = sp.diags_array(1.0 / matrix.diagonal()).tocsr()
+        diagonal = np.asarray(matrix.diagonal(), dtype=float)
+        preconditioner: Any = sp.diags_array(1.0 / diagonal).tocsr()
     else:
         ilu = spilu(
             sp.csc_matrix(matrix),
