@@ -16,6 +16,10 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 - `filter_function(x, sigma=1.0)` and `filter_slope(x, sigma=1.0)` in `maesolvers.classical.filtered` take the width $\sigma$ of the filter's band, the $F_\sigma$ of Nochetto-Ntogkas (2.2); at the default they are Froese-Oberman's filter and its slope as before, bit for bit.
 
+### Fixed
+
+- The `git.branch` tag of `maesolvers.tracking` is no longer empty for runs on a100server (#137): `just push` checks the server worktree out at a detached HEAD, so `git_tags` now takes the branch of a detached HEAD from the environment variable `MAESOLVERS_GIT_BRANCH` (`tracking.BRANCH_VARIABLE`), which `just remote` and `just remote-bg` set; a checked-out branch still wins, and outside a checkout the tag stays `unknown`.
+
 ## 0.4.0 (2026-12-06)
 
 This release covers the roadmaps of 0.3 and 0.4, whose merges interleave, so no 0.3.0 was tagged: the finite-element family on scikit-fem behind the new `fem` extra (`FETwoScale`, `FEAugmentedLagrangian`, `FELeastSquares`, `SplineElement`, `FEVanishingMoment` and `FEC0IP`), the Oliker-Prussner discretisation (`OlikerPrussnerNewton`), the MA-LBR scheme (`FDMALBR`), the meshfree scheme of Froese 2017 (`FDMeshfree`) and three neural presets, `DirichletKAN`, `DeepRitzSplitting` and `CPINN`.
