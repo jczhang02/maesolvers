@@ -11,6 +11,10 @@ Every change to the public interface is listed here; 0.x may break the interface
   Both take a 2D `Box` with Dirichlet data and an even `n`, and no equation form beyond $f(x)$ (ADR 0009); the defaults are the paper's smooth example ($\delta_a = h^{1/2}$, $\theta_a = 3.5 h^{2/3}$, $\tau = 6 e^2 h$, $\sigma = 10^{-4}$).
   The kernels `p2_weights`, `five_point_operators`, `two_scale_filter`, `two_scale_filter_slope`, `default_accurate_delta`, `default_accurate_theta` and `default_tau` live in `maesolvers.fem.two_scale_filtered`.
   `benchmarks/two_scale.md` compares both with the paper's Tables 1 to 4, with the receipt `two_scale_filtered.csv` written by `run_two_scale_filtered.py`.
+- Curved boundary cells on a disk (#112): `domain_mesh(domain, n, *, curved=False)` and `disk_mesh(disk, n, *, curved=False)` in `maesolvers.fem` make, with `curved=True`, a scikit-fem `MeshTri2` with the straight mesh's vertices and cells and each boundary edge's node on the circle; a box's mesh is the same either way.
+  `lagrange_basis` puts isoparametric P2 on a `MeshTri2` (degree $1$ there raises `ValueError`), and `poisson`, `interpolant` and `solution` take that basis, where `lagrange_basis`, `interpolant` and `solution` raised `TypeError` before: a point's cell and reference coordinates come from Newton's method on the cell's quadratic map, `Result.nodes` stay the mesh vertices, and the vertex Hessian takes each cell's Hessian at the vertex through the map, weighted by the cell's area.
+  Curved tetrahedra (`MeshTet2`) still raise `TypeError`, and the straight-edged path is unchanged: an A/B digest of the straight rows of `fem_poisson.csv` up to $n = 64$ is the same bit for bit.
+  `benchmarks/fem_poisson.md` gains expdisk and T8 on the curved mesh (Finding 2: on T8 the error falls at order $3$ and `eigmin` tends to $1$), `fem_poisson.csv` the columns `load_start`, `load_end` and `mesh`, `run_fem_poisson.py` the options `--mesh` and `--merge`, and `benchmarks/check_fem_curved.py` the diagnostics Findings 2 and 3 cite.
 
 ### Changed
 

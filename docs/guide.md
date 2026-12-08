@@ -368,25 +368,14 @@ It imports without scikit-fem; its functions need the `fem` extra (`pip install 
 
 - `domain_mesh(domain, n)` meshes a 2D or 3D `Box` (`box_mesh`) or a `Disk` (`disk_mesh`) with $n$ cells per side of the bounding box, as the grids count them (ADR 0001).
   On a box the vertices are the nodes of `BoxGrid(box, n)`, each cell split into $2$ triangles or $6$ tetrahedra; on a disk, rings of vertices $2 R / n$ apart (for even $n$), the outer ring on the circle, so the mesh covers the inscribed polygon.
+  `domain_mesh(disk, n, curved=True)` makes the same cells curved at the boundary, a scikit-fem `MeshTri2` whose boundary edges' nodes lie on the circle, so that each boundary cell's outer edge is a parabola through three points of the circle; a box's mesh is the same either way.
 - `lagrange_basis(mesh, degree)` puts P1 or P2 elements on it, a scikit-fem `Basis`.
-  It takes straight-edged (affine) cells only, and so do `interpolant` and `solution`: a curved mesh such as scikit-fem's `MeshTri2` raises `TypeError`.
+  On a `MeshTri2` it takes degree $2$ only, isoparametric P2, and `interpolant` and `solution` take that too: they find a point's cell and its reference coordinates by Newton's method on the cell's quadratic map, and differentiate through the map, so the Hessian of a curved cell varies over it; curved tetrahedra (`MeshTet2`) raise `TypeError`.
 - `poisson(basis, source, boundary)` solves $\Delta u = $ `source` with $u = $ `boundary` at the boundary degrees of freedom, and returns the degrees of freedom.
 - `solution(basis, dofs)` returns the `Solution` of a solver's `finalize`: the mesh vertices as `nodes`, the function's values there, `interior` from the mesh (not from the domain's floating-point test), `u` through `interpolant(basis, dofs)`, and for P2 the Hessian, constant on each cell and averaged at each vertex over the cells around it, weighted by their volumes, as `node_hessian`.
 
 So `evaluate` takes the primary error at the vertices and reads `u` only on the shared grid for `max_grid` and `rms_grid` (ADR 0007).
 On a disk the shared grid reaches past the polygon into thin slivers along the circle; there `u` continues the polynomial of the nearest boundary cell, so a quadratic is still exact under P2.
-
-The first finite-element method on them is the $C^0$ interior penalty method of Brenner-Gudi-Neilan-Sung, `FEC0IP`, the scheme `C0IP` under the iteration `MomentNewton` (ADR 0004), in 2D with elements of degree $2$ to $4$ and in 3D of degree $2$:
-
-```python
-from maesolvers import T1, FEC0IP
-from maesolvers.metrics import evaluate
-
-result = FEC0IP(n=16).solve(T1)  # quadratic elements, sigma = 100, the papers' schedule
-print(evaluate(result)["max"], result.info["stages"])
-```
-
-`docs/methods/c0ip.md` gives its mathematics and parameters, and `benchmarks/c0ip.md` its reproduction.
 
 A finite-element solver is a `Solver` with these in its hooks; here the Poisson start of the iterations, $\Delta u = d f^{1/d}$ with the Dirichlet data, which on T8 ($f = 1$, $u = (\lvert x \rvert^2 - 1) / 2$) is the exact solution.
 
@@ -435,7 +424,9 @@ assert 1e-3 < m["max"] < 2e-3 and abs(m["eigmin"] - 0.6875) < 2e-4
 The error comes from the curved boundary, and it is a limit of straight-edged elements, not of the solve.
 The mesh covers the inscribed polygon, and T8's data $g = 0$ holds on the circle but not on the polygon's edges, where the solution dips to about $-c^2 / 8$ at the midpoint of an edge of length $c$: so the error is of order $h^2$ for P1 and P2 alike, and P2, which reads $g$ at the edges' midpoints, puts a quadratic bump of that height on each boundary cell, whose Hessian is of order $1$.
 The vertex Hessians next to the circle average it in, and `eigmin` stays near $2/3$ however fine the mesh (`benchmarks/fem_poisson.md`, Finding 2).
-Where $g$ is the exact solution continued inside, as for a quadratic in `tests/test_fem.py`, P2 is exact on the disk too, and the Poisson solve converges at order $2$ (P1) and $3$ (P2) on the box, the disk and the cube.
+Where $g$ is the exact solution continued inside, as for a quadratic in `tests/test_fem.py`, P2 is exact on the straight-edged disk mesh too, and the Poisson solve converges at order $2$ (P1) and $3$ (P2) on the box, the disk and the cube.
+`fem.domain_mesh(problem.domain, self.n, curved=True)` in `setup` removes both errors: isoparametric P2 reads $g$ on the circle, and on T8 at $n = 16$ `max` is $8.39 \times 10^{-6}$ and `eigmin` $0.961$, which tends to $1$ as the mesh is refined, while the error falls at order $3$.
+P2 on curved cells holds the affine functions only: a quadratic of $x$ is a quartic of a curved cell's reference coordinates, so T8's quadratic solution, and the quadratic of `tests/test_fem.py`, are held to the element's order there, not to rounding (Finding 2).
 
 The two-scale method is a finite-element solver built this way: `TwoScale` is a `Scheme` part on these meshes with P1 elements, which `Newton` solves, and `FETwoScale` is the preset (`docs/methods/two_scale.md`); `TwoScaleFiltered` is a scheme made of two such parts, `TwoScale` and `TwoScaleAccurate`, P2 elements on the mesh of size $2 h$ with the same vertices, and `FETwoScaleFiltered` is its preset.
 The presets `FEAugmentedLagrangian` and `FELeastSquares` (Dean-Glowinski 2006) are built this way from the part `MixedP1`, which puts P1 elements and a discrete Hessian at the vertices on `domain_mesh`, and an iteration, `AugmentedLagrangian` or `LeastSquaresSplitting`: `FEAugmentedLagrangian(n=64)` is `AugmentedLagrangian(mixed=MixedP1(n=64))` ([`docs/methods/dean_glowinski.md`](methods/dean_glowinski.md)).
@@ -444,6 +435,18 @@ The spline element method of Awanou 2015 is a scheme and two iterations on the s
 
 The vanishing moment method of Feng and Neilan needs $C^1$ elements: `argyris_basis(mesh)` puts the Argyris quintics on a mesh of triangles, in scaled local coordinates, and `argyris_solution(basis, dofs)` turns an Argyris function into a `Solution` whose `node_hessian` is its Hessian degrees of freedom at the vertices.
 Its preset `FEVanishingMoment` solves a problem like any other solver, and `MomentContinuation.levels` yields its solution at each $\varepsilon$ of the continuation ([`docs/methods/feng_neilan.md`](methods/feng_neilan.md)).
+
+The $C^0$ interior penalty method of Brenner-Gudi-Neilan-Sung is built the same way: its preset `FEC0IP` is the scheme `C0IP`, Lagrange elements on `domain_mesh` with the papers' penalty forms, under the iteration `MomentNewton` (ADR 0004), in 2D with elements of degree $2$ to $4$ and in 3D of degree $2$; on a disk it takes the straight-edged mesh:
+
+```python
+from maesolvers import T1, FEC0IP
+from maesolvers.metrics import evaluate
+
+result = FEC0IP(n=16).solve(T1)  # quadratic elements, sigma = 100, the papers' schedule
+print(evaluate(result)["max"], result.info["stages"])
+```
+
+`docs/methods/c0ip.md` gives its mathematics and parameters, and `benchmarks/c0ip.md` its reproduction.
 
 ## Neural solvers (needs the `neural` extra)
 
