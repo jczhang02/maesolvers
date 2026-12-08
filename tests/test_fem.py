@@ -589,6 +589,8 @@ def test_auto_is_the_direct_solve_in_2d_and_up_to_the_limit_in_3d(monkeypatch):
     assert _solve(cube)[1] == {"solver": "direct"}  # at the limit
     monkeypatch.setattr(linear, "DIRECT_LIMIT", cube.N - 1)
     assert _solve(cube)[1]["solver"] == "cg-jacobi"
+    monkeypatch.setattr(linear, "DIRECT_LIMIT", 0)
+    assert _solve(cube)[1]["solver"] == "cg-jacobi"
     assert _solve(plane)[1] == {"solver": "direct"}  # in 2D whatever the size
 
 
