@@ -15,6 +15,16 @@ Every change to the public interface is listed here; 0.x may break the interface
 ### Changed
 
 - `filter_function(x, sigma=1.0)` and `filter_slope(x, sigma=1.0)` in `maesolvers.classical.filtered` take the width $\sigma$ of the filter's band, the $F_\sigma$ of Nochetto-Ntogkas (2.2); at the default they are Froese-Oberman's filter and its slope as before, bit for bit.
+- `monge_ampere_projection` lives in the new numpy-only module `maesolvers.core.projections` and is exported from `maesolvers.core`; `maesolvers.neural` and `maesolvers.neural.projections` re-export it, so their imports keep working (#134).
+  `maesolvers.fem.dean_glowinski` imports it from there, so `maesolvers.fem` no longer imports `maesolvers.neural`.
+
+### Fixed
+
+- A `SplineFunction` evaluated without the `fem` extra raises the ImportError that names the extra, not a bare `ModuleNotFoundError` for scikit-fem (#135).
+
+### Documentation
+
+- The `Result` docstring states the convention of `info["stop"]`: a run that used up its steps is `"max_iter"` for the finite-element iterations and `"max_steps"` for the neural solvers, after their own parameters, and only `"diverged"` is shared by every solver (#135); no value changes.
 
 ## 0.4.0 (2026-12-06)
 
