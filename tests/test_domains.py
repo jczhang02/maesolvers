@@ -329,6 +329,9 @@ def test_disk_union_square_pieces_get_points_in_proportion_to_their_length():
     quadrant = (angle // (np.pi / 2.0)).astype(int)
     share = np.bincount(quadrant, minlength=4) / arc
     np.testing.assert_allclose(share, [0.0, 1 / 3, 1 / 3, 1 / 3], atol=0.05)
+    # Uniform along each side: about half of its points on either half.
+    np.testing.assert_allclose(np.mean(y[x == 1.0] < 0.5), 0.5, atol=0.1)
+    np.testing.assert_allclose(np.mean(x[y == 1.0] < 0.5), 0.5, atol=0.1)
 
 
 def test_polygon_edges_get_points_in_proportion_to_their_length():
