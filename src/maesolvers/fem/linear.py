@@ -36,11 +36,16 @@ receipt before the iterative solve, up to P2 at ``n = 20`` (68921 degrees of
 freedom), lies below it, so ``"auto"`` solves those as they were solved.
 """
 
-_ILU_DROP_TOL = 1e-4
-"""Drop tolerance of the incomplete LU of ``solver="cg-ilu"``."""
+_ILU_DROP_TOL = 1e-2
+"""Drop tolerance of the incomplete LU of ``solver="cg-ilu"``.
 
-_ILU_FILL = 10.0
-"""Fill factor of that incomplete LU: at most ten times the matrix's nonzeros."""
+Smaller tolerances keep more of the factors and save conjugate gradient
+steps, but SciPy's incomplete LU of P2 on the unit cube then takes far
+longer to compute than the steps it saves.
+"""
+
+_ILU_FILL = 4.0
+"""Fill factor of that incomplete LU: at most four times the matrix's nonzeros."""
 
 _MAX_STEPS: int | None = None
 """The most conjugate gradient steps; None for SciPy's ten times the unknowns."""
