@@ -1,13 +1,14 @@
 # Deep Ritz splitting: published versus ours
 
 `DeepRitzSplitting` with the preset's defaults, seeds $0$ to $9$, against Caboussat, Leclercq and Peruso (2026), "An adaptive Deep Ritz framework for second-order fully nonlinear partial differential equations", arXiv 2604.27731v2, read from the PDF in the Zotero library (item MTP6LCPI, attachment DBZ4WALR, `papers.md`).
-**Level (ADR 0002): mismatch** on Table 2, T1 and T1b: the published success rates lie outside our $90$% Clopper-Pearson intervals in all eight rows, and the adaptive sampling gives no speed-up.
+**Level (ADR 0002): mismatch** on Table 2's eight rows of the splitting, T1 and T1b: the published success rates lie outside our $90$% Clopper-Pearson intervals in all eight, and the adaptive sampling gives no speed-up; **statistical** on its two rows of the PINN baseline, `DirichletICNN` at its defaults ($10/10$ and $0/10$ against $10/10$ and $2/10$, Finding 4).
 At $\alpha = 1$ the gap is one run in ten ($9/10$ in every setting against $10/10$; Fisher's exact test cannot tell them apart), and the splitting without resampling follows the paper's own no-resampling curve (Figure 4(c)) to within $1.2$ times at every marker, at the figure-only level; at $\alpha = 4$ no run reaches the threshold, against $6$ to $10$ of $10$.
-Three findings explain most of it: as printed, the resampling barely changes the iterates (Finding 1); projecting the target from the network being trained, which the paper does not state, gives its adaptive curve at $\alpha = 1$ (Finding 2); and at $\alpha = 4$ our starts are far worse than the paper's, a larger boundary weight than our reading of the paper's halves their error, and the splitting does not recover from them (Finding 3).
+Three findings explain most of it: as printed, the resampling barely changes the iterates (Finding 1); projecting the target from the network being trained, which the paper does not state, gives its adaptive curve at $\alpha = 1$ (Finding 2); and at $\alpha = 4$ the boundary weight $C = 100$ of our reading holds the boundary too loosely, so our starts are far worse than the paper's and the splitting does not recover from them, while $C = 1000$ gives the Deep Ritz row's $6/10$ and $C = 10000$ the adaptive rows' $10/10$, at a cost of one or two runs in ten at $\alpha = 1$ (Finding 3).
 
 Receipt: `deep_ritz_splitting.csv`, written by `run_deep_ritz_splitting.py` on a100server at commit 300dbc7, clean checkout, CPU, one torch thread per run, $24$ runs at a time; every run is an MLflow run named `cells=<S> seed=<s>` in `maesolvers-deep-ritz-splitting-T1` and `maesolvers-deep-ritz-splitting-T1b`, with its training curve, the errors and epochs of every iterate (`iterate_*`, stepped by the iteration), `success` and `wall_time`.
 It replaces the receipt of commit 4c7c5a6, which ran $16$ iterations of $200$ epochs, a schedule the paper's figures do not show (The schedule, below); those runs stay in the same experiments under the same names, told apart by their commit tag, and their CSV is in the history at 32cb1e5.
-The diagnostics below are MLflow runs of the same experiments whose names start with `diagnostic`; their iterates are in `deep_ritz_splitting_checks.csv`, whose column `schedule` names the schedule (`paper`, the preset's, at 300dbc7; `uniform`, the $16 \times 200$ epochs of the earlier receipt, and `short`, six iterations of $40$ epochs, both at 4c7c5a6; `start`, the start and one iteration of the paper's schedule, at bfb7c02), `target` (`frozen` or `live`) the target of a resampling, and `boundary_weight` the weight $C$ of the boundary penalty.
+The PINN rows have their own receipt, `deep_ritz_splitting_pinn.csv` (Finding 4).
+The diagnostics below are MLflow runs of the same experiments whose names start with `diagnostic`; their iterates are in `deep_ritz_splitting_checks.csv`, whose column `schedule` names the schedule (`paper`, the preset's, at 300dbc7 and, for the boundary weights of Finding 3, at 6653485; `uniform`, the $16 \times 200$ epochs of the earlier receipt, and `short`, six iterations of $40$ epochs, both at 4c7c5a6; `start`, the start and one iteration of the paper's schedule, at bfb7c02 and, for the settings of Finding 3, at 6653485), `candidate` the setting a diagnostic changes from the preset and its value (`preset` for none, `target=live`, `boundary_weight=1000`, `adam_lr=1e-4`, `points=gauss` and so on), `target` (`frozen` or `live`) the target of a resampling, and `boundary_weight` the weight $C$ of the boundary penalty.
 
 ## Table 2, as printed
 
@@ -30,7 +31,7 @@ The problem (Section 6.1) is $\det D^2 u = f$ on $(0, 1)^2$ with the Dirichlet d
 The paper does not define the relative Hessian error, the points it is measured on, the cap or the hardware.
 Its Figures 4 and 8 plot the absolute "$H^2$ error" at the end of every splitting iteration, the mean over the same $10$ runs with a $5$% to $95$% band; with $\lVert D^2 u \rVert_{L^2} = 3.156$ for $\alpha = 1$ and $226.2$ for $\alpha = 4$, $5$% is $0.158$ and $11.3$ there, and the figures cross these levels where the table's times and success rates say they should.
 So we read the relative Hessian error as $\lVert D^2 u_{NN} - D^2 u \rVert_{L^2} / \lVert D^2 u \rVert_{L^2}$, measured at the end of each splitting iteration, and the cap as the end of the last iteration.
-"Deep Ritz" is the same splitting without resampling (`cells=0`); "PINNs" is the method of Nystrom-Vestberg 2023 with $3000$ collocation points and $\lambda = 100$ (Section 6.1), not compared here (Not compared).
+"Deep Ritz" is the same splitting without resampling (`cells=0`); "PINNs" is the method of Nystrom-Vestberg 2023 with $3000$ collocation points and $\lambda = 100$ (Section 6.1), which we read as their input convex network, `DirichletICNN` at its defaults (Finding 4).
 
 ## Figures 4(c) and 8(c), as read
 
@@ -82,6 +83,7 @@ The adaptive start is slightly above the uniform one in both figures, so the pap
 - **The relative Hessian error.** The network's Hessian by automatic differentiation and the exact one in closed form, on the shared $201 \times 201$ evaluation grid of ADR 0007, integrated by the trapezoidal rule; that gives $\lVert D^2 u \rVert_{L^2} = 3.156$ and $226.2$, the values above.
 - **Success and wall time.** A run succeeds when an iterate's relative Hessian error is below $5$%; its wall time is the time from the start of the training to the end of the first such iterate's training, or to the end of the last training (the cap, epoch $3500$).
   The mean over the ten seeds is the table's wall time, and the speed-up is the mean of `cells=0` over the mean of the setting.
+- **The PINN.** `DirichletICNN` records no iterates, so a callback of the script measures its relative Hessian error during the training, every $25$ BFGS steps, on the same grid; a run succeeds at the first measure below $5$%, its wall time is the training's to that step less the callback's own, and its cap is the end of the training ($10000$ steps, or earlier when BFGS stalls).
 - **The level.** ADR 0002's statistical level, adapted to a success rate: the published rate must lie inside our $90$% Clopper-Pearson interval of the success probability over the ten seeds.
   The wall times depend on the machine and, on a100server, on the other jobs running there, so they are recorded and compared as ratios, not judged; the epochs to the threshold, on the paper's own epoch axis, compare without the machine.
 
@@ -92,10 +94,12 @@ Seeds $0$ to $9$ per setting; the interval is the $90$% Clopper-Pearson interval
 | Setting | $\alpha$ | Ours: success | Interval | Paper | Fisher's $p$ | Ours: wall time [min] | Speed-up | Epochs to $5$% (mean) | Paper: wall time [min] |
 |---|---|---|---|---|---|---|---|---|---|
 | Deep Ritz (`cells=0`) | $1$ | $9/10$ | $[0.61, 0.99]$ | $10/10$ | $1.00$ | $21.7$ | $1.00\times$ | $1558$ | $6.01$ |
+| PINNs (`DirichletICNN`) | $1$ | $10/10$ | $[0.74, 1.00]$ | $10/10$ | $1.00$ | $0.94$ | n/a | $580$ BFGS steps | $1.61$ |
 | $S = 30$ | $1$ | $9/10$ | $[0.61, 0.99]$ | $10/10$ | $1.00$ | $21.3$ | $1.02\times$ | $1550$ | $2.22$ |
 | $S = 60$ | $1$ | $9/10$ | $[0.61, 0.99]$ | $10/10$ | $1.00$ | $19.0$ | $1.14\times$ | $1536$ | $2.11$ |
 | $S = 150$ | $1$ | $9/10$ | $[0.61, 0.99]$ | $10/10$ | $1.00$ | $17.9$ | $1.21\times$ | $1533$ | $2.32$ |
 | Deep Ritz (`cells=0`) | $4$ | $0/10$ | $[0.00, 0.26]$ | $6/10$ | $0.01$ | $24.0$ | $1.00\times$ | $3500$ (cap) | $9.21$ |
+| PINNs (`DirichletICNN`) | $4$ | $0/10$ | $[0.00, 0.26]$ | $2/10$ | $0.47$ | $4.55$ | n/a | stalled, $462$ to $5823$ steps | $9.39$ |
 | $S = 30$ | $4$ | $0/10$ | $[0.00, 0.26]$ | $10/10$ | $< 0.01$ | $23.6$ | $1.01\times$ | $3500$ (cap) | $3.58$ |
 | $S = 60$ | $4$ | $0/10$ | $[0.00, 0.26]$ | $10/10$ | $< 0.01$ | $25.1$ | $0.95\times$ | $3500$ (cap) | $3.94$ |
 | $S = 150$ | $4$ | $0/10$ | $[0.00, 0.26]$ | $9/10$ | $< 0.01$ | $21.5$ | $1.11\times$ | $3500$ (cap) | $4.12$ |
@@ -115,11 +119,11 @@ The relative Hessian error at the markers of iterates $0$, $1$, $2$, $4$, $8$, $
 | ours, $S = 30$, median | $4$ | $41.6$% | $34.3$% | $31.6$% | $29.4$% | $27.4$% | $22.9$% | $21.5$% |
 | paper, $S = 30$ (Figure 8(c)) | $4$ | $13.2$% | $5.96$% | $4.85$% | $3.73$% | $3.14$% | $2.94$% | $2.74$% |
 
-Verdict: **mismatch** (ADR 0002, level 5) for every row of the table, by the rule fixed before the runs: the paper's rate lies outside our interval in all eight.
+Verdict: **mismatch** (ADR 0002, level 5) for every row of the splitting, by the rule fixed before the runs: the paper's rate lies outside our interval in all eight; **statistical** (level 3) for both rows of the PINN, whose rates lie inside ours (Finding 4).
 At $\alpha = 1$ the success rates differ by one run in ten, which Fisher's test does not tell apart from the paper's ($p = 1.00$); seed $0$ fails in every setting, at $6.2$% to $7.0$% after the last iteration, from a start at $24.6$%.
 The splitting without resampling follows the paper's no-resampling curve of Figure 4(c) to within $1.2$ times at every marker, agreement at the figure-only level, on the same epochs.
-What does not reproduce is the adaptive sampling: our three settings of $S$ give the curves, the rates and the epochs of `cells=0`, about $1550$ epochs to the threshold in each, so no speed-up (Finding 1), and at $\alpha = 4$ no setting reaches $5$% in any seed, against $6$ to $10$ of $10$ in the paper (Finding 3); the mean there is that of a few runs that start far off (seed $7$ at $1909$%, seed $6$ at $126$%).
-A run takes $19$ to $32$ minutes on a100server, whose load average stayed between about $65$ and $85$ (on $128$ cores) with the other jobs there, so our wall times are $2.6$ to $9.6$ times the paper's, against a cap the paper does not state; they are recorded, not judged.
+What does not reproduce is the adaptive sampling: our three settings of $S$ give the curves, the rates and the epochs of `cells=0`, about $1550$ epochs to the threshold in each, so no speed-up (Finding 1), and at $\alpha = 4$ no setting reaches $5$% in any seed, against $6$ to $10$ of $10$ in the paper, which a boundary weight of $1000$ or $10000$ instead of the preset's $100$ gives (Finding 3); the mean there is that of a few runs that start far off (seed $7$ at $1909$%, seed $6$ at $126$%).
+A run of the splitting takes $19$ to $32$ minutes on a100server, whose load average stayed between about $65$ and $85$ (on $128$ cores) with the other jobs there, so our wall times are $2.6$ to $9.6$ times the paper's, against a cap the paper does not state; they are recorded, not judged.
 The speed-ups of $1.14$ and $1.21$ at $\alpha = 1$ come from the load, not the method: the epochs to the threshold are the same in every setting, and most runs of those two settings started after the six diagnostic runs of Finding 2, which ran next to the first $24$, had ended.
 One training stopped early: iteration $2$ of seed $7$ at $\alpha = 4$, $S = 30$, whose L-BFGS step left the network unchanged (`stalled`); the next iteration went on from there.
 
@@ -147,27 +151,12 @@ On the earlier uniform schedule the same three seeds also all reached it, ending
 At $\alpha = 4$ the live target helps too, but reaches $5$% in one seed of three ($4.0$%, seed $1$; seeds $0$ and $2$ end at $8.6$% and $6.1$%, against $22.0$% and $17.8$% frozen), against $10/10$ in the paper: it does not make up for the start (Finding 3).
 This reading departs from eq. (2.4), and the paper does not say which network its resampling projects, so the preset keeps the frozen $u^n$ by default (`target="frozen"`); the evidence says the paper's adaptive rows may rest on the other one.
 
-## Finding 3: at $\alpha = 4$ our starts are far worse than the paper's, the boundary weight moves them, and the splitting does not recover
+## Finding 3: at $\alpha = 4$ the boundary weight $C = 100$ holds the boundary too loosely; a larger $C$ brings the starts near the paper's and gives its success rates there, and costs runs at $\alpha = 1$
 
 Trained by Deep Ritz in the start's $226$ epochs, our starts are at $26.0$% (median; $7.7$% to $36.6$%) on T1, where Figure 4(c) starts at $25$%, but at $41.6$% on T1b (median; $25.2$% to $56.4$% for eight seeds, seed $6$ at $126$% and seed $7$ at $1909$%), where Figure 8(c) starts at $12.4$% (our first transcription, by eye, read $18$%).
 From there the splitting stagnates: without resampling the median falls only to $26.2$% after $25$ iterations, and seed $7$ ends at $929$%.
 The start decides the end: without resampling the two best starts (seeds $8$ and $1$, $25$%) give the two best final iterates ($15.5$% and $10.0$%), the two worst (seeds $6$ and $7$) the two worst, and no seed comes within twice the threshold.
 The start at $\alpha = 4$ is also fragile: the $26$ more Adam epochs of the paper's schedule move seed $7$'s start from $24.4$% to $1909$% and seed $3$'s from $266$% to $41.8$%, while at $\alpha = 1$ no start moves by more than $8$ percentage points.
-
-The boundary weight $C = 100$ is our reading of Section 6.1 (Finding 4), and at $\alpha = 4$ the interior terms of the loss are about $5000$ times larger than at $\alpha = 1$ ($\lVert D^2 u \rVert_{L^2}^2 \approx 5.1 \times 10^4$ against $10$), so the same $C$ holds the boundary far more loosely.
-A diagnostic tests it (`--boundary-weight`, schedule `start` in `deep_ritz_splitting_checks.csv`, at commit bfb7c02): the start and the first iteration of the paper's schedule on T1b, `cells=0`, seeds $0$ to $9$, with $C = 1000$ and $C = 10000$; the first two trainings of the receipt's `cells=0` runs, same seeds, are the runs at $C = 100$.
-
-| $C$ | start (epoch $226$): median | range | iteration $1$ (epoch $418$): median |
-|---|---|---|---|
-| $100$ (receipt) | $41.6$% | $25.2$% to $1909$% | $34.6$% |
-| $1000$ | $20.9$% | $15.9$% to $24.8$% | $14.4$% |
-| $10000$ | $16.5$% | $3.5$% to $29.6$% | $12.1$% |
-
-A larger $C$ halves the median start and removes the starts far off, and at $C = 10000$ two seeds start below $5$%.
-Only the starts measure the start alone; the first iteration also trains with the larger $C$.
-For reference, the exact solution of the start problem (2.6), $\Delta u_0 = 2 \sqrt f$ with $u_0 = g$ (finite differences, $400 \times 400$, `--poisson-start`), has a relative Hessian error of $8.9$% on T1 and $38.3$% on T1b.
-Our starts at $C = 1000$ are all below that, so a start better than the exact solution of (2.6), as the paper's is at $\alpha = 4$ ($12.4$%), needs no other start problem: trained on (2.6) for $226$ epochs, a convex network held to the boundary by a penalty can be closer to the solution of the Monge-Ampere equation than the exact solution of (2.6) is.
-Whether the paper's $6$ to $10$ of $10$ at $\alpha = 4$ follow from a larger $C$ over the whole schedule is not measured here (issue #111); the preset keeps $C = 100$, so the level above stays a mismatch.
 
 ### The rules of the diagnostics, fixed before the runs
 
@@ -181,11 +170,97 @@ Each setting is judged as Table 2 is, by whether the paper's success rate lies i
 The PINN baseline (issue #117): `DirichletICNN()` at its defaults on T1 and T1b, seeds $0$ to $9$, its relative Hessian error measured every $25$ BFGS steps on the shared grid, as the splitting's; a run succeeds at the first measure below $5$%, its time is the training's to that step without the measures' own, and the cap is the end of the training, $10000$ steps or the preset's tolerance.
 Its level is that of Table 2: statistical if the paper's success rate lies inside our $90$% Clopper-Pearson interval, a mismatch otherwise; its wall time is recorded, not judged.
 
-## Finding 4: the paper's PINN baseline is the input convex network, not the penalty MLP
+### The start, one setting at a time (issue #118)
+
+The diagnostic of the rules above, at 6653485: each setting changed alone on the schedule `start`, `cells=0`, seeds $0$ to $9$ (the rows of schedule `start` in `deep_ritz_splitting_checks.csv`, named by `candidate`), and the relative Hessian error of the start and of the first iteration.
+The preset's rows are new runs, which give the receipt's first two trainings in every seed to the printed digits, and the two other measures are of the same networks, without retraining.
+The start's Adam epochs change the start alone, which then ends at epoch $70$ or $382$; a scale $c$ divides T1b by $c$ and, its mirror, multiplies T1 by $c$ (`scale=0.1` and `scale=0.01` in the CSV, which divide), and its verdict reads T1b alone, since T1 stays as it is; the rows of $C$ are the first two trainings of the runs over the whole schedule below.
+
+| Setting | T1: start, median (mean) | T1b: start, median (mean) | T1b: start, range | T1b: iteration $1$, median | Verdict |
+|---|---|---|---|---|---|
+| the preset: $C = 100$, Adam's rate $10^{-3}$, $156$ Adam epochs, `init_std` $1$ | $26.0$% ($24.6$%) | $41.6$% ($235$%) | $25.2$% to $1909$% | $34.6$% | |
+| measured on a $100 \times 100$ Gauss-Legendre rule | $26.0$% ($24.6$%) | $41.6$% ($220$%) | $25.2$% to $1764$% | $34.6$% | ruled out |
+| measured on the $3000$ collocation points | $26.0$% ($24.6$%) | $40.5$% ($53.7$%) | $25.9$% to $126$% | $33.9$% | ruled out |
+| Adam's rate $10^{-4}$ | $27.6$% ($27.4$%) | $53.3$% ($160$%) | $30.7$% to $1001$% | $48.2$% | ruled out |
+| Adam's rate $10^{-2}$ | $18.9$% ($19.4$%) | $43.9$% ($197$%) | $19.6$% to $846$% | $33.6$% | ruled out |
+| no Adam epochs in the start | $29.0$% ($29.6$%) | $43.4$% ($688$%) | $26.2$% to $6434$% | $34.1$% | ruled out |
+| $312$ Adam epochs in the start | $22.8$% ($24.8$%) | $42.9$% ($70.6$%) | $30.4$% to $155$% | $32.8$% | ruled out |
+| `init_std` $0.1$ | $19.0$% ($19.4$%) | $31.7$% ($203$%) | $18.3$% to $1751$% | $25.5$% | ruled out |
+| `init_std` $0.3$ | $19.3$% ($24.8$%) | $35.2$% ($205$%) | $20.3$% to $1747$% | $28.6$% | ruled out |
+| $c = 10$ (T1 multiplied by $10$, T1b divided by $10$) | $16.6$% ($17.3$%) | $30.9$% ($40.6$%) | $26.2$% to $100$% | $23.0$% | partial |
+| $c = 100$ (T1 multiplied by $100$, T1b divided by $100$) | $26.3$% ($32.6$%) | $40.0$% ($46.4$%) | $31.1$% to $76.3$% | $33.8$% | ruled out |
+| $C = 1000$ | $23.2$% ($24.0$%) | $20.9$% ($21.0$%) | $15.9$% to $24.8$% | $14.4$% | supported |
+| $C = 10000$ | $23.0$% ($24.4$%) | $16.5$% ($15.0$%) | $3.5$% to $29.6$% | $12.1$% | supported |
+
+Only the boundary weight is supported: with $C = 1000$ and $10000$ the median start on T1b falls to $20.9$% and $16.5$%, within twice Figure 8(c)'s $12.4$%, no start is far off, and T1's stays near $23$%.
+Adam's rate, the length of its phase and the initial spread move T1's median start by up to $7$ percentage points either way and T1b's by up to $12$, down to no less than $31.7$%, and each leaves a start of T1b above $100$%; the smaller spreads come nearest ($31.7$% and $35.2$%), but they lower T1's start about as much ($19.0$% and $19.3$%), so they help both problems alike and do not close the gap between them.
+The points of the measure leave the medians where they were; the collocation points bring the mean down from $235$% to $53.7$% because seed $7$'s start errs mostly near the boundary, which the interior points do not reach ($92.8$% on them against $1909$% on the grid and $1764$% on the Gauss rule).
+The size of the solution is not the cause either: T1b divided by $100$, about the size of T1, still starts at a median of $40.0$%, and T1 multiplied by $100$, about the size of T1b, at $26.3$%; dividing by $10$ is partial ($30.9$%).
+Both divisions remove the starts far off (at most $100$% and $76.3$%), so the size of $u$ against the initial network and Adam's steps accounts for those, not for the median; one start of T1b divided by $10$, seed $5$, stalled after $278$ steps at exactly $100$%, a network without curvature.
+
+### The boundary weight over the whole schedule (issue #111)
+
+The diagnostic of the rules above, at 6653485: the preset's schedule with $C = 1000$ and $C = 10000$, T1 and T1b, `cells=0` and $S = 30$, seeds $0$ to $9$ (schedule `paper` in `deep_ritz_splitting_checks.csv`, told apart by `boundary_weight`); the rows of $C = 100$ are the receipt's.
+Their first two trainings on T1b, `cells=0`, are the rows of schedule `start` at bfb7c02 to the printed digits, and every setting of one $C$ shares its starts.
+
+| $C$ | $\alpha$ | Setting | Ours: success | Interval | Paper | Fisher's $p$ | Epochs to $5$% (mean) | Final error: median |
+|---|---|---|---|---|---|---|---|---|
+| $100$ (receipt) | $1$ | `cells=0` | $9/10$ | $[0.61, 0.99]$ | $10/10$ | $1.00$ | $1558$ | $2.25$% |
+| $100$ (receipt) | $1$ | $S = 30$ | $9/10$ | $[0.61, 0.99]$ | $10/10$ | $1.00$ | $1550$ | $2.25$% |
+| $1000$ | $1$ | `cells=0` | $8/10$ | $[0.49, 0.96]$ | $10/10$ | $0.47$ | $1510$ | $1.21$% |
+| $1000$ | $1$ | $S = 30$ | $7/10$ | $[0.39, 0.91]$ | $10/10$ | $0.21$ | $1611$ | $1.43$% |
+| $10000$ | $1$ | `cells=0` | $7/10$ | $[0.39, 0.91]$ | $10/10$ | $0.21$ | $1631$ | $1.59$% |
+| $10000$ | $1$ | $S = 30$ | $7/10$ | $[0.39, 0.91]$ | $10/10$ | $0.21$ | $1650$ | $1.54$% |
+| $100$ (receipt) | $4$ | `cells=0` | $0/10$ | $[0.00, 0.26]$ | $6/10$ | $0.01$ | $3500$ (cap) | $26.2$% |
+| $100$ (receipt) | $4$ | $S = 30$ | $0/10$ | $[0.00, 0.26]$ | $10/10$ | $< 0.01$ | $3500$ (cap) | $21.5$% |
+| $1000$ | $4$ | `cells=0` | $6/10$ | $[0.30, 0.85]$ | $6/10$ | $1.00$ | $2661$ | $4.39$% |
+| $1000$ | $4$ | $S = 30$ | $9/10$ | $[0.61, 0.99]$ | $10/10$ | $1.00$ | $2506$ | $3.89$% |
+| $10000$ | $4$ | `cells=0` | $9/10$ | $[0.61, 0.99]$ | $6/10$ | $0.30$ | $1362$ | $1.86$% |
+| $10000$ | $4$ | $S = 30$ | $10/10$ | $[0.74, 1.00]$ | $10/10$ | $1.00$ | $1329$ | $1.88$% |
+
+At $\alpha = 4$ the mean relative Hessian error at the markers of Table 2's curves (ours over the ten seeds; the paper's from the transcription above):
+
+| Setting | $226$ ($0$) | $418$ ($1$) | $610$ ($2$) | $994$ ($4$) | $1630$ ($8$) | $2510$ ($16$) | $3500$ ($25$) |
+|---|---|---|---|---|---|---|---|
+| ours, $C = 1000$, `cells=0` | $21.0$% | $14.9$% | $12.0$% | $9.19$% | $6.92$% | $5.28$% | $4.39$% |
+| ours, $C = 10000$, `cells=0` | $15.0$% | $10.8$% | $8.43$% | $6.17$% | $4.24$% | $2.90$% | $2.08$% |
+| paper, no resampling (Figure 8(c)) | $12.4$% | $10.0$% | $8.56$% | $7.14$% | $5.94$% | $4.96$% | $4.43$% |
+| ours, $C = 1000$, $S = 30$ | $21.0$% | $14.8$% | $11.9$% | $9.07$% | $6.73$% | $5.01$% | $3.97$% |
+| ours, $C = 10000$, $S = 30$ | $15.0$% | $10.7$% | $8.45$% | $6.14$% | $4.20$% | $2.78$% | $1.99$% |
+| paper, $S = 30$ (Figure 8(c)) | $13.2$% | $5.96$% | $4.85$% | $3.73$% | $3.14$% | $2.94$% | $2.74$% |
+
+At $\alpha = 4$ a larger $C$ is what the start and the splitting lacked.
+With $C = 1000$ and no resampling, $6$ of $10$ runs reach $5$%, the Deep Ritz row's own $6/10$ (Fisher's $p = 1.00$, the paper's rate inside our interval), and the mean curve, from a start $1.7$ times the paper's, comes within $1.2$ times of Figure 8(c)'s no-resampling curve at every marker from iterate $8$ on and ends on it ($4.39$% against $4.43$%).
+With $C = 10000$, $9$ and $10$ of $10$ runs reach it, the second inside the interval of the adaptive row; the start is $1.2$ times the paper's ($15.0$% against $12.4$%), and the curve falls below the paper's from iterate $4$ on.
+The resampling still adds nothing (Finding 1): at either $C$ the mean curves of `cells=0` and $S = 30$ agree to within $0.5$ percentage points at every marker, far from the paper's adaptive curve, and the $6$ against $9$ of $10$ at $C = 1000$ come from three seeds that end near the threshold ($3$, $7$ and $9$: $5.15$%, $5.41$% and $5.46$% without resampling, $4.98$%, $4.40$% and $4.70$% with).
+At $\alpha = 1$ a larger $C$ costs runs, by the rule: $8$ and $7$ of $10$ at $C = 1000$, $7$ and $7$ at $C = 10000$, against $9$ at $C = 100$, although the median final error falls from $2.25$% to between $1.21$% and $1.59$%; the runs that fail are among seeds $1$, $6$ and $7$ and end between $5.4$% and $9.6$%.
+So no single $C$ gives Table 2's rates in every row: $C = 100$ does at $\alpha = 1$, short of the paper by one run in ten, and at $\alpha = 4$ the Deep Ritz row takes $C = 1000$ and the adaptive rows $C = 10000$.
+The paper gives one boundary weight, $\lambda = 100$ in Section 6.1, and does not say whether it changes with $\alpha$ (Finding 4); the preset keeps $C = 100$, so the level of Table 2 stays a mismatch.
+
+### Why $C$, and the start problem
+
+The boundary weight $C = 100$ is our reading of Section 6.1 (Finding 4), and at $\alpha = 4$ it holds the boundary far more loosely than at $\alpha = 1$, in a sense that does not depend on the size of $u$.
+For a network whose Hessian and boundary values are off by the same fraction of the exact ones, the ratio of the loss's interior term to its boundary term is $C^{-1}$ times $\lVert D^2 u \rVert_{L^2}^2$ over the mean of $g^2$ on the boundary: $9.96 / 2.72 = 3.66$ on T1 and $5.12 \times 10^4 / 229 = 224$ on T1b, $61$ times more (`/jczhang02/maesolvers-data/logs/w4b-splitting-runs-ratio.log` on a100server, with its script), so T1b needs $C \approx 6100$ to weigh its boundary as T1 does at $C = 100$.
+Dividing $u$ by a constant changes neither term's share, since every loss of the preset is homogeneous of degree $2$ in $u$, $g$ and $\sqrt f$; that is what the rows of the scale test.
+
+For reference, the exact solution of the start problem (2.6), $\Delta u_0 = 2 \sqrt f$ with $u_0 = g$ (finite differences, $400 \times 400$, `--poisson-start`), has a relative Hessian error of $8.9$% on T1 and $38.3$% on T1b.
+Our starts at $C = 1000$ are all below that, so a start better than the exact solution of (2.6), as the paper's is at $\alpha = 4$ ($12.4$%), needs no other start problem: trained on (2.6) for $226$ epochs, a convex network held to the boundary by a penalty can be closer to the solution of the Monge-Ampere equation than the exact solution of (2.6) is.
+
+## Finding 4: the paper's PINN baseline is the input convex network, and at its defaults it gives the PINN rows of Table 2
 
 Section 6.1 compares with "the PINN method of [18], using $3000$ collocation points and $\lambda = 100$", [18] being Nystrom-Vestberg 2023.
 $\lambda = 100$ is the boundary weight of their input convex network (Example 4.2, `DirichletICNN`); their penalty MLP has a hard boundary ansatz and no boundary weight (`penalty_mlp.md`).
-So issue #47's reading, the penalty MLP, is likely wrong; neither is compared here (Not compared).
+So issue #47's reading, the penalty MLP, is likely wrong, and we compare `DirichletICNN()` at its defaults: the $5 \times 10$ softplus network, $3000$ interior and $400$ boundary points, $\lambda = 100$, and dense BFGS for at most $10000$ steps; the paper does not say which network, loss or optimizer it ran.
+
+Receipt: `deep_ritz_splitting_pinn.csv`, written by `run_deep_ritz_splitting.py --pinn` on a100server at 6653485, clean checkout, CPU, one torch thread per run, $10$ runs at a time, seeds $0$ to $9$ on T1 and T1b; each run is an MLflow run named `pinn seed=<s>` in the experiments above, with the callback's curve (`relative_hessian_error` and `train_time`, stepped by the BFGS step), `success` and `wall_time`.
+The callback leaves the training as it was: the final loss of every T1 seed is that of `icnn_t1.csv` to the printed digits.
+
+On T1 every seed reaches $5$%, after $325$ to $875$ BFGS steps (mean $580$) and $0.57$ to $1.44$ minutes (mean $0.94$, against the paper's $1.61$), and ends after $10000$ steps at $0.012$% to $0.33$%.
+On T1b none does: BFGS stalls in every run, its line search failing, after $462$ to $5823$ steps, at errors of $17.4$% and above (two seeds above $100$%); the paper has $2$ of $10$, at a mean of $9.39$ minutes, the cap included.
+Both of the paper's rates lie inside our intervals ($[0.74, 1.00]$ and $[0.00, 0.26]$; Fisher's $p = 1.00$ and $0.47$), the statistical level for both rows.
+Our T1b wall times end at the stall (mean $4.55$ minutes), so they say nothing of the paper's cap, which it does not state.
+These runs ran at a load average of $14$ to $24$, against $65$ to $85$ for the receipt of the splitting, so the two sets of times do not compare: at $\alpha = 1$ the paper's PINN is $3.72$ times faster than its Deep Ritz; ours is $23$ times faster than the receipt's `cells=0` ($0.94$ against $21.7$ minutes), and about $8$ times faster than the runs of the splitting with $C = 1000$, which ran at loads of $17$ to $37$ ($7.28$ minutes, the cap counted for its two failures; Finding 3).
+At $\alpha = 4$ the paper finds its adaptive Deep Ritz far ahead of PINNs ($10/10$ against $2/10$); ours is not at $C = 100$, both at $0/10$, and is at $C = 1000$ or $10000$, $6$ to $10$ of $10$ against none.
 
 ## Conventions that differ
 
@@ -199,9 +274,10 @@ So issue #47's reading, the penalty MLP, is likely wrong; neither is compared he
 
 ## Not compared
 
-- The PINN rows of Table 2: the paper's PINN is the method of Nystrom-Vestberg 2023 with $\lambda = 100$, which is the boundary weight of their input convex network (`DirichletICNN`, `icnn.md`), not of the penalty MLP; the paper does not say which network, loss or optimizer it ran, and `DirichletICNN` records no iterates from which a time to the threshold could be read.
-- The other test cases (Sections 6.2 to 6.5 and 7: T2b, T8, Pucci's equation, the Minkowski problem, the transport problems T12, T14, T15a and T15b): figures only.
-  T2b is in the catalogue and `SplittingSolver` takes a transport problem with `start=None` and `IdentityStart`, but neither is measured here; T14, T15a and T15b are not in the catalogue (issue #110), and T15a has a target density, which `Transport` takes since ADR 0009 but no shipped projection handles.
+- The other test cases (Sections 6.2 to 6.5 and 7: T2b, T8, Pucci's equation, the Minkowski problem, and the transport problems, T12 in Section 7.1 and the three Gaussian transports of Section 7.2): figures only.
+  Of the three, eq. (7.1) onto the uniform density is T14 and eq. (7.2) onto the uniform density is T15b; eq. (7.2) onto the centred Gaussian of eq. (7.3) has no survey id.
+  The survey files that third case as T15a, but T15a is the Gaussian onto a Gaussian of Caboussat-Peruso 2025, Section 4.5, which this paper does not have (`sources.md`, section 20; issue #110).
+  T2b is in the catalogue and `SplittingSolver` takes a transport problem with `start=None` and `IdentityStart`, but neither is measured here; eq. (7.3) is a target density, which `Transport` takes since ADR 0009 but no shipped projection handles.
 
 ## Rerun
 
@@ -239,4 +315,32 @@ for C in 1000 10000; do
     --cells 0 --seeds 0 1 2 3 4 5 6 7 8 9 --iterations 1 --epochs 226 192 --refine-epochs 70 70 \
     --boundary-weight $C --workers 10 --name diagnostic --out $D/drs-start-c$C.csv
 done
+```
+
+The diagnostics of issues #118 and #111 (Finding 3), at 6653485, and the PINN baseline (Finding 4); `run_deep_ritz_splitting.py --summary --out <csv>` prints each file's curves, with the mean, median and range of every iterate, and `--pinn --summary` the PINN rows of Table 2.
+`/jczhang02/maesolvers-data/logs/w4b-splitting-runs-merge.py` on a100server adds the rows to `deep_ritz_splitting_checks.csv` with their `candidate`, and `w4b-splitting-runs-analysis.py` there prints every number of Finding 3 and of the PINN rows (`w4b-splitting-runs-analysis.log`):
+
+```sh
+D=/jczhang02/maesolvers-data/data
+# start, one setting at a time: the preset (also measured on the Gauss rule and the
+# collocation points), Adam's rate, the start's Adam epochs, init_std and the scale
+S="--iterations 1 --epochs 226 192 --refine-epochs 70 70"
+RUN="env CUDA_VISIBLE_DEVICES= python benchmarks/run_deep_ritz_splitting.py --cells 0 --workers 2 --name diagnostic"
+just remote-bg drs-start-preset $RUN $S --points grid gauss collocation --out $D/start/preset.csv
+just remote-bg drs-start-lr4 $RUN $S --adam-lr 1e-4 --out $D/start/adam_lr=1e-4.csv
+just remote-bg drs-start-lr2 $RUN $S --adam-lr 1e-2 --out $D/start/adam_lr=1e-2.csv
+just remote-bg drs-start-adam0 $RUN --iterations 1 --epochs 70 192 --refine-epochs 70 70 --out $D/start/adam_epochs=0.csv
+just remote-bg drs-start-adam312 $RUN --iterations 1 --epochs 382 192 --refine-epochs 70 70 --out $D/start/adam_epochs=312.csv
+just remote-bg drs-start-std1 $RUN $S --init-std 0.1 --out $D/start/init_std=0.1.csv
+just remote-bg drs-start-std3 $RUN $S --init-std 0.3 --out $D/start/init_std=0.3.csv
+for C in 10 100; do just remote-bg drs-start-scale$C $RUN $S --problems T1b --scale $C --out $D/start/scale=$C.csv; done
+for C in 0.1 0.01; do just remote-bg drs-start-scale$C $RUN $S --problems T1 --scale $C --out $D/start/scale=$C.csv; done
+# paper: the boundary weight over the whole schedule, about 13 minutes a run at a load of 25
+for C in 1000 10000; do
+  just remote-bg drs-paper-c$C env CUDA_VISIBLE_DEVICES= python benchmarks/run_deep_ritz_splitting.py --problems T1 T1b \
+    --cells 0 30 --boundary-weight $C --workers 5 --name diagnostic --out $D/drs-paper-c$C.csv
+done
+# the PINN baseline, DirichletICNN at its defaults, into deep_ritz_splitting_pinn.csv
+just remote-bg drs-pinn env CUDA_VISIBLE_DEVICES= python benchmarks/run_deep_ritz_splitting.py --pinn --workers 10 \
+  --out $D/drs-pinn.csv
 ```
