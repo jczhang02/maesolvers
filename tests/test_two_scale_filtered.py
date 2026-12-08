@@ -21,6 +21,7 @@ import numpy as np
 import pytest
 import scipy.sparse as sp
 from narrow import present
+from scipy.sparse.linalg import spsolve
 
 skfem = pytest.importorskip("skfem")
 
@@ -780,14 +781,23 @@ class _Scripted(Scheme):
         return np.zeros(2)
 
 
-def test_the_l2_damped_newton_accepts_a_step_that_lowers_the_l2_residual_alone():
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class _ScriptedKrylov(_Scripted):
+    """``_Scripted`` with its own ``solve_linear``, the path of the two-scale schemes."""
+
+    def solve_linear(self, grid, matrix, rhs):
+        return spsolve(matrix, rhs)
+
+
+@pytest.mark.parametrize("scheme", [_Scripted(), _ScriptedKrylov()])
+def test_the_l2_damped_newton_accepts_a_step_that_lowers_the_l2_residual_alone(scheme):
     run = _load("run_two_scale_filtered")
     start = np.zeros(2)
-    step = run.L2Newton(scheme=_Scripted()).step(QUADRATIC, None, start)
+    step = run.L2Newton(scheme=scheme).step(QUADRATIC, None, start)
     assert step is not None
     np.testing.assert_array_equal(step[0], [-1.0, -1.0])  # the full step
     assert step[1] == 1.05  # the max residual, which the stopping rule reads
-    assert Newton(scheme=_Scripted()).step(QUADRATIC, None, start) is None
+    assert Newton(scheme=scheme).step(QUADRATIC, None, start) is None
 
 
 def test_the_damping_diagnostic_runs_the_presets_newton_with_either_norm():
