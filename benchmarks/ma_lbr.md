@@ -4,6 +4,7 @@
 The paper prints no table: its Figures 7 and 8 plot the error and the Newton steps against $n$, and section 10 transcribes the MA-LBR curve by pixel, to about $5$%.
 **Levels (ADR 0002): figure only** on the quadratic T23, the smoothed cone T24 and the singular T2 in both norms, judged on $n$ cells per side, the grid of ADR 0001, where they hold at every $n$; on T24 and T2 ours lies within $3$% of the curve from $n = 15$ on (T2 at every $n$) on $n + 1$ cells, once the paper's $n$ is read as the number of interior nodes per side (Finding 1); **mismatch on the flat test as printed**, where ours is $2.0$ to $3.3$ times the curve, and figure only for the same test with the $\tfrac12$ of Froese-Oberman's T20, which the paper cites for it (Finding 3).
 The flat test has no T id; it runs as a problem of the runner.
+The paper's own solver, `PositiveNewton` from `ConvexExtension`, reaches the same roots where it converges, in more steps than Figure 8 on T24 and the flat test, and leaves the levels as they are; on the flat test it does not converge on $20$ of $44$ grids (the section on the paper's solver, Findings 6 to 8).
 
 ## Receipts
 
@@ -16,6 +17,13 @@ The flat test has no T id; it runs as a problem of the runner.
   Every solve is an MLflow run named `check n=<n> start=<start>` in `maesolvers-ma_lbr-<problem>`, which also logs the row's numbers as metrics `check_<column>`.
   Only the seconds depend on the load.
   A first checks run at commit 1db932f, from the Poisson start only (MLflow runs `check n=<n>`), gave the same values as the $12$ `poisson` rows in every column it had but the seconds and the two `max_eval` columns, which it took from the slowest evaluation.
+- `ma_lbr_solvers.csv`, written by `run_ma_lbr.py --solvers` on a100server at commit 3cc4623, clean checkout (`just remote-bg w4-ma-lbr-solvers env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 python benchmarks/run_ma_lbr.py --solvers --processes 8`), $8$ worker processes with one thread each, on a server shared with other jobs: the 1-minute load average was $51.1$ on $128$ cores when the run began (log `w4-ma-lbr-solvers.log`), and each row records it when its solve began and ended (`load_start`, `load_end`).
+  $422$ solves, each with a budget of $200$ steps on `MALBR` (issue #116; the section on the paper's solver).
+  Four solvers of `MALBR` run on the $99$ grids of `ma_lbr.csv` and on T20 at $n = 361$, the grid of `comparison.md`: `FDMALBR` (`solver` `fdmalbr`); the paper's, `PositiveNewton` from `ConvexExtension` (`paper`); and two that each change one part of `FDMALBR`, `Newton`'s halving from `ConvexExtension` (`convex-newton`) and `PositiveNewton` from the root of `FDMonotone` (`monotone-positive`).
+  On the $22$ grids of T24 the diagnostic `two-sided` runs `PositiveNewton` with the literal two-sided local minimum of footnote 2 (Finding 6).
+  Each row holds the errors and steps as in `ma_lbr.csv`; why the solve stopped (`stop`: `converged`, `stalled` where no step is admitted, `max_iter`) and the final max residual; the smallest value of the operator and the share of nonpositive nodes at the start and at the solution; the evaluations of the operator on `MALBR` along the solve, every trial step included, and those with a nonpositive node; the power of the damping at each step of `PositiveNewton` (`powers`, $-1$ where none is admitted); the start's $\varepsilon$; and the time of the whole solve, start included.
+  Every solve is an MLflow run named `solver=<solver> n=<n> h=<convention>` (`diagnostic-two-sided n=<n> h=<convention>`) in `maesolvers-fdmalbr-<problem>`, which logs the row's numbers as metrics `row_<column>`.
+  The `fdmalbr` rows repeat `ma_lbr.csv`: on each of its $99$ grids the steps and convergence of `MALBR` and of the start, the errors, the final residual and the widest superbase are the same to the last digit; on T20 the $23$ steps and the max error $4.19 \times 10^{-6}$ are those of `comparison.md` (Finding 10).
 - A first run at commit cefc3be, with `FDMALBR` from the Poisson start on $n$ cells only, was stopped when T23 at $n = 200$ had run for an hour; its $43$ finished solves are MLflow runs `n=<n>` in the same experiments, the unfinished one is marked `KILLED`.
   Its max errors (metric `max`) equal those of `ma_lbr.csv` on $n$ cells to four digits on T2, T24 and the flat test as printed, but for T24 at $n = 200$, where it stopped unconverged (Finding 2); on T23 both are at the rounding level, up to $1.3 \times 10^{-14}$ at cefc3be; it wrote no CSV.
 
@@ -28,8 +36,14 @@ The tables below are columns of the CSV, with the ratios ours over the curve.
   The levels are judged on $n$ cells, the grid of ADR 0001 and of `MALBR(n)`, where they hold at every $n$ (Finding 1).
 - Norms: the max error is taken at the grid nodes (`evaluate`'s `max`); the paper's $L^2$ norm is undefined, and the CSV's is $h$ times the Euclidean norm of the node errors; with $n \times n$ interior nodes the root mean square over them is $(n + 1)/n$ times that.
 - Scheme: the paper's (Section 4): the 8-point stencil, the 48-point stencil on the layer of $4$ nodes along the boundary, the refinement of Algorithm 2 at every evaluation, the boundary differences of eq. (1.3).
-- Solver: ours is semi-smooth Newton with a halving line search from the root of the 17-point monotone scheme (`docs/methods/ma_lbr.md`); the paper's is damped Newton with $\delta = 0.7$ and a positivity condition, from the convex extension of the boundary data.
-  The steps below are ours on `MALBR`; the start's steps are in the CSV.
+- Solver: `FDMALBR` is semi-smooth Newton with a halving line search from the root of the 17-point monotone scheme (`docs/methods/ma_lbr.md`); the paper's is damped Newton with $\delta = 0.7$ and a positivity condition, from the convex extension of the boundary data, which `PositiveNewton` from `ConvexExtension` implements (the section on the paper's solver).
+  The steps in the tables of the four problems are `FDMALBR`'s on `MALBR`; the start's steps are in the CSV.
+- The paper's start (Remark 4.1): $V = \Sigma_\varepsilon + \varepsilon \lvert x \rvert^2$, with $\Sigma_\varepsilon$ the maximal convex extension of $g - \varepsilon \lvert x \rvert^2$ into the square, the lower convex envelope of its graph over the boundary (a 3D convex hull), and $\lvert x \rvert^2$ taken about the centre.
+  Remark 4.1 asks for $\varepsilon > 0$ with $g - \varepsilon \lvert x \rvert^2$ convex on every side; ours is half the largest such value at the samples, and $g$ is sampled $12$ times per cell along each side, which puts a sample at every point where an arm of the 48-point stencil leaves the square, so that the operator is positive at every node of the start (`tests/test_malbr.py`).
+- The paper's damping (footnote 2): the step is $\delta^k v$, $v$ Newton's direction, with $k \ge 0$ the smallest integer at which the operator is positive at every node and the max residual $r(k)$ is a local minimum in $k$.
+  `PositiveNewton` reads that as $r(k) \le r(k + 1)$, and the smallest such $k$ also has $r(k) < r(k - 1)$ unless the operator is not positive at $k - 1$, where the left comparison is waived (Finding 6); it tries $k$ up to $80$.
+  It does not ask the residual to decrease, so where `Newton`'s halving stops for want of a decrease (`stalled`), `PositiveNewton` takes its steps until `max_iter`; a row's `stop` is read with its residual.
+- Stopping rule: the paper states none; every solver here stops when the max residual is at most $10^{-10} \max(1, \max f)$, `Newton`'s rule, or after $200$ steps on `MALBR`, `FDMALBR`'s budget.
 - Flat test: as printed, $U = ((\lvert x - x_0 \rvert - 0.2)^+)^2 + \tfrac{\varepsilon}{2} \lvert x - x_0 \rvert^2$, and with the $\tfrac12$ of T20, $U = \tfrac12 ((\lvert x - x_0 \rvert - 0.2)^+)^2 + \tfrac{\varepsilon}{2} \lvert x - x_0 \rvert^2$, $\varepsilon = 10^{-6}$.
 
 ## T23, the quadratic: figure only
@@ -110,6 +124,80 @@ Slopes between $n = 20$ and $200$ on $n$ cells: ours $1.67$ for both forms, the 
 Verdict: a mismatch for $U$ as printed: ours is $2.0$ to $3.3$ times the curve at every $n$ on $n$ cells, outside the factor $2$ of ADR 0002's order-of-magnitude band, and $1.5$ to $2.8$ times on $n + 1$ cells where Newton converged.
 With the $\tfrac12$ of T20 it is figure only: from $n = 20$ on, $1.02$ to $1.27$ times the curve on $n$ cells ($1.06$ to $1.13$ where Newton converged) and $0.74$ to $1.07$ on $n + 1$ cells where Newton converged; below $n = 20$ the ratios scatter between $0.73$ and $1.62$, and the paper's curve is not smooth there either.
 
+## The paper's solver: the same roots, more steps than Figure 8
+
+`PositiveNewton` from `ConvexExtension` (Conventions; `solver` `paper`) runs on every grid above, beside `FDMALBR` and the two solvers that change one part of it each (`ma_lbr_solvers.csv`).
+Where it converges it reaches `FDMALBR`'s root: on the $66$ grids of T24, T2 and the flat test where both converge, the max errors differ by at most $0.007$%, and on T23 both are at the rounding level, at most $9.8 \times 10^{-14}$; so the levels above, judged on `FDMALBR`, stand.
+It converges on every grid of T24 and T2, on T23 at every $n$ but $200$, and on $24$ of the $44$ grids of the flat test (Finding 8).
+The tables give its steps against those plotted in Figure 8, which plots none for T23, beside the steps of `FDMALBR` (on `MALBR`, plus those of its start, `FDMonotone`) and of `convex-newton` on $n$ cells; (\*) marks a solve that stopped unconverged.
+
+T24, the smoothed cone:
+
+| $n$ | Figure 8 | `paper`, $h = 1/n$ | damped | first power | `paper`, $h = 1/(n + 1)$ | `FDMALBR`, $h = 1/n$ | `convex-newton`, $h = 1/n$ |
+|---|---|---|---|---|---|---|---|
+| $6$ | $7$ | $8$ | $4$ | $13$ | $7$ | $5 + 6$ | $7$ |
+| $8$ | $7$ | $9$ | $5$ | $12$ | $9$ | $6 + 7$ | $11$ |
+| $10$ | $7$ | $10$ | $6$ | $12$ | $10$ | $5 + 8$ | $10$ |
+| $15$ | -- | $10$ | $6$ | $11$ | $11$ | $5 + 6$ | $13$ |
+| $20$ | $8$ | $12$ | $8$ | $12$ | $12$ | $6 + 9$ | $13$ |
+| $30$ | $8$ | $13$ | $9$ | $12$ | $13$ | $5 + 10$ | $18$ |
+| $50$ | $9$ | $15$ | $11$ | $12$ | $15$ | $6 + 11$ | $21$ |
+| $70$ | $10$ | $17$ | $13$ | $12$ | $16$ | $8 + 13$ | $34$ (\*) |
+| $100$ | $11$ | $18$ | $14$ | $12$ | $18$ | $11 + 25$ | $51$ (\*) |
+| $150$ | $12$ | $20$ | $16$ | $12$ | $20$ | $17 + 28$ | $49$ |
+| $200$ | $13$ | $23$ | $19$ | $12$ | $23$ | $15 + 31$ | $29$ |
+
+"damped" counts the steps with a power $k \ge 1$, and "first power" is the $k$ of the first step, on $n$ cells; on $n + 1$ cells the first power is $10$ to $12$.
+`PositiveNewton` takes only iterates at which the operator is positive at every node, and ends positive on every grid (`tests/test_malbr.py` checks every iterate on T24 at $n = 20$); `convex-newton`, Newton's halving from the same start, has a nonpositive node in $46$% to $99.7$% of its evaluations of the operator, trial steps included, and stalls at $n = 70$ and $100$ on $n$ cells with max residuals $4.09$ and $0.318$ and errors $2.06 \times 10^{-2}$ and $5.78 \times 10^{-4}$.
+
+T2, the singular solution:
+
+| $n$ | Figure 8 | `paper`, $h = 1/n$ | first power | `paper`, $h = 1/(n + 1)$ | `FDMALBR`, $h = 1/n$ | `convex-newton`, $h = 1/n$ |
+|---|---|---|---|---|---|---|
+| $6$ | below $4$ | $5$ | $1$ | $5$ | $4 + 4$ | $6$ |
+| $8$ | below $4$ | $6$ | $1$ | $6$ | $4 + 4$ | $6$ |
+| $10$ | below $4$ | $6$ | $1$ | $6$ | $4 + 4$ | $8$ |
+| $15$ | below $4$ | $6$ | $2$ | $6$ | $4 + 5$ | $10$ |
+| $20$ | below $4$ | $7$ | $2$ | $6$ | $4 + 6$ | $13$ |
+| $30$ | below $4$ | $6$ | $3$ | $7$ | $4 + 8$ | $17$ |
+| $50$ | below $4$ | $6$ | $4$ | $6$ | $4 + 10$ | $15$ |
+| $70$ | $5$ | $6$ | $5$ | $6$ | $3 + 9$ | $23$ |
+| $100$ | $5$ | $6$ | $5$ | $6$ | $4 + 15$ | $26$ |
+| $150$ | $5$ | $6$ | $6$ | $6$ | $4 + 17$ | $46$ |
+| $200$ | $5$ | $6$ | $6$ | $6$ | $4 + 20$ | $69$ |
+
+Figure 8's curve for T2 lies below the plot's floor of $4$ up to $n = 50$ (`sources.md`, section 10).
+Only the first step or two are damped, by $0.7$ to $0.7^6$ (at $n = 20$ on $n$ cells the second by $0.7^8$); the rest are full steps.
+
+The flat test, as printed and with the $\tfrac12$ of T20:
+
+| $n$ | Figure 8 | printed, $h = 1/n$ | printed, $h = 1/(n + 1)$ | with $\tfrac12$, $h = 1/n$ | with $\tfrac12$, $h = 1/(n + 1)$ |
+|---|---|---|---|---|---|
+| $6$ | $13$ | $21$ | $16$ | $20$ | $16$ |
+| $8$ | -- | $20$ | $21$ | $20$ | $20$ |
+| $10$ | $12$ | $22$ | $21$ | $21$ | $20$ |
+| $15$ | $12$ | $20$ | $21$ | $20$ | $20$ |
+| $20$ | $12$ | $24$ | $19$ | $22$ | $18$ |
+| $30$ | $14.5$ | $24$ | $200$ (\*) | $23$ | $200$ (\*) |
+| $50$ | $15.6$ | $200$ (\*) | $27$ | $200$ (\*) | $26$ |
+| $70$ | $21$ | $200$ (\*) | $200$ (\*) | $200$ (\*) | $200$ (\*) |
+| $100$ | $24$ | $200$ (\*) | $200$ (\*) | $200$ (\*) | $200$ (\*) |
+| $150$ | $32$ | $200$ (\*) | $200$ (\*) | $200$ (\*) | $200$ (\*) |
+| $200$ | $35$ | $200$ (\*) | $200$ (\*) | $200$ (\*) | $200$ (\*) |
+
+On the same $44$ grids `FDMALBR` stops unconverged on $7$ (Finding 4) and `convex-newton` on $4$ others (Finding 8).
+
+T23, the quadratic, on $n$ cells:
+
+| $n$ | $6$ | $8$ | $10$ | $15$ | $20$ | $30$ | $50$ | $70$ | $100$ | $150$ | $200$ |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `paper` | $6$ | $7$ | $7$ | $7$ | $7$ | $8$ | $8$ | $8$ | $8$ | $9$ | $200$ (\*) |
+| `FDMALBR` | $7 + 8$ | $7 + 9$ | $7 + 10$ | $7 + 13$ | $7 + 14$ | $7 + 18$ | $7 + 23$ | $7 + 21$ | $7 + 31$ | $7 + 44$ | $9 + 53$ (\*) |
+| `convex-newton` | $6$ | $6$ | $7$ | $8$ | $11$ | $8$ | $16$ | $24$ | $19$ | $27$ | $37$ (\*) |
+
+The first step is damped by $0.7$ and the rest are full.
+At $n = 200$ all three stop at the rounding floor of the residual, $1.19 \times 10^{-10}$ to $1.26 \times 10^{-10}$, above the tolerance (the T23 section), with the error at $1.3 \times 10^{-15}$: `FDMALBR` and `convex-newton` because no halving decreases the residual, `paper` after its $200$ steps, damped by $0.7^2$ from the tenth on, since footnote 2 does not ask the residual to decrease.
+
 ## Finding 1: the paper's $n$ counts the interior nodes per side
 
 ADR 0001 reads the papers' $N$ as cells per side, which the papers it was decided on do not state; this paper's "$n \times n$" grid fits $n + 1$ cells, $n \times n$ interior nodes, the size of the set $X$ that carries its unknowns.
@@ -153,8 +241,45 @@ On $151$ cells (with the $\tfrac12$) it stopped at $3.3 \times 10^{-3}$, and on 
 On T2, T23 and T24 every solve converged from the monotone root, but for T23 at $n = 200$, where the rounding floor of the residual lies above the tolerance (the T23 section).
 Two features of the flat test may cause the stalls, and we did not separate them: $f = 10^{-12}$ on the disk, where the derivatives of $h$ nearly vanish, and the tangential eigenvalue of $D^2 U$, which vanishes at the circle $\lvert x - x_0 \rvert = 0.2$, so that the minimising superbases grow long there (`superbase_width` $7$ to $14$ from $n = 150$ on, against at most $3$ on T23, T24 and T2).
 The paper's step counts on this test grow too, from $12$ to $35$.
+Finding 8 runs the paper's solver and its two parts on the same grids: the stalls depend on the start, and the paper's damping does not remove them.
 
 ## Finding 5: Newton steps and cost
 
-Our steps on `MALBR` are $5$ to $17$ on T24 against the paper's $7$ to $13$, $3$ or $4$ on T2 against at most $5$, and $3$ to $56$ on the flat test against $12$ to $35$; they are not the paper's iteration (Conventions), and the start's steps come on top.
+Our steps on `MALBR` are $5$ to $17$ on T24 against the paper's $7$ to $13$, $3$ or $4$ on T2 against at most $5$, and $3$ to $56$ on the flat test against $12$ to $35$; they are not the paper's iteration (Conventions), and the start's steps come on top; Finding 7 compares the paper's iteration.
 One evaluation of the operator at the T24 solution takes $0.13$ s on $100$ cells and $0.18$ s on $101$ cells, the paper's $100 \times 100$ unknowns (one thread of a Xeon Platinum 8358 under load), against the paper's "about $0.2$ second" on an unstated machine; we did not run the extensive operator, which the paper times at $55$ s.
+
+## Finding 6: footnote 2's two-sided local minimum admits no step from the convex start
+
+Footnote 2 takes the smallest $k$ at which the operator is positive and the max residual $r(k)$ is a local minimum in $k$.
+Read as a two-sided minimum, $r(k) \le r(k - 1)$ and $r(k) \le r(k + 1)$, no $k$ up to $80$ qualifies at the first step on any of the $22$ grids of T24: the diagnostic `two-sided` stops there with the start's error, $0.32$ to $0.37$ (MLflow runs `diagnostic-two-sided n=<n> h=<convention>` in `maesolvers-fdmalbr-T24`).
+`PositiveNewton` waives the left comparison where the operator is not positive at $k - 1$, and its first step on these grids takes $k = 10$ to $13$; since the two-sided reading rejects that $k$, the residual there is larger than at $k - 1$, where the operator is not positive.
+So, from our start, the literal reading cannot produce Figure 8, whose solver converges on T24 in $7$ to $13$ steps; ours admits the first positive power past which the residual stops falling.
+
+## Finding 7: the paper's solver takes more steps than Figure 8 on T24 and on the flat test
+
+On T24 `PositiveNewton` from `ConvexExtension` takes $8$ to $23$ steps on $n$ cells and $7$ to $23$ on $n + 1$ cells, against Figure 8's $7$ to $13$: as many at $n = 6$ on $n + 1$ cells, $1.8$ times as many at $n = 200$ (the section on the paper's solver).
+The gap lies in the damped steps: the first takes $1$% to $3$% of Newton's step ($0.7^{13}$ to $0.7^{10}$), the damped steps grow from $4$ to $19$ with $n$, and only $3$ to $5$ steps are full, so a looser stopping rule than ours, which the paper does not state, would remove at most those few.
+The two places where ours may differ from the paper's in that phase are the start's $\varepsilon$, half the largest admissible value (Conventions), and the reading of footnote 2 (Finding 6); we varied neither.
+On T2 it takes $5$ to $7$ steps, the first one or two damped, against fewer than $4$ up to $n = 50$ and $5$ from $n = 70$ on in Figure 8, and the text's "never more than $5$": one step more from $n = 70$ on.
+On the flat test it takes $16$ to $27$ steps where it converges, at $n \le 30$ on $n$ cells and $n \le 20$ or $n = 50$ on $n + 1$ cells, against Figure 8's $12$ to $15.6$ at those $n$; on the other $20$ grids it does not converge in $200$ (Finding 8).
+`FDMALBR`'s steps, from the monotone root, are not comparable with either (Finding 5).
+
+## Finding 8: the paper's damping does not remove the stalls of Finding 4; its convex start does, and stalls elsewhere
+
+On the flat test `PositiveNewton` from `ConvexExtension` stops after its $200$ steps on $20$ of the $44$ grids, unconverged: on $n$ cells from $n = 50$ on, on $n + 1$ cells at $n = 30$ and from $n = 70$ on, in both forms.
+There the admitted power climbs to $37$ to $70$, a step of $0.7^{37} \approx 1.9 \times 10^{-6}$ to $0.7^{70} \approx 1.4 \times 10^{-11}$ times Newton's, and the final max residual is $8.0 \times 10^{-9}$ to $2.0 \times 10^{-4}$.
+The smallest value of the operator at the last iterate is $4.2 \times 10^{-22}$ to $9.4 \times 10^{-17}$, far below $f = 10^{-12}$ on the disk: some node's operator is pressed against $0$, and a longer step would make it nonpositive.
+Its error after $200$ steps is within $4$% of the root's (that of `FDMALBR` or `convex-newton` on the same grid) on $18$ of the $20$ grids, and twice it on $n + 1$ cells at $n = 200$ ($2.07$ times as printed, $2.31$ times with the $\tfrac12$).
+Of the $7$ grids where `FDMALBR` stalls (Finding 4), it converges on $2$, $n = 20$ on $n + 1$ cells in both forms, and runs out of steps on the other $5$.
+
+The two solvers that change one part of `FDMALBR` each separate the start from the damping.
+`convex-newton`, Newton's halving from `ConvexExtension`, converges on all $7$ of `FDMALBR`'s stalls, and stalls on $4$ other grids instead: $n = 70$ on $n$ cells in both forms, $n = 100$ on $n$ cells with the $\tfrac12$ and $n = 200$ on $n + 1$ cells as printed, with max residuals $1.1 \times 10^{-7}$ to $8.6 \times 10^{-5}$ and errors on the trend; on T24 it stalls at $n = 70$ and $100$ on $n$ cells, where `PositiveNewton` converges (the section on the paper's solver).
+`monotone-positive`, `PositiveNewton` from the root of `FDMonotone`, takes no step from $37$ of the $42$ roots at which the operator is not positive somewhere (all of T23, $10$ grids of T24, $15$ of the flat test and T20), since footnote 2 admits only positive iterates; where the root is positive it takes `FDMALBR`'s steps on all $22$ grids of T2, and on the flat test it fails to converge on $31$ of the $44$ grids.
+So on T24 the damping is what lets the convex start converge on every grid, and on the flat test the start removes `FDMALBR`'s stalls and the damping adds its own: keeping the operator positive at nodes where $f$ nearly vanishes leaves room for only tiny steps.
+Which of the two features of Finding 4 stalls `Newton` is still open, but the stalls depend on the start.
+
+On T20 at $n = 361$, where $f = 0$ on the disk, the convex start removes the stall of `comparison.md` (Finding 10).
+`FDMALBR` stops after $23$ steps with a max residual of $1.26 \times 10^{-3}$ and the operator not positive at $11$% of the nodes, as in `comparison.md`; `convex-newton` converges in $163$ steps to the same error, $4.186 \times 10^{-6}$ against `FDMALBR`'s $4.187 \times 10^{-6}$, in $989$ s against $524$ s, start included (1-minute load $51.1$ when both began, $52.2$ and $47.5$ when they ended).
+At its root the operator is below $0$ at $0.55$% of the nodes, down to $-6.8 \times 10^{-11}$, within the tolerance: a root of $f = 0$ on the disk need not be positive there.
+`monotone-positive` takes no step: the monotone root is not positive at $3.6$% of the nodes.
+T20 lies outside the paper's assumption $f > 0$ (`docs/methods/ma_lbr.md`, Known limits), as does, barely, the flat test's $f = 10^{-12}$.

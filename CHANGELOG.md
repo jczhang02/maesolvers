@@ -11,6 +11,9 @@ Every change to the public interface is listed here; 0.x may break the interface
   Both take a 2D `Box` with Dirichlet data and an even `n`, and no equation form beyond $f(x)$ (ADR 0009); the defaults are the paper's smooth example ($\delta_a = h^{1/2}$, $\theta_a = 3.5 h^{2/3}$, $\tau = 6 e^2 h$, $\sigma = 10^{-4}$).
   The kernels `p2_weights`, `five_point_operators`, `two_scale_filter`, `two_scale_filter_slope`, `default_accurate_delta`, `default_accurate_theta` and `default_tau` live in `maesolvers.fem.two_scale_filtered`.
   `benchmarks/two_scale.md` compares both with the paper's Tables 1 to 4, with the receipt `two_scale_filtered.csv` written by `run_two_scale_filtered.py`.
+- The solver of the MA-LBR paper (Benamou-Collino-Mirebeau 2016) as two parts, exported from `maesolvers` and `maesolvers.classical` (#116): `ConvexExtension(scheme, epsilon_fraction=0.5, subdivisions=12)`, the start of its Remark 4.1, a `SchemeIteration` that takes no step and returns $V = \Sigma_\varepsilon + \varepsilon \lvert x \rvert^2$ with $\Sigma_\varepsilon$ the maximal convex extension of $g - \varepsilon \lvert x \rvert^2$ (the kernel `convex_extension` in `maesolvers.classical.malbr`), and `PositiveNewton(scheme, max_iter=50, tol=1e-10, start=None, damping=0.7)`, a subclass of `Newton` that damps the step by the smallest power of `damping` at which the scheme's `operator` stays positive at every node and the max residual is no larger than at the next power (its footnote 2; `requires` `operator`, `jacobian` and `solve_laplace`; no equation form beyond $f(x)$).
+  `PositiveNewton(scheme=MALBR(n=n), start=ConvexExtension(scheme=MALBR(n=n)), max_iter=200)` is the paper's solver; `FDMALBR` and every other preset are unchanged.
+  `benchmarks/ma_lbr.md` compares it with `FDMALBR` and the paper's Figure 8 (`ma_lbr_solvers.csv`, written by `run_ma_lbr.py --solvers`).
 
 ### Changed
 
