@@ -22,7 +22,8 @@ parts and logs one MLflow run per configuration, named
     after each run, the unknowns that are not strict (all have a positive
     mass, since a node of mass 0 counts as strict), their distance from the
     centre of the disk where f = 0, their f, and their measure over their
-    mass.
+    mass: metrics ``run_<name>`` at step m, and their extremes over the 40
+    runs without the prefix.
 ``slivers`` (was ``op-degen6.log``)
     Faces of zero area in ``lower_hull`` of values flat up to noise of
     1e-13 on the lattices of n = 4, 6, 8, 12 and 16 cells of the unit
@@ -341,7 +342,7 @@ def flat_disk(n: int, logged: bool) -> dict[str, Any]:
             import mlflow
 
             mlflow.log_metrics(numeric(row))
-            log_steps(steps)
+            log_steps({f"run_{key}": values for key, values in steps.items()})
     print(f"flat-disk n={n} nonstrict per run {steps['nonstrict']}", flush=True)
     return row
 
