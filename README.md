@@ -180,7 +180,7 @@ Every Dirichlet problem with an exact solution takes its boundary data from it; 
 | T40 | the same | $0$ | Dirichlet | $\lvert x_1 \rvert$ | degenerate $f$, a kink along $x_1 = 0$; not in the shared specification yet |
 | T46 | $(0, \pi)^3$ | $(1 + \sin x)(1 + \sin y)(1 + \sin z)$ | Dirichlet | $\lvert x \rvert^2 / 2 - \sin x - \sin y - \sin z$ | smooth 3D example on a larger box (not in the shared specification yet) |
 | T59 | half disk $x > 0$, $\lvert x \rvert < 1$ (`HalfDisk`) | $0$ | Dirichlet | $\lvert -x \sin(\pi/10) + y \cos(\pi/10) \rvert$ | Lipschitz, a kink along a line no grid direction follows; prescribed Gaussian curvature $0$ (Froese 2017, Table 1); not in the shared specification yet |
-| T60 | the same | $(1 + \lvert \nabla u \rvert^2)^2$, an `RHS` of $\nabla u$ | Dirichlet | $-\sqrt{1 - \lvert x \rvert^2}$ | the unit hemisphere, Gaussian curvature $1$, its gradient unbounded on the arc; the one problem with an equation form, `rhs_gradient` (Froese 2017, Table 1); not in the shared specification yet |
+| T60 | the same | $(1 + \lvert \nabla u \rvert^2)^2$, an `RHS` of $\nabla u$ | Dirichlet | $-\sqrt{1 - \lvert x \rvert^2}$ | the unit hemisphere, Gaussian curvature $1$, its gradient unbounded on the arc; the one problem with the equation form `rhs_gradient` (Froese 2017, Table 1); not in the shared specification yet |
 
 Each problem's `note` names its source paper.
 T21, the cone $\lvert x - x_0 \rvert$ with $f$ a Dirac mass, is not in the catalogue: `Problem.f` is a function and cannot hold a measure.
