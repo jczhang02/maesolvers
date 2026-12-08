@@ -114,7 +114,7 @@ So read the residual only next to convexity, which is why `equation_residual` re
 Neither check proves a solution right.
 A scheme whose solutions converge to a limit off the solution passes the refinement check: `FDMonotone` on T1 shows the order $1.98$ over $n = 64$, $128$ and $256$ while its error stays near $4.4 \times 10^{-4}$, the angular error of its stencil; its residual, which does not fall, shows it.
 A method that reaches the same wrong solution at every grid, such as T8's concave solution $(1 - \lvert x \rvert^2) / 2$, passes both, and only convexity catches it.
-Where the solution is not classical the residual need not fall: `FDMonotone`'s grows with $n$ on T7, at the corners.
+Where the solution is not classical the residual need not fall: `FDMonotone`'s grows with $n$ on T7, at the corners, so there it cannot tell a failure of the method from the problem's singularity.
 A neural result has a residual on the shared grid, through its callable Hessian, but no grid to refine; its seeds' spread (`summarize`) is its measure.
 
 ## Pass parameters

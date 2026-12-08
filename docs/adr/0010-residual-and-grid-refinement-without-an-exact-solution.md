@@ -26,7 +26,7 @@ What the residual measures depends on the Hessian a method reports.
 For the standard 9-point scheme, whose node Hessian is the one it solves with, it is the scheme's own residual, near the solver's tolerance once Newton converged, and says only that.
 Where $F$ depends on $\nabla u$, it also holds the difference between $F$ at the scheme's gradient and at the interpolant's: on test problem 2 of #97 at $R = 2$ it falls from $1.6 \times 10^{-3}$ at $n = 16$ to $1.1 \times 10^{-5}$ at $n = 256$.
 For the monotone schemes, which report the centred Hessian, it is the consistency error of their root measured by that Hessian, and it is what shows that `FDMonotone`'s solutions converge to a limit off the solution: on T1 it rises from $0.34$ at $n = 16$ to $0.43$ at $n = 256$, while the refinement check below sees second order.
-Where the solution is not classical the residual need not fall: on T7, which has no classical solution at the corners, `FDMonotone`'s grows from $26$ at $n = 16$ to $7946$ at $n = 256$, and its centred Hessian is non-convex at $7$% to $10$% of the nodes, though the scheme converges; the residual and convexity there say that the solution is not classical, not that the method failed.
+Where the solution is not classical the residual need not fall: on T7, which has no classical solution at the corners, `FDMonotone`'s grows from $26$ at $n = 16$ to $7946$ at $n = 256$, and its centred Hessian is non-convex at $7$% to $10$% of the nodes, while its solutions settle at first order (refinement orders $1.10$, $1.04$ and $1.02$); there the residual and convexity say that the solution is not classical, and cannot tell a failure of the method from the problem's own singularity.
 
 ## The grid-refinement check
 
@@ -38,9 +38,9 @@ $$p = \frac{\log(d_1 / d_2)}{\log \rho}$$
 in each norm, NaN unless both differences are positive and finite.
 A `Result` records no grid size and no method, so the caller supplies the refinement and the function checks only that the results share the problem object.
 
-When a method converges at order $p$, $d_1$ is $1 - \rho^{-p}$ times the error at $n$, and the observed order is $p$.
+When a method's error at $n$ is $C n^{-p}$ times a fixed function, $d_1$ is $1 - \rho^{-p}$ times that error, and the observed order is $p$; the triangle inequality bounds $d_1$ by the sum of the two errors in any case.
 On T1 `FDNewton`'s difference of $n = 32$ and $64$ is $0.750$ times the error at $n = 32$ on the shared grid, and the order over $16$, $32$, $64$ is $1.992$, where the error's is $1.998$.
-The shared grid is the one place all methods share, so the interpolant's error enters: on T8 the 9-point scheme is exact at the nodes (to $1.1 \times 10^{-13}$), and the check follows the Clough-Tocher interpolant's error, with orders $1.97$, $1.93$ and $2.06$ against the error's $1.92$, $1.93$ and $2.14$.
+The shared grid is the one place all methods share, so the interpolant's error enters: on T8 the 9-point scheme is exact at the nodes (to $1.1 \times 10^{-13}$), and the check follows the Clough-Tocher interpolant's error, whose shape changes with $n$, so that $d_1$ is $1.09$ times the error at $n = 32$, with orders $1.97$, $1.93$ and $2.06$ against the error's $1.92$, $1.93$ and $2.14$.
 
 The check sees whether the solutions settle, not whether they settle on the solution.
 On T2 `FDNewton`'s roots give the orders $0.01$, $0.90$ and $0.35$ over the triples from $n = 16$ to $256$, which no convergent method shows.

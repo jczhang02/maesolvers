@@ -531,16 +531,18 @@ def grid_refinement(results: Sequence[Result], ratio: float = 2.0) -> dict[str, 
     result does not record a grid, so this function cannot check that the
     grids refine by ``ratio``, nor that the results come from one method.
 
-    When the method converges at order ``p``, the difference of the
-    solutions at ``n`` and ``ratio * n`` is ``1 - ratio**-p`` times the
-    error at ``n`` (three quarters at ``p = 2`` and ``ratio = 2``), and the
-    observed order is ``p``. A difference that does not fall, or an order
-    far from the method's, says the solutions do not converge, as for
-    ``FDNewton``'s non-convex roots on T2. Small differences do not make a
-    solution right: a method that reaches the same wrong solution at every
-    ``n``, such as T8's concave one, has differences as small as a
-    converging method's, which is why :func:`equation_residual` reports
-    convexity.
+    When the error at ``n`` is ``C n**-p`` times a fixed function, the
+    difference of the solutions at ``n`` and ``ratio * n`` is
+    ``1 - ratio**-p`` times the error at ``n`` (three quarters at ``p = 2``
+    and ``ratio = 2``), and the observed order is ``p``. A difference that
+    does not fall, or an order far from the method's, says the solutions do
+    not converge, as for ``FDNewton``'s non-convex roots on T2. Small
+    differences do not make a solution right: they say the solutions
+    settle, not on what. ``FDMonotone``, whose stencil's angular error does
+    not fall with ``h``, shows second order on T1 while its error stays
+    near ``4.4e-4``, and a method that reaches the same wrong solution at
+    every ``n``, such as T8's concave one, has no difference at all; read
+    the check with :func:`equation_residual` and its convexity.
 
     Parameters
     ----------
