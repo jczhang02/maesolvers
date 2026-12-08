@@ -118,6 +118,7 @@ The SISC paper writes, on T20, "the monotone operator for $\delta_m = 2.44\, h$"
 Read as $2.44\, h^{4/5}$, the reading its $\tau = 0.62\, h^{2/5}$ fits, it is $6.439 h_7$, inside the measured spread, and matches three of the four values like $6.44 h_7$.
 Read literally, $\delta / h = 2.44$ at every $h$ (`delta=2.44h`), the error stalls at $3.4 \times 10^{-3}$ from $h = 2^{-6}$ on, ratios $0.98$, $1.81$, $3.73$, $5.89$: a mismatch.
 The text's $\delta / h \approx 7$ (`radius=7.00`) is a mismatch too: its ratios, $0.89$ to $1.12$, are in the band, but its first observed order, $1.34$, differs from the paper's $1.07$ by $0.26$ (then $1.03$ and $0.77$ against $1.08$ and $0.66$).
+The paper's printed $4.0$ and $1.9$ alone leave its first order between $1.018$ and $1.130$, and ours from `two_scale.csv` is $1.335$, so the difference is $0.205$ to $0.317$: above the $0.2$ of ADR 0002 under any rounding of the printed digits.
 The variants `radius=6.40`, `radius=6.50` and `radius=7.00` were added after the development run, and the others of this table after the review of #126, as sensitivity checks; they change no setting of the main rows.
 
 ### Finding 3: on T2 the error is set at the corner, at the vertices

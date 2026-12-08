@@ -16,6 +16,13 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 - `filter_function(x, sigma=1.0)` and `filter_slope(x, sigma=1.0)` in `maesolvers.classical.filtered` take the width $\sigma$ of the filter's band, the $F_\sigma$ of Nochetto-Ntogkas (2.2); at the default they are Froese-Oberman's filter and its slope as before, bit for bit.
 
+### Documentation
+
+- The second December 2026 addenda of ADRs 0001 and 0006 are corrected (#144, #155); no decision text changes.
+  0001: Benamou-Froese-Oberman 2010 states $h = L/N$ (Section 3.3) while its own Table 7 counts nodes, and the two 2011 papers whose tables decided the ADR do not state their grid; the list names the papers whose benchmarks compare them at $n = N - 1$, with Benamou-Collino-Mirebeau 2016 apart (it fits $n + 1$ cells and is judged on $n$); a column that fits $h = 1/(N - 1)$ at every size, as the T2 hybrid column of Froese-Oberman 2011 (J. Comput. Phys.) does, stays a finding of its benchmark; Liu-Froese-Oberman-Xiao 2017 is cited for $h = 1/N$ alone, since it prints the index range $1, \ldots, N$.
+  0006: its count of `fem` presets is a snapshot, six as of 0.4.0, so a new preset no longer edits the ADR.
+  The glossary's headword for scheme is 格式, with 差分格式 and 有限元格式 as its two kinds (#144); `CLAUDE.md` says that Chen-Wan-Lin 2018's Tables 1 and 2 fit $N$ cells (#147), and that a bit-for-bit A/B digest check is not an experiment, while a diagnostic run whose numbers a finding cites is (#153).
+
 ## 0.4.0 (2026-12-06)
 
 This release covers the roadmaps of 0.3 and 0.4, whose merges interleave, so no 0.3.0 was tagged: the finite-element family on scikit-fem behind the new `fem` extra (`FETwoScale`, `FEAugmentedLagrangian`, `FELeastSquares`, `SplineElement`, `FEVanishingMoment` and `FEC0IP`), the Oliker-Prussner discretisation (`OlikerPrussnerNewton`), the MA-LBR scheme (`FDMALBR`), the meshfree scheme of Froese 2017 (`FDMeshfree`) and three neural presets, `DirichletKAN`, `DeepRitzSplitting` and `CPINN`.
@@ -164,12 +171,11 @@ The comparison table gains a column for each new preset and keeps the rows of ev
 
 ### Documentation
 
-- The second December 2026 addendum of ADR 0006 counts six presets in the `fem` extra, `FEC0IP` (#141) beside the five it named; no decision text changes.
 - The first December 2026 addenda of ADRs 0001, 0004, 0006 and 0008 are corrected (#124); no decision text changes.
   0001: it cites the pages of Benamou-Collino-Mirebeau 2016 (pp. 2744, 2767 and 2768), says that reading its grid as $h \mathbb{Z}^2$ takes the rotation as the identity and the offset as zero, which its experiments do not state, and that the Poisson-start rows of T24 run on $h = 1/n$ only; 0004 and 0008 write `None` as code; 0006: the neural job is `test`, and `just check` runs CI's lint, type and test steps but not its two import checks or the guard against CUDA wheels; 0008: `refresh` gets the step's number within the training, from $1$, and the loss terms in `Result.info` come from the override `SplittingSolver._final_terms`.
   `CLAUDE.md` now reads a paper's $N$ as cells per side, $h = 1/N$, unless a fit to its published numbers shows otherwise, and checks a paper's own statement of its grid by the same fit (Chen-Wan-Lin 2018 states $N + 1$ cells per side and its tables fit $N$), where it said that no paper states its grid.
 - ADRs 0001 and 0006 gain a second dated addendum (December 2026); no decision text changes.
-  0001: its "one known exception", Table 7 of Benamou-Froese-Oberman 2010, is out of date: Froese-Oberman 2013 counts nodes, found by fit, Benamou-Froese-Oberman 2014 states that its $N$ counts nodes, and Liu-Froese-Oberman-Xiao 2017 states $h = 1/N$; 0006: the `fem` extra now carries five presets, `FETwoScale`, `FEAugmentedLagrangian`, `FELeastSquares`, `SplineElement` and `FEVanishingMoment`.
+  0001: its "one known exception", Table 7 of Benamou-Froese-Oberman 2010, is out of date: Froese-Oberman 2013 counts nodes, found by fit, Benamou-Froese-Oberman 2014 states that its $N$ counts nodes, and Liu-Froese-Oberman-Xiao 2017 states $h = 1/N$; 0006: the `fem` extra now carries six presets, `FETwoScale`, `FEAugmentedLagrangian`, `FELeastSquares`, `SplineElement`, `FEVanishingMoment` and `FEC0IP` (#141).
   The comment on the `fem` job in `.github/workflows/ci.yml` no longer calls it "not an amendment".
   The two-scale method on T20 (#39) stays at the order-of-magnitude level, now with the note that it is exact at the coarse scale read off the paper's Figure 2 and a mismatch at the $\delta / h \approx 7$ its text states; no pinned value changes.
   `benchmarks/ma_lbr.md` and the README say that the MA-LBR levels are judged on $n$ cells per side, and the glossary's scheme covers finite-element schemes too.
