@@ -189,7 +189,7 @@ So issue #47's reading, the penalty MLP, is likely wrong; neither is compared he
 
 - The PINN rows of Table 2: the paper's PINN is the method of Nystrom-Vestberg 2023 with $\lambda = 100$, which is the boundary weight of their input convex network (`DirichletICNN`, `icnn.md`), not of the penalty MLP; the paper does not say which network, loss or optimizer it ran, and `DirichletICNN` records no iterates from which a time to the threshold could be read.
 - The other test cases (Sections 6.2 to 6.5 and 7: T2b, T8, Pucci's equation, the Minkowski problem, the transport problems T12, T14, T15a and T15b): figures only.
-  T2b is in the catalogue and `SplittingSolver` takes a transport problem with `start=None` and `IdentityStart`, but neither is measured here; T14, T15a and T15b are in the catalogue since #166 (issue #110) but not run here, and T15a has a target density, which `Transport` takes since ADR 0009 but no shipped projection handles.
+  T2b is in the catalogue and `SplittingSolver` takes a transport problem with `start=None` and `IdentityStart`, but neither is measured here; T14, T15a and T15b are in the catalogue with exact solutions (#110, #160) but not measured here either, and T15a has a target density, which `Transport` takes since ADR 0009 but no shipped projection handles.
 
 ## Rerun
 
