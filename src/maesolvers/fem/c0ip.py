@@ -24,7 +24,7 @@ ImportError that names the extra without it.
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, Protocol, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Protocol, cast, get_args
 
 import numpy as np
 import scipy.sparse as sp
@@ -51,6 +51,10 @@ SCHEDULES: dict[int, tuple[float, ...]] = {
     3: (1e-1, 1e-3, 1e-5, 1e-7, 0.0),
 }
 """The papers' schedule of the vanishing moment parameter in each dimension."""
+
+PoissonSolve = Literal["auto", "direct", "cg-jacobi", "cg-ilu"]
+"""The solves of the Poisson start, :func:`maesolvers.fem.poisson`'s ``solver``;
+spelled out here, since :mod:`maesolvers.fem.linear` needs scikit-fem."""
 
 
 def _discretization_module() -> Any:
@@ -98,12 +102,23 @@ class C0IP(Scheme):
         The penalty ``sigma``, positive, or None for the papers' value in
         the problem's dimension (:data:`PENALTIES`: ``100`` in 2D, ``150`` in
         3D).
+    poisson_solver
+        The linear solve of the Poisson start (:meth:`poisson`), the
+        ``solver`` of :func:`maesolvers.fem.poisson`: ``"auto"``, the
+        default, is the sparse direct solve in 2D and up to ``1e5`` degrees
+        of freedom in 3D and conjugate gradients with a Jacobi preconditioner
+        above; ``"direct"``, ``"cg-jacobi"`` or ``"cg-ilu"`` choose one. The
+        Newton steps solve directly whatever it is. A result started from
+        the Poisson solution records the solve in ``info["poisson"]``.
+    poisson_rtol
+        Positive; the relative residual at which conjugate gradients stop.
 
     Raises
     ------
     ValueError
-        On construction, for ``n`` below 1, a degree outside 2 to 4 or a
-        penalty that is not positive.
+        On construction, for ``n`` below 1, a degree outside 2 to 4, a
+        penalty or ``poisson_rtol`` that is not positive, or an unknown
+        ``poisson_solver``.
     """
 
     domains: ClassVar[tuple[type, ...]] = (Box, Disk)
@@ -113,6 +128,8 @@ class C0IP(Scheme):
     n: int = 32
     degree: int = 2
     penalty: float | None = None
+    poisson_solver: PoissonSolve = "auto"
+    poisson_rtol: float = 1e-10
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "n", integer("n", self.n, 1))
@@ -122,6 +139,13 @@ class C0IP(Scheme):
         object.__setattr__(self, "degree", degree)
         if self.penalty is not None:
             object.__setattr__(self, "penalty", positive("penalty", self.penalty))
+        if self.poisson_solver not in get_args(PoissonSolve):
+            raise ValueError(
+                f"poisson_solver must be one of {get_args(PoissonSolve)}, "
+                f"got {self.poisson_solver!r}"
+            )
+        rtol = positive("poisson_rtol", self.poisson_rtol)
+        object.__setattr__(self, "poisson_rtol", rtol)
 
     def supports(self, problem: Problem) -> bool:
         """Whether the problem is a Dirichlet problem on a box or disk the degree runs on.
@@ -168,7 +192,13 @@ class C0IP(Scheme):
         mesh = domain_mesh(problem.domain, self.n)
         sigma = PENALTIES[problem.dim] if self.penalty is None else self.penalty
         return penalty.Discretization(
-            mesh, self.degree, sigma, f_of_x(problem), boundary.g
+            mesh,
+            self.degree,
+            sigma,
+            f_of_x(problem),
+            boundary.g,
+            poisson_solver=self.poisson_solver,
+            poisson_rtol=self.poisson_rtol,
         )
 
     def rhs(self, grid: Any) -> np.ndarray:
@@ -259,7 +289,7 @@ class C0IP(Scheme):
         (:func:`maesolvers.fem.poisson`): its Laplacian is that of a solution
         with ``f`` spread evenly over the eigenvalues of the Hessian, and it
         meets the data at the boundary nodes, where the papers' ``|x|^2``
-        does not.
+        does not. Its linear system is solved as ``poisson_solver`` says.
 
         Parameters
         ----------
@@ -277,7 +307,10 @@ class C0IP(Scheme):
 
         Through :func:`maesolvers.fem.solution`: the mesh vertices as the
         nodes, and for ``k = 2`` the Hessian, constant on each cell and
-        averaged at the vertices.
+        averaged at the vertices. After a :meth:`poisson` solve on the grid,
+        its ``info["poisson"]`` reports that solve: ``solver``, and for
+        conjugate gradients ``rtol``, ``iterations``, ``converged`` and
+        ``residual`` (the ``report`` of :func:`maesolvers.fem.poisson`).
 
         Parameters
         ----------

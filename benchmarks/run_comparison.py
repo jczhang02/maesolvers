@@ -1,14 +1,16 @@
 """Regenerate comparison.csv: every preset of SOLVERS on the shared test set.
 
 Runs each preset of ``maesolvers.SOLVERS`` with its defaults on each problem of
-``SHARED_TEST_SET`` it supports: a classical preset once, on the grid
-``n = 361``, the largest N of the papers (test-set specification, Section 2);
-a neural preset once per seed, seeds 0 to 9 (ADR 0008). A pair the preset does
-not support gets one row with status ``unsupported`` and the reason. Each row
-holds :func:`~maesolvers.metrics.evaluate`, the run's convergence, the machine
-and the preset's ``hparams``; the columns, statuses, grid, seeds and the
-options each preset takes are those of comparison.py, which turns the CSV into
-the README table.
+``SHARED_TEST_SET`` it supports, through :func:`maesolvers.compare`: a
+classical preset once, on the grid ``n = 361``, the largest N of the papers
+(test-set specification, Section 2); a neural preset once per seed, seeds 0 to
+9 (ADR 0008). A pair the preset does not support gets one row with status
+``unsupported`` and the reason. Each row holds the library's columns
+(:func:`~maesolvers.metrics.evaluate`, the run's convergence and the preset's
+``hparams``) and the receipt's (the machine and the commit); the columns, the
+grid and the options each preset takes are those of comparison.py
+(:class:`comparison.Preset` builds each run's preset), which turns the CSV
+into the README table.
 
 Every run is one MLflow run in maesolvers-<preset>-<problem> (the preset's name
 in lower case), named ``comparison`` and its grid or seed, tagged
@@ -54,38 +56,21 @@ table's and needs --out.
 from __future__ import annotations
 
 import argparse
-import csv
-import json
 import os
 import platform
 import time
-from concurrent.futures import ProcessPoolExecutor
-from multiprocessing import get_context
+from collections.abc import Generator, Mapping
+from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-from comparison import (
-    CSV,
-    FIELDS,
-    SEEDS,
-    N,
-    merge,
-    preset_options,
-    read,
-    unsupported_reason,
-)
+from comparison import CSV, SEEDS, N, Preset, merge, preset_options, read, write
 
-from maesolvers import CATALOGUE, SOLVERS, NeuralSolver, tracking
+from maesolvers import SOLVERS, Problem, compare, tracking
 from maesolvers.catalogue import SHARED_TEST_SET
-from maesolvers.metrics import evaluate, seed_error
 
 THREAD_VARIABLES = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
-
-
-def is_neural(name: str) -> bool:
-    """Whether the preset ``name`` is a neural solver, trained once per seed."""
-    return issubclass(SOLVERS[name], NeuralSolver)
 
 
 def commit() -> str:
@@ -105,16 +90,12 @@ def cpu() -> str:
     return platform.processor() or platform.machine()
 
 
-def csv_field(value: Any) -> Any:
-    """A CSV field: floats in scientific notation with seven digits."""
-    return f"{value:.6e}" if isinstance(value, float) else value
-
-
 def gpu_model(device: str) -> str:
     """The model of the GPU a run trained on; empty unless ``device`` is ``cuda``.
 
     The training takes one device, the first that ``CUDA_VISIBLE_DEVICES``
-    shows (Lightning's ``devices=1``), so this is the model of device 0.
+    shows (Lightning's ``devices=1``), so this is the model of device 0, which
+    the runner's process sees as its workers do.
     """
     if device != "cuda":
         return ""
@@ -135,7 +116,70 @@ def share(rows: list[dict[str, Any]], workers: int) -> list[dict[str, Any]]:
     return rows
 
 
-def gather(paths: list[Path], solvers: list[str]) -> list[dict[str, str]]:
+def machine(row: Mapping[str, Any]) -> dict[str, Any]:
+    """A row of :func:`maesolvers.compare` with the receipt's columns of its run.
+
+    A run gets its threads (one), the CPU, the commit and the GPU's model (for
+    a run on a GPU; ``shared`` is set by :func:`share`); an unsupported pair
+    gets none.
+    """
+    if row["status"] == "unsupported":
+        return dict(row)
+    return {
+        **row,
+        "gpu": gpu_model(row["device"]),
+        "shared": "",
+        "threads": 1,
+        "cpu": cpu(),
+        "commit": commit(),
+    }
+
+
+@dataclass(frozen=True)
+class Environment:
+    """The context of each run of the table, which :func:`maesolvers.compare` enters.
+
+    In the worker that runs it: one torch thread for a neural run (the
+    workers inherit one thread for the BLAS libraries from :func:`main`), and,
+    with ``log``, the run's MLflow run, in the experiment
+    ``maesolvers-<preset in lower case>-<problem>``, named ``comparison`` and
+    the preset's options and tagged ``benchmark=comparison``. A module-level
+    class, so that a worker unpickles it.
+    """
+
+    options: Mapping[str, Any]
+    log: bool
+
+    def __call__(self, name: str, problem: Problem, seed: int | None):
+        return _environment(name, problem, seed, self.options, self.log)
+
+
+@contextmanager
+def _environment(
+    name: str,
+    problem: Problem,
+    seed: int | None,
+    options: Mapping[str, Any],
+    log: bool,
+) -> Generator[None, None, None]:
+    if seed is not None:
+        import torch
+
+        torch.set_num_threads(1)
+    if not log:
+        yield
+        return
+    kwargs = preset_options(name, {**options, "seed": seed}, problem.name)
+    label = " ".join(f"{k}={v}" for k, v in kwargs.items())
+    with tracking.run(
+        f"maesolvers-{name.lower()}-{problem.name}",
+        run_name=f"comparison {label}",
+        tags={"benchmark": "comparison"},
+    ):
+        yield
+
+
+def gather(paths: list[Path], solvers: list[str]) -> list[dict[str, Any]]:
     """The rows of ``solvers`` in the CSVs ``paths``, for :func:`comparison.merge`.
 
     Raises
@@ -143,7 +187,7 @@ def gather(paths: list[Path], solvers: list[str]) -> list[dict[str, str]]:
     ValueError
         If two of the CSVs hold rows of one pair of preset and problem.
     """
-    rows: list[dict[str, str]] = []
+    rows: list[dict[str, Any]] = []
     source: dict[tuple[str, str], Path] = {}
     for path in paths:
         mine = [row for row in read(path) if row["solver"] in solvers]
@@ -153,112 +197,6 @@ def gather(paths: list[Path], solvers: list[str]) -> list[dict[str, str]]:
             source[pair] = path
         rows += mine
     return rows
-
-
-def write(path: Path, rows: list[dict[str, Any]]) -> None:
-    """Write ``rows`` to ``path`` with the columns of comparison.csv."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="") as file:
-        writer = csv.DictWriter(file, fieldnames=FIELDS, lineterminator="\n")
-        writer.writeheader()
-        writer.writerows({k: csv_field(v) for k, v in row.items()} for row in rows)
-
-
-def run_one(task: tuple[str, str, int | None, dict[str, Any], bool]) -> dict[str, Any]:
-    """Run one preset on one problem (one seed), return its row of comparison.csv.
-
-    The task is the preset's name, the problem's T id, the seed (None for a
-    classical preset), the runner's options and whether to log to MLflow; the
-    preset takes those of the options and the seed its constructor has.
-    """
-    name, problem_id, seed, options, log = task
-    problem = CATALOGUE[problem_id]
-    kwargs = preset_options(name, {**options, "seed": seed}, problem_id)
-    solver = SOLVERS[name](**kwargs)
-    row: dict[str, Any] = {
-        "solver": name,
-        "problem": problem_id,
-        "seed": "" if seed is None else seed,
-        "n": kwargs.get("n", ""),
-        "shared": "",  # set by share() for a run on a GPU
-        "threads": 1,
-        "cpu": cpu(),
-        "commit": commit(),
-        "hparams": json.dumps(solver.hparams, sort_keys=True),
-    }
-    if seed is not None:
-        import torch
-
-        torch.set_num_threads(1)
-    label = " ".join(f"{k}={v}" for k, v in kwargs.items())
-    try:
-        if log:
-            logger = tracking.MLflowLogger()
-            experiment = f"maesolvers-{name.lower()}-{problem_id}"
-            run = tracking.run(
-                experiment,
-                run_name=f"comparison {label}",
-                tags={"benchmark": "comparison"},
-            )
-            with run:
-                result = solver.solve(problem, callbacks=[logger])
-            metrics = logger.evaluation or evaluate(result)
-        else:
-            result = solver.solve(problem)
-            metrics = evaluate(result)
-    except Exception as error:  # a failed run is a row, never dropped (ADR 0007)
-        message = " ".join(f"{type(error).__name__}: {error}".split())
-        print(f"{name} {problem_id} {label}: failed, {message}", flush=True)
-        return {**row, "status": "failed", "reason": message[:200]}
-    info = result.info
-    stop = info.get("stop", "")
-    if seed_error(result) is None:  # ADR 0007, as summarize counts it
-        finite = np.isfinite(metrics.get("max", np.nan))
-        status, reason = "failed", f"stopped as {stop}" if finite else "non-finite"
-    else:
-        status, reason = "ok", ""
-    row.update(
-        {key: metrics[key] for key in FIELDS if key in metrics},
-        status=status,
-        reason=reason,
-        converged=bool(info.get("converged", False)),
-        stop=stop,
-        device=info.get("device", "cpu"),
-        gpu=gpu_model(info.get("device", "cpu")),
-    )
-    print(f"{name} {problem_id} {label}: max {row.get('max', 'n/a')}", flush=True)
-    return row
-
-
-def tasks(
-    solvers: list[str],
-    problems: list[str],
-    seeds: list[int],
-    options: dict[str, Any],
-    log: bool,
-) -> tuple[list[tuple[str, str, int | None, dict[str, Any], bool]], list[dict]]:
-    """The runs, longest first, and the rows of the unsupported pairs."""
-    runs, unsupported = [], []
-    for problem_id in problems:
-        problem = CATALOGUE[problem_id]
-        for name in solvers:
-            # on the pair's own grid, which a preset may need (an even n, say)
-            solver = SOLVERS[name](**preset_options(name, options, problem_id))
-            if not solver.supports(problem):
-                unsupported.append(
-                    {
-                        "solver": name,
-                        "problem": problem_id,
-                        "status": "unsupported",
-                        "reason": unsupported_reason(solver, problem),
-                    }
-                )
-                continue
-            for seed in seeds if is_neural(name) else (None,):
-                runs.append((name, problem_id, seed, options, log))
-    # Neural runs take minutes, the higher dimensions most; classical ones less.
-    runs.sort(key=lambda t: (not is_neural(t[0]), -CATALOGUE[t[1]].domain.dim))
-    return runs, unsupported
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -291,18 +229,25 @@ def main(argv: list[str] | None = None) -> None:
     if changed and args.out == CSV:
         parser.error("--n, --max-steps or --seeds differ from the table's: give --out")
     log = not args.no_mlflow
-    runs, unsupported = tasks(solvers, args.problems, args.seeds, options, log)
     for variable in THREAD_VARIABLES:  # inherited by the spawned workers
         os.environ[variable] = "1"
     start = time.time()
-    context = get_context("spawn")  # CUDA cannot be forked
-    with ProcessPoolExecutor(args.workers, mp_context=context) as pool:
-        rows = share(list(pool.map(run_one, runs)), args.workers)
+    comparison = compare(
+        {name: Preset(name, options) for name in solvers},
+        args.problems,
+        args.seeds,
+        callbacks=[tracking.MLflowLogger()] if log else [],
+        context=Environment(options, log),
+        workers=args.workers,
+        verbose=True,
+    )
+    rows = share([machine(row) for row in comparison.rows], args.workers)
     old = read(args.out) if args.out.exists() else []
-    rows = merge(old, [*unsupported, *rows])
+    rows = merge(old, rows)
     write(args.out, rows)
+    runs = sum(row["status"] != "unsupported" for row in comparison.rows)
     failed = sum(r["status"] == "failed" for r in rows)
-    print(f"{len(runs)} runs, {failed} failed rows in the CSV")
+    print(f"{runs} runs, {failed} failed rows in the CSV")
     print(f"wrote {args.out} in {time.time() - start:.0f} s")
 
 

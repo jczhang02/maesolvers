@@ -275,6 +275,45 @@ def test_a_cell_that_outgrows_the_pool_takes_its_points_from_new_pools(monkeypat
     np.testing.assert_allclose(weights, volume[cell] / expected[cell], rtol=1e-12)
 
 
+def test_an_infinite_indicator_draws_by_the_cell_volumes():
+    # An indicator that overflows at one seed leaves no finite shares, so the
+    # counts follow the volumes: the draw of an indicator that vanishes
+    # everywhere, from the same generator.
+    resampler = VoronoiResampler(cells=10, pool=5000)
+    box = Box((0.0, 0.0), (1.0, 1.0))
+    values = np.ones(10)
+    values[3] = np.inf  # a usable cell: 5000 pool points fill all 10
+
+    def draw(indicator):
+        return resampler.resample(box, 1000, indicator, np.random.default_rng(5))
+
+    infinite, vanishing = draw(_AtTheSeeds(values)), draw(_AtTheSeeds(np.zeros(10)))
+    np.testing.assert_array_equal(infinite[0], vanishing[0])
+    np.testing.assert_array_equal(infinite[1], vanishing[1])
+
+
+def test_a_cell_that_no_pool_point_falls_in_gets_no_points():
+    # With fewer pool points than cells, some cells hold none, so their volume
+    # is estimated as 0 and points there would weigh nothing: they get no
+    # points, whatever the indicator at their seeds.
+    from scipy.spatial import KDTree
+
+    resampler = VoronoiResampler(cells=12, pool=6)
+    box = Box((0.0, 0.0), (1.0, 1.0))
+    points, weights = resampler.resample(
+        box, 60, lambda x: np.ones(len(x)), np.random.default_rng(0)
+    )
+    assert len(points) == len(weights) == 60
+    assert np.all(weights > 0.0)
+    assert np.sum(weights) == pytest.approx(1.0, abs=1e-12)
+    # The seeds, then the pool, from the same generator.
+    rng = np.random.default_rng(0)
+    tree = KDTree(sample_interior(box, 12, rng))
+    pooled = set(tree.query(sample_interior(box, 6, rng))[1].tolist())
+    assert len(pooled) < 12  # some cell holds no pool point
+    assert set(tree.query(points)[1].tolist()) <= pooled
+
+
 def test_a_vanishing_indicator_draws_by_the_cell_volumes():
     resampler = VoronoiResampler(cells=10, pool=5000)
     box = Box((0.0, 0.0), (1.0, 1.0))
@@ -373,6 +412,7 @@ def test_the_preset_records_flat_hyperparameters():
         "pool": 30_000,
         "adam_lr": 1e-3,
         "history_size": 25,
+        "target": "frozen",
     }
 
 
@@ -412,6 +452,23 @@ def test_the_composed_solver_supports_what_every_part_supports():
     assert not DeepRitzSplitting().supports(T9)  # the projection is 2D
     assert not DeepRitzSplitting().supports(T12)  # the Poisson start is Dirichlet
     assert _composed(start=None).supports(T12)  # the Ritz loss takes Transport
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class _BoxOnly(VoronoiResampler):
+    """A resampler that draws in a box only."""
+
+    def supports(self, problem):
+        return isinstance(problem.domain, Box)
+
+
+def test_the_composed_solver_refuses_a_domain_its_resampler_refuses():
+    # Every other part takes the disk of T8, so the resampler alone refuses it.
+    assert _composed(resampler=_BoxOnly()).supports(T1)
+    assert not _composed(resampler=_BoxOnly()).supports(T8)
+    assert _composed(resampler=None).supports(T8)
+    with pytest.raises(UnsupportedProblemError):
+        _composed(resampler=_BoxOnly()).solve(T8)
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
@@ -566,6 +623,11 @@ def test_the_paper_schedule_resamples_308_times():
         (lambda: RitzLoss(boundary_weight=0.0), ValueError, "boundary_weight"),
         (lambda: PoissonRitzLoss(boundary_weight=-1.0), ValueError, "boundary_weight"),
         (lambda: DeepRitzSplitting(cells=-1), ValueError, "cells must be at least 0"),
+        (
+            lambda: DeepRitzSplitting(target="moving"),  # ty: ignore[invalid-argument-type]
+            ValueError,
+            "target must be 'frozen' or 'live', got 'moving'",
+        ),
         (lambda: DeepRitzSplitting(iterations=0), ValueError, "iterations"),
         (lambda: DeepRitzSplitting(epochs=50), ValueError, "epochs .50. must be"),
         (
