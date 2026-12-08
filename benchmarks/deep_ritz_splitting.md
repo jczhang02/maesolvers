@@ -235,7 +235,7 @@ With $C = 10000$, $9$ and $10$ of $10$ runs reach it, the second inside the inte
 The resampling still adds nothing (Finding 1): at either $C$ the mean curves of `cells=0` and $S = 30$ agree to within $0.5$ percentage points at every marker, far from the paper's adaptive curve, and the $6$ against $9$ of $10$ at $C = 1000$ come from three seeds that end near the threshold ($3$, $7$ and $9$: $5.15$%, $5.41$% and $5.46$% without resampling, $4.98$%, $4.40$% and $4.70$% with).
 At $\alpha = 1$ a larger $C$ costs runs, by the rule: $8$ and $7$ of $10$ at $C = 1000$, $7$ and $7$ at $C = 10000$, against $9$ at $C = 100$, although the median final error falls from $2.25$% to between $1.21$% and $1.59$%; the runs that fail are among seeds $1$, $6$ and $7$ and end between $5.4$% and $9.6$%.
 So no single $C$ gives Table 2's rates in every row: $C = 100$ does at $\alpha = 1$, short of the paper by one run in ten, and at $\alpha = 4$ the Deep Ritz row takes $C = 1000$ and the adaptive rows $C = 10000$.
-The paper gives one boundary weight, $\lambda = 100$ in Section 6.1, and does not say whether it changes with $\alpha$ (Finding 4); the preset keeps $C = 100$, so the level of Table 2 stays a mismatch.
+The paper's one boundary weight, $\lambda = 100$ in Section 6.1, is most likely its PINN baseline's (Finding 4), so it gives none for the splitting, and a $C$ that changes with $\alpha$ is not in it either; the preset keeps $C = 100$, as choosing $C$ by Table 2 would tune the mismatch away (ADR 0002), and the level of Table 2 stays a mismatch.
 
 ### Why $C$, and the start problem
 

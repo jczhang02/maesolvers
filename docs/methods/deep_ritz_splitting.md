@@ -61,7 +61,7 @@ The Deep Ritz method is that of W. E, B. Yu, "The Deep Ritz method", Commun. Mat
 |---|---|---|---|---|
 | `DeepRitzSplitting` | `width`, `depth` | $10$, $4$ | Section 5 | units per hidden layer and hidden layers of the `ICNN` |
 | `DeepRitzSplitting` | `init_std` | $1$ | ours, as `DirichletICNN` | standard deviation of every initial parameter |
-| `DeepRitzSplitting` | `boundary_weight` | $100$ | ours, from Section 6.1 | $C$, the weight of the boundary penalty in the start and every iteration; Section 6.1's "$3000$ collocation points and $\lambda = 100$" may give it to the PINN baseline only (Finding 4 of the benchmark) |
+| `DeepRitzSplitting` | `boundary_weight` | $100$ | ours, from Section 6.1 | $C$, the weight of the boundary penalty in the start and every iteration; Section 6.1's "$3000$ collocation points and $\lambda = 100$" most likely gives it to the PINN baseline only (Finding 4 of the benchmark), and at $\alpha = 4$ a larger $C$ gives the paper's rates (Finding 3) |
 | `DeepRitzSplitting` | `interior_points`, `boundary_points` | $3000$, $300$ | Section 6.1, Figure 10 | collocation points inside and on the boundary (`UniformSampler`) |
 | `DeepRitzSplitting` | `cells` | $30$ | Table 2 | $S$, the seeds of the resampling; $0$ keeps the sampler's points (the table's "Deep Ritz") |
 | `DeepRitzSplitting` | `every` | $10$ | v1, Section 6.1 | epochs between two resamplings |
@@ -100,7 +100,7 @@ The preset takes the parameters of its parts flat: `DeepRitzSplitting(cells=0, s
 
 ## Known limits
 
-- The reproduction of Table 2 is a mismatch (`benchmarks/deep_ritz_splitting.md`).
+- The reproduction of Table 2 is a mismatch (`benchmarks/deep_ritz_splitting.md`); only its PINN rows, `DirichletICNN` at its defaults, reproduce, at the statistical level (Finding 4 there).
   On T1 the splitting reaches a relative Hessian error below $5$% in $9$ of $10$ seeds in every setting, against $10$ of $10$, and without resampling it follows the paper's own no-resampling curve, on the paper's epochs; on T1b ($\alpha = 4$) no seed reaches it in $25$ iterations, against $6$ to $10$ of $10$.
 - The adaptive sampling, with $P^n$ projected from the frozen $u^n$ as eq. (2.4) reads, barely changes the iterates: every resampled loss estimates the same integral, so on T1 `cells=30`, $60$ and $150$ end within $1.3$ percentage points of `cells=0`, seed for seed, and none gives a speed-up (Finding 1 there).
   Projecting from the network being trained instead, `target="live"`, gives the paper's adaptive curve on T1 (Finding 2 there); the preset keeps eq. (2.4) by default.
