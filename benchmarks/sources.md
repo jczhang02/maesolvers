@@ -1732,7 +1732,9 @@ In the catalogue (`maesolvers.catalogue`):
 
 ### The exact solutions of T14, T15a and T15b (#160)
 
-The 2025 paper calls the solution of Section 4.6 unknown and says that Section 4.5 has no analytical solution; for Section 4.4 it plots an "exact map" without its formula (Figure 12), each of whose components varies along one axis only, as the separable map below does.
+The 2025 paper calls the solution of Section 4.6 unknown and says that Section 4.5 has no analytical solution; for Section 4.4 it transports points through "the exact map" (p. $14$, on Figure 11) and measures the network against it (Figure 12), but prints no formula.
+Figure 12 (p. $15$) titles its left panels $\nabla u_{ex}$, though its caption says $\nabla u_{NN}$.
+Each component there varies along one axis only, but the $x$ component along the plot's $y$ axis and the $y$ component along its $x$ axis, so the plot's axes appear swapped relative to the separable map below, whose first component depends on $x_1$ alone.
 
 Every density here, sources and targets, eq. (7.3) included, is a product $p_1(x_1) p_2(x_2)$ of one-dimensional densities on $[0, 1]$, and so is the uniform density.
 Each factor is a sum of Gaussian modes $a$ of one variance $v$; the two modes of eq. (7.2) share their $x_1$ factor, and along $x_2$ their variance $v = 1/64$.

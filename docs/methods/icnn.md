@@ -149,7 +149,7 @@ TransportICNN() = NeuralSolver(
 
 A. Caboussat, A. Peruso, "Convex physics informed neural networks for the Monge-Ampere optimal transport problem", arXiv 2501.10162v2 (2025-08-16), the version read here; also in Eng. Comput. 43(8), a version we have not read.
 Section 3.3 defines the loss, Section 4.1 the network, the start and the training (Table 1), and Section 4.2 the disk-to-ellipse problem (T12) with Table 2 (Adam against L-BFGS over ten runs) and Figures 2 to 6.
-Sections 4.3 to 4.5 (an ellipse onto a rotated ellipse, Gaussian densities on the square, T13 to T15) are figures only, not compared.
+Sections 4.3 to 4.7 (an ellipse onto a rotated ellipse, Gaussian densities on the square and on the cube, T13 to T15c) are figures only, not compared.
 The Gaussian transports of Sections 4.4 to 4.6 are T14, T15a and T15b in the catalogue, with the separable exact solutions the paper does not print (`benchmarks/sources.md`, section 20), so `evaluate` measures `TransportICNN` on them; there is still no published number to compare with.
 
 ### Parameters
