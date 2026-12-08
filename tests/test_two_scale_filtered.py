@@ -37,6 +37,7 @@ from maesolvers import (  # noqa: E402
     FETwoScaleFiltered,
     Newton,
     Problem,
+    Scheme,
     TwoScale,
     TwoScaleAccurate,
     TwoScaleFiltered,
@@ -710,3 +711,91 @@ def test_the_run_script_takes_t20s_monotone_rules_at_2h_for_the_accurate_operato
     assert run.filter_scale("T2", 32) == pytest.approx(13 * math.e**2 * 32**-0.4)
     solver = run.solver_of("T20", "filtered", "paper", 32)
     assert solver.scheme.symmetric is False and solver.scheme.sigma == 1e-4
+
+
+# The diagnostics of the run script -------------------------------------------
+
+
+def test_the_dense_sampling_is_h_over_4_on_the_square_and_h_over_64_at_the_corner():
+    run = _load("run_two_scale_filtered")
+    square, corner = run.dense_points(32)
+    for points, low, step in ((square, 0.0, 1 / 128), (corner, 0.75, 1 / 2048)):
+        for axis in (0, 1):
+            t = np.unique(points[:, axis])
+            assert t[0] == pytest.approx(low) and t[-1] == 1.0
+            np.testing.assert_allclose(np.diff(t), step, rtol=1e-9)
+        assert len(points) == len(t) ** 2
+
+
+def test_the_dense_error_is_the_max_over_both_samplings_and_its_point():
+    run = _load("run_two_scale_filtered")
+    zero = Problem(
+        "zero", UNIT, _constant(1.0), Dirichlet(_constant(0.0)), exact=_constant(0.0)
+    )
+    peak = np.array([1.0 - 3 / 2048, 1.0 - 5 / 2048])  # on the corner's lattice only
+
+    def bumps(height):
+        def u(x):
+            near = np.exp(-np.sum((x - peak) ** 2, axis=-1) / 1e-6)
+            return near + height * np.exp(-np.sum((x - 0.5) ** 2, axis=-1) / 1e-6)
+
+        return u
+
+    corner = run.dense_error(zero, bumps(0.0), 32)
+    assert corner["max_corner"] == pytest.approx(1.0) and corner["max_square"] < 1e-3
+    assert corner["max_dense"] == corner["max_corner"]
+    assert (corner["x"], corner["y"]) == pytest.approx(tuple(peak))
+    middle = run.dense_error(zero, bumps(2.0), 32)
+    assert middle["max_dense"] == middle["max_square"] == pytest.approx(2.0)
+    assert (middle["x"], middle["y"]) == (0.5, 0.5)
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class _Scripted(Scheme):
+    """Residual (1, 1) at 0 and (1.05, 0.3) elsewhere, identity Jacobian.
+
+    So the full Newton step lowers the l2 residual, from 1.41 to 1.09, and
+    raises the max residual, from 1 to 1.05.
+    """
+
+    def supports(self, problem):
+        return True
+
+    def discretize(self, problem):
+        return None
+
+    def rhs(self, grid):
+        return np.ones(2)
+
+    def solution(self, grid, v):
+        raise NotImplementedError
+
+    def residual(self, grid, v):
+        return np.array([1.0, 1.0]) if not np.any(v) else np.array([1.05, 0.3])
+
+    def jacobian(self, grid, v):
+        return sp.identity(2, format="csr")
+
+    def solve_laplace(self, grid, rhs):
+        return np.zeros(2)
+
+
+def test_the_l2_damped_newton_accepts_a_step_that_lowers_the_l2_residual_alone():
+    run = _load("run_two_scale_filtered")
+    start = np.zeros(2)
+    step = run.L2Newton(scheme=_Scripted()).step(QUADRATIC, None, start)
+    assert step is not None
+    np.testing.assert_array_equal(step[0], [-1.0, -1.0])  # the full step
+    assert step[1] == 1.05  # the max residual, which the stopping rule reads
+    assert Newton(scheme=_Scripted()).step(QUADRATIC, None, start) is None
+
+
+def test_the_damping_diagnostic_runs_the_presets_newton_with_either_norm():
+    run = _load("run_two_scale_filtered")
+    for name, n in run.DAMPING:
+        preset = run.solver_of(name, "filtered", "start=2sqrt(f)", n)
+        assert type(preset) is FETwoScaleFiltered
+        for damping, newton in (("max", Newton), ("l2", run.L2Newton)):
+            solver = run.damped(name, n, damping)
+            assert type(solver) is newton and solver.scheme == preset.scheme
+            assert (solver.max_iter, solver.tol) == (preset.max_iter, preset.tol)
