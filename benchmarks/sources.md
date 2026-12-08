@@ -1455,7 +1455,8 @@ The examples: $z = x^2 + y^2$ on Fig. 1 (Example 1) and Fig. 2 (Example 3), and 
 The survey files both solutions under T34; we add the first as T34 and the second as T34b, neither in the shared specification yet.
 
 The first algorithm (Section 3, Appendix A `main`, p. 289): a run is "a complete sweep through all nodes one time"; at each interior node a new value is computed by `newz()` from the old values of its neighbours and stored apart (`z2`), and at the end of the run every value is replaced by its `z2` (step S3).
-The run does not lower the values onto their convex envelope; the next run's neighbours (`build_triangulation()`, `find_adj()`, step S1) are those of the envelope of the stored values.
+The run does not lower the values it stores onto their convex envelope, but the next one starts from it: its step S1 calls `build_triangulation()` and `find_adj()`, and `find_adj()` moves a value off the envelope onto it ("Also if $b_i$ does not lie on $S$, then $b_i(z)$ is changed so it does", p. 288), so the next run's values and neighbours are those of the envelope of the stored values.
+The neighbours come from a triangulation of that envelope (p. 287): "The graph of $S$ is triangulated so that all faces are recorded by giving three vertices"; `build_triangulation()` records the faces as triples and the edges at each node from them, and `find_adj()` takes a node's adjacencies from those edges; how a flat polygon is split into triangles is not printed.
 "In all examples the initial approximation was constructed using only the data on the boundary."
 Errors: $\lvert z_m - z_{m-1} \rvert_\infty$ and $\lvert z_m - \bar z \rvert_\infty$, with $z_m$ the approximation after $m$ runs and $\bar z$ "the true solution"; the max is over the nodes (the interior ones, since the boundary values are fixed).
 
