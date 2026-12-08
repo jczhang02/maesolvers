@@ -28,7 +28,6 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import LinearOperator, bicgstab, spilu, spsolve
 
-from maesolvers.classical._linear import solve_m_matrix
 from maesolvers.classical.schemes import Scheme
 from maesolvers.core._params import boolean, integer, positive
 from maesolvers.core.callbacks import Callback
@@ -208,6 +207,22 @@ class _JacobianScheme(Protocol):
     def solve_laplace(self, grid: Any, rhs: np.ndarray) -> np.ndarray: ...
 
 
+def _solve_step(
+    scheme: object, grid: Any, matrix: sp.spmatrix, rhs: np.ndarray
+) -> np.ndarray:
+    """Solve a step's linear system ``matrix x = rhs``, as the scheme chooses.
+
+    By the scheme's ``solve_linear(grid, matrix, rhs)`` where it has that
+    method, for a Jacobian whose structure a factorisation does not use;
+    by SciPy's sparse LU factorisation otherwise. :class:`Newton` and
+    :class:`Howard` call it.
+    """
+    solve_linear = getattr(scheme, "solve_linear", None)
+    if solve_linear is None:
+        return np.asarray(spsolve(matrix, rhs))
+    return solve_linear(grid, matrix, rhs)
+
+
 class _LaplaceScheme(Protocol):
     """The scheme methods :func:`_convex_start` calls."""
 
@@ -271,7 +286,9 @@ class Newton(SchemeIteration):
         ``solve_linear(grid, matrix, rhs)``, by that method, for a scheme
         whose Jacobian has a structure a factorisation does not use, such
         as the M-matrix of a wide stencil
-        (:meth:`TwoScale.solve_linear <maesolvers.fem.TwoScale.solve_linear>`).
+        (:meth:`TwoScale.solve_linear <maesolvers.fem.TwoScale.solve_linear>`,
+        :meth:`SemiLagrangian.solve_linear
+        <maesolvers.classical.semilagrangian.SemiLagrangian.solve_linear>`).
     max_iter
         Most Newton steps on ``scheme``.
     tol
@@ -464,11 +481,7 @@ class Newton(SchemeIteration):
         if self.converged(problem, context, norm):
             return iterate, norm
         jacobian = self._scheme.jacobian(context, iterate)
-        solve_linear = getattr(self.scheme, "solve_linear", None)
-        if solve_linear is None:
-            direction = spsolve(jacobian, -r)
-        else:
-            direction = solve_linear(context, jacobian, -r)
+        direction = _solve_step(self._scheme, context, jacobian, -r)
         t = 1.0
         for _ in range(_BACKTRACKS):
             candidate = iterate + t * direction
@@ -794,20 +807,22 @@ class Howard(SchemeIteration):
     Newton. :class:`PolicyIteration` runs the same algorithm on a scheme that
     provides ``policy_system`` instead, and stops on the residual.
 
-    Each step's linear system is solved by BiCGSTAB with diagonal scaling;
-    where BiCGSTAB stops short of a relative residual of ``1e-8``, by
-    restarted GMRES from its last iterate; where GMRES does too, by a sparse
-    LU factorisation. The Krylov methods converge in fewer steps the wider a
-    monotone scheme's stencil, where an LU factorisation fills in; on a
-    Jacobian that is not an M-matrix, such as
-    :class:`~maesolvers.classical.schemes.Standard9`'s, they may not
-    converge, and the step then rests on the LU factorisation.
+    Each step's linear system is solved as under :class:`Newton`: by the
+    scheme's ``solve_linear(grid, matrix, rhs)`` where it has that method,
+    by SciPy's sparse LU factorisation otherwise. The semi-Lagrangian
+    scheme's (:meth:`SemiLagrangian.solve_linear
+    <maesolvers.classical.semilagrangian.SemiLagrangian.solve_linear>`) runs
+    a capped number of Krylov steps before the factorisation, since a
+    factorisation fills in on its wide stencil; on
+    :class:`~maesolvers.classical.schemes.Standard9`, whose Jacobian is not
+    an M-matrix, every step is the factorisation, as in :class:`Newton`.
 
     Parameters
     ----------
     scheme
         A scheme with ``residual(grid, v)``, its sparse ``jacobian(grid, v)``
-        and ``solve_laplace(grid, rhs)``.
+        and ``solve_laplace(grid, rhs)``, and optionally
+        ``solve_linear(grid, matrix, rhs)``.
     max_iter
         Most steps.
     tol
@@ -863,7 +878,8 @@ class Howard(SchemeIteration):
             The next unknowns and the max change at the unknowns.
         """
         r = self._scheme.residual(context, iterate)
-        new = iterate - solve_m_matrix(self._scheme.jacobian(context, iterate), r)
+        jacobian = self._scheme.jacobian(context, iterate)
+        new = iterate - _solve_step(self._scheme, context, jacobian, r)
         return new, float(np.max(np.abs(new - iterate)))
 
     def converged(self, problem: Problem, context: Any, measure: float) -> bool:
