@@ -9,7 +9,8 @@ small ``n``; ``benchmarks/fem_poisson.md`` records them up to large ``n``.
 """
 
 from dataclasses import dataclass
-from typing import ClassVar
+from types import SimpleNamespace
+from typing import Any, ClassVar, cast
 
 import numpy as np
 import pytest
@@ -276,17 +277,26 @@ def test_a_point_its_nearest_cells_miss_is_found_among_every_cell(
     # of the box's right-angled cells lie in neither (on the disk's
     # near-equilateral cells hardly any), and only the search over every cell
     # finds their cell.
+    # With as many pairs per block as there are cells, the search over every
+    # cell takes one missed point at a time, so a block of points that the
+    # nearest cells miss more than once needs it to run over several blocks.
     from maesolvers.fem import functions
 
     monkeypatch.setattr(functions, "_CANDIDATES", {2: 2, 3: 2})
     rng = np.random.default_rng(3)
     basis = lagrange_basis(domain_mesh(domain, n), 2)
+    cells = basis.mesh.t.shape[1]
+    monkeypatch.setattr(functions, "_PAIRS_PER_BLOCK", cells)
     dofs = rng.normal(size=basis.N)
     points = _inside(basis.mesh, rng, per_cell=2)
     locator = functions._Locator(basis.mesh)
     _, nearest = locator.tree.query(points, k=locator.candidates)
     best = locator._score(points, nearest).max(axis=1)
-    assert np.any(best < -functions._INSIDE)  # the nearest cells miss some points
+    missed = best < -functions._INSIDE
+    assert np.any(missed)  # the nearest cells miss some points
+    block = cells // locator.candidates  # the points of find's blocks
+    per_block = np.add.reduceat(missed, np.arange(0, len(points), block))
+    assert per_block.max() > 1  # the search over every cell needs a second block
     ours = interpolant(basis, dofs)(points)
     theirs = basis.interpolator(dofs)(points.T)
     np.testing.assert_allclose(ours, theirs, rtol=0, atol=1e-12)
@@ -530,3 +540,218 @@ def test_the_poisson_solve_converges_at_the_elements_order(
     errors = _poisson_errors(problem, degree, sizes)
     rates = np.log2(errors[0] / errors[1])
     assert np.all(rates > order), rates
+
+
+# The linear solve of poisson ------------------------------------------------
+
+
+def _exp_laplacian(x):
+    """The Laplacian of ``exp(|x|^2 / 2)``, the exact solution of T1 and T9."""
+    r2 = np.sum(x**2, axis=-1)
+    return (x.shape[-1] + r2) * np.exp(r2 / 2)
+
+
+def _exp(x):
+    """``exp(|x|^2 / 2)``, the exact solution of T1 and T9."""
+    return np.exp(np.sum(x**2, axis=-1) / 2)
+
+
+def _solve(basis, **kwargs):
+    """The Poisson solve of T1 or T9's solution on the basis, and its report."""
+    report: dict = {}
+    x = poisson(basis, _exp_laplacian, _exp, report=report, **kwargs)
+    return x, report
+
+
+@pytest.mark.parametrize("solver", ["cg-jacobi", "cg-ilu"])
+@pytest.mark.parametrize(("domain", "n"), [(OFF_DISK, 8), (UNIT_CUBE, 4)])
+def test_conjugate_gradients_agree_with_the_direct_solve(domain, n, solver):
+    basis = lagrange_basis(domain_mesh(domain, n), 2)
+    direct, report = _solve(basis, solver="direct")
+    assert report == {"solver": "direct"}
+    x, report = _solve(basis, solver=solver, rtol=1e-12)
+    assert set(report) == {"solver", "rtol", "iterations", "converged", "residual"}
+    assert report["solver"] == solver and report["rtol"] == 1e-12
+    assert report["converged"] and report["residual"] < 1e-11  # rtol, to rounding
+    assert report["iterations"] >= 1
+    np.testing.assert_allclose(x, direct, rtol=0, atol=1e-10)
+
+
+def test_auto_is_the_direct_solve_in_2d_and_up_to_the_limit_in_3d(monkeypatch):
+    from maesolvers.fem import linear
+
+    plane = lagrange_basis(domain_mesh(UNIT_SQUARE, 8), 2)
+    cube = lagrange_basis(domain_mesh(UNIT_CUBE, 4), 2)
+    for basis in (plane, cube):
+        x, report = _solve(basis)
+        assert report == {"solver": "direct"}
+        assert np.array_equal(x, _solve(basis, solver="direct")[0])
+    monkeypatch.setattr(linear, "DIRECT_LIMIT", cube.N)
+    assert _solve(cube)[1] == {"solver": "direct"}  # at the limit
+    monkeypatch.setattr(linear, "DIRECT_LIMIT", cube.N - 1)
+    assert _solve(cube)[1]["solver"] == "cg-jacobi"
+    monkeypatch.setattr(linear, "DIRECT_LIMIT", 0)
+    assert _solve(cube)[1]["solver"] == "cg-jacobi"
+    assert _solve(plane)[1] == {"solver": "direct"}  # in 2D whatever the size
+
+
+def test_auto_takes_conjugate_gradients_above_1e5_dofs_in_3d():
+    # The limit as shipped, not patched: every earlier 3D receipt (up to P2 on
+    # the cube at n = 20, 68921 dofs) stays direct, and so bit for bit; P2 at
+    # n = 32 (274625 dofs), whose direct solve never finished, does not.
+    from maesolvers.fem import linear
+
+    def auto(dim, dofs):
+        mesh = SimpleNamespace(dim=lambda: dim)
+        return linear._resolve(cast(Any, SimpleNamespace(mesh=mesh, N=dofs)), "auto")
+
+    assert [auto(3, n) for n in (35_937, 68_921, 100_000)] == ["direct"] * 3
+    assert [auto(3, n) for n in (100_001, 274_625)] == ["cg-jacobi"] * 2
+    assert auto(2, 274_625) == "direct"
+
+
+def test_conjugate_gradients_get_the_tolerance_and_the_preconditioner(monkeypatch):
+    from scipy.sparse.linalg import LinearOperator, cg
+
+    from maesolvers.fem import linear
+
+    calls = []
+
+    def spy(matrix, b, **kwargs):
+        calls.append((matrix, kwargs))
+        return cg(matrix, b, **kwargs)
+
+    monkeypatch.setattr(linear, "cg", spy)
+    basis = lagrange_basis(domain_mesh(UNIT_CUBE, 4), 2)
+    report = _solve(basis, solver="cg-jacobi", rtol=1e-3)[1]
+    (matrix, kwargs), *_ = calls
+    assert kwargs["rtol"] == 1e-3 and kwargs["atol"] == 0.0
+    jacobi = kwargs["M"]
+    np.testing.assert_array_equal(
+        jacobi @ np.ones(matrix.shape[0]), 1.0 / matrix.diagonal()
+    )
+    tight = _solve(basis, solver="cg-jacobi")[1]
+    assert calls[1][1]["rtol"] == 1e-10
+    assert report["iterations"] < tight["iterations"]
+    assert 1e-10 < report["residual"] < 1.01e-3
+    _solve(basis, solver="cg-ilu")
+    ilu = calls[2][1]["M"]
+    assert isinstance(ilu, LinearOperator)
+    r = np.random.default_rng(4).normal(size=matrix.shape[0])
+    # Closer to the inverse than the diagonal is: one application leaves less
+    # of a residual.
+    left = np.linalg.norm(r - matrix @ (ilu @ r))
+    assert left < 0.5 * np.linalg.norm(r - matrix @ (jacobi @ r))
+
+
+def test_conjugate_gradients_that_stop_short_warn_and_report_it(monkeypatch):
+    from maesolvers.fem import linear
+
+    monkeypatch.setattr(linear, "_MAX_STEPS", 2)
+    basis = lagrange_basis(domain_mesh(UNIT_CUBE, 4), 2)
+    with pytest.warns(RuntimeWarning, match="stopped after 2 steps"):
+        x, report = _solve(basis, solver="cg-jacobi")
+    assert not report["converged"] and report["iterations"] == 2
+    assert report["residual"] > 1e-10
+    assert np.all(np.isfinite(x))
+
+
+def test_poisson_refuses_an_unknown_solver_or_a_tolerance_not_positive():
+    basis = lagrange_basis(domain_mesh(UNIT_SQUARE, 2), 1)
+    with pytest.raises(ValueError, match="solver must be one of"):
+        poisson(basis, _exp_laplacian, _exp, solver="lu")  # ty: ignore[invalid-argument-type]
+    for rtol in (0.0, -1e-3, float("nan")):
+        with pytest.raises(ValueError, match="rtol must be positive"):
+            poisson(basis, _exp_laplacian, _exp, solver="cg-jacobi", rtol=rtol)
+
+
+def test_the_poisson_solvers_are_the_literal_type():
+    from typing import get_args
+
+    from maesolvers.fem import linear
+
+    assert get_args(linear.PoissonSolver) == linear.POISSON_SOLVERS
+
+
+@pytest.mark.parametrize(
+    "n", [8, pytest.param(16, marks=pytest.mark.slow, id="16-slow")]
+)
+def test_conjugate_gradients_agree_with_the_direct_solve_on_t9(n):
+    # The controls of the receipt's iterative rows (fem_poisson.md, Finding 4):
+    # P2 on T9, where the direct solve takes under a second at n = 8 and
+    # 18 to 95 s at n = 16. The receipt's largest difference is 1.0e-9.
+    basis = lagrange_basis(domain_mesh(T9.domain, n), 2)
+    direct = _solve(basis, solver="direct")[0]
+    for solver in ("cg-jacobi", "cg-ilu"):
+        x, report = _solve(basis, solver=solver)
+        assert report["converged"]
+        np.testing.assert_allclose(x, direct, rtol=0, atol=1e-8)
+
+
+# The receipt's script --------------------------------------------------------
+
+
+def _receipt():
+    """benchmarks/run_fem_poisson.py as a module."""
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).parent.parent / "benchmarks" / "run_fem_poisson.py"
+    spec = importlib.util.spec_from_file_location("run_fem_poisson", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_receipt_logs_every_number_and_raises_on_other_columns():
+    receipt = _receipt()
+    row = {"problem": "T9", "dofs": np.int32(729), "max": np.float32(0.5), "n": 4}
+    params = {"problem": "T9", "n": 4}
+    assert receipt.metrics(row, params) == {"dofs": 729.0, "max": 0.5, "n": 4.0}
+    assert all(type(v) is float for v in receipt.metrics(row, params).values())
+    with pytest.raises(TypeError, match="column stop = 'converged'"):
+        receipt.metrics({**row, "stop": "converged"}, params)
+    with pytest.raises(TypeError, match="column ok"):
+        receipt.metrics({**row, "ok": np.bool_(True)}, params)
+
+
+def test_the_receipt_merges_its_rows_by_problem_degree_n_and_solver():
+    receipt = _receipt()
+
+    def row(problem, n, solver, value):
+        return {
+            "problem": problem,
+            "degree": 2,
+            "n": n,
+            "solver": solver,
+            "max": value,
+        }
+
+    kept = [
+        {k: str(v) for k, v in row(p, n, "direct", 0.0).items()}
+        for p, n in (("T1", 8), ("T9", 8), ("T9", 16), ("T8", 8))
+    ]
+    new = [row("T9", 16, "direct", 1.0), row("T9", 8, "cg-jacobi", 2.0)]
+    merged = receipt.merge(kept, new)
+    assert [(r["problem"], r["n"], r["solver"], r["max"]) for r in merged] == [
+        ("T1", "8", "direct", "0.0"),
+        ("T9", "8", "direct", "0.0"),
+        ("T9", 16, "direct", 1.0),
+        ("T9", 8, "cg-jacobi", 2.0),
+        ("T8", "8", "direct", "0.0"),
+    ]
+    assert receipt.merge(kept, [row("T3", 8, "direct", 3.0)])[-1]["problem"] == "T3"
+    with pytest.raises(ValueError, match="columns"):
+        receipt.merge(kept, [{"problem": "T9"}])
+
+
+def test_the_receipt_selects_its_cases_by_problem_and_solver():
+    receipt = _receipt()
+    assert receipt.selected([]) == receipt.CASES
+    cases = receipt.selected(["T9:cg-jacobi"])
+    assert [(c[0].name, c[3], c[2]) for c in cases] == [
+        ("T9", "cg-jacobi", {2: (8, 16, 32)})
+    ]
+    with pytest.raises(ValueError, match="no case"):
+        receipt.selected(["T9:lu"])
