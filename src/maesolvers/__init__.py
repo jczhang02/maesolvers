@@ -5,7 +5,9 @@ condition, exact solution when known), a :class:`Solver` whose
 ``solve(problem)`` returns a :class:`Result` (the solution as a callable plus,
 for grid methods, the nodes, values and discrete Hessian), and
 :func:`maesolvers.metrics.evaluate`, which measures any result the same way.
-:func:`from_config` builds a solver from its configuration
+:func:`compare` runs solvers of your own and the presets of :data:`SOLVERS`
+on the test problems and gives a :class:`Comparison`, README's comparison
+table. :func:`from_config` builds a solver from its configuration
 (it needs the ``cli`` extra). The neural solvers of :mod:`maesolvers.neural`
 need the ``neural`` extra to solve, not to be imported.
 """
@@ -87,6 +89,7 @@ from maesolvers.classical import (
     StandardBox,
     SweepNewton,
 )
+from maesolvers.comparison import Comparison, compare
 from maesolvers.config import from_config
 from maesolvers.core import (
     RHS,
@@ -215,6 +218,7 @@ __all__ = [
     "Box",
     "BoxGrid",
     "Callback",
+    "Comparison",
     "ConvexExtension",
     "ConvexPolygon",
     "CordesLoss",
@@ -309,5 +313,6 @@ __all__ = [
     "UnsupportedProblemError",
     "VanishingMomentNewton",
     "VoronoiResampler",
+    "compare",
     "from_config",
 ]

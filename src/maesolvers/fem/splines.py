@@ -21,7 +21,7 @@ Three parts and a preset (ADR 0004):
 - :class:`VanishingMomentNewton`, the paper's iteration (3): Newton's method
   for the vanishing moment problem ``-eps laplace^2 u + det D^2 u = f``, and
   for ``epsilon = 0`` Newton's method for ``det D^2 u = f``;
-- :class:`SplineElement`, the preset: the natural iteration on ``C^1``
+- :class:`SplineElement`, the preset: the natural iteration on ``C^0``
   quintic splines.
 
 The classes import with numpy and scipy alone, so they can be configured
@@ -1009,6 +1009,7 @@ class SplineFunction:
 
     def _locate(self, x: np.ndarray) -> np.ndarray:
         if self._locator is None:
+            _skfem()  # maesolvers.fem.functions imports it: name the extra
             from maesolvers.fem.functions import _Locator
 
             mesh = SimpleNamespace(p=self.vertices.T, t=self.cells.T)

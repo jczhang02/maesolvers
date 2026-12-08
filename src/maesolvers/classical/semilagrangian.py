@@ -64,6 +64,11 @@ from maesolvers.core.domains import (
 from maesolvers.core.problem import Problem, f_of_x
 from maesolvers.core.solver import Solution, UnsupportedProblemError
 
+KRYLOV_BUDGET: int = 2000
+"""The most BiCGSTAB steps of :meth:`SemiLagrangian.solve_linear` and
+:meth:`SemiLagrangian.solve_laplace`, and GMRES steps after them, before the
+LU factorisation."""
+
 
 def stencil_directions(count: int) -> np.ndarray:
     """Return the unit directions at the angles ``i pi / count``, ``0 <= i < count``.
@@ -628,12 +633,43 @@ class SemiLagrangian(Scheme):
         )
         return sp.csc_matrix(collapse @ grid.operators)
 
+    def solve_linear(
+        self, grid: SemiLagrangianGrid, matrix: sp.spmatrix, rhs: np.ndarray
+    ) -> np.ndarray:
+        """Solve a step's linear system ``matrix x = rhs``.
+
+        The Jacobian is an M-matrix (Feng-Jensen 2017, Lemma 5.1) whose rows
+        reach ``k = m h`` away, so a sparse LU factorisation fills in as the
+        stencil widens, where BiCGSTAB with diagonal scaling needs fewer
+        steps:
+        :func:`~maesolvers.classical._linear.solve_m_matrix` with at most
+        :data:`KRYLOV_BUDGET` BiCGSTAB steps, then as many restarted GMRES
+        steps, then the LU factorisation.
+        :class:`~maesolvers.classical.iterations.Howard` and
+        :class:`~maesolvers.classical.iterations.Newton` call it.
+
+        Parameters
+        ----------
+        grid
+            From :meth:`discretize`.
+        matrix
+            The Jacobian of :meth:`jacobian`, or another matrix of its kind.
+        rhs
+            The right-hand side at the unknowns.
+
+        Returns
+        -------
+        numpy.ndarray
+        """
+        return solve_m_matrix(matrix, rhs, budget=KRYLOV_BUDGET)
+
     def solve_laplace(self, grid: SemiLagrangianGrid, rhs: np.ndarray) -> np.ndarray:
         """Solve ``d_x + d_y = rhs`` with the Dirichlet data for the unknowns.
 
         ``d_x`` and ``d_y`` are the scheme's second differences along the
         axes. With ``rhs = 2 sqrt(f)`` this is the equation of the control
-        ``B = Id / 2``, Feng and Jensen's start for Howard's algorithm.
+        ``B = Id / 2``, Feng and Jensen's start for Howard's algorithm. It is
+        solved as :meth:`solve_linear` solves a step.
 
         Parameters
         ----------
@@ -647,7 +683,11 @@ class SemiLagrangian(Scheme):
         numpy.ndarray
         """
         half = len(grid.directions) // 2
-        return solve_m_matrix(grid.axis_pair, rhs - grid.data[0] - grid.data[half])
+        return solve_m_matrix(
+            grid.axis_pair,
+            rhs - grid.data[0] - grid.data[half],
+            budget=KRYLOV_BUDGET,
+        )
 
     def solution(self, grid: SemiLagrangianGrid, v: np.ndarray) -> Solution:
         """Node values, the fitted Hessian, the interpolant and the final residual.

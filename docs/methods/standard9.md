@@ -105,6 +105,10 @@ For a convex solution the right-hand side equals its Laplacian, since $(u_{xx} +
 It stops when two successive iterates differ by at most `tol` at every node; the measure in `Result.info["history"]` is that difference (`update`).
 The number of steps grows with the singularity of the problem: about $50$ on T1 at every $n$, about $n^2$ on T7.
 
+`PoissonIteration` declares neither of the equation forms `rhs_u` and `rhs_gradient` (ADR 0009), so `FDPoisson`, and `Newton` with a Poisson start, refuse a problem whose `f` is an `RHS` $F(x, u, \nabla u)$, naming the form, although `Standard9` declares both (#101).
+Lagging $F$, with $F(x, u_k, D u_k)$ for $f$ in the step from $u_k$, would keep the fixed points, the roots of the scheme, but each change of $u_k$ would feed back into the right-hand side, and the iteration may stop contracting where $F_u$ or $F_p$ is large; nothing here measures where.
+`FDNewton` takes both forms (below).
+
 ## Newton's method
 
 `Newton` takes damped Newton steps on the residual $(D_{xx} u)(D_{yy} u) - (D_{xy} u)^2 - f$ with its sparse Jacobian $\operatorname{diag}(D_{yy} u) D_{xx} + \operatorname{diag}(D_{xx} u) D_{yy} - 2 \operatorname{diag}(D_{xy} u) D_{xy}$.

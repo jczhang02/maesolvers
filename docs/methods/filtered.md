@@ -126,6 +126,10 @@ The preset takes the parts' parameters flat: `FDFiltered(n=126, stencil=33, boun
 - The monotone part is `Monotone17`, not the paper's operator: below zero `Monotone17` continues each pair's product with the slope $\kappa = \sqrt{\max(f, \operatorname{mean} f, 1)}$ (`monotone17.md`, "Below zero"), the paper's $\sum \min\lbrace D, \delta\rbrace$ with slope $1$, so $F_A - F_M$, and with it the filter's choice, differ at nodes with a negative second difference.
   And the paper regularises the max operator for Newton "as in [FO11b]" (p. 438), the JCP 2011 paper, which floors each second difference in the Jacobian at $10^{-8} / (2 h^2)$ (its Section 7.2): that is `FDFiltered(jacobian_floor=1e-8)`, where the default is $10^{-12}$; the floor changes Newton's steps, not the scheme, and does not make `Newton` converge (Finding 4).
 - The default $\Delta\theta$ is the largest angle between neighbouring stencil directions, twice Oberman's angular resolution; the paper does not define it, and its T2 columns are the evidence for this choice (Finding 3).
+- `Filtered` handles the equation forms that its class and both parts declare, and neither it nor `Monotone17` declares `rhs_u` or `rhs_gradient` (ADR 0009), so `FDFiltered` refuses a problem whose `f` is an `RHS` $F(x, u, \nabla u)$, naming the form, although `Standard9` declares both (#101).
+  The filtered scheme's convergence rests on its staying within $\varepsilon$ of a monotone scheme (the paper's Section 2), and `Monotone17` stays monotone with such an $F$ only for $F_u \ge 0$ and a monotone difference for $\nabla u$, upwind or Lax-Friedrichs (`docs/methods/monotone17.md`, Known limits).
+  The upwind difference is first order, and the filter would have to recover the accurate scheme's second order on smooth solutions, which nothing here measures; the scheme gets the forms in an issue of its own when a paper or a user needs them.
+  A subclass of `Filtered` that declares a form still refuses it until its monotone part declares it too (`tests/test_rhs.py`).
 
 ## Reproduction
 

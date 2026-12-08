@@ -33,6 +33,7 @@ from maesolvers import (
 )
 from maesolvers.classical.oliker_prussner import (
     _orient_slivers,
+    _true_edges,
     convex_envelope,
     lattice_nodes,
     lower_hull,
@@ -445,6 +446,36 @@ def test_strict_counts_the_nodes_without_mass():
     assert not np.any(scheme.strict(grid, v)[~flat])
 
 
+def test_a_node_with_two_true_edges_is_not_strict():
+    """On ``|x_1 - 1/2|`` the centre, lowered below the crease by less than the flat tolerance.
+
+    It becomes a corner of the hull whose only true edges run along the
+    crease, to (1/2, 0) and (1/2, 1), the faces on either side coplanar to
+    within ``_FLAT``: its subdifferential is a sliver of area 8e-11, and two
+    true edges are not the three of a strict corner. Lowered by 1e-3 more,
+    it is one.
+    """
+    crease = Problem(
+        "crease",
+        SQUARE,
+        lambda x: np.ones(x.shape[:-1]),
+        Dirichlet(lambda x: np.abs(x[..., 0] - 0.5)),
+    )
+    scheme = OlikerPrussner(n=4)
+    grid = scheme.discretize(crease)
+    x = grid.nodes[grid.unknown]
+    centre = int(np.flatnonzero(np.all(x == 0.5, axis=1))[0])
+    z = np.abs(x[:, 0] - 0.5)
+    z[centre] -= 1e-11
+    hull = lower_hull(grid.nodes, grid.full(z), grid.boundary)
+    owner, other = _true_edges(hull)
+    ends = grid.nodes[other[owner == grid.unknown[centre]]]
+    assert sorted(ends.tolist()) == [[0.5, 0.0], [0.5, 1.0]]
+    assert not np.any(scheme.strict(grid, z))
+    z[centre] -= 1e-3
+    assert np.flatnonzero(scheme.strict(grid, z)).tolist() == [centre]
+
+
 def test_the_solution_is_the_envelope_piecewise_linear():
     scheme = OlikerPrussner(n=6)
     grid = scheme.discretize(T8)
@@ -461,9 +492,14 @@ def test_the_solution_is_the_envelope_piecewise_linear():
     assert (
         mid <= (solution.values[grid.unknown[1]] + solution.values[grid.unknown[2]]) / 2
     )
-    # beyond the chord between the boundary nodes at angles 0 and 2 pi / 19
+    # Beyond the chord between the boundary nodes at angles 0 and 2 pi / 19,
+    # outside the hull, the largest plane is the one of the face on that
+    # chord, through the interior node (2/3, 0) at -5/18 and the two boundary
+    # nodes at 0: gradient (5/6, (5/6) tan(pi / 19)).
     outside = 0.999 * np.array([np.cos(np.pi / 19), np.sin(np.pi / 19)])
-    assert np.isfinite(solution.u(outside))
+    assert float(solution.u(outside)) == pytest.approx(
+        5.0 / 6.0 * (0.999 / np.cos(np.pi / 19) - 1.0), rel=1e-12
+    )
 
 
 @pytest.mark.parametrize(
@@ -551,6 +587,7 @@ def test_the_fallback_runs_until_every_node_is_strict_or_sweeps_runs():
     capped = OlikerPrussnerNewton(sweeps=6, max_iter=1).solve(T2)
     assert capped.info["fallback_sweeps"] == (6,)
     assert capped.info["newton_rounds"] == (0, 1)
+    assert not capped.info["converged"]
 
 
 def test_sweep_newton_runs_from_the_last_iterate_lowered_onto_its_envelope():
@@ -598,7 +635,7 @@ def test_the_preset_is_sweep_newton_on_the_scheme():
 
 
 @pytest.mark.parametrize(("problem", "n", "bound"), [(T1, 16, 4e-4), (T2, 16, 8e-4)])
-def test_the_preset_converges_at_second_order_on_smooth_data(problem, n, bound):
+def test_the_preset_converges_within_a_bound_on_smooth_data_at_one_n(problem, n, bound):
     result = OlikerPrussnerNewton(n=n).solve(problem)
     assert result.info["converged"]
     assert evaluate(result)["max"] < bound

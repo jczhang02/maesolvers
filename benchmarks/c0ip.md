@@ -21,7 +21,7 @@ The levels follow ADR 0002: order of magnitude needs the ratio ours / published 
 
 | Paper, table | Problem | Level |
 |---|---|---|
-| 2D, Table 3 | T3, $u = (2 \sqrt 2 / 3) \lvert x \rvert^{3/2}$ | order of magnitude in $L^2$ and $H^2$; mismatch in $H^1$, by the ratio $2.14$ at $h = 1/128$ |
+| 2D, Table 3 | T3, $u = (2 \sqrt 2 / 3) \lvert x \rvert^{3/2}$ | order of magnitude in $L^2$, narrowly, and $H^2$; mismatch in $H^1$, by the ratio $2.14$ at $h = 1/128$ |
 | 2D, Table 1 | T26, $u = 20 \exp(x_1^6 / 6 + x_2)$ | mismatch: Newton's method does not converge (Finding 2) |
 | 2D, Table 2 | T26b, the same on the disk | mismatch: Newton's method does not converge (Finding 2) |
 | 3D, Tables 1 and 2 | T9, $u = \exp(\lvert x \rvert^2 / 2)$ | mismatch: Newton's method does not converge from $h = 1/8$ (Finding 1) |
@@ -36,6 +36,8 @@ The papers' first iterate, the interpolant of $\lvert x \rvert^2$, converges at 
 ## 2D Table 3: T3, $u = (2 \sqrt 2 / 3) \lvert x \rvert^{3/2}$, $k = 2$
 
 Level: order of magnitude in the $L^2$ and $H^2$ columns; mismatch in the $H^1$ column, by its ratio at $h = 1/128$ alone.
+The $L^2$ level holds only narrowly: the ratio at $h = 1/8$ is $1.977$, just inside $[1/2, 2]$, and while the least-squares orders differ by $0.17$, inside the $0.2$ of the level, the pairwise orders of the two coarsest pairs, ours $2.5251$ and $2.4046$, differ by $0.31$ and $0.31$ from the paper's printed rates, $2.22$ and $2.09$ (`sources.md` section 17).
+From the orders of its printed errors, $2.2253$ and $2.0966$, they differ by $0.30$ and $0.31$.
 
 | $h$ | $n$ | steps | $L^2$, ours | published | ratio | $H^1$, ours | published | ratio | $H^2$, ours | published | ratio |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -138,8 +140,8 @@ At $h = 1/20$ the run took $8807$ s to solve, on $68{,}921$ unknowns.
 
 ## Not compared
 
-- 3D Table 4, T27 on the ellipsoid $x^2 + 4 y^2 + 4 z^2 < 1$: `domain_mesh` meshes no ellipsoid, and the paper uses isoparametric elements there (#112); T27 is in the catalogue, and `C0IP` refuses it.
-- The rows with $k = 3$ of the 3D Tables 1 and 2: scikit-fem 12 has no tetrahedral Lagrange element above degree $2$.
+- 3D Table 4, T27 on the ellipsoid $x^2 + 4 y^2 + 4 z^2 < 1$: `domain_mesh` meshes no ellipsoid, and the paper uses isoparametric elements there (#158); T27 is in the catalogue, and `C0IP` refuses it.
+- The rows with $k = 3$ of the 3D Tables 1 and 2: scikit-fem 12 has no tetrahedral Lagrange element above degree $2$ (#158).
 - 3D Table 3: the wide-stencil scheme of Froese-Oberman, which the paper quotes; `monotone19.md` reproduces it from its own paper.
 - The CPU times of 3D Table 2: another machine and another code; ours are in the CSV (`setup_s`, `solve_s`).
 
@@ -272,19 +274,22 @@ So where Newton's method converges, the gaps to the papers measure mostly the me
 
 ## Finding 4: the survey's T26 has $x_2^2$ for the paper's $x_2$
 
-The research survey writes Example 1 as $u = 20 \exp(x_1^6 / 6 + x_2^2)$; the 2D paper prints $u = 20 \exp(x_1^6 / 6 + x_2)$ (p. 1992, checked on the rendered page), with $f = 2000 x_1^4 \exp(x_1^6 / 3 + 2 x_2)$, which is $\det D^2 u$ only for the exponent $x_2$.
+The research survey writes Example 1 as $u = 20 \exp(x_1^6 / 6 + x_2^2)$; the 2D paper prints $u = 20 \exp(x_1^6 / 6 + x_2)$ (p. 1992, checked on the rendered page).
+It prints no $f$ for Example 1: the $f = 2000 x_1^4 \exp(x_1^6 / 3 + 2 x_2)$ of the catalogue and of `sources.md` is $\det D^2 u$ derived from the printed $u$, so it cannot confirm the exponent by itself, and the exponent rests on the printed $u$ alone.
 The catalogue follows the paper; the survey's entry needs the correction, which is JC's to make in the research repository.
 
 ## Finding 5: T26b's boundary is a polygon here
 
 The 2D paper uses isoparametric elements on the disk; our cells are straight, so the domain is the inscribed polygon and the data are read on it.
-This adds an $O(h^2)$ geometric error, below the $L^2$ errors of $k = 2$ at the printed $h$ but not those of $k = 3$; curved elements are #112.
+This adds an $O(h^2)$ geometric error, below the $L^2$ errors of $k = 2$ at the printed $h$ but not those of $k = 3$; curved cells on the disk meshes are #112, and `C0IP` on them is #157.
 
 ## Finding 6: the order of the sparse factorisation decides the cost
 
 A first set of runs, at commits 6ca6501 to 45a2069, factored each Newton system with SuperLU in the minimum degree order of $A^T + A$, which suits the symmetric pattern of the $C^0$ interior penalty matrices but not SuperLU's partial pivoting.
-On the Jacobian of T2 at $n = 64$ (`c0ip-lu-orderings.log` in the logs dir, with its script) that order took $48.0$ s and $4.24 \times 10^7$ nonzeros in the factors, against $2.6$ s and $7.0 \times 10^6$ for SciPy's default, COLAMD, which `MomentNewton` uses since b0bf668; at $n = 361$ a Newton step with COLAMD takes $406$ s on T2 (`c0ip-time-t2-n361.log`, script `c0ip-time-t2.py`).
-The two sets agree: of the $104$ rows both finished, all $104$ converged or failed alike, and the $22$ that converged agree in the three norms to a relative $4 \times 10^{-9}$.
+On the Jacobian of T2 at $n = 64$ (`c0ip-lu-orderings.log` in the logs dir, with its script) that order took $48.0$ s and $4.24 \times 10^7$ nonzeros in the factors, against $2.6$ s and $7.0 \times 10^6$ for SciPy's default, COLAMD, which `MomentNewton` uses since b0bf668.
+At $n = 361$ the comparison rows, run with COLAMD at b0bf668, took $235$ s (T8, $394{,}219$ unknowns on the disk) to $307$ s (T1, $522{,}729$ unknowns on the square) per Newton step, a row's time over its steps (`comparison.csv`, and Finding 17 of `comparison.md`).
+An earlier timing of one step on T2 at $n = 361$, $406$ s (`c0ip-time-t2-n361.log`), recorded neither its commit nor the ordering of its factorisation, and its script `c0ip-time-t2.py` was changed after it ran, so it is not used.
+The two sets agree: the $104$ rows both finished are $43$ that measure the interpolant and solve nothing and $61$ solves, which all converged or failed alike, and the $22$ that converged agree in the three norms to a relative $4.0 \times 10^{-9}$ (`w4-c0ip-moment-mmd-recount.log` in the logs dir, with its script).
 The old CSVs and logs are kept on a100server (`c0ip-mmd-ordering/` in the data and logs dirs), and their MLflow runs are in the same experiments, told apart by their commit tags.
 
 ## Finding 7: on fine meshes the regularised stages stop at the cap

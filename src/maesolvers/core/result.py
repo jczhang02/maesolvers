@@ -54,10 +54,14 @@ class Result:
         Run record: ``time`` (seconds), ``iterations``, ``converged``,
         ``history`` (the convergence measure after every step), ``unknowns``
         and method-specific entries. ``stop``, when present, says why the run
-        ended (such as ``"converged"`` or ``"max_steps"``), with one value
-        that every solver shares: ``"diverged"`` marks a failed run, which
-        :func:`~maesolvers.metrics.summarize` counts as a failed seed whatever
-        its error.
+        ended, in the words of the solver's family: a run that used up its
+        steps is ``"max_iter"`` for the finite-element iterations, after
+        their parameter ``max_iter``, and ``"max_steps"`` for the neural
+        solvers, after theirs; a run that met its tolerance is
+        ``"converged"`` in both, and the neural ones add ``"stalled"``. One
+        value every solver shares: ``"diverged"`` marks a failed run, which
+        :func:`~maesolvers.metrics.summarize` counts as a failed seed
+        whatever its error.
     hparams
         The solver's configuration, ``{"class_path": ..., "init_args": ...}``,
         enough to build the same solver again.
