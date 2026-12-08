@@ -128,8 +128,11 @@ def test_the_forms_of_a_problem():
     assert equation_forms(DENSITY_WITH_GRADIENT) == {"target_density"}
     assert equation_forms(UNIFORM) == frozenset()
     for problem in CATALOGUE.values():
-        # T60 is the one catalogue problem whose f is an RHS of grad u.
-        expected = {"rhs_gradient"} if problem.name == "T60" else frozenset()
+        # T60 is the one catalogue problem whose f is an RHS of grad u, T15a
+        # the one with a target density.
+        expected = {"T60": {"rhs_gradient"}, "T15a": {"target_density"}}.get(
+            problem.name, frozenset()
+        )
         assert equation_forms(problem) == expected, problem.name
 
 

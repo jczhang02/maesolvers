@@ -1,6 +1,6 @@
 # Published finite-difference and finite-element benchmarks for the Monge-Ampere equation
 
-This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, section 10 the curves of a paper that prints figures only, sections 11 and 12 the tables of the two-scale method on finite elements, section 13 the tables of a mixed finite-element method, section 14 the tables of a spline element (finite-element) method, section 15 the finite-element tables of Feng-Neilan 2011, section 16 the tables of the first discretisation of the Monge-Ampere measure, on hexagonal nodes, sections 17 and 18 the tables of the C0 interior penalty method, and section 19 the table of a meshfree monotone scheme for prescribed Gaussian curvature.
+This file holds the published finite-difference tables that maesolvers reproduces, in 2D and 3D, with Dirichlet data and with the transport boundary condition: sections 1 to 9 transcribe them here, section 10 the curves of a paper that prints figures only, sections 11 and 12 the tables of the two-scale method on finite elements, section 13 the tables of a mixed finite-element method, section 14 the tables of a spline element (finite-element) method, section 15 the finite-element tables of Feng-Neilan 2011, section 16 the tables of the first discretisation of the Monge-Ampere measure, on hexagonal nodes, sections 17 and 18 the tables of the C0 interior penalty method, section 19 the table of a meshfree monotone scheme for prescribed Gaussian curvature, and section 20 the definitions of the Gaussian transport problems of two neural papers, which show figures only for them.
 Most of the 2D Dirichlet tables share two problems, $\det D^2 u = f$ on $(0,1)^2$ with Dirichlet data from the exact solution:
 solution (a), T1: $u = \exp(\lvert x \rvert^2 / 2)$, $f = (1 + \lvert x \rvert^2) \exp(\lvert x \rvert^2)$;
 solution (b), T2: $u = -\sqrt{2 - \lvert x \rvert^2}$, $f = 2 (2 - \lvert x \rvert^2)^{-2}$, gradient unbounded at the corner $(1,1)$.
@@ -10,7 +10,7 @@ Each value was checked against a rendered image of the printed page.
 The arXiv and Numdam links are public equivalents; their tables were not checked against the journal tables.
 Values keep the printed scaling (for example $24.45 \times 10^{-5}$, not $2.445 \times 10^{-4}$).
 A "--" means the paper printed a dash: the run was not done, or it was too slow to report.
-The neural sources are transcribed next to their comparison: Nystrom-Vestberg 2023 in `penalty_mlp.md` (the penalty MLP) and `icnn.md` (the input convex network), Caboussat-Peruso 2025 in `icnn.md` (T12), Hu-Jin-Li 2025 in `kan.md` (the Legendre-KAN, Tables 4.1 to 4.8), Caboussat-Leclercq-Peruso 2026 (Table 2, T1 and T1b) in `deep_ritz_splitting.md`, and Hu-Jin-Li 2026 in `c_pinn.md` (Table 4.8, T1).
+The neural sources are transcribed next to their comparison: Nystrom-Vestberg 2023 in `penalty_mlp.md` (the penalty MLP) and `icnn.md` (the input convex network), Caboussat-Peruso 2025 in `icnn.md` (T12) and section 20 below (the definitions of T14, T15a and T15b), Hu-Jin-Li 2025 in `kan.md` (the Legendre-KAN, Tables 4.1 to 4.8), Caboussat-Leclercq-Peruso 2026 (Table 2, T1 and T1b) in `deep_ritz_splitting.md`, and Hu-Jin-Li 2026 in `c_pinn.md` (Table 4.8, T1).
 
 ## Grid convention (settled by ADR 0001)
 
@@ -1685,6 +1685,55 @@ The survey files the first two as T59 and T60; we add them under those ids, neit
 | $2^{-5}$ | $6.48 \times 10^{-2}$ | $1.28 \times 10^{-1}$ | $3.05 \times 10^{-1}$ | $1.60 \times 10^{-1}$ |
 | $2^{-6}$ | $6.41 \times 10^{-2}$ | $1.09 \times 10^{-1}$ | $2.90 \times 10^{-1}$ | $1.33 \times 10^{-1}$ |
 | $2^{-7}$ | $3.18 \times 10^{-2}$ | $8.80 \times 10^{-2}$ | $2.74 \times 10^{-1}$ | $9.53 \times 10^{-2}$ |
+
+## 20. Caboussat, Peruso (2025) and Caboussat, Leclercq, Peruso (2026): the Gaussian transports
+
+A. Caboussat, A. Peruso, "Convex physics informed neural networks for the Monge-Ampère optimal transport problem", arXiv 2501.10162v2 [math.NA], 16 Aug 2025; journal Eng. Comput. 43(8), not compared.
+A. Caboussat, M. Leclercq, A. Peruso, "An adaptive Deep Ritz framework for second-order fully nonlinear partial differential equations", arXiv 2604.27731v2 [math.NA], 29 Sep 2026.
+Read: the local PDFs of 2501.10162v2 (Zotero attachment YG62XJ8G) and of 2604.27731v2 (Zotero item MTP6LCPI, attachment DBZ4WALR); the definitions below were checked against rendered images of pp. 14 and 15 of the first and pp. 19 and 20 of the second.
+The text layer of 2501.10162v3 (29 Sep 2026, attachment PXJJFNXI) prints the same definitions in the same sections.
+Neither paper prints a table for these problems: each shows histograms of points sampled from the source and pushed forward by the computed map (Figures 11, 13 and 14 of the first, Figure 21 of the second), so a reproduction is at most figure only (ADR 0002).
+The catalogue's T14, T15a and T15b follow these definitions.
+
+As printed, with $\Omega = [0, 1]^2$ in the 2026 paper:
+
+- 2025, Section 4.4, eq. (4.1): $f(x) = c_0 \exp\lbrace -\frac{1}{2\sigma^2} (x - x_0)^2 \rbrace \chi_{[0,1]^2}(x)$, "where $c_0$ is a normalization constant, $\sigma^2 = 0.25$ and $x_0 = (0.25, 0.75)$", onto $g(x) = \chi_{[0,1]^2}(x)$; the text compares with "the exact map $\nabla u$" and gives no formula for it.
+- 2025, Section 4.5: the same $f$, "and $g(x)$ defined similarly, with $\sigma^2 = 0.25$ and $x_0 = (0.75, 0.25)$"; "there is no analytical solution".
+- 2025, Section 4.6, eq. (4.2): $f(x) = c_0 \left( \exp\lbrace -\frac{1}{2\sigma_{xx}^2} (x_1 - 0.5)^2 - \frac{1}{2\sigma_{yy}^2} (x_2 - 0.2)^2 \rbrace + \exp\lbrace -\frac{1}{2\sigma_{xx}^2} (x_1 - 0.5)^2 - \frac{1}{2\sigma_{yy}^2} (x_2 - 0.8)^2 \rbrace \right) \chi_{[0,1]^2}(x)$, "where $c_0$ is a normalization constant, $\sigma_{xx}^2 = 0.25$ and $\sigma_{yy}^2 = 0.015625$", onto $g(x) = \chi_{[0,1]^2}(x)$; "the exact solution $u$ is unknown".
+- 2025, Section 4.7, eq. (4.3): Section 4.4 on $[0, 1]^3$ with $\sigma^2 = 0.125$ and $x_0 = (0.75, 0.75, 0.75)$, the survey's T15c, not in the catalogue.
+- 2026, eq. (7.1): $f_1(x) = c_1 \exp\left(-\frac{\lvert x - x_0 \rvert^2}{2\sigma^2}\right) \chi_\Omega(x)$, $x_0 = (0.25, 0.75)$, $\sigma^2 = 0.25$, onto $g_{\mathrm{unif}}(x) = \chi_\Omega(x)$, "where $c_1$ is chosen so that $f_1$ has unit mass".
+- 2026, eq. (7.2): $f_2(x) = c_2 \left[ \exp\left(-\frac{(x_1 - 0.5)^2}{2\sigma_{xx}^2} - \frac{(x_2 - 0.2)^2}{2\sigma_{yy}^2}\right) + \exp\left(-\frac{(x_1 - 0.5)^2}{2\sigma_{xx}^2} - \frac{(x_2 - 0.8)^2}{2\sigma_{yy}^2}\right) \right] \chi_\Omega(x)$, "with $\sigma_{xx}^2 = 0.25$, $\sigma_{yy}^2 = 0.015625$", onto $g_{\mathrm{unif}}$; $c_2$ is not described further.
+- 2026, eq. (7.3): the same $f_2$ onto $g_G(x) = c_g \exp\left(-\frac{(x_1 - 0.5)^2 + (x_2 - 0.5)^2}{2\sigma_g^2}\right) \chi_\Omega(x)$, $\sigma_g = 0.2$, "where $c_g$ is the corresponding normalization constant".
+
+What the definitions settle:
+
+- Centres: $(0.25, 0.75)$ for the Gaussian source of both papers, $(0.75, 0.25)$ for the Gaussian target of the 2025 paper, $(0.5, 0.2)$ and $(0.5, 0.8)$ for the two modes, $(0.5, 0.5)$ for the Gaussian target of eq. (7.3).
+- Widths: printed squared, $\sigma^2 = 0.25$ ($\sigma = 0.5$), $\sigma_{xx}^2 = 0.25$ and $\sigma_{yy}^2 = 0.015625 = 1/64$ ($\sigma_{xx} = 0.5$, $\sigma_{yy} = 0.125$), except $\sigma_g = 0.2$ of eq. (7.3), printed unsquared.
+  Issue #110 read them as $\sigma = 0.25$, $\sigma_{xx} = 0.25$ and $\sigma_{yy} = 0.015625$; the page images show the squares, and the survey has $\sigma^2 = 0.25$ for T14.
+- Truncation: every density, source and target, carries the indicator of the square, the Gaussian target of Section 4.5 included.
+- Normalisation: the constants $c_0$, $c_1$, $c_2$ and $c_g$ are named and not printed; the 2026 paper gives unit mass for $c_1$, and with $g = \chi_\Omega$ of mass $1$ each of them makes its density a unit mass.
+  In eqs. (4.2) and (7.2) the constant multiplies the sum of both exponentials (the brackets on the page).
+- The two papers define the same problems: eq. (7.1) is eq. (4.1), with $\lvert x - x_0 \rvert^2$ for $(x - x_0)^2$, and eq. (7.2) is eq. (4.2).
+
+Survey ids: T14 is Section 4.4 and eq. (7.1); T15a is Section 4.5, a Gaussian onto a Gaussian, which the 2026 paper does not have; T15b is Section 4.6 and eq. (7.2) onto the uniform density; T15c is Section 4.7.
+The survey's row of the 2026 paper lists "T12 (7.1), T14 (7.2), T15b, T15a" by section, so it files the third case of Section 7.2, eq. (7.2) onto eq. (7.3), as T15a.
+That case is not T15a: its source is bimodal, and its target is centred at $(0.5, 0.5)$ with $\sigma_g = 0.2$, where T15a takes a single Gaussian at $(0.25, 0.75)$ onto one at $(0.75, 0.25)$, both with $\sigma = 0.5$.
+It has no survey id and is not in the catalogue: new ids wait for the shared specification (#156).
+`papers.md` gives this mapping.
+
+In the catalogue (`maesolvers.catalogue`):
+
+- $f$ is the printed density without the indicator, the domain being the square.
+- T15a's target density is the Gaussian continued past the square, positive everywhere, as `Transport.density` must be because the iterates of $\nabla u$ leave the target; it keeps its constant, so it has unit mass on the square, and the problem changes only where $\nabla u$ leaves the target (`docs/methods/icnn.md`, Known limits).
+- With $m(a, v) = \int_0^1 e^{-(t - a)^2 / (2v)} \, dt = \sqrt{\pi v / 2} \, (\operatorname{erf}((1 - a)/\sqrt{2v}) + \operatorname{erf}(a/\sqrt{2v}))$, the constants are $c_1 = 1 / (m(0.25, 0.25) \, m(0.75, 0.25)) = 8 / (\pi (\operatorname{erf}(3/(2\sqrt 2)) + \operatorname{erf}(1/(2\sqrt 2)))^2) = 1.63154599017$, for T14's source and T15a's source and target alike by the symmetry $t \to 1 - t$, and $c_2 = 1 / (m(0.5, 0.25) \, (m(0.2, 1/64) + m(0.8, 1/64))) = 8 / (\pi \operatorname{erf}(1/\sqrt 2) (\operatorname{erf}(3.2 \sqrt 2) + \operatorname{erf}(0.8 \sqrt 2))) = 1.97316254030$.
+  `mpmath.quad` over the square agrees with both to the $30$ digits it computes (`/jczhang02/maesolvers-data/logs/w4-catalogue-gaussians-reference.log` on a100server, with its script); the tests check the constants by point values, by Gauss-Legendre quadrature and with `check_mass_balance`.
+- No exact solution, as the ruling on #110 decided; but one exists.
+  Every density here, sources and targets, eq. (7.3) included, is a product $p_1(x_1) p_2(x_2)$ of one-dimensional densities on $[0, 1]$ (the two modes of eq. (7.2) share their $x_1$ factor), and so is the uniform density.
+  Between product densities the optimal map of the quadratic cost is separable, $\nabla u(x) = (G_1^{-1}(F_1(x_1)), G_2^{-1}(F_2(x_2)))$ with $F_i$ and $G_i$ the distribution functions of the factors, the gradient of the convex $u = \varphi_1(x_1) + \varphi_2(x_2)$ with $\varphi_i' = G_i^{-1} \circ F_i$, so optimal by Brenier's theorem.
+  For T14 and T15b, onto the uniform density, $u$ is in closed form through erf; T15a's map is in closed form through the inverse error function, its potential a one-dimensional quadrature.
+  The reference script checks $\det D^2 u = f$ (T14, T15b) and $\det D(\nabla u) = f / g(\nabla u)$ (T15a) at four points, and that $\nabla u$ maps each side of the square onto itself.
+  The 2025 paper plots an "exact map" for Section 4.4 without its formula (Figure 12); each of its components varies along one axis only, as a separable map's does.
+  Issue #160 asks JC whether to add these solutions.
 
 ## What a reproduction must match
 

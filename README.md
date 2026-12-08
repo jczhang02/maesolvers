@@ -157,6 +157,9 @@ Every Dirichlet problem with an exact solution takes its boundary data from it; 
 | T9 | $(0, 1)^3$ | $(1 + \lvert x \rvert^2) \exp(3 \lvert x \rvert^2 / 2)$ | Dirichlet | $\exp(\lvert x \rvert^2 / 2)$ | T1 in 3D |
 | T10 | $(0, 1)^4$ | $(1 + \lvert x \rvert^2) \exp(2 \lvert x \rvert^2)$ | Dirichlet | $\exp(\lvert x \rvert^2 / 2)$ | T1 in 4D |
 | T12 | unit disk | $1$ | transport onto the ellipse centred at $(3.5, 0)$ with semi-axes $(2, 0.5)$ | $x_1^2 + 3.5 x_1 + x_2^2 / 4$ | transport boundary condition, linear map |
+| T14 | $(0, 1)^2$ | $c_1 \exp(-\lvert x - (0.25, 0.75) \rvert^2 / (2 \sigma^2))$, $\sigma^2 = 0.25$, $c_1$ for unit mass | transport onto $(0, 1)^2$, uniform density | none | a Gaussian source to the uniform density (Caboussat-Peruso 2025, Section 4.4; Caboussat-Leclercq-Peruso 2026, eq. (7.1)), figures only in the papers; not in the shared specification yet |
+| T15a | $(0, 1)^2$ | T14's | transport onto $(0, 1)^2$ with the target density $c_1 \exp(-\lvert y - (0.75, 0.25) \rvert^2 / (2 \sigma^2))$, continued past the square | none | a Gaussian to a Gaussian, the one problem with the equation form `target_density` (Caboussat-Peruso 2025, Section 4.5); not in the shared specification yet |
+| T15b | $(0, 1)^2$ | $c_2 \sum_{a \in \lbrace 0.2, 0.8 \rbrace} \exp(-(x_1 - 0.5)^2 / (2 \sigma_{xx}^2) - (x_2 - a)^2 / (2 \sigma_{yy}^2))$, $\sigma_{xx}^2 = 0.25$, $\sigma_{yy}^2 = 1/64$, $c_2$ for unit mass | transport onto $(0, 1)^2$, uniform density | none | an anisotropic bimodal source to the uniform density (Caboussat-Peruso 2025, Section 4.6; Caboussat-Leclercq-Peruso 2026, eq. (7.2)), figures only in the papers; not in the shared specification yet |
 | T16 | $(-1/2, 1/2)^2$ | from $q(z)$ (Benamou-Froese-Oberman 2014) | transport onto the same square | $\lvert x \rvert^2 / 2 + 4 q(x_1) q(x_2)$ | transport with an oscillating density |
 | T20 | $(0, 1)^2$ | $(1 - 0.2 / \lvert x - x_0 \rvert)^+$ | Dirichlet | $((\lvert x - x_0 \rvert - 0.2)^+)^2 / 2$ | $C^1$ solution, $f = 0$ on a disk |
 | T20c | $(-0.5, 0.5)^2$ | $(1 - 0.1 / \lvert x \rvert)^+$ | Dirichlet | $((\lvert x \rvert - 0.1)^+)^2 / 2$ | T20 with radius $0.1$ about the origin (Chen-Wan-Lin 2018, Example 3); in the survey, not yet in the shared specification |
@@ -177,10 +180,11 @@ Every Dirichlet problem with an exact solution takes its boundary data from it; 
 | T40 | the same | $0$ | Dirichlet | $\lvert x_1 \rvert$ | degenerate $f$, a kink along $x_1 = 0$; not in the shared specification yet |
 | T46 | $(0, \pi)^3$ | $(1 + \sin x)(1 + \sin y)(1 + \sin z)$ | Dirichlet | $\lvert x \rvert^2 / 2 - \sin x - \sin y - \sin z$ | smooth 3D example on a larger box (not in the shared specification yet) |
 | T59 | half disk $x > 0$, $\lvert x \rvert < 1$ (`HalfDisk`) | $0$ | Dirichlet | $\lvert -x \sin(\pi/10) + y \cos(\pi/10) \rvert$ | Lipschitz, a kink along a line no grid direction follows; prescribed Gaussian curvature $0$ (Froese 2017, Table 1); not in the shared specification yet |
-| T60 | the same | $(1 + \lvert \nabla u \rvert^2)^2$, an `RHS` of $\nabla u$ | Dirichlet | $-\sqrt{1 - \lvert x \rvert^2}$ | the unit hemisphere, Gaussian curvature $1$, its gradient unbounded on the arc; the one problem with an equation form, `rhs_gradient` (Froese 2017, Table 1); not in the shared specification yet |
+| T60 | the same | $(1 + \lvert \nabla u \rvert^2)^2$, an `RHS` of $\nabla u$ | Dirichlet | $-\sqrt{1 - \lvert x \rvert^2}$ | the unit hemisphere, Gaussian curvature $1$, its gradient unbounded on the arc; the one problem with the equation form `rhs_gradient` (Froese 2017, Table 1); not in the shared specification yet |
 
 Each problem's `note` names its source paper.
 T21, the cone $\lvert x - x_0 \rvert$ with $f$ a Dirac mass, is not in the catalogue: `Problem.f` is a function and cannot hold a measure.
+The third Gaussian transport of Caboussat-Leclercq-Peruso 2026, eq. (7.3), T15b's source onto a centred Gaussian, is not in the catalogue either: the survey gives it no id, and new ids wait for the shared specification (#156); `benchmarks/sources.md`, section 20, transcribes the papers' definitions.
 
 ## Solvers
 

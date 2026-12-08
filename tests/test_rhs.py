@@ -210,8 +210,11 @@ def test_the_forms_of_a_problem_with_an_rhs():
     assert equation_forms(CAP) == {"rhs_u"}
     assert equation_forms(MIXED_SQUARE) == {"rhs_u", "rhs_gradient"}
     for problem in CATALOGUE.values():
-        # T60 is the one catalogue problem whose f is an RHS of grad u.
-        expected = {"rhs_gradient"} if problem.name == "T60" else frozenset()
+        # T60 is the one catalogue problem whose f is an RHS of grad u, T15a
+        # the one with a target density.
+        expected = {"T60": {"rhs_gradient"}, "T15a": {"target_density"}}.get(
+            problem.name, frozenset()
+        )
         assert equation_forms(problem) == expected, problem.name
 
 
