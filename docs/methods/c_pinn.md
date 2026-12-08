@@ -110,7 +110,7 @@ The preset takes the parameters of its parts flat: `CPINN(width=32, seed=3)` is 
   Its lift is already non-convex on $28$% of the grid, and the Poisson warm-up leaves the network non-convex on $76$% to $97$% of it, so the linearisations start from a cofactor that is not positive definite at most collocation points ([`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.md), Finding 4).
 - Adam at a fixed learning rate does not settle: from about epoch $8500$ on, the error spikes by more than ten times every few hundred epochs and recovers, so the error after the last step depends on the time since the last spike ([`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.md), Finding 2).
 - The training is deterministic only on one machine with one torch thread count and one device; `result.info` records `device` and `threads`.
-  Even there a GPU run on T2 is not repeated bit for bit: two runs of the same seed drift apart from a difference in rounding within the first hundred steps ([`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.md), Finding 4).
+  Even there a GPU run is not always repeated bit for bit: on an A100 the first training of seed $0$ in a fresh process repeated the comparison run, and a training that ran after other work on the GPU in its process (an earlier training, or the benchmark's probe) departed from it within the first $34$ steps, on T1 as on T2; we have not looked into why ([`benchmarks/c_pinn.md`](../../benchmarks/c_pinn.md), Finding 4).
 
 ## Reproduction
 
