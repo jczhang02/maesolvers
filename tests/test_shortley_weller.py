@@ -389,6 +389,37 @@ def test_the_scheme_and_its_presets_take_the_disk_union_square(problem):
     assert np.all(problem.domain.interior(grid.nodes[grid.interior]))
 
 
+def test_poisson_converges_at_second_order_on_t39():
+    """T39 is smooth; the Poisson iteration reaches the convex root (#74)."""
+    errors = []
+    for n in (16, 32, 64):
+        result = FDPoisson(n=n).solve(T39)
+        m = evaluate(result)
+        assert result.info["converged"] and m["eigmin"] > -1e-10
+        errors.append(m["max"])
+    rates = np.log2(np.array(errors[:-1]) / np.array(errors[1:]))
+    assert np.all(rates > 1.8), rates
+
+
+def test_newton_reaches_a_root_of_t39_that_is_not_convex_everywhere():
+    """At a few unknowns next to the origin, where f vanishes (standard9.md)."""
+    result = FDNewton(n=32).solve(T39)
+    m = evaluate(result)
+    assert result.info["converged"] and m["max"] < 1e-2
+    assert 0.0 < m["nonconvex_fraction"] < 0.02 and m["eigmin"] < -0.05
+
+
+def test_on_t40_newton_reaches_a_nonconvex_root_and_poisson_the_convex_one():
+    """f = 0: Newton's root lies up to 0.64 above u = |x1|; Poisson's on it."""
+    newton, poisson = FDNewton(n=16).solve(T40), FDPoisson(n=16).solve(T40)
+    assert newton.info["converged"] and poisson.info["converged"]
+    above = present(newton.values) - present(T40.exact)(present(newton.nodes))
+    assert np.min(above) > -1e-12 and np.max(above) > 0.6
+    assert evaluate(newton)["eigmin"] < -1.0
+    assert evaluate(poisson)["max"] < 1e-4
+    assert poisson.info["iterations"] > 1000  # where Newton takes a dozen
+
+
 def test_newton_meets_its_tolerance_next_to_short_steps():
     """Without the row scaling the rounding of the 1/t weights stalls Newton."""
     ellipse = _on(Ellipse((0.5, 0.5), (0.5, 0.3)), T1.exact, T1.f)

@@ -18,12 +18,19 @@ is zero off the kink, so ``evaluate``'s ``nonconvex_fraction``, the share
 below 0, counts rounding); and ``load_start`` and ``load_end``, the
 1-minute load average when the solve starts and ends. One line per solve is
 printed. The solves run in --processes worker processes, the largest grids
-first. Nothing is written into the checkout, so no run sees it dirty. Run it
-on a100server from the repository root::
+first. Nothing is written into the checkout, so no run sees it dirty.
+--presets, --problems and --sizes pick a subset; --max-iter overrides the
+presets' step budget, and its runs are named
+``diagnostic-n=<n>-max_iter=<m>`` (docs/methods/standard9.md, Finding 2).
+Run it on a100server from the repository root::
 
     just remote-bg w4-disk-union-square-probe env OMP_NUM_THREADS=1 \\
         MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \\
-        python benchmarks/run_standard9_disk_union_square.py --processes 8
+        python benchmarks/run_standard9_disk_union_square.py --processes 7
+    just remote-bg w4-disk-union-square-budget env OMP_NUM_THREADS=1 \\
+        MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \\
+        python benchmarks/run_standard9_disk_union_square.py --presets FDPoisson \\
+        --problems T40 --sizes 64 128 --max-iter 200000 --processes 2
 """
 
 from __future__ import annotations
@@ -46,13 +53,17 @@ STRICT = 1e-6
 """An eigenvalue below -STRICT counts as negative in ``nonconvex_1e-6``."""
 
 
-def probe(case: tuple[str, str, int]) -> str:
+def probe(case: tuple[str, str, int, int | None]) -> str:
     """Solve one case in its own MLflow run; return the printed line."""
-    preset, name, n = case
-    solver, problem = PRESETS[preset](n=n), PROBLEMS[name]
+    preset, name, n, max_iter = case
+    budget = {} if max_iter is None else {"max_iter": max_iter}
+    solver, problem = PRESETS[preset](n=n, **budget), PROBLEMS[name]
     logger = tracking.MLflowLogger()
     experiment = f"maesolvers-{preset.lower()}-{name}"
-    with tracking.run(experiment, run_name=f"diagnostic-n={n}"):
+    run_name = f"diagnostic-n={n}" + (
+        "" if max_iter is None else f"-max_iter={max_iter}"
+    )
+    with tracking.run(experiment, run_name=run_name):
         load_start = os.getloadavg()[0]
         result = solver.solve(problem, callbacks=[logger])
         load_end = os.getloadavg()[0]
@@ -77,7 +88,7 @@ def probe(case: tuple[str, str, int]) -> str:
         mlflow.log_metrics(extra)
     worst = nodes[np.argmax(np.abs(error))]
     return (
-        f"{preset} {name} n={n}: converged {result.info['converged']}, "
+        f"{preset} {name} {run_name}: converged {result.info['converged']}, "
         f"{m['iterations']} steps, max {m['max']:.4g} at ({worst[0]:.3f}, "
         f"{worst[1]:.3f}), above {extra['above']:.4g}, below {extra['below']:.4g}, "
         f"eigmin {m['eigmin']:.4g}, eigmax {extra['eigmax']:.4g}, "
@@ -92,12 +103,16 @@ def main() -> None:
     """Parse the command line and run every case."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--processes", type=int, default=8, help="worker processes")
+    parser.add_argument("--presets", nargs="+", choices=list(PRESETS), default=None)
+    parser.add_argument("--problems", nargs="+", choices=list(PROBLEMS), default=None)
+    parser.add_argument("--sizes", nargs="+", type=int, default=list(SIZES))
+    parser.add_argument("--max-iter", type=int, default=None, help="step budget")
     args = parser.parse_args()
     cases = [
-        (preset, name, n)
-        for n in sorted(SIZES, reverse=True)
-        for name in PROBLEMS
-        for preset in PRESETS
+        (preset, name, n, args.max_iter)
+        for n in sorted(args.sizes, reverse=True)
+        for name in args.problems or PROBLEMS
+        for preset in args.presets or PRESETS
     ]
     with Pool(args.processes) as pool:
         for line in pool.imap_unordered(probe, cases):
