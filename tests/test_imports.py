@@ -116,6 +116,26 @@ assert not loaded, loaded
     assert run.returncode == 0, run.stderr
 
 
+def test_a_spline_function_without_scikit_fem_names_the_extra():
+    code = """
+import sys
+sys.modules["skfem"] = None  # import fails
+import numpy as np
+from maesolvers.fem.splines import SplineFunction
+vertices = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
+spline = SplineFunction(vertices, np.array([[0, 1, 2]]), np.ones((1, 3)), 1)
+try:
+    spline(np.array([[0.2, 0.3]]))
+except ImportError as error:
+    assert '"maesolvers[fem] @ git+https://github.com/jczhang02/maesolvers"' in str(error)
+    assert error.__cause__ is not None
+else:
+    raise AssertionError("no ImportError")
+"""
+    run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+
+
 def test_maesolvers_fem_has_no_other_names():
     import maesolvers.fem
 
