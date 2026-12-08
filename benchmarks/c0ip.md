@@ -36,7 +36,7 @@ The papers' first iterate, the interpolant of $\lvert x \rvert^2$, converges at 
 ## 2D Table 3: T3, $u = (2 \sqrt 2 / 3) \lvert x \rvert^{3/2}$, $k = 2$
 
 Level: order of magnitude in the $L^2$ and $H^2$ columns; mismatch in the $H^1$ column, by its ratio at $h = 1/128$ alone.
-The $L^2$ level holds only narrowly: the ratio at $h = 1/8$ is $1.977$, just inside $[1/2, 2]$, and while the least-squares orders differ by $0.17$, inside the $0.2$ of the level, the pairwise orders of the two coarsest pairs, ours $2.53$ and $2.40$, differ by $0.30$ and $0.31$ from those of the paper's printed errors, $2.23$ and $2.10$.
+The $L^2$ level holds only narrowly: the ratio at $h = 1/8$ is $1.977$, just inside $[1/2, 2]$, and while the least-squares orders differ by $0.17$, inside the $0.2$ of the level, the pairwise orders of the two coarsest pairs, ours $2.525$ and $2.405$, differ by $0.30$ and $0.31$ from those of the paper's printed errors, $2.225$ and $2.097$.
 
 | $h$ | $n$ | steps | $L^2$, ours | published | ratio | $H^1$, ours | published | ratio | $H^2$, ours | published | ratio |
 |---|---|---|---|---|---|---|---|---|---|---|---|
