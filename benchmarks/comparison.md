@@ -101,6 +101,45 @@ In the table, R stands for the runner, `benchmarks/comparison.py` and `benchmark
 Times: a time is that of its row's own run, at the commit the CSV records, and the rows come from $14$ commits, so the times of different presets compare only roughly; README's notes say so (`_times` in `comparison.py`, which adds the note when the runs span more than one commit).
 The $61$ rows rerun above took $0.13$ (`FDMALBR` on T1) to $1.57$ (`FDMultigrid` on T1, $1.2$ s against $0.77$ s) times the times of the same rows (median $1.08$), the same work, to the last digit, at another date.
 
+## Audit of `compare` (#80)
+
+Issue #80 moved the runner onto `maesolvers.compare`: `run_comparison.py` builds each preset on its grid through the factory `comparison.Preset`, wraps each solve in the context `Environment` (one torch thread, the MLflow run) and leaves the loop over presets, problems and seeds, the failed runs and the unsupported pairs to `compare`.
+JC ruled on 2026-12-07 that the rows keep their own runs and that the new path is checked against them: the cheap presets rerun through `compare` and compared field by field with their rows, and `DirichletKAN`, `CPINN`, `FEC0IP` and `FEVanishingMoment`, one of whose rows takes hours, compared by the A/B digests of the release audit.
+Every check came back equal, so no row was rerun into this CSV and `comparison.csv` is unchanged; README's block, now written through `Comparison.markdown`, is the old one byte for byte (`python benchmarks/comparison.py --check` exits $0$).
+
+- Code: the run path, `src/maesolvers/comparison.py`, `benchmarks/comparison.py` and `benchmarks/run_comparison.py`, as at commit 88b745b of the branch `feat/public-compare`; the branch's later commits change `cli.py`, `_jsonargparse.py`, tests and documents only (`git diff --stat 88b745b` on the branch).
+  The scripts and logs named below are in `/jczhang02/maesolvers-data/logs/` on a100server.
+- Rows rerun: `w4-compare-audit.sh 7 fd fe neural`, in the session `maesolvers-w4-compare-audit` (log `w4-compare-audit.log`), ran `run_comparison.py --solvers <presets> --workers 7 --out /jczhang02/maesolvers-data/data/w4-compare-audit-<group>.csv` from a detached worktree at 88b745b, clean (the log prints its commit, `git status` and `maesolvers.__file__`), with the table's settings: every problem and seed, on the CPU (`CUDA_VISIBLE_DEVICES` empty), one thread a worker.
+  Three groups ran in turn: the nine finite-difference presets of a717d42 and ea81238 (`fd`); `FDMALBR`, `FETwoScale`, `FEAugmentedLagrangian`, `FELeastSquares`, `SplineElement`, `OlikerPrussnerNewton`, `FDMeshfree` and `FETwoScaleFiltered` (`fe`); `PenaltyMLP`, `DirichletICNN`, `TransportICNN` and `DeepRitzSplitting` (`neural`).
+- Comparison: after each group, `w4-compare-audit-rows.py` matched its rows with this CSV's by preset, problem and seed, unsupported pairs included, required every row on both sides, and compared as the CSV's text the $19$ columns other than `time`, `commit`, `cpu`, `threads`, `gpu` and `shared`, `hparams` among them; `w4-compare-audit-commits.py` (log `w4-compare-audit-commits.log`) checked apart that every run row carries 88b745b, one thread and no GPU, and every unsupported row none of them.
+  Each group's rows are identical to this CSV's in every compared column:
+
+| Group | Presets | Rows | Runs | Unsupported | Rows that differ | Wall time | 1-minute load at start and end | Run time over the row's, median (range) |
+|---|---|---|---|---|---|---|---|---|
+| `fd` | $9$ | $63$ | $30$ | $33$ | $0$ | $564$ s | $30.4$ and $41.9$ | $1.09$ ($0.97$ to $1.26$) |
+| `fe` | $8$ | $56$ | $30$ | $26$ | $0$ | $4082$ s | $41.6$ and $23.9$ | $0.25$ ($0.12$ to $1.28$) |
+| `neural` | $4$ | $163$ | $150$ | $13$ | $0$ | $12240$ s | $23.9$ and $14.7$ | $0.95$ ($0.33$ to $1.08$) |
+
+- The $282$ rows are those of $21$ of the $25$ presets.
+  The last column divides each run's time by its row's (`w4-compare-audit-times.py`, log `w4-compare-audit-times.log`): the same work, to the last digit, at another date and load, on a server of $128$ cores shared with other jobs; the lowest, $0.12$, is `FDMALBR` on T1, $65$ s against $548$ s ($0.13$ in the release audit).
+- MLflow: every rerun is one run in the experiment of its row, named as the table's runs (`comparison n=<n>`, `comparison seed=<s>`), tagged `benchmark=comparison` and `audit=issue-80` (through `MLFLOW_RUN_CONTEXT`), with the commit 88b745b of a clean checkout; the tag and the commit tell them from the table's runs.
+  `w4-compare-audit-mlflow.py` (log `w4-compare-audit-mlflow.log`) finds $210$ runs with the tag, all finished, $60$ classical and $150$ neural.
+- A/B of two commits for the other $82$ rows: `w4_compare_ab_digest.py`, the method of `rel040_ab_digest.py`, solved a reduced problem from a `git archive` of the rows' commit, calling the preset directly (side A), and from one of 88b745b through `compare`, with the factory `Preset` and the context `Environment` without MLflow, in one spawned worker (side B).
+  Each side ran on one CPU thread and printed the SHA-256 of the solution on the shared grid, of the node values and of the metrics of every step, the scalars of `Result.info` and every field of `evaluate` but `time` to $17$ digits.
+  `w4-compare-launch-ab.sh` started the pairs at a 1-minute load of $46.9$ (logs `w4-compare-ab-<name>-<commit>.log`), and `w4-compare-ab-diff.sh` (output `w4-compare-ab-diff.log`) compared the digests, the info and the fields of each pair; every pair is identical:
+
+| Preset | Rows' commit | Reduced problem | Lines compared | Logs' `<name>` |
+|---|---|---|---|---|
+| `DirichletKAN` | d4a8a71 | T1, seed $0$, $300$ steps | $3$ | `kan` |
+| `CPINN` | 41177cb | T1, seed $0$, $1050$ steps, on the CPU | $3$ | `cpinn` |
+| `FEC0IP` | b0bf668 | $n = 8$ on T1, T2, T20 and T8 | $12$ | `c0ip` |
+| `FEC0IP` | b0bf668 (T9's row ran at 025db41, with the same `src/`) | $n = 4$ on T9 | $3$ | `c0ip9` |
+| `FEVanishingMoment` | 4a1019c | $n = 16$ on T1, T2 and T20 | $9$ | `vm` |
+
+  `CPINN` ran on the CPU, as in the release audit, so that the rounding of a GPU can neither hide nor fake a difference.
+  The A/B runs log nothing to MLflow: they produce digests, not numbers for a table.
+- Names: the text above places `unsupported_reason` and `RELATIVE_THRESHOLD` in `comparison.py`; they are now defined in `maesolvers.comparison` (`src/maesolvers/comparison.py`), from which `benchmarks/comparison.py` imports them, while `GRIDS`, `PRESET_GRIDS`, `ACCELERATORS`, `merge` and `_times` stay in `benchmarks/comparison.py`.
+
 ## Settings
 
 - Classical presets: one run on $n = 361$ cells per side, the largest $N$ the papers print in 2D (test-set specification, Section 2; ADR 0001), so $h = 1/361$ on the unit square and $h = 2/361$ on the disk of T8 and on the square $[-1, 1]^2$ in which `FDTransport` embeds the disk of T12.
