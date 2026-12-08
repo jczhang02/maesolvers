@@ -1,6 +1,6 @@
 # Guide
 
-This guide starts with a quick start, five steps from a method of your own to a column of README's comparison table, then shows how to solve a problem, how to pass parameters to a solver, and how to write a solver of your own.
+This guide starts with a quick start for a method of your own, then shows how to solve a problem, how to pass parameters to a solver, and how to write a solver of your own.
 It assumes maesolvers is installed (see the README); the parts marked "needs the `cli` extra" also need `pip install "maesolvers[cli] @ git+https://github.com/jczhang02/maesolvers"`.
 The Python blocks build on each other, as one session; `tests/test_guide.py` runs every code block below, so the code here works as written.
 
@@ -149,7 +149,7 @@ The first table, the max error at each method's nodes with the grid $n$ in paren
 | T10 | 2D only | 2D only | 2D only |
 
 The other two tables give the non-convex fraction and the time, and the notes say what a cell means.
-`comparison.to_csv(path)` writes the rows, one per run, and the command line runs the same comparison; it builds the presets that `--with` names with their defaults, $n = 64$ for these two, so `--solver.n 64` puts your method on the same grid:
+`comparison.to_csv(path)` writes the rows, one per run, and with the `cli` extra the command line runs the same comparison; it builds the presets that `--with` names with their defaults, $n = 64$ for these two, so `--solver.n 64` puts your method on the same grid:
 
 ```sh
 python -m maesolvers compare --solver quick_start.PoissonGuess --solver.n 64 --with FDPoisson,FDNewton
