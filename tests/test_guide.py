@@ -22,6 +22,7 @@ import numpy as np
 import pytest
 
 GUIDE = Path(__file__).parents[1] / "docs" / "guide.md"
+README = Path(__file__).parents[1] / "README.md"
 FENCE = re.compile(r"^```(\w*)\n(.*?)^```$", re.M | re.S)
 FILE_NAME = re.compile(r"# ([\w.-]+\.(?:py|yaml|json))\n")
 COMMAND = re.compile(r"^(?:python -m )?maesolvers (.*)$")
@@ -122,3 +123,22 @@ def test_the_guide_builds_torch_lbfgs_with_one_iteration_per_step():
     # would break the training loop's count of steps
     text = GUIDE.read_text(encoding="utf-8")
     assert "`max_iter=1`, `tolerance_grad=0` and `tolerance_change=0`" in text
+
+
+def _anchor(heading):
+    """GitHub's anchor of a heading: lower case, punctuation dropped, spaces as hyphens."""
+    return re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
+
+
+def test_the_guide_opens_with_the_quick_start_and_the_readme_links_it():
+    guide = GUIDE.read_text(encoding="utf-8")
+    sections = re.findall(r"^## (.+)$", guide, re.M)
+    assert sections[0] == "Quick start: your method in five minutes"
+    anchors = {
+        _anchor(heading) for heading in re.findall(r"^#{2,6} (.+)$", guide, re.M)
+    }
+    links = re.findall(
+        r"\(docs/guide\.md#([\w-]+)\)", README.read_text(encoding="utf-8")
+    )
+    assert _anchor(sections[0]) in links
+    assert set(links) <= anchors  # every link from README lands on a heading

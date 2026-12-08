@@ -77,13 +77,14 @@ from maesolvers.metrics import evaluate
 
 result = PoissonGuess(n=32).solve(T1)
 metrics = evaluate(result)
-print(metrics)
+print(metrics)  # {'max': 0.01198..., 'rms': 0.00564..., ..., 'iterations': 0}
+assert f"{metrics['max']:.2e}" == "1.20e-02"  # the max error at the nodes
 assert result.info["iterations"] == 0 and result.info["converged"]
 hparams = {"class_path": "quick_start.PoissonGuess", "init_args": {"n": 32}}
 assert result.hparams == hparams  # the configuration that rebuilds the solver
 ```
 
-`solve` checks the problem, times the run, calls the hooks and builds the `Result`; `evaluate` measures it as it measures every shipped solver.
+`solve` checks the problem, times the run, calls the hook and builds the `Result`; `evaluate` measures it as it measures every shipped solver, here with a max error of $1.20 \times 10^{-2}$ at the nodes, where the Poisson iteration on the same grid reaches $6.70 \times 10^{-5}$ (below).
 
 ### Configure it from a file (needs the `cli` extra)
 
@@ -128,12 +129,32 @@ comparison = compare(
         "FDNewton": FDNewton(n=32),
     }
 )
-print(comparison.markdown())  # README's tables, a column per solver
-for row in comparison.rows:
-    print(row["solver"], row["problem"], row["status"], row["reason"] or row["max"])
+print(comparison.markdown())  # README's three tables and their notes
+errors = {(row["solver"], row["problem"]): row["max"] for row in comparison.rows}
+assert f"{errors['PoissonGuess', 'T20']:.2e}" == "9.79e-03"
+assert f"{errors['FDPoisson', 'T20']:.2e}" == "3.76e-04"
 ```
 
-`comparison.to_csv(path)` writes the rows, and `maesolvers compare` runs the same from the command line ("Compare your method with the shipped ones", below).
+The first table, the max error at each method's nodes with the grid $n$ in parentheses, gains a column for your method:
+
+| Problem | `PoissonGuess` | `FDPoisson` | `FDNewton` |
+|---|---|---|---|
+| T1 | $1.20 \times 10^{-2}$ ($32$) | $6.70 \times 10^{-5}$ ($32$) | $6.70 \times 10^{-5}$ ($32$) |
+| T2 | $1.73 \times 10^{-2}$ ($32$) | $1.69 \times 10^{-2}$ ($32$) | $1.78 \times 10^{-2}$ ($32$) |
+| T20 | $9.79 \times 10^{-3}$ ($32$) | $3.76 \times 10^{-4}$ ($32$) | $5.31 \times 10^{-4}$ ($32$) |
+| T8 | not on a Disk | $9.11 \times 10^{-13}$ ($32$) | $9.44 \times 10^{-16}$ ($32$) |
+| T12 | Dirichlet only | Dirichlet only | Dirichlet only |
+| T9 | 2D only | 2D only | 2D only |
+| T10 | 2D only | 2D only | 2D only |
+
+The other two tables give the non-convex fraction and the time, and the notes say what a cell means.
+`comparison.to_csv(path)` writes the rows, one per run, and the command line runs the same comparison, the presets with their defaults:
+
+```sh
+python -m maesolvers compare --solver quick_start.PoissonGuess --solver.n 64 --with FDPoisson,FDNewton
+```
+
+"Compare your method with the shipped ones", below, has the rest: seeds, a factory per problem, MLflow and worker processes.
 
 ### Swap a part
 
@@ -145,12 +166,19 @@ from maesolvers import Monotone17, Newton, PoissonIteration, Standard9
 
 for swapped in (
     PoissonIteration(scheme=Standard9(n=32)),  # FDPoisson(n=32), from its parts
-    Newton(scheme=Standard9(n=32)),  # the iteration swapped
-    Newton(scheme=Monotone17(n=32)),  # the scheme swapped
+    Newton(scheme=Standard9(n=32)),  # the iteration swapped: FDNewton(n=32)
+    Newton(scheme=Monotone17(n=32)),  # then the scheme: the monotone one
 ):
     solved = swapped.solve(T1)
-    print(swapped.hparams, solved.info["iterations"], evaluate(solved)["max"])
+    error = evaluate(solved)["max"]
+    print(type(swapped.scheme).__name__, solved.info["iterations"], f"{error:.2e}")
+# Standard9 49 6.70e-05
+# Standard9 4 6.70e-05
+# Monotone17 5 7.08e-04
+assert f"{error:.2e}" == "7.08e-04"
 ```
+
+The two iterations reach the same root of the standard scheme, Newton's method in $4$ steps where the Poisson iteration takes $49$; the monotone scheme is another discretisation, made for singular problems, whose error on a smooth one is limited by its stencil's angular resolution (`docs/methods/monotone17.md`).
 
 Where to go next:
 
