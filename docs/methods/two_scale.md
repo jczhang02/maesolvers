@@ -23,7 +23,7 @@ result = FETwoScale(n=64).solve(T1)  # the preset, delta = h^(1/2)
 same = Newton(scheme=TwoScale(n=64), max_iter=200).solve(T1)  # its parts
 print(evaluate(result)["max"])  # 3.17e-03
 
-h = 1 / 128  # the constants of the paper's Table 1 (bottom)
+h = 1 / 128  # the constants read off Table 1 (bottom)'s P and Figure 2
 delta = 6.45 * 2**-7 * (h / 2**-7) ** 0.8
 solver = FETwoScale(n=128, delta=delta, theta=(math.sqrt(2) * h) ** 0.4)
 print(evaluate(solver.solve(T20))["max"])  # 9.05e-04, printed 9.0e-04
@@ -113,7 +113,7 @@ The solution of either scheme is $u^2$: `Result.nodes` are all vertices of $\mat
 ## Source paper
 
 - R. H. Nochetto, D. Ntogkas, W. Zhang, "Two-scale method for the Monge-Ampere equation: convergence to the viscosity solution", Math. Comp. 88 (2019) 637-664, doi 10.1090/mcom/3353: the second differences (2.1), the discrete equation (2.4), discrete convexity, monotonicity and the comparison principle (Lemmas 2.2 to 2.4), existence and uniqueness (Lemma 3.1), the semi-smooth Newton method (Section 6.1), and Tables 1 and 2 on the smooth T1, T20 with its discontinuous Hessian, and T2 with its unbounded $f$.
-- R. H. Nochetto, D. Ntogkas, "Convergent two-scale filtered scheme for the Monge-Ampere equation", SIAM J. Sci. Comput. 41 (2019) B295-B319, doi 10.1137/18M1191634: the same operator as $T_{\varepsilon,m}$ (1.4), whose columns of Tables 1 and 4 repeat the Math. Comp. tables and add $h = 2^{-9}$ on T1 and T20; the accurate operator $T_{\varepsilon,a}$ (1.5), (1.6), the filters (2.2) and (2.5), the filtered scheme (1.7), its consistency (Lemma 5.8, Remark 5.9), existence and convergence (Lemma 6.2, Theorem 6.6), and Tables 1 to 4 on T1, T20 and T2.
+- R. H. Nochetto, D. Ntogkas, "Convergent two-scale filtered scheme for the Monge-Ampere equation", SIAM J. Sci. Comput. 41 (2019) B295-B319, doi 10.1137/18M1191634: the same operator as $T_{\varepsilon,m}$ (1.4), whose columns of Tables 1 and 4 repeat the Math. Comp. tables and add $h = 2^{-9}$ on T1 and T20; the accurate operator $T_{\varepsilon,a}$ (1.5), (1.6), the filters (2.2) and (2.5), the filtered scheme (1.7), its consistency (Lemma 5.8, Remark 5.9), existence and convergence (Lemma 6.2, Theorem 6.7), and Tables 1 to 4 on T1, T20 and T2.
 
 `benchmarks/sources.md`, sections 11 and 12, transcribes the tables and the constants we read from them.
 
@@ -164,4 +164,4 @@ On T20 the paper's $P$ are those of the monotone rules at $2 h$, $\delta_a = 6.4
   On $T_{\varepsilon,a}$ at $h = 2^{-9}$ on T1 the default tolerance, $10^{-10} \max(1, \max f)$, is below the level where the residual stalls, $7.3 \times 10^{-9}$, which an estimate puts near the rounding error of the five-point differences at the vertices next to the boundary.
 - On T1 our $T_{\varepsilon,f}$ error is $2.6$ to $6.0$ times the SISC paper's (Table 2), with an active set $1.75$ to $3.17$ times as large, in the boundary layer where $T_{\varepsilon,m}$ is far from $f$; on T2 it is no better than $T_{\varepsilon,m}$ and $2.4$ to $2.5$ times the paper's at the coarse meshes; on T20 it is $0.92$ to $0.99$ times the paper's from $h = 2^{-6}$ on, but its first order, from $2^{-5}$, misses the paper's by $0.35$ (Findings 7, 10 and 11).
 - A solve costs more than one of `TwoScale`: on one thread at $h = 2^{-9}$, $6$ to $14$ minutes for either scheme on T1 and T20, against $2$ to $3$ for $T_{\varepsilon,m}$ alone; each vertex stores $8 D_a$ points of the quadratic function, each a combination of six nodes.
-- On T1 at $h = 2^{-9}$ the error keeps falling at order $1$, where the SISC paper's saturates at $6.4 \times 10^{-4}$ (`benchmarks/two_scale.md`, Finding 6).
+- On T1 at $h = 2^{-9}$ the error keeps falling at order $1$, where the SISC paper's saturates at $6.4 \times 10^{-4}$, and its largest error lies in the interior, $9 \delta$ from the boundary, not in the boundary layer where the paper finds its own (`benchmarks/two_scale.md`, Finding 6).

@@ -7,8 +7,8 @@ Levels (ADR 0002), each over every $h$ its table prints:
 | problem | Math. Comp. | SISC, $T_{\varepsilon,m}$ | SISC, $T_{\varepsilon,a}$ | SISC, $T_{\varepsilon,f}$ |
 |---|---|---|---|---|
 | T1 | Table 1 (top), $h = 2^{-5}$ to $2^{-8}$: **order of magnitude**, ratios $0.98$ to $1.30$ | Table 1 (top), $h = 2^{-6}$ to $2^{-9}$: **mismatch**; the paper's error saturates at $2^{-9}$, ours does not (Finding 6) | Table 1 (top), $h = 2^{-6}$ to $2^{-9}$, and Table 2: **mismatch**; ratios $0.74$ to $1.05$ on the converged rows, but ours keeps an order near $4/3$ where the paper's falls to $1.04$ and $0.79$ | Table 2: **mismatch**; $2.6$ to $6.0$ times the paper's from every start, with a larger active set near the boundary (Findings 7 to 9) |
-| T20 | Table 1 (bottom): **order of magnitude**, ratios $0.98$ to $1.01$; exact at the coarse scale read off Figure 2, $\delta = 6.45 h_7 (h / h_7)^{4/5}$, but not across the figure's spread, and a mismatch at the $\delta / h \approx 7$ the text states (Finding 2) | Table 1 (bottom), $h = 2^{-6}$ to $2^{-9}$: **order of magnitude**, ratios $0.98$ to $1.06$ | Table 1 (bottom): **order of magnitude**, ratios $0.91$ to $1.00$; Table 3, which adds $h = 2^{-5}$: **mismatch** on the first order alone (Finding 10) | Table 3: **mismatch** on the first order alone; ratios $0.92$ to $1.26$, and from $h = 2^{-6}$ on the orders within $0.10$ (Finding 10) |
-| T2 | Table 2: **order of magnitude**, ratios $1.35$ to $1.70$ | Table 4, the same values: **order of magnitude** | Table 4: **order of magnitude** at the vertices, ratios $1.66$ to $1.74$ | Table 4: **mismatch**; $2.44$ and $2.52$ times the paper's at $h = 2^{-5}$ and $2^{-6}$, no better than our $T_{\varepsilon,m}$ (Finding 11) |
+| T20 | Table 1 (bottom): **order of magnitude**, ratios $0.98$ to $1.01$; exact at the coarse scale read off Figure 2, $\delta = 6.45 h_7 (h / h_7)^{4/5}$, but not across the figure's spread, and a mismatch at the $\delta / h \approx 7$ the text states (Finding 2) | Table 1 (bottom), $h = 2^{-6}$ to $2^{-9}$: **order of magnitude**, ratios $0.98$ to $1.06$ | Table 1 (bottom): **order of magnitude**, ratios $0.91$ to $1.00$; Table 3, which adds $h = 2^{-5}$: **mismatch** on the first order alone (Finding 10) | Table 3: **mismatch** on the first order alone; ratios $0.92$ to $1.26$, and from $h = 2^{-6}$ on the orders within $0.11$ (Finding 10) |
+| T2 | Table 2: **order of magnitude**, ratios $1.35$ to $1.70$ | Table 4, the same values: **order of magnitude** | Table 4: **order of magnitude** in $L^\infty$, ratios $1.92$ to $1.98$, $1.2$% below the bound $2$ at $h = 2^{-8}$ (at the vertices $1.66$ to $1.74$) | Table 4: **mismatch**; $2.44$ and $2.52$ times the paper's at $h = 2^{-5}$ and $2^{-6}$, no better than our $T_{\varepsilon,m}$ (Finding 11) |
 
 The Math. Comp. paper states the scales as $\delta = h^\alpha$ and $\theta = h^\beta$, which reads as the constant $1$, but its own number of points $P$ and its Figure 2 contradict that; the constants of the main rows were fixed before the runs from $P$ and Figure 2, and the literal statement runs as a variant (Finding 5).
 The constants of $T_{\varepsilon,a}$ the SISC paper does not print were fixed before its runs too; the levels of its columns hold at those constants, and Finding 10 shows how much one row rides on them.
@@ -150,7 +150,8 @@ The CSV runs the literal statement:
 | `delta=h^(4/5)` | T20 | $20$, $28$, $36$, $48$ | $1.02$, $1.43$, $3.52$, $3.29$ | $0.59$, $-0.22$, $0.76$ ($1.07$, $1.08$, $0.66$) | mismatch |
 
 The last row keeps the $\theta$ of the main rows, so it moves $\delta$ alone.
-On T1 the literal statement is at the level of the main rows (ratios $0.85$ to $1.13$ against $0.98$ to $1.30$), with twice the frames the printed $P$ counts; on T20 its stencil, $2$ to $3$ cells long, raises the error between $h = 2^{-6}$ and $2^{-7}$ and ends more than $3$ times the printed one.
+On T1 the literal statement is at the level of the main rows (ratios $0.85$ to $1.13$ against $0.98$ to $1.30$), with twice the frames the printed $P$ counts; on T20 its stencil, $2$ to $3$ cells long, lowers the error by only $11$% between $h = 2^{-6}$ and $2^{-7}$, from $3.328 \times 10^{-3}$ to $2.969 \times 10^{-3}$, so that the ratio rises from $1.75$ to $3.30$, and ends more than $3$ times the printed one.
+With the $\theta$ of the main rows (`delta=h^(4/5)`) the error itself rises there, from $2.713 \times 10^{-3}$ to $3.167 \times 10^{-3}$.
 
 ### Finding 6: at $h = 2^{-9}$ T1 does not saturate as the SISC paper's does
 
@@ -158,7 +159,9 @@ The SISC paper's $T_{\varepsilon,m}$ error on T1 falls from $7.8 \times 10^{-4}$
 Ours falls from $7.660 \times 10^{-4}$ to $3.813 \times 10^{-4}$, an order of $1.01$, the same as on the coarser meshes; the ratio is $0.60$ and the orders differ by $0.72$, so SISC Table 1 (top) is a mismatch by ADR 0002 on this row alone.
 Over the shared grid ours is $3.833 \times 10^{-4}$, so the norm does not explain it.
 The SISC paper prints neither $P$ nor $\delta_m$ nor $\theta_m$ for this row; we extend the rules of the Math. Comp. rows ($\delta = h^{1/2}$, $\delta / h = 22.6$, $D = 20$), and do not know the paper's.
-We did not locate our largest error; the barrier bound is an upper bound, so an error below it does not contradict the paper's analysis, only its printed number.
+Our largest error lies in the interior, not in the boundary layer where the SISC paper finds its own (`sources.md`, section 12): at $h = 2^{-8}$ it is at $(0.621, 0.570)$, $6.1 \delta$ from the boundary, and at $2^{-9}$ at $(0.600, 0.602)$, $9.0 \delta$ from it, while the max error within $\delta$ of the boundary is $2.97 \times 10^{-4}$ and $1.05 \times 10^{-4}$, $39$% and $27$% of it.
+This is a diagnostic at commit 2edb599 (`run_two_scale.py --locate`, log `w4-two-scale-locate.log` in the logs directory, MLflow runs `diagnostic-locate n=256` and `diagnostic-locate n=512` in `maesolvers-two_scale-T1`), whose solves repeat the receipt's max errors to every digit.
+The barrier bound is an upper bound, so an error below it does not contradict the paper's analysis, only its printed number.
 
 ## Cost
 
@@ -194,18 +197,18 @@ The rules below were set in the script of the first run of the two operators, `t
   `FETwoScaleFiltered` and `Newton` start from $\Delta u_0 = 2 \sqrt f$ at every $h$; the variant `start=2sqrt(f)` runs that.
   The variant `start=sqrt(2f)` starts T1 and T20 from $\Delta u_0 = \sqrt{2 f}$ at every $h$, Table 4's protocol; it was added after a smoke run at commit 06d052d (`tsf-smoke.py` in the logs directory), in which the chain of $T_{\varepsilon,f}$ on T1 stalled at $h = 2^{-6}$.
 - Solver: the Newton iteration of $T_{\varepsilon,m}$ above (the step halved on the max residual, stopped at a max residual of $10^{-10} \max(1, \max f)$, at most $200$ steps), with the generalised Jacobian $\operatorname{diag}(1 - F') J_m + \operatorname{diag}(F') J_a$, $F' \in \{1, 0, -1/\sigma\}$, the slopes of the filter treated like the min of the frames; the linear systems by BiCGSTAB with Jacobi scaling, then GMRES, then LU (`solve_m_matrix`).
-- Norm: the max error at the vertices, the paper's for $T_{\varepsilon,f}$ (Section 4.2); for $T_{\varepsilon,a}$ the paper takes $\lVert u - u^2_\varepsilon \rVert_{L^\infty(\Omega)}$ (Section 3.1), which `max_err_half` approximates on the vertices of the mesh of $2 n$ cells per side, four points per edge of a quadratic element.
+- Norm: the max error at the vertices, the paper's for $T_{\varepsilon,f}$ (Section 4.2); for $T_{\varepsilon,a}$ the paper takes $\lVert u - u^2_\varepsilon \rVert_{L^\infty(\Omega)}$ (Section 3.1), which `max_err_half` approximates on the vertices of the mesh of $2 n$ cells per side, four points per edge of a quadratic element, and on T2, whose error peaks between those points next to the corner $(1, 1)$, a denser sampling (below).
 
 ### Receipts
 
 - `two_scale_filtered.csv`, written by `run_two_scale_filtered.py --variants` on a100server at commit a2e8fb4, clean checkout (`just remote-bg two-scale-filtered env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python benchmarks/run_two_scale_filtered.py --variants --processes 16 --out /jczhang02/maesolvers-data/data/feat-two-scale-filtered.csv`, log `two-scale-filtered.log` in the logs directory of the data directory), $16$ worker processes with one thread each, on a server shared with other jobs.
   $112$ solves: both operators on T1 and T20 at $h = 2^{-5}$ to $2^{-9}$ and on T2 at $2^{-5}$ to $2^{-8}$, from the paper's start (`setting` `paper`) and from the two Laplace starts at every $h$ (`start=2sqrt(f)`, `start=sqrt(2f)`, the latter on T1 and T20 only, since it is the paper's on T2), and the variants of the constants of $T_{\varepsilon,a}$ above, at $h = 2^{-5}$ to $2^{-8}$ and $\theta_a$ at $2^{-5}$ only.
-  Each row holds the scales and frames of both operators, the points $P$ of $T_{\varepsilon,a}$ next to the printed ones, $\tau$ and the filter, the max error at the vertices (`max_err_nodes`, `evaluate`'s `max`), the printed error and the ratio, the max error through the P1 function over the shared $201 \times 201$ grid (`max_err_grid`), through the quadratic function on the vertices of the mesh of $2 n$ cells per side (`max_err_half`), the Newton steps next to the printed ones, whether Newton converged and its final max residual, the active set next to the printed one, the vertices in the filter's band, and the time.
+  Each row holds the scales and frames of both operators, the points $P$ of $T_{\varepsilon,a}$ next to the printed ones, $\tau$ and the filter, the max error at the vertices (`max_err_nodes`, `evaluate`'s `max`), the printed error and the ratio, the max error over the shared $201 \times 201$ grid through `Result.u`, which for both operators is the quadratic function $u^2$, not the P1 function (`max_err_grid`), and through the same function on the vertices of the mesh of $2 n$ cells per side (`max_err_half`), the Newton steps next to the printed ones, whether Newton converged and its final max residual, the active set next to the printed one, the vertices in the filter's band, and the time.
 - Every solve is an MLflow run named `n=<n> operator=<operator> setting=<setting>` in `maesolvers-two_scale_filtered-<problem>`; the $112$ runs at commit a2e8fb4 are finished and tagged `git.dirty` false (`tsf-mlq.py` in the logs directory, which also reads the residual histories quoted below).
   A first launch at commit 3fa479d (log `two-scale-filtered-r0.log`) stopped on an MLflow error, a parameter named like one of `Newton`'s; its $37$ runs share names with these in the same experiments, are tagged 3fa479d, and are not part of the receipt.
 
-The tables below are columns of the CSV, with the ratios ours over the published value and the observed orders $\log_2(e_h / e_{h/2})$.
-Each operator is graded in the paper's norm: $T_{\varepsilon,a}$ in $L^\infty(\Omega)$ through `max_err_half`, which samples the quadratic function and so gives a lower bound of it, and $T_{\varepsilon,f}$ at the vertices.
+The tables below are columns of the CSV, but for the rows of T2 that name the diagnostic, with the ratios ours over the published value and the observed orders $\log_2(e_h / e_{h/2})$.
+Each operator is graded in the paper's norm: $T_{\varepsilon,a}$ in $L^\infty(\Omega)$, through `max_err_half` on T1 and T20 and through the diagnostic's denser sampling on T2, both of which sample the quadratic function and so give a lower bound of the norm, and $T_{\varepsilon,f}$ at the vertices.
 A row where Newton stopped short of its tolerance is marked "stopped" and is not graded.
 
 ### T1: SISC Tables 1 (top) and 2, mismatch
@@ -273,8 +276,8 @@ $T_{\varepsilon,f}$, Table 3, $\tau = 0.62\, h^{2/5}$, nonsymmetric filter:
 | active set (paper, ours) | $22$, $20$ | $8$, $28$ | $248$, $270$ | $1904$, $1664$ | $10825$, $10539$ |
 | Newton steps (paper, ours) | $5$, $8$ | $8$, $9$ | $12$, $11$ | $14$, $15$ | $16$, $18$ |
 
-Observed orders: ours $1.50$, $0.93$, $0.82$, $0.66$; the paper's $1.15$, $0.83$, $0.89$, $0.63$; they differ by $+0.35$, $+0.10$, $-0.06$ and $+0.03$.
-So Table 3's $T_{\varepsilon,f}$ column is a mismatch on its first order alone; from $h = 2^{-6}$ on the ratios are $0.92$ to $0.99$ and the orders within $0.10$ (Finding 10).
+Observed orders: ours $1.50$, $0.93$, $0.82$, $0.66$; the paper's $1.15$, $0.83$, $0.89$, $0.63$; they differ by $+0.35$, $+0.11$, $-0.06$ and $+0.03$.
+So Table 3's $T_{\varepsilon,f}$ column is a mismatch on its first order alone; from $h = 2^{-6}$ on the ratios are $0.92$ to $0.99$ and the orders within $0.11$ (Finding 10).
 From the Laplace starts at every $h$ the errors agree with the chain's to within $1$%, but Newton stops at $h = 2^{-9}$ from both, at max residuals of $7.5 \times 10^{-4}$ and $5.2 \times 10^{-4}$ (Finding 9), and $\Delta u_0 = \sqrt{2 f}$ reaches another solution at $2^{-6}$, $2.478 \times 10^{-4}$ with $34$ active vertices against the chain's $28$ (Finding 8).
 
 ### T2: SISC Table 4, order of magnitude for $T_{\varepsilon,a}$, mismatch for $T_{\varepsilon,f}$
@@ -284,9 +287,11 @@ Both operators start from $\Delta u_0 = \sqrt{2 f}$ at every $h$, as the paper's
 | $h$ | $2^{-5}$ | $2^{-6}$ | $2^{-7}$ | $2^{-8}$ |
 |---|---|---|---|---|
 | $T_{\varepsilon,a}$, paper | $6.4 \times 10^{-2}$ | $4.6 \times 10^{-2}$ | $3.3 \times 10^{-2}$ | $2.3 \times 10^{-2}$ |
-| $T_{\varepsilon,a}$, ours at the vertices | $1.061 \times 10^{-1}$ | $7.752 \times 10^{-2}$ | $5.600 \times 10^{-2}$ | $3.998 \times 10^{-2}$ |
-| ratio | $1.66$ | $1.69$ | $1.70$ | $1.74$ |
+| $T_{\varepsilon,a}$, ours in $L^\infty$, sampled at spacing $h/4$ and $h/64$ next to the corner (diagnostic), a lower bound | $1.230 \times 10^{-1}$ | $8.895 \times 10^{-2}$ | $6.383 \times 10^{-2}$ | $4.544 \times 10^{-2}$ |
+| ratio | $1.92$ | $1.93$ | $1.93$ | $1.98$ |
 | $T_{\varepsilon,a}$, ours in $L^\infty$ (`max_err_half`), a lower bound | $1.210 \times 10^{-1}$ | $8.744 \times 10^{-2}$ | $6.268 \times 10^{-2}$ | $4.460 \times 10^{-2}$ |
+| $T_{\varepsilon,a}$, ours at the vertices | $1.061 \times 10^{-1}$ | $7.752 \times 10^{-2}$ | $5.600 \times 10^{-2}$ | $3.998 \times 10^{-2}$ |
+| ratio at the vertices | $1.66$ | $1.69$ | $1.70$ | $1.74$ |
 | $T_{\varepsilon,a}$, Newton steps (paper, ours) | $20$, $13$ | $13$, $19$ | $33$, $26$ | $75$, $34$ |
 | $T_{\varepsilon,f}$, paper | $4.5 \times 10^{-3}$ | $2.9 \times 10^{-3}$ | $3.1 \times 10^{-3}$ | $1.9 \times 10^{-3}$ |
 | $T_{\varepsilon,f}$, ours | $1.100 \times 10^{-2}$ | $7.303 \times 10^{-3}$ | $4.910 \times 10^{-3}$ | $3.391 \times 10^{-3}$, stopped |
@@ -296,8 +301,10 @@ Both operators start from $\Delta u_0 = \sqrt{2 f}$ at every $h$, as the paper's
 | active set (paper, ours, from $2 \sqrt f$) | $6$, $8$, $7$ | $19$, $23$, $24$ | $89$, $76$, $76$ | $336$, $473$, $308$ |
 | $T_{\varepsilon,f}$, Newton steps (paper, ours, from $2 \sqrt f$) | $13$, $10$, $36$ | $36$, $12$, $19$ | $49$, $16$, $17$ | $51$, $118$, $28$ |
 
-$T_{\varepsilon,a}$ is at the order-of-magnitude level at the vertices, the norm in which Finding 3 grades $T_{\varepsilon,m}$ here: ratios $1.66$ to $1.74$, observed orders $0.45$, $0.47$, $0.49$ against the paper's $0.48$, $0.48$, $0.52$, within $0.04$.
-In $L^\infty$ the ratios are at least $1.89$ to $1.94$, at the edge of the band.
+$T_{\varepsilon,a}$ is at the order-of-magnitude level in $L^\infty$, the paper's norm for it: ratios $1.92$ to $1.98$, observed orders $0.47$, $0.48$, $0.49$ against the paper's $0.48$, $0.48$, $0.52$, within $0.03$.
+The margin is thin: at $h = 2^{-8}$ the ratio, $1.976$, is $1.2$% below the bound $2$, and the paper's printed $2.3 \times 10^{-2}$ alone leaves it anywhere from $1.93$ to $2.02$.
+The error peaks between the vertices, about $1.6 h$ from the corner $(1, 1)$ in each coordinate at every $h$, so `max_err_half` misses part of it (ratios $1.89$ to $1.94$) and the vertices more (ratios $1.66$ to $1.74$, observed orders $0.45$, $0.47$, $0.49$, within $0.04$ of the paper's; the vertices are the norm in which Finding 3 grades $T_{\varepsilon,m}$ here).
+The dense sampling is a diagnostic at commit 2edb599 (`run_two_scale_filtered.py --diagnostic linf`, log `w4-two-scale-linf.log` in the logs directory, MLflow runs `diagnostic-linf n=<n> operator=accurate setting=paper` in `maesolvers-two_scale_filtered-T2`): the solves of the receipt's rows, with their vertex errors, `max_err_half` and Newton steps to every digit, and the quadratic function sampled at spacing $h/4$ over the square and $h/64$ over $[1 - 8 h, 1]^2$.
 $T_{\varepsilon,f}$ is a mismatch: $2.44$ and $2.52$ times the paper's at $h = 2^{-5}$ and $2^{-6}$, on converged rows (Finding 11).
 At $h = 2^{-8}$ the paper's start stopped at a max residual of $13.3$ after $118$ steps with $12$ vertices in the band; from $\Delta u_0 = 2 \sqrt f$ Newton converged, to $1.78$ times the paper's.
 
@@ -325,6 +332,9 @@ $T_{\varepsilon,a}$ reaches the same errors to four digits from every start on a
 On $T_{\varepsilon,f}$ it did so on $9$ solves, four on T1, three on T20 and two on T2, at max residuals from $5.2 \times 10^{-4}$ to $13.3$, before its $200$ steps; at the last iterate $6$ of them had vertices in the filter's band of width $\sigma = 10^{-4}$, where the slope of the filter is $-1 / \sigma$.
 On T1 at $h = 2^{-6}$ from the paper's start the max residual fell from $4.36$ to $0.75$ in one step and then crept to $0.483$ over $33$ more.
 No start converges everywhere on T1: the paper's chain stops at $2^{-6}$, $\Delta u_0 = \sqrt{2 f}$ at $2^{-8}$, and $\Delta u_0 = 2 \sqrt f$, the preset's, at $2^{-7}$ and $2^{-9}$.
+The papers damp the step on the $L^2$ residual, ours on the max residual (Conventions above); a diagnostic at commit 2edb599 (`run_two_scale_filtered.py --diagnostic damping`, log `w4-two-scale-damping.log` in the logs directory, MLflow runs `diagnostic-damping n=<n> operator=filtered damping=<norm>` in `maesolvers-two_scale_filtered-T1` and `-T2`) reruns two solves that stopped from $\Delta u_0 = 2 \sqrt f$, once with Newton's max-norm line search, which repeats the receipt's rows to every digit, and once with the line search on the $\ell^2$ norm of the residual, the $L^2$ norm up to a factor on the uniform mesh, all else Newton's.
+On T2 at $h = 2^{-5}$ the $\ell^2$ search converges in $9$ steps, to the solution of the paper's start ($1.100 \times 10^{-2}$, $8$ active vertices), where the max-norm search stalls at a max residual of $1.62$ after $36$ steps.
+On T1 at $h = 2^{-7}$ both stall, at max residuals of $0.143$ after $30$ steps (max norm) and $0.269$ after $28$ ($\ell^2$), with errors within $0.1$% of each other.
 On $T_{\varepsilon,a}$ it did so on the three solves of T1 at $h = 2^{-9}$: from the paper's start the logged max residual fell from $2.4 \times 10^{-2}$ to $2.3 \times 10^{-8}$ in five steps, then to $8.3 \times 10^{-9}$ and $7.3 \times 10^{-9}$, where it stopped, three times the tolerance $10^{-10} \max f = 2.2 \times 10^{-9}$.
 An estimate, not a measurement, puts the rounding error of $T_{\varepsilon,a}$ at the vertices next to the boundary near that level: there $r = h$, the five-point weights sum to $64 / (3 h^2)$ in absolute value, and with $u \le e$ one second difference carries $1.7 \times 10^{-9}$, which the determinant multiplies by twice a second derivative of up to $2 e$.
 
@@ -333,11 +343,12 @@ An estimate, not a measurement, puts the rounding error of $T_{\varepsilon,a}$ a
 On T20 our first observed order differs from the paper's by $+0.26$ for $T_{\varepsilon,a}$ and $+0.35$ for $T_{\varepsilon,f}$, both from the row $h = 2^{-5}$, the only one where Table 1 prints no $P$; from $2^{-6}$ on the orders differ by at most $0.13$.
 At $h = 2^{-5}$ the printed $5.67 \times 10^{-4}$ and $5.50 \times 10^{-4}$ lie between the rows of our rules for $\delta_a$: $6.777 \times 10^{-4}$ and $6.957 \times 10^{-4}$ from the main rule, $4.264 \times 10^{-4}$ and $4.154 \times 10^{-4}$ from $\delta_a = h^{1/2}$, $4.114 \times 10^{-4}$ and $9.718 \times 10^{-4}$ from $\delta_a = \delta_m$.
 The variant $\delta_a = h^{1/2}$ comes within $0.2$ of the paper's orders through $h = 2^{-8}$ for $T_{\varepsilon,f}$ ($-0.197$, $-0.09$, $+0.03$) but not for $T_{\varepsilon,a}$ ($-0.31$ at the first); the rules were fixed before the runs, and the variant stays a variant.
+Table 1 (bottom) does not hinge on the rule: on its rows that the variants run, $h = 2^{-6}$ to $2^{-8}$, $T_{\varepsilon,a}$ stays at the order-of-magnitude level in $L^\infty$ (`max_err_half`) under both, with ratios $1.04$ to $1.18$ and orders that differ from the paper's by $-0.07$ and $-0.12$ for $\delta_a = \delta_m$, and ratios $0.90$ to $0.93$ and orders that differ by $+0.03$ and $+0.01$ for $\delta_a = h^{1/2}$.
 
 #### Finding 11: on T2 our filter does not improve on $T_{\varepsilon,m}$
 
 Our $T_{\varepsilon,f}$ error on T2 is within $1.6$% of our $T_{\varepsilon,m}$ error at every $h$, and within $0.02$% from $2^{-7}$ on; the paper's is $0.54$, $0.58$, $0.94$ and $0.95$ times its own $T_{\varepsilon,m}$.
-Our $T_{\varepsilon,m}$ is already $1.35$ to $1.70$ times the paper's here (Finding 3), and our $T_{\varepsilon,a}$ $1.66$ to $1.74$ times; so the coarse rows of $T_{\varepsilon,f}$, where the paper's filter gains most, leave the band.
+Our $T_{\varepsilon,m}$ is already $1.35$ to $1.70$ times the paper's here (Finding 3), and our $T_{\varepsilon,a}$ $1.66$ to $1.74$ times at the vertices; so the coarse rows of $T_{\varepsilon,f}$, where the paper's filter gains most, leave the band.
 The active sets are $0.85$ to $1.33$ times the printed ones on the converged rows.
 
 ### Cost of $T_{\varepsilon,a}$ and $T_{\varepsilon,f}$
