@@ -6,7 +6,7 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ### Added
 
-- `equation_residual(result)` and `grid_refinement(results, ratio=2.0)` in `maesolvers.metrics`, to judge a result without the exact solution, as ADR 0010 (proposed) defines them (#102); `evaluate` is unchanged.
+- `equation_residual(result)` and `grid_refinement(results, ratio=2.0)` in `maesolvers.metrics`, to judge a result without the exact solution, as ADR 0010 defines them (#102); `evaluate` is unchanged.
   `equation_residual` returns `equation_residual_max` and `equation_residual_rms`, the max and RMS of $\det H - F$ over the points where `evaluate` measures convexity, with the same Hessian, together with `evaluate`'s convexity fields there; $F$ is $f(x)$, $F(x, u, \nabla u)$ for an `RHS` or $f(x) / g(\nabla u)$ for a target density, points where $f(x)$ is not finite are left out, a non-finite Hessian, or a non-finite $F$ at a point left in (every point, for an `RHS`), gives NaN, and a result without a Hessian gives an empty dict.
   `grid_refinement` takes two or three results of one method on one problem object at $n$, $\rho n$ and $\rho^2 n$ cells per side, $\rho$ being `ratio`, and returns `refinement_max` and `refinement_rms`, the difference of the last two solutions on the shared evaluation grid (each side's mean subtracted for a transport problem), and with three results `refinement_order_max` and `refinement_order_rms`, $\log(d_1 / d_2) / \log \rho$, NaN unless both differences are positive and finite.
   `benchmarks/run_metrics_without_exact.py` compares both with the true error on T1, T2, T8, T20, T12 and the test problems of #97, and runs T7, logging to MLflow.

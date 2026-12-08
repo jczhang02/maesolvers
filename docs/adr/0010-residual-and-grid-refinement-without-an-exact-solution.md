@@ -1,6 +1,6 @@
 # A problem without an exact solution is judged by the residual next to convexity and by grid refinement
 
-Status: proposed (#102), for JC to accept before the pull request that adds it merges.
+Status: accepted by JC on 2026-12-08 (#102).
 
 `evaluate` (ADR 0007) takes its errors from the problem's exact solution, so for a problem without one it reports convexity, cost and the problem's observables, and no error.
 That leaves without a measure the users ADR 0009 is for, who solve problems of their own, and it is what ADR 0009 left open.
