@@ -7,7 +7,7 @@ The flat test has no T id; it runs as a problem of the runner.
 
 ## Receipts
 
-- `ma_lbr.csv`, written by `run_ma_lbr.py` on a100server at commit 9ec7827, clean checkout (`just remote-bg ma-lbr2 env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python benchmarks/run_ma_lbr.py --processes 12`), $12$ worker processes with one thread each, on a server shared with other jobs (load average above $100$ on $128$ cores, so the times are long and noisy).
+- `ma_lbr.csv`, written by `run_ma_lbr.py` on a100server at commit 9ec7827, clean checkout (`just remote-bg ma-lbr2 env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python benchmarks/run_ma_lbr.py --processes 12`), $12$ worker processes with one thread each, on a server shared with other jobs, whose load no log of the run records, so the times are long and noisy.
   $102$ solves: `FDMALBR` on T23, T24, the flat test as printed (`BCM16-flat`), the flat test with the $\tfrac12$ (`BCM16-flat-half`) and T2, at the paper's $n \in \lbrace 6, 8, 10, 15, 20, 30, 50, 70, 100, 150, 200 \rbrace$, on $n$ cells per side (`convention` `1/n`) and, but for T23, on $n + 1$ cells (`1/(n+1)`); and `Newton(scheme=MALBR(n), max_iter=200)` from `Newton`'s Poisson start on T24 at $n = 100$, $150$, $200$ (`start` `poisson`).
   Each row holds the max error at the nodes, the $L^2$ error $h (\sum_x \lvert u_h(x) - U(x) \rvert^2)^{1/2}$ over the nodes, the steps of the start and of Newton on `MALBR`, whether each converged, the final max residual, the widest superbase in a minimum, the time of one evaluation of the operator at the solution, and the values read off the figures at that $n$.
   Every solve is an MLflow run named `n=<n> h=<convention> start=<start>` in `maesolvers-ma_lbr-<problem>`.
