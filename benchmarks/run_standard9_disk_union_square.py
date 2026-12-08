@@ -15,7 +15,8 @@ above and below the exact solution; ``eigmax``, the largest eigenvalue of
 the node Hessian at the unknowns; ``nonconvex_1e-6``, the share of the
 unknowns whose smallest eigenvalue is below -1e-6 (on T40 the exact Hessian
 is zero off the kink, so ``evaluate``'s ``nonconvex_fraction``, the share
-below 0, counts rounding); and ``load_start`` and ``load_end``, the
+below 0, counts rounding), and ``nonconvex_radius``, the largest ``|x|`` of
+these unknowns (0 if there is none); and ``load_start`` and ``load_end``, the
 1-minute load average when the solve starts and ends. One line per solve is
 printed. The solves run in --processes worker processes, the largest grids
 first. Nothing is written into the checkout, so no run sees it dirty.
@@ -75,13 +76,16 @@ def probe(case: tuple[str, str, int, int | None]) -> str:
         assert hessian is not None and exact is not None
         error = values - exact(nodes)
         eig = np.linalg.eigvalsh(hessian[interior])
+        negative = eig[:, 0] < -STRICT
+        radius = np.linalg.norm(nodes[interior][negative], axis=-1)
         extra = {
             "residual_max": result.info["residual_max"],
             "min_step": result.info["min_step"],
             "above": float(np.max(error)),
             "below": float(np.max(-error)),
             "eigmax": float(np.max(eig[:, 1])),
-            "nonconvex_1e-6": float(np.mean(eig[:, 0] < -STRICT)),
+            "nonconvex_1e-6": float(np.mean(negative)),
+            "nonconvex_radius": float(np.max(radius, initial=0.0)),
             "load_start": load_start,
             "load_end": load_end,
         }
@@ -93,7 +97,8 @@ def probe(case: tuple[str, str, int, int | None]) -> str:
         f"{worst[1]:.3f}), above {extra['above']:.4g}, below {extra['below']:.4g}, "
         f"eigmin {m['eigmin']:.4g}, eigmax {extra['eigmax']:.4g}, "
         f"nonconvex_fraction {m['nonconvex_fraction']:.4g}, "
-        f"nonconvex_1e-6 {extra['nonconvex_1e-6']:.4g}, "
+        f"nonconvex_1e-6 {extra['nonconvex_1e-6']:.4g} within |x| <= "
+        f"{extra['nonconvex_radius']:.3f}, "
         f"residual_max {extra['residual_max']:.3g}, time {m['time']:.2f} s, "
         f"load {load_start:.1f} to {load_end:.1f}"
     )
