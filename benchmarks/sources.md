@@ -1734,7 +1734,7 @@ In the catalogue (`maesolvers.catalogue`):
   For T14 and T15b, onto the uniform density, $u$ is in closed form through erf; T15a's map is in closed form through the inverse error function, its potential a one-dimensional quadrature.
   The reference script checks $\det D^2 u = f$ (T14, T15b) and $\det D(\nabla u) = f / g(\nabla u)$ (T15a) at four points, and that $\nabla u$ maps each side of the square onto itself.
   The 2025 paper plots an "exact map" for Section 4.4 without its formula (Figure 12); each of its components varies along one axis only, as a separable map's does, though its panels draw the $x$ component varying along the axis labelled $y$ and the $y$ component along $x$, so its axes look swapped (p. 15, rendered).
-  Issue #160 asks JC whether to add these solutions.
+  JC ruled on #160 to add these solutions to the catalogue; until that is done, T14, T15a and T15b have none there.
 
 ## What a reproduction must match
 

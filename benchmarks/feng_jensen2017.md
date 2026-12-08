@@ -200,7 +200,7 @@ What the records show, per linear solve:
 So no budget tried is the fastest for every solve.
 At $500$ every step at $m = 2$ goes to a factorisation that costs a minute or two, the cheapest way through T40 turned at $m = 2$, but the factorisation fails on the start at $m = 4$ and on a step at $m = 8$, solves that finished before #72.
 $2000$ is the smallest budget tried that solves all four: it exceeds the start's $1595$ steps and the $1219$ of a step at $m = 8$; it is also the budget of `TwoScale`.
-Its price is time at $m = 2$ and $4$ on T40 and T40 turned, where most steps run both Krylov methods to the budget and then factorise anyway: T40 turned at $m = 2$ took $15{,}576$ s against $7638$ s at $500$, at a similar load, and at $m = 4$ longer than the $3.6$ hours of the old budget.
+Its price is time at $m = 2$ and $4$ on T40 and T40 turned, where most steps run both Krylov methods to the budget and then factorise anyway: T40 turned at $m = 2$ took $15{,}576$ s against $7638$ s at $500$, at a similar load average, though at $500$ it ran beside one other solve and at $2000$ beside five, so the load is a weak control; and at $m = 4$ longer than the $3.6$ hours of the old budget.
 $8000$ is slower still, because the steps that BiCGSTAB does not finish spend up to $8050$ GMRES steps before the factorisation.
 
 ## Conventions that differ
@@ -241,7 +241,7 @@ just remote-bg w4-semilagrangian-budget-wide env OMP_NUM_THREADS=1 OPENBLAS_NUM_
     python benchmarks/run_feng_jensen2017_budget.py --budgets 500 2000 --processes 2 --task T39 1280 8
 ```
 
-The $144$ solves end; those at $n = 1280$ take $6$ minutes to $4.3$ hours; a worker at $n = 1280$ peaks at $16.6$ GB where the factorisation runs at $m = 2$ (T40, `peak_rss_gb` of the budget timings at $2000$ and $8000$ in `w4-semilagrangian-budget.log`; $23.7$ GB at $500$, where the start is factorised too).
+The $144$ solves end; those at $n = 1280$ take $6$ minutes to $4.3$ hours; a worker at $n = 1280$ peaks at $16.6$ GB where the factorisation runs at $m = 2$ (T40, `peak_rss_gb` of the budget timings at $2000$ and $8000$ in `w4-semilagrangian-budget.log`; $23.7$ GB at $500$, where the start is factorised too); the receipt's solves of T40 turned at $m = 2$ and $4$, which factorise too, logged no memory, so this is not a bound for them.
 The $144$ rows took $4.8$ hours with $6$ workers at a2f8f0f, most of it the two T40 turned solves at $n = 1280$, $m = 2$ and $4$, which took $4.3$ hours each from their start $25$ minutes in.
 A rerun with the same `--out` solves only the rows it lacks, so a rerun that adds columns needs a fresh `--out`.
 The checks run their solves one after the other, in about $2$ minutes (the 1-minute load average $26.1$ at the start and $28.4$ at the end at a2f8f0f, recorded in the last line of `w4-semilagrangian-checks.log` in the data directory's `logs`); each is an MLflow run named `check=<kind> n=<n> m=<m>` in `maesolvers-feng_jensen2017-<problem>`, T20's in `maesolvers-feng_jensen2017-T20`.

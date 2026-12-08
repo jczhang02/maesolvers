@@ -111,4 +111,4 @@ For $k = 2$ the result carries the Hessian, constant on each cell and averaged a
 - Curved boundaries are polygons: the disk meshes have curved cells since #176 (issue #112), but `C0IP` does not use them yet (#157); T27, on an ellipsoid, is refused, and no domain but a box or a disk is meshed (#158).
 - No cubic or quartic tetrahedra, so the 3D paper's $k = 3$ rows are not computed (#158).
 - The direct solver bounds the size: each Newton step factors the Jacobian anew, and on the shared server a step took $235$ s to $307$ s in 2D at $n = 361$, from $394{,}219$ unknowns on the disk (T8) to $522{,}729$ on the square (T1), a comparison row's time over its steps, and $684$ s in 3D at $n = 20$ ($68{,}921$ unknowns, T9), the largest meshes run here; a run of $20$ or more steps there takes hours ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 6).
-  An iterative solver for the Newton systems is #159; #113 covers the Poisson system of the start.
+  An iterative solver for the Newton systems is #159; the Poisson system of the start can take conjugate gradients through `poisson_solver` since #172 (#113).
