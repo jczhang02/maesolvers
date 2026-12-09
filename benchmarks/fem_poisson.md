@@ -179,5 +179,5 @@ Issue #112 makes them take isoparametric P2 on a `MeshTri2` and leaves the strai
    The diagonal preconditioner is the faster of the two at every size, $0.71$ s against $2.3$ s at $n = 16$, where the direct solve took $17.6$ s; so `poisson` takes it by default above $10^5$ degrees of freedom in 3D (`solver="auto"`), and keeps the direct solve below, where every earlier receipt lies.
    SciPy's incomplete LU drops entries by size, so its factors are not each other's transposes and conjugate gradients lose their guarantee with it; they still reached the tolerance on every row.
    In 2D the direct solve takes under a minute up to about $2.6 \times 10^5$ unknowns ($44$ to $49$ s for P2 at $n = 256$ in this receipt), and `"auto"` keeps it there.
-   The Newton steps of `FEC0IP` still solve their systems directly, in 3D too (#159); the Poisson start of `C0IP` takes the solve of `poisson` through its `poisson_solver`.
+   The Newton steps of `FEC0IP` still solve their systems directly, in 3D too; `C0IP`'s `newton_solver="gmres-lu"` solves them by GMRES on factors without pivoting since #159 (`c0ip.md`, Finding 6), and the Poisson start of `C0IP` takes the solve of `poisson` through its `poisson_solver`.
    In the classical family the scheme owns that solve since #178: `Newton` and `Howard` call a scheme's `solve_linear` where it has one (#72).

@@ -334,6 +334,59 @@ An earlier timing of one step on T2 at $n = 361$, $406$ s (`c0ip-time-t2-n361.lo
 The two sets agree: the $104$ rows both finished are $43$ that measure the interpolant and solve nothing and $61$ solves, which all converged or failed alike, and the $22$ that converged agree in the three norms to a relative $4.0 \times 10^{-9}$ (`w4-c0ip-moment-mmd-recount.log` in the logs dir, with its script).
 The old CSVs and logs are kept on a100server (`c0ip-mmd-ordering/` in the data and logs dirs), and their MLflow runs are in the same experiments, told apart by their commit tags.
 
+### The solve of #159: GMRES on factors without pivoting
+
+#159 asked for an iterative solve of the Newton systems, SciPy only, for example a Krylov method with an incomplete LU preconditioner, the direct solve staying the default bit for bit.
+`C0IP(newton_solver="gmres-lu")` is what the measurements below chose: SuperLU's factors in the minimum degree order of $A^T + A$ with the diagonal as the pivots (`diag_pivot_thresh=0`), the order that partial pivoting spoiled above, as the preconditioner of GMRES, which makes up for what the factors lose without pivoting ([`docs/methods/c0ip.md`](../docs/methods/c0ip.md), The linear solve of a Newton step).
+The incomplete factorisations, which drop entries below a tolerance, did not pay: at the drop tolerance and fill tried below they left GMRES far from the tolerance after $300$ steps, on T2 after a factorisation that took longer than the complete one.
+Every run below is `run_c0ip_newton_solve.py` on a100server, with one BLAS thread, at commit 28d0add of the branch, clean checkout (the later commits change tests, documents and one docstring only), one MLflow run per solve in `maesolvers-c0ip-<problem>`, and one log `w5-c0ip-krylov-<name>.log` in the logs dir per command; the load is the server's 1-minute load average at the start and the end of the solve.
+An A/B digest of the default path at main (370a5ed) and at 28d0add, of `FEC0IP` solves through `Result.info` and the node values and Hessians, and of their Newton steps one at a time, on T1, T3, T26, T8 on straight and curved cells, T9, T28, T2, P3 on T1, the papers' start and a singular Jacobian, is the same bit for bit (`w5-c0ip-krylov-ab-main.log` and `w5-c0ip-krylov-ab-head.log`, with the script `w5-c0ip-krylov-ab.py`).
+
+One Newton step, the first of `FEC0IP(n=n)`, from the Poisson start at the first $\varepsilon$ of the schedule, the step timed above (`step`, logs `w5-c0ip-krylov-step-<problem>-<n>.log`), its system assembled once and solved by each solve in turn, each run alone on the server; `gmres-ilu` is the incomplete LU of the issue, not offered by `C0IP`: SciPy's `spilu` in the same order without pivoting, drop tolerance $10^{-6}$ and fill factor $30$, under GMRES restarted every $100$ steps, at most $300$:
+
+| Problem | $n$ | unknowns | solve | factorisation | whole solve | GMRES steps | relative residual | difference from direct | load |
+|---|---|---|---|---|---|---|---|---|---|
+| T2 | $361$ | $522{,}729$ | direct | | $288.9$ s | | $2.5 \times 10^{-13}$ | | $13.6$ to $13.9$ |
+| T2 | $361$ | | gmres-lu | $53.9$ s | $56.0$ s | $2$ | $1.3 \times 10^{-13}$ | $5.4 \times 10^{-9}$ | $13.9$ to $13.1$ |
+| T2 | $361$ | | gmres-ilu | $89.3$ s | $181.3$ s | $300$ | $3.8 \times 10^{-3}$ | $0.10$ | $13.1$ to $13.5$ |
+| T9 | $20$ | $68{,}921$ | direct | | $324.0$ s | | $9.8 \times 10^{-13}$ | | $13.8$ to $13.1$ |
+| T9 | $20$ | | gmres-lu | $367.8$ s | $370.0$ s | $1$ | $9.4 \times 10^{-13}$ | $1.2 \times 10^{-10}$ | $13.1$ to $12.5$ |
+| T9 | $20$ | | gmres-ilu | $91.7$ s | $126.4$ s | $300$ | $0.66$ | $0.33$ | $12.5$ to $13.6$ |
+
+The difference is the largest of the solutions' difference relative to the direct solution's largest entry; the set-up took $83.8$ s on T2 and $124.2$ s on T9, and the assembly of the step's system $12.3$ s and $24.5$ s.
+The direct solve of T2, $288.9$ s, lies within the $235$ s to $307$ s per step of the comparison rows above.
+In 2D `gmres-lu` takes a fifth of its time, $56.0$ s against $288.9$ s, nearly all of it the factorisation, and GMRES needs $2$ steps.
+The incomplete LU took longer to compute than the complete factors, kept $2.19 \times 10^8$ nonzeros, and left GMRES at a relative residual of $3.8 \times 10^{-3}$ after its $300$ steps, a step $10$% off.
+On the incomplete factors of T9 GMRES did not get below a relative residual of $0.66$, a step $33$% off.
+In 3D `gmres-lu` gains nothing: on T9 at $n = 20$ its factorisation took $367.8$ s against $324.0$ s for the whole direct solve, and GMRES needed $1$ step.
+Scratch runs on the Jacobians of T9 at $n = 12$ and $16$ found the two orders filling alike there, and COLAMD without pivoting as slow as with it, so the 3D cost looks like the fill of any complete factorisation that SciPy offers (`w5-c0ip-krylov-x4-t9-12.log` and `w5-c0ip-krylov-x5-t9-16-colamd0.log` in the logs dir; their script, `w5-c0ip-krylov-explore3.py`, changed between runs, so they are not receipts).
+The direct solve's $324.0$ s is half the $684$ s of the first step of T9 at $n = 20$ cited above (`c0ip-time-t9-n20.log`), which also holds the step's assembly, $24.5$ s here, and ran at a load it did not record.
+
+Whole solves of `MomentNewton(scheme=C0IP(n=n, newton_solver=...))` from the Poisson start through the papers' schedule (`run`, logs `w5-c0ip-krylov-run2-<problem>-<n>.log`), the two solves of each problem one after the other in one process, six such processes at once, at loads $13.2$ to $16.9$:
+
+| Problem | $n$ | unknowns | solve | steps per stage | stop | time | GMRES steps, most in a Newton step | max error |
+|---|---|---|---|---|---|---|---|---|
+| T1 | $64$ | $16{,}641$ | direct | $20, 5, 4, 3$ | converged | $28.1$ s | | $3.18 \times 10^{-6}$ |
+| T1 | $64$ | | gmres-lu | $10, 5, 4, 3$ | converged | $12.8$ s | $5$ | $3.18 \times 10^{-6}$ |
+| T1 | $128$ | $66{,}049$ | direct | $20, 5, 4, 3$ | converged | $220.5$ s | | $7.93 \times 10^{-7}$ |
+| T1 | $128$ | | gmres-lu | $20, 5, 4, 3$ | converged | $105.9$ s | $9$ | $7.93 \times 10^{-7}$ |
+| T3 | $64$ | $16{,}641$ | direct | $13, 5, 4, 4$ | converged | $22.5$ s | | $1.45 \times 10^{-4}$ |
+| T3 | $64$ | | gmres-lu | $20, 5, 4, 4$ | converged | $17.9$ s | $5$ | $1.45 \times 10^{-4}$ |
+| T3 | $128$ | $66{,}049$ | direct | $20, 5, 4, 4$ | converged | $220.5$ s | | $7.87 \times 10^{-5}$ |
+| T3 | $128$ | | gmres-lu | $20, 5, 4, 4$ | converged | $109.4$ s | $14$ | $7.87 \times 10^{-5}$ |
+| T2 | $64$ | $16{,}641$ | direct | $20, 20, 20, 20$ | max_iter | $67.0$ s | | $4.72$ |
+| T2 | $64$ | | gmres-lu | $20, 20, 20, 20$ | max_iter | $38.4$ s | $4$ | $8.04$ |
+| T9 | $8$ | $4{,}913$ | direct | $5, 20, 20, 20, 20$ | max_iter | $142.3$ s | | $2.08$ |
+| T9 | $8$ | | gmres-lu | $5, 20, 20, 20, 20$ | max_iter | $129.5$ s | $3$ | $4.74$ |
+
+No system fell back on the direct solve, and GMRES took $3.4$ steps per Newton step on average on T1 at $n = 128$ and $4.1$ on T3 ($109$ and $134$ steps over $32$ and $33$ Newton steps).
+Where Newton's method converges the two solves reach the same discrete solution: the max errors agree to a relative $10^{-8}$ (T1 at $n = 128$, $7.926478267 \times 10^{-7}$ against $7.926478192 \times 10^{-7}$) or closer, and the stages after the first take the same steps.
+The first stage, at $\varepsilon = 10^{-2}$, takes different counts on T1 and T3 at $n = 64$, $20$ against $10$ and $13$ against $20$: its steps stall at the rounding level of the solve near the tolerance $10^{-10}$ (Finding 7), and which side of it they fall on depends on the solve; at $n = 8$, where they do not stall, a test checks that every stage takes the same steps with either solve.
+Where Newton's method does not converge (T2, T9 at $h = 1/8$, both known limits), the two runs leave the same stages at the cap and end at different iterates, as two diverging runs whose steps differ by rounding may.
+The whole solves take half the time in 2D, $105.9$ s against $220.5$ s on T1 at $n = 128$, and about as long in 3D, $129.5$ s against $142.3$ s on T9 at $n = 8$.
+A first round of these runs, at 8998f71, gave GMRES one cycle of $20$ steps; there one system on T2 at $n = 64$ fell back on the direct solve, GMRES having stopped after $2$ steps at a relative residual of $2.17 \times 10^{-8}$, since SciPy's GMRES ends a cycle when the preconditioned residual meets the tolerance and only then checks the true one, which a second cycle would have pursued; so `gmres-lu` takes three cycles of $10$ (`GMRES_RESTART` and `GMRES_STEPS`).
+Its runs are in the same experiments, told apart by their commit tags, and the logs `w5-c0ip-krylov-run-<problem>-<n>.log`.
+
 ## Finding 7: on fine meshes the regularised stages stop at the cap
 
 The tolerance $10^{-10}$ on the relative step applies to every stage, and the stages with $\varepsilon > 0$ solve a fourth-order problem, conditioned like $h^{-4}$, so on fine meshes their steps presumably stop shrinking above it, at the rounding level.

@@ -70,8 +70,8 @@ the first's target where the two differ (``benchmarks/c0ip.md``, Finding 6).
 
 GMRES_STEPS = 30
 """The most GMRES steps of one Newton system, three cycles: with the complete
-factors as the preconditioner GMRES needs one to three (Finding 6), and more
-mean poor factors."""
+factors as the preconditioner GMRES took three or four on average and at most
+14 in the whole solves of Finding 6, and more mean poor factors."""
 
 ACCEPT = 100.0
 """A GMRES solution is kept up to a relative residual of ``ACCEPT`` times
