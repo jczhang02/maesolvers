@@ -491,24 +491,27 @@ def _log(
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("checks", nargs="*", choices=CHECKS, default=list(CHECKS))
+    parser.add_argument(
+        "checks", nargs="*", choices=CHECKS, help="the checks to run; by default all"
+    )
     parser.add_argument("--no-mlflow", action="store_true", help="do not log runs")
     args = parser.parse_args(argv)
+    checks = args.checks or list(CHECKS)
     log = not args.no_mlflow
     references: dict[str, Reference] = {}
-    if "constants" in args.checks:
+    if "constants" in checks:
         for name, (metrics, params, lines) in constants().items():
             print("\n".join(lines), flush=True)
             if log:
                 _log(name, "constants", metrics, params, text="\n".join(lines) + "\n")
-    if "exact" in args.checks or "quadrature" in args.checks:
+    if "exact" in checks or "quadrature" in checks:
         for name, (metrics, lines, reference) in exact().items():
             references[name] = reference
-            if "exact" in args.checks:
+            if "exact" in checks:
                 print("\n".join(lines), flush=True)
                 if log:
                     _log(name, "exact", metrics, text="\n".join(lines) + "\n")
-    if "quadrature" in args.checks:
+    if "quadrature" in checks:
         for name, (metrics, steps, lines) in quadrature(references).items():
             print("\n".join(lines), flush=True)
             check = "quadrature" if name == "T15a" else "closed-form"
