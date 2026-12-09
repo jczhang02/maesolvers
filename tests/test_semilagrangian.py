@@ -567,7 +567,9 @@ def test_the_frame_measures_evaluate_the_frame_hessian_not_the_results_own():
     the result's node Hessian. A node Hessian of 7 I stands in for the result's
     own, so the frame measures cannot come from it: their smallest eigenvalue is
     the smallest second difference of the maximising frames, and their non-convex
-    share that of the frame Hessian, most of the nodes on T40's kink."""
+    share that of the frame Hessian. On T40 the frame Hessian's smallest eigenvalue
+    is zero up to rounding at every interior node, so the share counts the signs
+    of rounding errors and is not bounded here."""
     runner = _runner()
     scheme = SemiLagrangian(n=12, stencil_factor=4.0)
     result = FDSemiLagrangian(n=12, stencil_factor=4.0).solve(T40)
@@ -584,7 +586,6 @@ def test_the_frame_measures_evaluate_the_frame_hessian_not_the_results_own():
     hess, _ = runner.frame_hessian(grid.directions, d, grid.f)
     smallest = np.linalg.eigvalsh(hess)[:, 0]
     assert measured["frame_nonconvex_fraction"] == np.mean(smallest < 0)
-    assert measured["frame_nonconvex_fraction"] > 0.5
 
 
 @pytest.mark.parametrize(("a", "b"), [(0, 0), (1, 0), (3, 5), (8, 0), (2, 6)])
