@@ -1100,15 +1100,21 @@ def test_gmres_lu_falls_back_on_the_direct_solve_with_a_warning(monkeypatch):
 
 def test_the_unpivoted_factors_are_superlus_in_the_symmetric_order():
     import scipy.sparse as sp
+    from scipy.sparse.linalg import splu
 
     from maesolvers.fem.c0ip import _unpivoted_lu
 
     scheme = C0IP(n=4)
     _, jacobian, rhs = _first_system(scheme, T1, 1e-2)
-    factors = _unpivoted_lu(sp.csc_matrix(jacobian))
+    matrix = sp.csc_matrix(jacobian)
+    factors = _unpivoted_lu(matrix)
     assert np.array_equal(factors.perm_r, factors.perm_c)  # no row exchanges
     x = factors.solve(rhs)
     assert np.linalg.norm(rhs - jacobian @ x) <= 1e-12 * np.linalg.norm(rhs)
+    # the minimum degree order of A^T + A fills less than COLAMD, pivoting or not
+    for pivot in (0.0, 1.0):
+        colamd = splu(matrix, permc_spec="COLAMD", diag_pivot_thresh=pivot)
+        assert factors.L.nnz + factors.U.nnz < colamd.L.nnz + colamd.U.nnz
 
 
 def test_a_singular_jacobian_still_stops_a_run_with_gmres_lu_as_diverged():
