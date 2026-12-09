@@ -374,10 +374,10 @@ class C0IP(Scheme):
         ``"direct"`` factors the matrix with SciPy's SuperLU in COLAMD order,
         with partial pivoting, as every Newton step did before the option.
         ``"gmres-lu"`` factors it with SuperLU in the minimum degree order of
-        ``A^T + A`` (``MMD_AT_PLUS_A``) with the diagonal as the pivots
-        (``diag_pivot_thresh=0``), and runs SciPy's GMRES from zero,
-        restarted every :data:`GMRES_RESTART` steps and at most
-        :data:`GMRES_STEPS` in all, with these factors as the
+        ``A^T + A`` (``MMD_AT_PLUS_A``) with the diagonal as the pivot
+        wherever it is nonzero (``diag_pivot_thresh=0``), and runs SciPy's
+        GMRES from zero, restarted every :data:`GMRES_RESTART` steps and at
+        most :data:`GMRES_STEPS` in all, with these factors as the
         preconditioner on the left, until the residual is at most
         ``newton_rtol`` times ``rhs`` in the Euclidean norm. The order
         suits the symmetric pattern of the C0 interior penalty matrices but
@@ -387,12 +387,12 @@ class C0IP(Scheme):
         (``benchmarks/c0ip.md``, Finding 6).
 
         A GMRES solution whose relative residual, computed anew, is above
-        :data:`ACCEPT` times ``newton_rtol``, or factors that meet a zero
-        pivot, are set aside with a RuntimeWarning and the system solved
-        directly. Each solve under ``"gmres-lu"`` appends to the grid's
+        :data:`ACCEPT` times ``newton_rtol``, or a factorisation that finds
+        the matrix exactly singular, are set aside with a RuntimeWarning and
+        the system solved directly. Each solve under ``"gmres-lu"`` appends to the grid's
         ``newton_reports`` a dict with ``iterations``, the GMRES steps,
         ``residual``, the relative residual of the GMRES solution (NaN when
-        the factors met a zero pivot), and ``direct``, whether the system was
+        the factorisation failed), and ``direct``, whether the system was
         then solved directly.
 
         Parameters
@@ -480,7 +480,7 @@ def _sparse_solve(matrix: sp.spmatrix, rhs: np.ndarray) -> np.ndarray:
 
 
 def _unpivoted_lu(matrix: sp.csc_matrix) -> Any:
-    """SuperLU's factors in the minimum degree order of ``A^T + A``, diagonal pivots."""
+    """SuperLU's factors in the order of ``A^T + A``, pivots on the nonzero diagonal."""
     from scipy.sparse.linalg import splu
 
     return splu(
@@ -505,7 +505,7 @@ def _gmres_lu(
     steps = 0
     try:
         factors = _unpivoted_lu(a)
-    except RuntimeError as error:  # a zero pivot
+    except RuntimeError as error:  # exactly singular
         residual = float("nan")
         reason = f"the factorisation without pivoting failed ({error})"
     else:
