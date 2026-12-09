@@ -441,11 +441,12 @@ Out of scope, because `Problem -> Result` cannot hold them: semi-discrete and sa
 
 ```sh
 uv sync --group dev
-just check   # ruff format and lint, pyright on src/, pytest without extras, the fem tests with the fem extra alone, then every test with every extra (torch on CPU)
+just check   # ruff format and lint, pyright on src/, pytest without extras, the fem tests with the fem extra alone, every test with every extra (torch on CPU), then the guide's test with the neural and fem extras blocked
 just fmt     # format and fix
 ```
 
 CI runs the same checks on Python 3.10 and 3.13, and its job without extras also checks that the package imports with numpy and scipy alone; a third job runs the finite-element tests with the `fem` extra alone.
+The guide's test runs once more through `tests/cli_only.py`, which blocks torch, lightning and scikit-fem in `sys.modules` before pytest starts, so that a quick-start block marked as needing the `cli` extra fails if it needs another extra.
 The pytest markers `neural` and `fem` mark the tests that need those extras; CI runs the neural tests on CPU, with torch from the PyTorch CPU index (the `neural-cpu` dependency group), so no CUDA wheel is downloaded.
 The marker `slow` marks the tests that take minutes, such as a pin at a paper's own fine grid; pytest skips them unless it runs with `--slow`, so CI and `just check` do not run them.
 Tests check every catalogue problem against the point values of the shared test-set specification and against its own equation, that the solvers converge at the expected order, and that the published numbers above still match.
