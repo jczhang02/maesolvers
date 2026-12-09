@@ -239,8 +239,8 @@ def test_the_jacobian_at_a_quadratic_is_nitsches_matrix(mesh, k):
 
     The two matrices are equal by integration by parts on every cell, which
     the quadrature does exactly on straight cells only: on the curved cells
-    the integrands are not polynomials, and at ``k = 4``, which holds the
-    quadratic there, they differed by ``3.6e-8`` of the largest entry.
+    the integrands are not polynomials, so the test runs on straight cells,
+    where the two agree to ``1e-9`` of the largest entry.
     """
     dim = 3 if mesh == "cube" else 2
     m, u = _quadratic(dim)
@@ -478,9 +478,10 @@ def test_on_curved_cells_the_residual_at_a_quadratic_is_the_geometric_error(k):
     P2 and P3 on a curved cell do not hold a quadratic of ``x``, a quartic of
     the reference coordinates there, so its interpolant misses it by order
     ``h^(k + 1)`` on those cells; P4 holds it, and the patch test above runs
-    on the curved mesh too. At ``n = 4, 8, 16`` the largest entry of the
-    residual near the curved cells fell by 8.1 and 8.0 at ``k = 2`` and by
-    15.9 and 15.9 at ``k = 3`` (on another quadratic).
+    on the curved mesh too. At ``n = 4, 8, 16`` the test asserts that the
+    residual is below ``1e-12 f`` away from the curved cells, and that its
+    largest entry near them falls by more than ``0.8 * 2^(k + 1)`` at each
+    halving of ``h``.
     """
     from maesolvers.fem import functions
 
@@ -551,6 +552,7 @@ def test_the_scheme_meshes_a_disk_with_curved_cells_on_request():
     assert FEC0IP(curved=True).hparams["init_args"]["curved"] is True
     numpy_true = np.bool_(True)
     assert type(C0IP(curved=numpy_true).curved) is bool  # ty: ignore[invalid-argument-type]
+    assert type(FEC0IP(curved=numpy_true).curved) is bool  # ty: ignore[invalid-argument-type]
     for wrong in (1, "yes"):
         with pytest.raises(TypeError, match="curved must be a bool"):
             C0IP(curved=wrong)  # ty: ignore[invalid-argument-type]
@@ -596,6 +598,26 @@ def _receipt():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def test_the_receipt_builds_curved_solvers_for_the_curved_mesh(monkeypatch):
+    receipt = _receipt()
+    built = []
+
+    class Built(Exception):
+        pass
+
+    def build(**kwargs):
+        built.append(kwargs["curved"])
+        raise Built
+
+    for start, name in (("poisson", "FEC0IP"), ("interpolant", "FromExact")):
+        monkeypatch.setattr(receipt, name, build)
+        for mesh in ("straight", "curved"):
+            rows = receipt.rows("diagnostic-t8", (2,), (4,), None, start, False, mesh)
+            with pytest.raises(Built):
+                next(rows)
+    assert built == [False, True, False, True]
 
 
 def test_the_receipt_merges_the_curved_rows_after_the_straight_ones(tmp_path):
