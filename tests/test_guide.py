@@ -9,8 +9,12 @@ extra) the ``sh`` blocks are skipped and a Python block stops at the line
 that needs it, and so does a block without torch or lightning (the
 ``neural`` extra) or without scikit-fem (the ``fem`` extra). The quick start
 promises that its Python blocks need numpy and scipy alone, except those under a
-heading marked as needing the ``cli`` extra, so a block of it that stops
-anywhere else fails the test, whichever extras are missing.
+heading marked as needing the ``cli`` extra, which need that extra and no
+other, so a block of it that stops on a missing extra fails the test, whichever
+extras are missing, unless it stops on the ``cli`` extra under such a heading.
+The quick start's comparison table is the first table of the
+``comparison.markdown()`` that its block prints, row for row, but for the errors
+of T8, which are rounding error (see :func:`_check_the_quick_start_table`).
 """
 
 import importlib.util
@@ -31,6 +35,12 @@ COMMAND = re.compile(r"^(?:python -m )?maesolvers (.*)$")
 HEADING = re.compile(r"^(#{2,6}) (.+)$", re.M)
 QUICK_START = "Quick start: your method in five minutes"
 NEEDS_CLI = "(needs the `cli` extra)"
+ROUNDING = (
+    "T8"  # the problem whose errors in the quick start's table are rounding error
+)
+ROUNDING_LEVEL = 1e-10  # an error below it is rounding error
+# an error cell as comparison.markdown() writes it: three digits, or 0 if exact
+ERROR = re.compile(r"\$(?:(\d\.\d\d) \\times 10\^\{(-?\d+)\}|0)\$")
 
 
 def _blocks():
@@ -41,39 +51,113 @@ def _blocks():
         yield match.group(1), match.group(2), line
 
 
+def _prose():
+    """The guide with its code blocks blanked out, line for line."""
+    text = GUIDE.read_text(encoding="utf-8")
+    return FENCE.sub(lambda block: "\n" * block.group(0).count("\n"), text)
+
+
 def _headings():
     """(line, level, title) per heading of the guide, outside its code blocks."""
-    text = GUIDE.read_text(encoding="utf-8")
-    prose = FENCE.sub(lambda block: "\n" * block.group(0).count("\n"), text)
+    prose = _prose()
     for match in HEADING.finditer(prose):
         line = prose.count("\n", 0, match.start()) + 1
         yield line, len(match.group(1)), match.group(2)
 
 
-def _may_stop(line):
-    """Whether the block at this line of the guide may stop on a missing extra.
+def _may_stop(line, extra):
+    """Whether the block at this line of the guide may stop on this missing extra.
 
     Any block may, but one in the quick start, the ``##`` section titled
-    QUICK_START, only if the nearest heading above it is marked NEEDS_CLI.
+    QUICK_START, only on the ``cli`` extra and only if the nearest heading above
+    it is marked NEEDS_CLI.
     """
     above = [(level, title) for start, level, title in _headings() if start < line]
     section = next((title for level, title in reversed(above) if level == 2), None)
-    return section != QUICK_START or above[-1][1].endswith(NEEDS_CLI)
+    if section != QUICK_START:
+        return True
+    return extra == "cli" and above[-1][1].endswith(NEEDS_CLI)
 
 
-def _run_python(code, line, namespace, has_cli, has_neural, has_fem):
-    """Run a block; True if it stopped at a line that needs a missing extra."""
+def _run_python(code, line, namespace, has_cli, has_neural, has_fem) -> str | None:
+    """Run a block; the missing extra it stopped on, or None if it ran to its end."""
     padded = "\n" * (line - 1) + code  # tracebacks point at the guide's lines
     try:
         exec(compile(padded, str(GUIDE), "exec"), namespace)
     except ImportError as error:  # maesolvers names the missing extra
-        missing_cli = not has_cli and "jsonargparse" in str(error)
-        missing_neural = not has_neural and re.search(r"torch|neural", str(error))
-        missing_fem = not has_fem and "fem extra" in str(error)
-        if not (missing_cli or missing_neural or missing_fem):
+        message = str(error)
+        # cli last: a message that also named another extra would not pass as cli
+        missing = {
+            "neural": not has_neural and re.search(r"torch|neural", message),
+            "fem": not has_fem and "fem extra" in message,
+            "cli": not has_cli and "jsonargparse" in message,
+        }
+        extra = next((name for name, absent in missing.items() if absent), None)
+        if extra is None:
             raise
-        return True
-    return False
+        return extra
+    return None
+
+
+def _first_table(lines):
+    """(index of its first line, rows) of the first Markdown table in these lines."""
+    start = next(i for i, text in enumerate(lines) if text.startswith("|"))
+    end = next(
+        (i for i in range(start, len(lines)) if not lines[i].startswith("|")),
+        len(lines),
+    )
+    return start, lines[start:end]
+
+
+def _quick_start_table():
+    """(line of its header in the guide, rows) of the quick start's comparison table."""
+    headings = list(_headings())
+    start = next(
+        at for at, level, title in headings if (level, title) == (2, QUICK_START)
+    )
+    end = next((at for at, level, _ in headings if level == 2 and at > start), None)
+    lines = _prose().splitlines()[start - 1 : None if end is None else end - 1]
+    first, rows = _first_table(lines)
+    return start + first, rows
+
+
+def _row_id(row):
+    """The first cell of a table row: a T id, ``Problem`` for the header."""
+    return row.split("|")[1].strip()
+
+
+def _mask_rounding(row):
+    """The row, but for ROUNDING's errors below ROUNDING_LEVEL, written ``<rounding>``."""
+    if _row_id(row) != ROUNDING:
+        return row
+
+    def mask(error):
+        mantissa, exponent = error.groups()
+        value = 0.0 if mantissa is None else float(f"{mantissa}e{exponent}")
+        return "<rounding>" if value < ROUNDING_LEVEL else error.group(0)
+
+    return ERROR.sub(mask, row)
+
+
+def _check_the_quick_start_table(comparison, line, table):
+    """The table at this line of the guide is the first of ``comparison.markdown()``.
+
+    Row for row, header and separator included, every cell but the errors of
+    ROUNDING below ROUNDING_LEVEL, in the guide and in the printed table alike:
+    T8's exact solution is a quadratic, so the errors of ``FDPoisson`` and
+    ``FDNewton`` there are rounding error (9.11e-13 and 9.44e-16 on a100server),
+    which another BLAS, CPU or Python may change. T8's row itself, its reason
+    cell and its grids are compared, and so is an error of it that is not
+    rounding error.
+    """
+    _, printed = _first_table(comparison.markdown().splitlines())
+    shown, expected = (
+        [_mask_rounding(row) for row in rows] for rows in (table, printed)
+    )
+    assert shown == expected, (
+        f"guide line {line}: the quick start's table is not the first table of"
+        f" comparison.markdown(), the rounding errors of {ROUNDING} aside"
+    )
 
 
 def _run_commands(code):
@@ -93,6 +177,13 @@ def test_every_block_of_the_guide_runs(tmp_path, monkeypatch):
         importlib.util.find_spec(name) is not None for name in ("torch", "lightning")
     )
     has_fem = importlib.util.find_spec("skfem") is not None
+    table_line, table = _quick_start_table()
+    # the comparison that the table shows is the one of the last block above it
+    compare_line = max(
+        line
+        for language, code, line in _blocks()
+        if language == "python" and not FILE_NAME.match(code) and line < table_line
+    )
     # exec fills it with the guide's names, whose types no checker can see.
     namespace: dict[str, Any] = {"__name__": "guide"}
     try:
@@ -109,10 +200,15 @@ def test_every_block_of_the_guide_runs(tmp_path, monkeypatch):
                     code, line, namespace, has_cli, has_neural, has_fem
                 )
                 # checked here, before a later block fails on a name it left unbound
-                if stopped and not _may_stop(line):
+                if stopped and not _may_stop(line, stopped):
                     pytest.fail(
-                        f"guide line {line}: a quick-start block stopped on a"
-                        f" missing extra, outside the headings marked {NEEDS_CLI}"
+                        f"guide line {line}: a quick-start block stopped on the"
+                        f" missing {stopped} extra; only one under a heading"
+                        f" marked {NEEDS_CLI} may, and only on that extra"
+                    )
+                if line == compare_line:  # before a later block rebinds comparison
+                    _check_the_quick_start_table(
+                        namespace["comparison"], table_line, table
                     )
             else:
                 pytest.fail(
