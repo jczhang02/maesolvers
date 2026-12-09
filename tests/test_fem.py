@@ -10,7 +10,9 @@ small ``n``; ``benchmarks/fem_poisson.md`` records them up to large ``n``.
 On the curved disk mesh (issue #112), isoparametric P2 reproduces the affine
 fields only: on a curved cell a quadratic of ``x`` is a quartic of the
 reference coordinates. So the smoke test there takes an affine solution, at
-the rounding level, and the quadratic one at the element's order.
+the rounding level, and the quadratic one at the element's order. P3 and P4
+on the same cells (issue #157, for ``C0IP(curved=True)``) are checked
+against scikit-fem's own functions and on the fields they hold.
 """
 
 from dataclasses import dataclass
@@ -416,16 +418,17 @@ def test_solution_refuses_other_elements_and_a_wrong_size():
 
 def test_solution_refuses_curved_tetrahedra_and_other_elements_on_curved_cells():
     # MeshTri2 and MeshTet2 subclass MeshTri1 and MeshTet1, but their points
-    # include the edge nodes and their cells are not affine. Only
-    # isoparametric P2 on quadratic triangles is taken.
+    # include the edge nodes and their cells are not affine. Only Lagrange
+    # triangles of degree 2 to 4 on quadratic triangles are taken.
     cases = [
         (skfem.MeshTet2.init_ball(1), skfem.ElementTetP2()),
         (skfem.MeshTri2.init_circle(1), skfem.ElementTriP1()),
+        (skfem.MeshTri2.init_circle(1), skfem.ElementTriMini()),
     ]
     for mesh, element in cases:
         basis = skfem.Basis(mesh, element)
         dofs = np.zeros(basis.N)
-        match = f"isoparametric P2 .* got {type(element).__name__} on "
+        match = f"degree 2 to 4 .* MeshTri2, got {type(element).__name__} on "
         match += type(mesh).__name__
         with pytest.raises(TypeError, match=match):
             solution(basis, dofs)
@@ -713,6 +716,56 @@ def test_on_curved_cells_the_interpolant_is_scikit_fems_isoparametric_function(m
         rtol=0,
         atol=1e-10,
     )
+
+
+@pytest.mark.parametrize("element", [skfem.ElementTriP3, skfem.ElementTriP4])
+def test_on_curved_cells_p3_and_p4_are_scikit_fems_functions(element):
+    """P3 and P4 on the quadratic cells, as ``C0IP(curved=True)`` uses them.
+
+    The interpolant and the solution's ``u`` take the value of the
+    element's own reference basis at the point's reference coordinates,
+    which scikit-fem's ``interpolate`` gives at its mapped quadrature points;
+    the solution has the vertices as its nodes and no Hessian above degree 2.
+    P3 holds the affine fields of ``x`` on a curved cell and P4 the
+    quadratics too, so both are reproduced at any point of the mesh.
+    """
+    mesh = disk_mesh(OFF_DISK, 4, curved=True)
+    basis = skfem.Basis(mesh, element(), intorder=6)
+    rng = np.random.default_rng(7)
+    dofs = rng.normal(size=basis.N)
+    theirs = np.asarray(basis.interpolate(dofs))
+    x = np.moveaxis(np.asarray(basis.mapping.F(basis.X)), 0, -1)
+    np.testing.assert_allclose(interpolant(basis, dofs)(x), theirs, rtol=0, atol=1e-12)
+    s = solution(basis, dofs)
+    np.testing.assert_allclose(s.u(x), theirs, rtol=0, atol=1e-12)
+    assert s.hessian is None and s.node_hessian is None
+    vertices = int(mesh.nvertices)
+    np.testing.assert_array_equal(s.nodes, np.asarray(mesh.p)[:, :vertices].T)
+    np.testing.assert_array_equal(s.values, dofs[basis.nodal_dofs[0]])
+    assert s.interior is not None and not s.interior[mesh.boundary_nodes()].any()
+    assert s.unknowns == basis.N - basis.get_dofs().flatten().size
+
+    def affine(p):
+        return 0.4 * p[..., 0] - 1.1 * p[..., 1] + 0.3
+
+    def quadratic(p):
+        return affine(p) + p[..., 0] ** 2 - 0.5 * p[..., 0] * p[..., 1]
+
+    held = [affine] if element is skfem.ElementTriP3 else [affine, quadratic]
+    radius = 0.95 * OFF_DISK.radius * np.sqrt(rng.uniform(size=500))
+    angle = rng.uniform(0.0, 2.0 * np.pi, size=500)
+    inside = np.asarray(OFF_DISK.center) + radius[:, None] * np.stack(
+        [np.cos(angle), np.sin(angle)], axis=-1
+    )
+    for field in held:
+        nodal = field(np.asarray(basis.doflocs).T)
+        np.testing.assert_allclose(
+            interpolant(basis, nodal)(inside), field(inside), rtol=0, atol=1e-12
+        )
+    if element is skfem.ElementTriP3:  # a quadratic is held to the element's order
+        nodal = quadratic(np.asarray(basis.doflocs).T)
+        gap = np.max(np.abs(interpolant(basis, nodal)(inside) - quadratic(inside)))
+        assert 1e-9 < gap < 1e-3
 
 
 def test_a_point_in_the_bulge_of_a_curved_edge_takes_the_bulging_cell():
