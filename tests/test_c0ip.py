@@ -1063,8 +1063,7 @@ def test_newton_takes_the_same_steps_with_gmres_lu_on_t1():
     assert iterative.info["converged"] and iterative.info["stop"] == "converged"
     steps = np.array(iterative.info["history"])
     reference = np.array(direct.info["history"])
-    large = reference > 1e-8
-    np.testing.assert_allclose(steps[large], reference[large], rtol=1e-6)
+    np.testing.assert_allclose(steps, reference, rtol=1e-6, atol=1e-12)
     assert iterative.values is not None and direct.values is not None
     np.testing.assert_allclose(iterative.values, direct.values, rtol=0, atol=1e-10)
     solves = iterative.info["newton_solves"]
