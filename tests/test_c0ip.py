@@ -1003,12 +1003,22 @@ class _Jacobi:
 
 
 def test_the_default_newton_solve_is_superlu_in_colamd_order_bit_for_bit():
-    from maesolvers.fem.c0ip import _solve_step, _sparse_solve
+    """The reference is SciPy's own COLAMD solve, not ``_sparse_solve``.
+
+    On this system the minimum degree order of ``A^T + A`` gives another
+    solution in the last bits, so the test pins the order.
+    """
+    import scipy.sparse as sp
+    from scipy.sparse.linalg import splu
+
+    from maesolvers.fem.c0ip import _solve_step
 
     scheme = C0IP(n=4)
     assert scheme.newton_solver == "direct" and scheme.newton_rtol == 1e-10
     grid, jacobian, rhs = _first_system(scheme, T1, 1e-2)
-    reference = _sparse_solve(jacobian, rhs)
+    reference = splu(sp.csc_matrix(jacobian), permc_spec="COLAMD").solve(rhs)
+    other = splu(sp.csc_matrix(jacobian), permc_spec="MMD_AT_PLUS_A").solve(rhs)
+    assert not np.array_equal(other, reference)
     assert np.array_equal(scheme.solve_linear(grid, jacobian, rhs), reference)
     assert np.array_equal(_solve_step(scheme, grid, jacobian, rhs), reference)
     assert np.array_equal(_solve_step(object(), grid, jacobian, rhs), reference)
@@ -1070,6 +1080,7 @@ def test_newton_takes_the_same_steps_with_gmres_lu_on_t1():
     assert len(solves) == iterative.info["iterations"]
     assert not any(solve["direct"] for solve in solves)
     assert "newton_solves" not in direct.info
+    assert iterative.info["poisson"] == direct.info["poisson"]
 
 
 def test_gmres_lu_falls_back_on_the_direct_solve_with_a_warning(monkeypatch):
