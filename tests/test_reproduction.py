@@ -561,8 +561,8 @@ def test_vanishing_moment_matches_feng_neilan_table_3(epsilon):
 # with the masses of the exact nodal values and the neighbours of Section 2.4
 # (benchmarks/oliker_prussner.md, Finding 2). They agree to the printed digits;
 # Examples 1 and 2 (29 and 30 against 31) and Table 1 are order of magnitude and
-# not pinned. On Example 4 the agreement is two offsets of one run that cancel
-# (Finding 8).
+# not pinned. On Example 4 the agreement is two offsets of one run that cancel,
+# and on Example 3 it may be (Finding 8).
 OLIKER_PRUSSNER_TABLE2_M = [(T34, 82), (T34b, 68)]
 
 

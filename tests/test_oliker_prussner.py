@@ -447,13 +447,16 @@ def test_strict_counts_the_nodes_without_mass():
 
 
 def test_a_node_with_two_true_edges_is_not_strict():
-    """On ``|x_1 - 1/2|`` the centre, lowered below the crease by less than the flat tolerance.
+    """On ``|x_1 - 1/2|`` the centre, lowered below the crease by 1e-11.
 
-    It becomes a corner of the hull whose only true edges run along the
-    crease, to (1/2, 0) and (1/2, 1), the faces on either side coplanar to
-    within ``_FLAT``: its subdifferential is a sliver of area 8e-11, and two
-    true edges are not the three of a strict corner. Lowered by 1e-3 more,
-    it is one.
+    ``_FLAT`` bounds the jump of the gradients across an edge, not a height:
+    lowering the centre by 1e-11 turns the gradients of its faces by about
+    1e-11 / h = 4e-11, below ``_FLAT * (1 + max |g|)`` = 2e-9, so the faces on
+    either side of the crease stay coplanar to within ``_FLAT``. The centre
+    becomes a corner of the hull whose only true edges run along the crease,
+    to (1/2, 0) and (1/2, 1): its subdifferential is a sliver of area 8e-11,
+    and two true edges are not the three of a strict corner. Lowered by 1e-3
+    more, it is one.
     """
     crease = Problem(
         "crease",

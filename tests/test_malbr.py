@@ -658,7 +658,9 @@ def test_positive_newton_tries_powers_up_to_80():
     is positive from k = 76 on, and the residual |v - 1| falls to k = 78 and rises at
     k = 79, so footnote 2 takes k = 78, v = 1.1727. With the Jacobian 0.7^80 it takes
     k = 80, v = 1, the largest power it tries; with 0.7^81 it would need k = 81 and
-    stops. The flat test and T20 admit powers up to 70 (benchmarks/ma_lbr.md)."""
+    stops. The paper's solver, PositiveNewton from ConvexExtension, admits powers up
+    to 70 on the flat test, and 63 from its 34th step on T20 (benchmarks/ma_lbr.md,
+    Finding 8 and the section on the paper's solver)."""
     stepped = PositiveNewton(scheme=_Line(slope=1e-12)).step(T1, None, np.array([2.0]))
     assert stepped is not None
     new, residual = stepped
