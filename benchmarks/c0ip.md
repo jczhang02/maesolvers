@@ -338,7 +338,7 @@ The old CSVs and logs are kept on a100server (`c0ip-mmd-ordering/` in the data a
 
 #159 asked for an iterative solve of the Newton systems, SciPy only, for example a Krylov method with an incomplete LU preconditioner, the direct solve staying the default bit for bit.
 `C0IP(newton_solver="gmres-lu")` is what the measurements below chose: SuperLU's factors in the minimum degree order of $A^T + A$ with the diagonal as the pivots (`diag_pivot_thresh=0`), the order that partial pivoting spoiled above, as the preconditioner of GMRES, which makes up for what the factors lose without pivoting ([`docs/methods/c0ip.md`](../docs/methods/c0ip.md), The linear solve of a Newton step).
-The incomplete factorisations, which drop entries below a tolerance, did not pay: at the drop tolerance and fill tried below they left GMRES far from the tolerance after $300$ steps, on T2 after a factorisation that took longer than the complete one.
+The one incomplete factorisation tried, which drops entries below a tolerance, did not pay at its setting: it left GMRES far from the tolerance after $300$ steps, on T2 after a factorisation that took longer than the complete one; other drop tolerances and fill factors were not tried.
 Every run below is `run_c0ip_newton_solve.py` on a100server, with one BLAS thread, at commit 28d0add of the branch, clean checkout (the later commits change tests, documents and one docstring only), one MLflow run per solve in `maesolvers-c0ip-<problem>`, and one log `w5-c0ip-krylov-<name>.log` in the logs dir per command; the load is the server's 1-minute load average at the start and the end of the solve.
 An A/B digest of the default path at main (370a5ed) and at 28d0add, of `FEC0IP` solves through `Result.info` and the node values and Hessians, and of their Newton steps one at a time, on T1, T3, T26, T8 on straight and curved cells, T9, T28, T2, P3 on T1, the papers' start and a singular Jacobian, is the same bit for bit (`w5-c0ip-krylov-ab-main.log` and `w5-c0ip-krylov-ab-head.log`, with the script `w5-c0ip-krylov-ab.py`).
 
@@ -357,10 +357,12 @@ The difference is the largest of the solutions' difference relative to the direc
 The direct solve of T2, $288.9$ s, lies within the $235$ s to $307$ s per step of the comparison rows above.
 In 2D `gmres-lu` takes a fifth of its time, $56.0$ s against $288.9$ s, nearly all of it the factorisation, and GMRES needs $2$ steps.
 The incomplete LU took longer to compute than the complete factors, kept $2.19 \times 10^8$ nonzeros, and left GMRES at a relative residual of $3.8 \times 10^{-3}$ after its $300$ steps, a step $10$% off.
-On the incomplete factors of T9 GMRES did not get below a relative residual of $0.66$, a step $33$% off.
+On T9 the incomplete factors kept $1.16 \times 10^8$ nonzeros, $95$% of the cap the fill factor sets, $30$ times the Jacobian's $4.07 \times 10^6$, so the cap cut them short, and GMRES did not get below a relative residual of $0.66$, a step $33$% off; on T2 they kept $56$% of the cap, so there the drop tolerance, not the cap, decided what they lost.
+Whether a larger fill factor or a smaller drop tolerance makes the incomplete LU pay in 3D, where the complete factors do not, is open.
 In 3D `gmres-lu` gains nothing: on T9 at $n = 20$ its factorisation took $367.8$ s against $324.0$ s for the whole direct solve, and GMRES needed $1$ step.
 Scratch runs on the Jacobians of T9 at $n = 12$ and $16$ found the two orders filling alike there, and COLAMD without pivoting as slow as with it, so the 3D cost looks like the fill of any complete factorisation that SciPy offers (`w5-c0ip-krylov-x4-t9-12.log` and `w5-c0ip-krylov-x5-t9-16-colamd0.log` in the logs dir; their script, `w5-c0ip-krylov-explore3.py`, changed between runs, so they are not receipts).
-The direct solve's $324.0$ s is half the $684$ s of the first step of T9 at $n = 20$ cited above (`c0ip-time-t9-n20.log`), which also holds the step's assembly, $24.5$ s here, and ran at a load it did not record.
+The $684$ s cited above for a step of T9 at $n = 20$ is the first of five steps timed by `c0ip-time-t9-n20.py`, each a whole `newton_step`, assembly and solve, at a load it did not record; the other four took $380.4$ s to $482.0$ s.
+Here the assembly and the direct solve of the first step took $24.5$ s and $324.0$ s, $348.5$ s together, less than any of those five; the gap to the first one is not explained here.
 
 Whole solves of `MomentNewton(scheme=C0IP(n=n, newton_solver=...))` from the Poisson start through the papers' schedule (`run`, logs `w5-c0ip-krylov-run2-<problem>-<n>.log`), the two solves of each problem one after the other in one process, six such processes at once, at loads $13.2$ to $16.9$:
 
