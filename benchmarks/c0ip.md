@@ -104,7 +104,7 @@ On its curved cells the paper uses "polynomial functions of degree $\le k$ in th
 Level: mismatch.
 Newton's method converges at $h = 1/4$ only; at $h = 1/8$ and $1/12$ the first stage converges and the second, $\varepsilon = 10^{-3}$, does not, nor does any after it, and the last iterate is far from the solution (Finding 1).
 The finer meshes of the table, $h = 1/16$ and $1/20$, were not run, since no finer one than $1/4$ converged; at $h = 1/20$ the first Newton step took $371.7$ s on one thread at a load of $44.5$ to $47.5$, with the moment matrix already assembled, which takes $37.5$ s once per run (MLflow run `7aea6aed`, Finding 6), so the $85$ steps of a run that does not converge would take about $9$ hours, $85 \times 371.7 + 37.5$ s, if each step took as long as the first.
-At the $348.5$ s of the same step at a load near $13$ (Finding 6) it would be about $8$ hours.
+At the $348.5$ s of the same step in Finding 6, whose direct solve of $324.0$ s ran at a load of $13.8$ to $13.1$, it would be about $8$ hours.
 The comparison table runs `FEC0IP` on T9 at $n = 16$ (`comparison.csv`, at 025db41): $85$ steps in $8425$ s, `converged` False, with a max error of $12.8$ at the nodes and a non-convex Hessian at $98$% of them.
 $D^2$ is the Frobenius norm of the broken Hessian error, the 3D paper's.
 
@@ -421,6 +421,7 @@ The $684$ s that this file once gave for a step of T9 at $n = 20$, and with it a
 That run recorded neither its commit, its BLAS threads nor the load, and by the file times in the logs dir its script was last written while the run was in progress, so the script kept there may not be the one that ran.
 Here the assembly and the direct solve of the first step took $24.5$ s and $324.0$ s, $348.5$ s together (MLflow run `9ab4fd13`), less than any of those five, after a set-up of $124.2$ s that included the assembly of the moment matrix, the matrix of $A_h$ that `Discretization.moment` (`src/maesolvers/fem/penalty.py`) assembles once and caches.
 In `c0ip-time-t9-n20.py` the first `newton_step` is the first call of `grid.moment()`, at 1fbc687 as at b0bf668 and its parent, which cache the matrix the same way.
+The commit b0bf668 is the last change to `src/maesolvers/fem/c0ip.py` before the run of `c0ip-time-t9-n20.py`, reachable through the commits of #141, and was committed at 19:20 (2026-12-05, UTC+8), about ten minutes before the run's first step began at about 19:30, the last write of `c0ip-time-t9-n20.log`, 20:09:47, less the $2373.3$ s of its five steps.
 One timing measures that assembly alone: script `w5-issue-195-moment-t9.py` and log `w5-issue-195-moment-t9-n20.log` in the logs dir, MLflow run `7aea6aed` (`diagnostic-moment-step-n=20` in `maesolvers-c0ip-T9`), at 1fbc687, clean checkout, one BLAS thread.
 It ran `setup` and `initial_guess` as `c0ip-time-t9-n20.py` does, $9.4$ s and $81.8$ s, then `grid.moment()` alone, $37.5$ s at a load of $44.9$ to $44.5$, then the first `newton_step` with the matrix cached, $371.7$ s at a load of $44.5$ to $47.5$: the direct solve $344.3$ s and the rest of the step $27.4$ s.
 It is the same step as the first of `c0ip-time-t9-n20.log`, its measure $0.00919$ and its largest $\lvert u \rvert$ $4.44$, and its set-up and assembly together, $128.6$ s from the unrounded times, lie near the $124.2$ s above.
