@@ -131,7 +131,7 @@ For $k = 2$ the result carries the Hessian, constant on each straight cell and v
 ## Known limits
 
 - Newton's method does not converge on every problem the papers solve.
-  On the 2D paper's Examples 1 and 2 (T26, T26b), whose Hessian has eigenvalues up to about $400$, at $(1, 1)$, it converges at $\sigma = 100$ from neither start on any mesh run, on T26b on straight or curved cells; started from the interpolant of the exact solution it converges for $k = 3$ and $4$ on fine enough meshes, and for $k = 2$ only with $\sigma = 1000$ ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 2).
+  On the 2D paper's Examples 1 and 2 (T26, T26b), whose Hessians have eigenvalues up to about $400$ on T26's square, at $(1, 1)$, and up to $159$ on T26b's disk, it converges at $\sigma = 100$ from neither start on any mesh run, on T26b on straight or curved cells; started from the interpolant of the exact solution it converges for $k = 3$ and $4$ on fine enough meshes, and for $k = 2$ only with $\sigma = 1000$ ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 2).
   Nor does it converge on the 3D paper's Example 1 (T9) from $h = 1/8$, where the stage at $\varepsilon = 10^{-3}$ diverges from either start, on T2, whose Hessian is unbounded at the corner $(1, 1)$, or on T23, the anisotropic quadratic with condition number $100$; a test pins T2.
   At $n = 361$ the comparison finds the same on T2, and on T20, whose $f$ vanishes on a disk, the last stage stops at `max_iter` with an error of $1.22 \times 10^{-2}$ ([`benchmarks/comparison.md`](../../benchmarks/comparison.md), Finding 17).
   The papers used COMSOL's Newton solver, whose damping and tolerance they do not state.
