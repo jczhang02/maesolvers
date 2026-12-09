@@ -84,7 +84,7 @@ Errors in the $H^1$ and $H^2$ seminorms are in `c0ip.csv`; they are as far off.
 ## 2D Table 2: T26b, the same $u$ on the unit disk
 
 Level: mismatch, as for T26 (Finding 2), on the inscribed polygon and on the curved cells alike (Finding 5); $n = 2/h$, since the disk's bounding box has side $2$.
-The paper's elements are isoparametric; the rows `curved` take the curved cells of `domain_mesh`, whose maps are quadratic at both degrees.
+On its curved cells the paper uses "polynomial functions of degree $\le k$ in the curvilinear coordinates for $T$, which in this case, are isoparametric/subparametric finite elements" (Section 4.2, p. 1993), and does not state the degree of its maps; the rows `curved` take the curved cells of `domain_mesh`, whose maps are quadratic at both degrees.
 
 | $k$ | $h$ | $n$ | mesh | steps | $L^2$, ours | published |
 |---|---|---|---|---|---|---|
@@ -290,8 +290,9 @@ The catalogue follows the paper; the survey's entry needs the correction, which 
 
 ## Finding 5: the polygon adds no geometric error to T26b, and the curved cells change it little
 
-The 2D paper uses isoparametric elements on the disk.
-Our straight cells cover the inscribed polygon and read $g$ on its edges; with `curved=True` (#157) each boundary cell's outer edge is the parabola through three points of the circle, and the elements of degree $k$ are mapped by the cells' quadratic maps (`docs/methods/c0ip.md`, Curved cells on a disk): isoparametric at $k = 2$, and at $k = 3$ one degree below the paper's cubic maps.
+On the disk the 2D paper writes: "Our finite element space is constructed such that on curved elements, we use polynomial functions of degree $\le k$ in the curvilinear coordinates for $T$, which in this case, are isoparametric/subparametric finite elements" (Section 4.2, p. 1993, read in the text layer of the Zotero PDF).
+It calls its curved elements isoparametric/subparametric and does not state the degree of their maps.
+Our straight cells cover the inscribed polygon and read $g$ on its edges; with `curved=True` (#157) each boundary cell's outer edge is the parabola through three points of the circle, and the elements of degree $k$ are mapped by the cells' quadratic maps at every $k$ (`docs/methods/c0ip.md`, Curved cells on a disk): isoparametric at $k = 2$, subparametric at $k = 3$.
 This finding said before that the polygon adds an $O(h^2)$ geometric error to T26b, below the $L^2$ errors of $k = 2$ at the printed $h$ but not those of $k = 3$.
 That holds only where $g$ is not the solution continued inside, and T26b's $f$ and $g$ are those of its exact $u = 20 \exp(x_1^6 / 6 + x_2)$, defined past the circle: on the polygon $u$ solves the problem the straight cells discretise, so there is no geometric error to remove, and the straight cells' discrete solutions, which read $g$ on the polygon, show no floor at $h^2$: from the interpolant of the exact solution at $k = 3$ their $L^2$ errors are $3.02 \times 10^{-4}$, $1.23 \times 10^{-6}$ and $4.27 \times 10^{-8}$ at $h = 1/8$, $1/32$ and $1/64$ (rows `exact`, Finding 2), of order $4.8$ over the last halving.
 

@@ -41,8 +41,9 @@ $f$ is read at the cells' quadrature points only, so a right-hand side that is i
 
 ### Curved cells on a disk
 
-On a disk the cells are straight by default, so the mesh is the inscribed polygon and $g$ is read on its edges; `curved=True` takes the curved cells of `domain_mesh(disk, n, curved=True)` (#112), as the 2D paper's isoparametric elements on its Example 2 (T26b) do (#157).
-A curved cell is the image of the reference triangle under the quadratic map $F$ through its vertices and the nodes of its edges, the node of a boundary edge on the circle at the middle of the edge's arc; the elements of degree $k$ are mapped by $F$, isoparametric for $k = 2$, while for $k = 3$ and $4$ the geometry stays quadratic where the paper's isoparametric elements of degree $k$ would map by polynomials of degree $k$.
+On a disk the cells are straight by default, so the mesh is the inscribed polygon and $g$ is read on its edges; `curved=True` takes the curved cells of `domain_mesh(disk, n, curved=True)` (#112), as the 2D paper's curved elements on its Example 2 (T26b) do (#157).
+There the paper uses "polynomial functions of degree $\le k$ in the curvilinear coordinates for $T$, which in this case, are isoparametric/subparametric finite elements" (Section 4.2, p. 1993), and does not state the degree of its maps.
+A curved cell is the image of the reference triangle under the quadratic map $F$ through its vertices and the nodes of its edges, the node of a boundary edge on the circle at the middle of the edge's arc; the elements of degree $k$ are mapped by $F$ at every $k$, isoparametric for $k = 2$ and subparametric for $k = 3$ and $4$.
 A basis function is $\varphi = \Phi \circ F^{-1}$ there, and its Hessian follows by the chain rule,
 
 $$
@@ -124,7 +125,7 @@ For $k = 2$ the result carries the Hessian, constant on each straight cell and v
   The papers used COMSOL's Newton solver, whose damping and tolerance they do not state.
 - One tolerance serves every stage, and on fine meshes the stages with $\varepsilon > 0$, fourth-order problems, can stop at `max_iter` without meeting it (on T3 the first stage takes $20$ steps at $h = 1/128$); the run still converges if the last stage does, but the cost grows ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 7).
 - The mesh is not the papers': they used COMSOL's unstructured meshes, which at the same $h$ have more cells (in 3D, $943$ tetrahedra at $h = 1/4$ against our $384$), so errors at equal $h$ are larger here: on our meshes the interpolant of the exact solution already has larger $H^1$ and $H^2$ errors than the papers' discrete solutions ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 3).
-- On a disk the cells are straight unless `curved=True`, and the curved cells are quadratic at every degree, one degree below the paper's isoparametric elements for $k = 3$ (Curved cells on a disk); T27, on an ellipsoid, is refused, since there are no curved tetrahedra, and no domain but a box or a disk is meshed (#158).
+- On a disk the cells are straight unless `curved=True`, and the curved cells are quadratic at every degree (Curved cells on a disk); T27, on an ellipsoid, is refused, since there are no curved tetrahedra, and no domain but a box or a disk is meshed (#158).
 - No cubic or quartic tetrahedra, so the 3D paper's $k = 3$ rows are not computed (#158).
 - The direct solver bounds the size: each Newton step factors the Jacobian anew, and on the shared server a step took $235$ s to $307$ s in 2D at $n = 361$, from $394{,}219$ unknowns on the disk (T8) to $522{,}729$ on the square (T1), a comparison row's time over its steps, and $684$ s in 3D at $n = 20$ ($68{,}921$ unknowns, T9), the largest meshes run here; a run of $20$ or more steps there takes hours ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 6).
   An iterative solver for the Newton systems is #159; the Poisson system of the start can take conjugate gradients through `poisson_solver` since #172 (#113).
