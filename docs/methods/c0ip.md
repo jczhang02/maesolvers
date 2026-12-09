@@ -113,7 +113,7 @@ The callbacks see each Newton step's `update`, and under `MomentContinuation` it
 `C0IP`'s `poisson_solver` and `poisson_rtol` are not parameters of `FEC0IP`; the preset builds `C0IP` with their defaults (The scheme).
 
 The default degree is $2$, the one degree every table of both papers prints and the only one that runs in both dimensions; the papers' analysis needs $k \ge 3$.
-For $k = 2$ the result carries the Hessian, constant on each cell and averaged at the vertices (`maesolvers.fem.solution`), so `evaluate` reports the convexity measures; for $k > 2$ it does not.
+For $k = 2$ the result carries the Hessian, constant on each straight cell and varying over a curved one, averaged at each vertex over its cells, a curved cell's taken at the vertex through its map (`maesolvers.fem.solution`), so `evaluate` reports the convexity measures; for $k > 2$ it does not.
 
 ## Known limits
 

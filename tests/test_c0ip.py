@@ -564,10 +564,12 @@ def test_on_t8_curved_cells_remove_the_polygons_error(degree):
 
     The straight cells read ``g`` on the inscribed polygon, where the
     solution is not 0; the curved cells read it on the circle at the nodes.
-    At ``n = 8`` and ``16`` the max error at the vertices was ``4.07e-3`` and
-    ``9.85e-4`` on straight cells and ``6.50e-5`` and ``7.78e-6`` on curved
-    ones for ``k = 2``, and ``3.38e-3``, ``8.57e-4``, ``4.87e-6`` and
-    ``3.06e-7`` for ``k = 3``, through ``solve`` and ``evaluate``.
+    The ratios asserted are of ``evaluate``'s max at the vertices; the L2
+    errors of the receipt's runs are in its table ``diagnostic-t8``
+    (benchmarks/c0ip.md, Finding 5): at ``n = 8`` and ``16``,
+    ``7.51e-3`` and ``1.77e-3`` on straight cells and ``1.00e-4`` and
+    ``9.35e-6`` on curved ones for ``k = 2``, and ``6.24e-3``, ``1.48e-3``,
+    ``8.77e-6`` and ``5.46e-7`` for ``k = 3``.
     """
     errors = {}
     for curved in (False, True):
