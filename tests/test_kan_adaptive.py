@@ -23,7 +23,14 @@ import pytest
 torch = pytest.importorskip("torch")
 pytest.importorskip("lightning")
 
-from maesolvers import T1, T7, GridSampler, NeuralSolver, VoronoiResampler  # noqa: E402
+from maesolvers import (  # noqa: E402
+    T1,
+    T7,
+    GridSampler,
+    NeuralSolver,
+    PenaltyLoss,
+    VoronoiResampler,
+)
 from maesolvers.core import RHS  # noqa: E402
 from maesolvers.neural import Batch  # noqa: E402
 
@@ -127,6 +134,36 @@ def test_a_draw_appends_points_and_keeps_the_sampler_points_first(run_kan):
     assert torch.equal(second.f[:43], first.f)
 
 
+def test_each_seed_draws_from_its_own_stream_apart_from_the_samplers(run_kan):
+    """The draws take ``default_rng([seed, 114])`` (#177): one seed draws the same
+    points twice, another seed others, and neither the stream of a fixed seed nor
+    the sampler's ``default_rng(seed)``."""
+    model = _Offset(_bump)
+
+    def draw(seed, rng=None):
+        solver = _solver(run_kan, every=1, increment=7, seed=seed)
+        if rng is not None:  # the resampler's draw with the refresh's indicator
+
+            def indicator(points):
+                x = torch.tensor(points, dtype=torch.float64)
+                with torch.no_grad():
+                    u = model(x).numpy()
+                return run_kan.high_error(np.abs(u - _t1_exact(points)), solver.active)
+
+            return solver.resampler.resample(T1.domain, 7, indicator, rng)[0]
+        added = []
+        refresh = solver._refresher(T1, solver._batch(solver.setup(T1)), added)
+        assert refresh(model, 2) is not None
+        return added[0]
+
+    first = draw(1)
+    np.testing.assert_array_equal(first, draw(1))
+    stream = np.random.default_rng([1, run_kan._ADAPTIVE_STREAM])
+    np.testing.assert_array_equal(first, draw(1, stream))
+    assert not np.array_equal(first, draw(0))
+    assert not np.array_equal(first, draw(1, np.random.default_rng(1)))
+
+
 def test_the_points_go_where_the_error_is_largest(run_kan):
     """An error of 1 everywhere plus a bump: only the top cells get points.
 
@@ -167,6 +204,16 @@ def test_it_trains_as_neural_solver_until_the_first_draw(run_kan):
     assert never.info["history"] == b.info["history"]
     x = np.array([[0.3, 0.6], [0.7, 0.2]])
     np.testing.assert_array_equal(never.u(x), b.u(x))
+
+
+def test_a_run_is_converged_only_when_it_stops_on_its_tolerance(run_kan):
+    """``converged`` is the training's stop (#177): False at ``max_steps``, True
+    when the largest gradient component meets ``tol``, as for ``NeuralSolver``."""
+    solver = _solver(run_kan, every=3, max_steps=2)
+    capped = solver.solve(T1)
+    assert capped.info["stop"] == "max_steps" and capped.info["converged"] is False
+    met = dataclasses.replace(solver, tol=1e30).solve(T1)
+    assert met.info["stop"] == "converged" and met.info["converged"] is True
 
 
 def test_the_errors_cover_the_grown_and_the_sampler_points(run_kan):
@@ -245,6 +292,19 @@ def test_the_diagnostics_differ_from_their_tables_only_in_the_sampling(run_kan):
     assert t3b.loss.initial == 400_000 and t3b.increment == 4000
 
 
+def test_it_refuses_an_rhs_even_with_a_loss_that_takes_one(run_kan):
+    """The draws need ``f(x)`` at the new points (#177): T1's equation written as
+    ``det D^2 u = (1 + |x|^2) u^2``, an RHS of ``u``, is refused, though a loss that
+    declares the form and the other parts accept it."""
+    rhs = RHS(lambda x, u, p: (1.0 + np.sum(x**2, axis=-1)) * u**2, depends={"u"})
+    of_u = dataclasses.replace(T1, name="T1 of u", f=rhs)
+    solver = dataclasses.replace(_solver(run_kan), loss=PenaltyLoss())
+    fields = dataclasses.fields(NeuralSolver)
+    plain = NeuralSolver(**{f.name: getattr(solver, f.name) for f in fields if f.init})
+    assert plain.supports(of_u) and solver.supports(T1)
+    assert not solver.supports(of_u)
+
+
 def test_it_needs_an_exact_solution_and_rejects_bad_counts(run_kan):
     solver = _solver(run_kan)
     assert solver.supports(T1)
@@ -291,6 +351,27 @@ def test_the_rows_of_a_seed_fit_the_columns_of_its_csv(run_kan, monkeypatch):
     assert row["grid_max"] == plain[0]["grid_max"]
 
 
+def test_the_row_of_a_diagnostic_counts_the_draws_and_the_added_points(
+    run_kan, monkeypatch
+):
+    """Two draws of five points in three steps: 2 refreshes, 10 added points (#177),
+    on Table 4.2's diagnostic shrunk to an 8 x 8 grid and a draw before every step."""
+    monkeypatch.setattr(run_kan, "commit", lambda: "0000000")
+    small = dataclasses.replace(
+        run_kan.TABLES["4.2-adaptive"],
+        sampler=GridSampler(points_per_side=8),
+        adaptive=run_kan.Adaptive(increment=5, every=1),
+    )
+    monkeypatch.setitem(run_kan.TABLES, "4.2-adaptive", small)
+    threads = torch.get_num_threads()
+    try:
+        (row,) = run_kan.run_seed("4.2-adaptive", 0, 3, log=False)
+    finally:
+        torch.set_num_threads(threads)  # run_seed trains on one thread
+    assert (row["refreshes"], row["added_points"]) == (2, 10)
+    assert row["interior_points"] == 36
+
+
 def test_paired_compares_each_seed_with_the_receipt_of_the_same_seed(run_kan, capsys):
     def row(seed, epoch, **values):
         return {"seed": str(seed), "epoch": str(epoch)} | {
@@ -329,14 +410,21 @@ def test_paired_compares_each_seed_with_the_receipt_of_the_same_seed(run_kan, ca
     assert not any(line.startswith("seed 3") for line in out)
 
 
+@pytest.mark.parametrize(
+    "files",
+    [("kan_table4_2.csv", "kan_table4_2_adaptive.csv"), ("kan_table4_2_adaptive.csv",)],
+    ids=["both", "diagnostic-alone"],
+)
 def test_summary_pairs_a_diagnostic_with_the_receipt_of_its_table(
-    run_kan, tmp_path, monkeypatch, capsys
+    files, run_kan, tmp_path, monkeypatch, capsys
 ):
     """``--summary`` pairs ``4.2-adaptive`` with Table 4.2's receipt, not its own CSV.
 
     The sampler's errors of the diagnostic are 1/4 and 3/4 of the receipt's
     for seeds 0 and 1, so the median ratio is 0.50; its grown-set errors are
-    3 times those, so pairing it with its own CSV would print 0.33.
+    3 times those, so pairing it with its own CSV would print 0.33. The
+    receipt is found by the table's name, whether or not it is among the
+    files given (#177).
     """
     monkeypatch.setattr(run_kan, "HERE", tmp_path)  # csv_path reads it
 
@@ -391,9 +479,7 @@ def test_summary_pairs_a_diagnostic_with_the_receipt_of_its_table(
     write("kan_table4_2.csv", run_kan.FIELDS, receipt)
     write("kan_table4_2_adaptive.csv", run_kan.ADAPTIVE_FIELDS, diagnostic)
 
-    run_kan.summary(
-        [tmp_path / "kan_table4_2.csv", tmp_path / "kan_table4_2_adaptive.csv"]
-    )
+    run_kan.summary([tmp_path / name for name in files])
     out = capsys.readouterr().out.splitlines()
     assert "## 4.2-adaptive (kan_table4_2_adaptive.csv): 2 seeds" in out
     lines = [line for line in out if "median ratio" in line]
