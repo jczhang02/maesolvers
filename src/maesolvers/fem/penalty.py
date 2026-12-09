@@ -220,7 +220,7 @@ def _digest(a: np.ndarray) -> str:
     """Return the BLAKE2 digest of an array's bytes, keyed by its dtype."""
     data = np.ascontiguousarray(a)
     return hashlib.blake2b(
-        data, digest_size=16, person=data.dtype.str.encode()
+        data.tobytes(), digest_size=16, person=data.dtype.str.encode()
     ).hexdigest()
 
 
