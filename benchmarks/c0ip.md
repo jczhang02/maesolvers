@@ -226,6 +226,7 @@ At $k = 4$, $h = 1/128$ the run stops after one step, the step being below the t
 From the Poisson start $\sigma = 1000$ does not help (rows `sigma=1000`: the first stage converges at $h = 1/8$ and $1/16$, the later ones do not, and at $h = 1/32$ none does), so the start matters as well as the penalty.
 Where it converges, the discrete solution's errors are of the papers' size: at $k = 2$ and $\sigma = 1000$, from $h = 1/16$ to $1/64$, the three rows that converge, its errors are $0.61$ to $1.90$ times the published $L^2$, $1.77$ to $1.92$ times the $H^1$ and $1.46$ to $1.47$ times the $H^2$ errors, but its least-squares $L^2$ order over those $h$ is $2.11$, against the published $2.93$ and the interpolant's $2.99$ (with the row at $h = 1/8$, which stops unconverged at the cap of $20$ steps, ours and the published orders both come out at $2.34$, an agreement that rests on an unconverged iterate); at $k = 3$ and $4$, from $h = 1/32$ to $1/64$ ($1/128$ at $k = 3$), the $L^2$ errors are $0.34$ to $0.61$ times the published ones and the $H^1$ and $H^2$ errors $2.3$ to $9.0$ times, where the interpolant's are already $2.1$ to $5.1$ times (Finding 3).
 Why Newton's method fails at $k = 2$ and $\sigma = 100$ even from the interpolant is open: T26's Hessian has eigenvalues up to about $400$, at $(1, 1)$, four times $\sigma$, which suggests a penalty too weak for the linearised operator to be coercive, but $k = 3$ and $4$ converge at the same $\sigma$, where an inverse inequality would ask for more.
+T26's degenerate $f$ is not needed for the failure: on exp2disk, T26b's $u$ with $x_1^2 / 2$ for $x_1^6 / 6$, whose $f$ is at least $400 e^{-2}$ on the closed disk, $k = 2$ does not converge from the interpolant either, on straight or curved cells, while $k = 3$ does (Finding 5); its Hessian's eigenvalues reach $111$ there, above $\sigma$, as T26b's reach $159$.
 
 ## Finding 3: our meshes are coarser than the papers' at the same $h$
 
@@ -304,9 +305,38 @@ Rerun on the curved cells (rows `curved`), T26b changes little:
 - From the interpolant of the exact solution at $\varepsilon = 0$ (rows `exact`), $k = 2$ converges at no $h$, as on the straight cells; $k = 3$ converges at every $h$, in $7$, $6$, $18$ and $5$ steps at $h = 1/8$ to $1/64$, where on the straight cells it does not at $h = 1/16$.
   At the three $h$ where both converge, the curved cells' errors are $1.69$ to $2.43$ times the straight cells' in $L^2$, $1.65$ to $2.43$ in $H^1$ and $1.42$ to $2.01$ in $H^2$, and against the paper $0.29$ to $0.64$ times its $L^2$ errors, $7.1$ to $15$ times its $H^1$ and $2.1$ to $3.7$ times its $H^2$ errors, at the four $h$.
 
-Why the curved cells' discrete solution is further from the interpolant on T26b at $k = 3$ ($2.4$ to $5.2$ times its $L^2$ error, against $1.25$ to $2.29$ on the straight cells) is open.
+On T26b at $k = 3$ the curved cells' discrete solution is further from the interpolant than the straight cells' ($2.4$ to $5.2$ times its $L^2$ error, against $1.25$ to $2.29$ on the straight cells), and what in the curved path makes it so is open.
 It is not the quadrature: with the orders of the cell and facet rules raised by $6$, the errors at $h = 1/8$ and $1/16$ change by less than $10^{-6}$ of themselves (`diagnostic-quadrature-k=3-n=16-curved-boost=6` and `-n=32-`, in `maesolvers-c0ip-T26b`).
 Nor is it the curved cells in general: on $u = \exp(\lvert x \rvert^2 / 2)$ on the unit disk, whose data are also its solution continued, Newton's method from the interpolant converges in $3$ steps on both meshes at $k = 2$ and $3$ and $n = 16$ to $64$, and the curved cells' errors are $1.02$ to $1.25$ times the straight cells' in $L^2$, $H^1$ and $H^2$, the ratio falling with $h$, both within $0.92$ to $1.56$ times their interpolants' in $L^2$ (`diagnostic-expdisk-k=<k>-n=<n>`, with `-curved`, in `maesolvers-c0ip-expdisk`; script and log `w5-c0ip-curved-diagnostic.py` and `.log` in the logs dir, run at 23f9422).
+
+Nor is it T26b's degenerate $f$, which vanishes on $x_1 = 0$, where the expdisk control's does not (#193).
+The control exp2disk, $u = 20 \exp(x_1^2 / 2 + x_2)$ on the unit disk, is T26b's $u$ with only the profile in $x_1$ changed: with $\varphi = x_1^2 / 2 + x_2$, $D^2 u = u (D^2 \varphi + \nabla \varphi \nabla \varphi^T)$ and $\det (D^2 \varphi + \nabla \varphi \nabla \varphi^T) = 1$, so $f = u^2 = 400 \exp(x_1^2 + 2 x_2) \ge 400 e^{-2} \approx 54$ on the closed disk.
+It is not radial, it is convex, and it is entire, so its data are its solution continued past the circle, as T26b's; it lives in the diagnostic script alone, with no catalogue entry and no T id.
+`FEC0IP` from the interpolant of the exact solution at $\varepsilon = 0$ (as the rows `exact`), at $\sigma = 100$, on both meshes, with the interpolant's $L^2$ error and the ratio of the discrete solution's to it beside:
+
+| $k$ | $h$ | $n$ | mesh | steps | $L^2$ | $H^1$ | $H^2$ | interpolant's $L^2$ | ratio |
+|---|---|---|---|---|---|---|---|---|---|
+| $2$ | $1/8$ | $16$ | straight | 20 (not converged) | $37.2$ | $170$ | $1.84 \times 10^{3}$ | $1.83 \times 10^{-3}$ | |
+| $2$ | $1/8$ | $16$ | curved | 20 (not converged) | $48.4$ | $427$ | $6.34 \times 10^{3}$ | $2.13 \times 10^{-3}$ | |
+| $2$ | $1/16$ | $32$ | straight | 20 (not converged) | $36.3$ | $335$ | $9.86 \times 10^{3}$ | $2.30 \times 10^{-4}$ | |
+| $2$ | $1/16$ | $32$ | curved | 20 (not converged) | $348$ | $1.43 \times 10^{3}$ | $3.90 \times 10^{4}$ | $2.50 \times 10^{-4}$ | |
+| $2$ | $1/32$ | $64$ | straight | 20 (not converged) | $16.6$ | $116$ | $7.35 \times 10^{3}$ | $2.88 \times 10^{-5}$ | |
+| $2$ | $1/32$ | $64$ | curved | 20 (not converged) | $1.00$ | $21.5$ | $1.71 \times 10^{3}$ | $3.01 \times 10^{-5}$ | |
+| $3$ | $1/8$ | $16$ | straight | 5 | $4.79 \times 10^{-5}$ | $3.24 \times 10^{-3}$ | $0.223$ | $3.16 \times 10^{-5}$ | $1.52$ |
+| $3$ | $1/8$ | $16$ | curved | 7 | $1.01 \times 10^{-4}$ | $7.08 \times 10^{-3}$ | $0.385$ | $3.96 \times 10^{-5}$ | $2.54$ |
+| $3$ | $1/16$ | $32$ | straight | 3 | $2.59 \times 10^{-6}$ | $3.65 \times 10^{-4}$ | $0.0547$ | $1.99 \times 10^{-6}$ | $1.30$ |
+| $3$ | $1/16$ | $32$ | curved | 7 | $1.38 \times 10^{-5}$ | $2.05 \times 10^{-3}$ | $0.220$ | $2.27 \times 10^{-6}$ | $6.09$ |
+| $3$ | $1/32$ | $64$ | straight | 3 | $1.58 \times 10^{-7}$ | $4.69 \times 10^{-5}$ | $0.0143$ | $1.25 \times 10^{-7}$ | $1.27$ |
+| $3$ | $1/32$ | $64$ | curved | 3 | $2.63 \times 10^{-7}$ | $7.90 \times 10^{-5}$ | $0.0199$ | $1.34 \times 10^{-7}$ | $1.96$ |
+
+- At $k = 3$ the straight cells' discrete solution is $1.27$ to $1.52$ times the interpolant's $L^2$ error and the curved cells' $1.96$ to $6.09$ times, outside the straight cells' range at every $n$, as on T26b, whose curved cells give $3.29$, $3.54$ and $5.17$ at the same $n$ against $2.29$ and $2.25$ on the straight cells at $n = 16$ and $64$ (`c0ip.csv`).
+- The curved cells' errors are $1.67$ to $5.33$ times the straight cells' in $L^2$, $1.68$ to $5.61$ in $H^1$ and $1.39$ to $4.01$ in $H^2$, largest at $n = 32$, where Newton's method takes $7$ steps against $3$; the interpolants' are $1.08$ to $1.29$ times.
+  The curved cells' $L^2$ errors fall at orders $2.86$ and $5.72$ over the two halvings, the straight cells' at $4.21$ and $4.04$, the interpolants' at $3.99$ to $4.12$ on both.
+- At $k = 2$ Newton's method does not converge from the interpolant on either mesh at any $n$, as on T26b (Finding 2): its $20$ steps end with $L^2$ errors of $1.00$ to $348$.
+
+So the gap at $k = 3$ is the curved path's on exp2disk's data, which are not radial, as it is on T26b's; it is not T26b's degenerate $f$.
+The two controls differ in size as well as in symmetry: exp2disk's Hessian has eigenvalues up to $111$ on the closed disk, near T26b's $159$, against expdisk's $3.30$ (`w5-issue-193-eigenvalues.py` and `.log` in the logs dir), so whether the curved path errs on data that are not radial or on data of that size is open.
+The rows are the MLflow runs `diagnostic-exp2disk-k=<k>-n=<n>`, with `-curved`, in `maesolvers-c0ip-exp2disk`, at 1fbc687 with one BLAS thread; script and log `w5-issue-193-exp2disk-diagnostic.py` and `.log` in the logs dir, the ratios and orders from that log by `w5-issue-193-exp2disk-analyse.py` and `.log`.
 
 Where $g$ is not the solution continued the polygon does err, and the curved cells remove it.
 T8's $g = 0$ on the circle is not its solution $(\lvert x \rvert^2 - 1) / 2$ continued, which is negative on the polygon's edges; the table `diagnostic-t8` (not a paper's) runs `FEC0IP` on it on both meshes, and every row converges:
