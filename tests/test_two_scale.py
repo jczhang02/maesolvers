@@ -12,6 +12,7 @@ import dataclasses
 import importlib.util
 import math
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -316,6 +317,28 @@ def test_the_locate_diagnostic_solves_t1_with_the_main_constants():
     assert found["max"] == pytest.approx(6.995245e-03, rel=1e-5)
     assert found["max"] == max(found["max_layer"], found["max_beyond"])
     assert found["distance_over_delta"] > 1.0 and found["max_beyond"] == found["max"]
+
+
+def test_the_locate_diagnostic_takes_the_size_of_the_error(monkeypatch):
+    """T1's two-scale solution lies on or above the exact one, so a real solve does
+    not tell the error from its size; a stand-in below it, most at the centre,
+    does."""
+    run = _load("run_two_scale")
+    nodes = np.array([[0.5, 0.5], [0.1, 0.5], [0.0, 0.0]])
+    assert T1.exact is not None
+    below = T1.exact(nodes) - np.array([0.3, 0.1, 0.0])
+
+    class Below:
+        def __init__(self, **scales):
+            pass
+
+        def solve(self, problem, callbacks=()):
+            info = {"iterations": 1, "converged": True}
+            return SimpleNamespace(nodes=nodes, values=below, info=info)
+
+    monkeypatch.setattr(run, "FETwoScale", Below)
+    found = run.run_locate((32, False))
+    assert (found["max"], found["x"], found["y"]) == (pytest.approx(0.3), 0.5, 0.5)
 
 
 def _recording_pool(calls: list) -> type:
