@@ -12,6 +12,7 @@ import dataclasses
 import importlib.util
 import math
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -305,6 +306,79 @@ def test_the_locate_diagnostic_splits_the_error_at_delta_from_the_boundary():
     np.testing.assert_allclose(
         run.boundary_distance(nodes), [0.5, 0.05, 0.03, 0.2], atol=1e-15
     )
+
+
+def test_the_locate_diagnostic_solves_t1_with_the_main_constants():
+    """``run_locate`` at h = 2^-5: the receipt's row of T1 (two_scale.csv, the max
+    error 6.995245e-03), located: it is the larger of the two sides of delta."""
+    run = _load("run_two_scale")
+    found = run.run_locate((32, False))
+    assert found["n"] == 32
+    assert found["max"] == pytest.approx(6.995245e-03, rel=1e-5)
+    assert found["max"] == max(found["max_layer"], found["max_beyond"])
+    assert found["distance_over_delta"] > 1.0 and found["max_beyond"] == found["max"]
+
+
+def test_the_locate_diagnostic_takes_the_size_of_the_error(monkeypatch):
+    """T1's two-scale solution lies on or above the exact one, so a real solve does
+    not tell the error from its size; a stand-in below it, most at the centre,
+    does."""
+    run = _load("run_two_scale")
+    nodes = np.array([[0.5, 0.5], [0.1, 0.5], [0.0, 0.0]])
+    assert T1.exact is not None
+    below = T1.exact(nodes) - np.array([0.3, 0.1, 0.0])
+
+    class Below:
+        def __init__(self, **scales):
+            pass
+
+        def solve(self, problem, callbacks=()):
+            info = {"iterations": 1, "converged": True}
+            return SimpleNamespace(nodes=nodes, values=below, info=info)
+
+    monkeypatch.setattr(run, "FETwoScale", Below)
+    found = run.run_locate((32, False))
+    assert (found["max"], found["x"], found["y"]) == (pytest.approx(0.3), 0.5, 0.5)
+
+
+def _recording_pool(calls: list) -> type:
+    """A ``multiprocessing.Pool`` that appends what it is given to ``calls`` and runs
+    nothing."""
+
+    class Recorder:
+        def __init__(self, processes):
+            calls.append(("Pool", processes))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return None
+
+        def map(self, function, tasks, chunksize=None):
+            calls.append(("map", function, list(tasks), chunksize))
+            return []
+
+    return Recorder
+
+
+def test_locate_maps_t1_at_h_2_to_the_minus_8_and_9_and_writes_no_csv(
+    monkeypatch, tmp_path
+):
+    """``--locate`` runs Finding 6's two solves, h = 2^-8 and 2^-9, in a pool of
+    two, and returns before the receipt's solves and its CSV."""
+    run = _load("run_two_scale")
+    calls = []
+    monkeypatch.setattr(run, "Pool", _recording_pool(calls))
+    out = tmp_path / "two_scale.csv"
+    argv = ["run_two_scale.py", "--locate", "--no-mlflow", "--out", str(out)]
+    monkeypatch.setattr("sys.argv", argv)
+    run.main()
+    assert calls == [
+        ("Pool", 2),
+        ("map", run.run_locate, [(256, False), (512, False)], 1),
+    ]
+    assert not out.exists()
 
 
 def test_the_reach_is_delta_or_the_distance_to_the_boundary_for_every_direction():
