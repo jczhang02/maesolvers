@@ -60,13 +60,18 @@ spelled out here, since :mod:`maesolvers.fem.linear` needs scikit-fem."""
 NewtonSolve = Literal["direct", "gmres-lu"]
 """The solves of the Newton systems, :class:`C0IP`'s ``newton_solver``."""
 
-GMRES_RESTART = 20
-"""Krylov vectors GMRES keeps between restarts, under ``"gmres-lu"``."""
+GMRES_RESTART = 10
+"""Krylov vectors GMRES keeps between restarts, under ``"gmres-lu"``.
 
-GMRES_STEPS = 20
-"""The most GMRES steps of one Newton system, one restart cycle: with the
-complete factors as the preconditioner GMRES needs one to three
-(``benchmarks/c0ip.md``, Finding 6), and more mean poor factors."""
+SciPy's GMRES ends a cycle when the preconditioned residual meets the
+tolerance, and checks the true residual only then; a second cycle tightens
+the first's target where the two differ (``benchmarks/c0ip.md``, Finding 6).
+"""
+
+GMRES_STEPS = 30
+"""The most GMRES steps of one Newton system, three cycles: with the complete
+factors as the preconditioner GMRES needs one to three (Finding 6), and more
+mean poor factors."""
 
 ACCEPT = 100.0
 """A GMRES solution is kept up to a relative residual of ``ACCEPT`` times
@@ -370,8 +375,9 @@ class C0IP(Scheme):
         with partial pivoting, as every Newton step did before the option.
         ``"gmres-lu"`` factors it with SuperLU in the minimum degree order of
         ``A^T + A`` (``MMD_AT_PLUS_A``) with the diagonal as the pivots
-        (``diag_pivot_thresh=0``), and runs SciPy's GMRES from zero, at
-        most :data:`GMRES_STEPS` steps, with these factors as the
+        (``diag_pivot_thresh=0``), and runs SciPy's GMRES from zero,
+        restarted every :data:`GMRES_RESTART` steps and at most
+        :data:`GMRES_STEPS` in all, with these factors as the
         preconditioner on the left, until the residual is at most
         ``newton_rtol`` times ``rhs`` in the Euclidean norm. The order
         suits the symmetric pattern of the C0 interior penalty matrices but
@@ -514,7 +520,7 @@ def _gmres_lu(
             rtol=rtol,
             atol=0.0,
             restart=GMRES_RESTART,
-            maxiter=-(-GMRES_STEPS // GMRES_RESTART),
+            maxiter=GMRES_STEPS // GMRES_RESTART,
             M=LinearOperator(a.shape, factors.solve),
             callback=count,
             callback_type="pr_norm",
