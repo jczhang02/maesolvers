@@ -728,7 +728,7 @@ def test_the_damping_is_between_0_and_1(damping):
 def test_positive_newton_damps_by_the_powers_of_its_own_damping():
     """With delta = 0.5 from v = 2 the step -4 gives v = 2 - 4 (0.5)^k: not positive
     for k = 0, 1, the root 1 at k = 2 and a residual that rises at k = 3, so the
-    rule takes k = 2, where the paper's 0.7 would take k = 4, v = 0.9604 (#175)."""
+    rule takes k = 2, where the paper's 0.7 would take k = 4, v = 1.0396 (#175)."""
     solver = PositiveNewton(scheme=_Line(slope=0.25), damping=0.5)
     stepped = solver.step(T1, None, np.array([2.0]))
     assert stepped is not None
