@@ -12,9 +12,16 @@ promises that its Python blocks need numpy and scipy alone, except those under a
 heading marked as needing the ``cli`` extra, which need that extra and no
 other, so a block of it that stops on a missing extra fails the test, whichever
 extras are missing, unless it stops on the ``cli`` extra under such a heading.
-The quick start's comparison table is the first table of the
-``comparison.markdown()`` that its block prints, row for row, but for the errors
-of T8, which are rounding error (see :func:`_check_the_quick_start_table`).
+A block under such a heading that needs another extra after its line that needs
+the ``cli`` extra fails only where jsonargparse imports and torch, lightning or
+scikit-fem does not, so CI and ``just check`` run this file once more through
+``tests/cli_only.py``, which blocks the three. An ``sh`` block cannot stop on a
+missing extra as a Python block may: it runs whenever jsonargparse imports, so
+every ``sh`` block of the guide, in the quick start or not, must run with the
+``cli`` extra alone, without torch, lightning or scikit-fem. The quick start's
+comparison table is the first table of the ``comparison.markdown()`` that its
+block prints, row for row, but for the errors of T8, which are rounding error
+(see :func:`_check_the_quick_start_table`).
 """
 
 import importlib.util

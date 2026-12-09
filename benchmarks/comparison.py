@@ -77,9 +77,11 @@ paper's tables for its configuration, 1/16 in 2D (Table 2) and 1/2 in 3D
 factorisation of half a minute or more on one thread; 361 cells are 1.2
 million unknowns); and ``FEC0IP`` on T9 at ``1/h = 16`` of Brenner-Neilan 2012,
 Table 1 (35,937 unknowns with quadratic elements; 361 cells would be 377
-million): at the table's largest, 20 cells, one Newton step took 684 s on
-a100server, and from 8 cells on the second stage of the schedule does not
-converge, so a run takes 85 steps, about 16 hours (benchmarks/c0ip.md)."""
+million): at the table's largest, 20 cells, one Newton step took 371.7 s on one
+thread of a100server at a load of 44.5 to 47.5, besides 37.5 s once per run to
+assemble the moment matrix, and from 8 cells on the second stage of the schedule
+does not converge, so a run takes 85 steps, about 9 hours at that time per step
+(benchmarks/c0ip.md, Finding 6)."""
 PRESET_GRIDS: dict[str, int] = {"FETwoScaleFiltered": 360}
 """The classical presets that take another grid than :data:`N` on every problem,
 where :data:`GRIDS` names no grid for the pair: ``FETwoScaleFiltered`` at 360

@@ -33,8 +33,10 @@ fmt:
     uv run ruff check --fix .
 
 # What CI runs on one Python: format, lint, types (pyright on src, ty on everything),
-# tests without extras, the fem tests with the fem extra alone, then every test with
-# cli, mlflow, fem and the neural extra on CPU (the neural-cpu group)
+# tests without extras, the fem tests with the fem extra alone, every test with cli,
+# mlflow, fem and the neural extra on CPU (the neural-cpu group), then the guide's
+# test once more with torch, lightning and skfem blocked, so with the cli extra and
+# without the neural and fem extras (tests/cli_only.py)
 check:
     uv run --exact ruff format --check .
     uv run --exact ruff check --no-fix .
@@ -43,6 +45,7 @@ check:
     uv run --exact pytest -q -m "not neural"
     uv run --exact --extra fem pytest -q -m fem
     uv run --exact --extra cli --extra fem --group experiments --group neural-cpu pytest -q
+    uv run --exact --extra cli --extra fem --group experiments --group neural-cpu python tests/cli_only.py -q tests/test_guide.py
 
 # Rewrite the README comparison table from benchmarks/comparison.csv (a test checks it)
 comparison-table:
