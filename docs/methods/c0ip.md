@@ -5,18 +5,19 @@ maesolvers ships it as the scheme `C0IP`, solved by the iteration `MomentNewton`
 Reproduction: [`benchmarks/c0ip.md`](../../benchmarks/c0ip.md).
 
 ```python
-from maesolvers import T1, T3, C0IP, FEC0IP, MomentNewton
+from maesolvers import T1, T3, T8, C0IP, FEC0IP, MomentNewton
 from maesolvers.metrics import evaluate
 
 result = FEC0IP(n=32).solve(T1)  # the preset: quadratic elements, sigma = 100
 parts = MomentNewton(scheme=C0IP(n=32, degree=2)).solve(T1)  # its parts
 cubic = FEC0IP(n=16, degree=3).solve(T3)  # cubic elements, 2D only
+disk = FEC0IP(n=16, curved=True).solve(T8)  # boundary cells curved along the circle
 print(evaluate(result)["max"], result.info["stages"])
 ```
 
 ## The scheme
 
-The mesh is the one `maesolvers.fem.domain_mesh` makes: $n$ cells per side of the domain's bounding box ($h = 1/n$ on the unit square or cube, ADR 0001), each square split into $2$ triangles or each cube into $6$ tetrahedra, and on a disk rings $2R/n$ apart, a polygon inscribed in the circle.
+The mesh is the one `maesolvers.fem.domain_mesh` makes: $n$ cells per side of the domain's bounding box ($h = 1/n$ on the unit square or cube, ADR 0001), each square split into $2$ triangles or each cube into $6$ tetrahedra, and on a disk rings $2R/n$ apart, a polygon inscribed in the circle, or with `curved=True` the same cells with each boundary cell's outer edge the parabola through three points of the circle (Curved cells on a disk, below).
 The space $V_h$ is the continuous Lagrange elements of degree $k$ on it, $k = 2, 3, 4$ in 2D and $k = 2$ in 3D (scikit-fem 12 has no tetrahedron of higher degree); every degree of freedom is an unknown, and the Dirichlet data enter weakly.
 
 With $D_h^2$ the Hessian on each cell, $\{\!\{\cdot\}\!\}$ the average over an interior facet $e$ and $[\![ \cdot ]\!]$ the jump of the normal component, $[\![ w ]\!] = w^+ \cdot n^+ + w^- \cdot n^-$, the discrete equations are, for every $v \in V_h$ (eq. (2.7) of the 2D paper, (3.10) of the 3D one),
@@ -29,15 +30,29 @@ with $h_e$ the facet's diameter and the penalty $\sigma$.
 The jump term makes the method consistent: for the exact solution $\nabla u$ is continuous and it vanishes.
 Since $\det$ is a polynomial of degree $d$, the linearisation at $u$ is $-\int \operatorname{cof}(D^2 u) : D^2 w \, v$ plus the facet terms, and after integration by parts on every cell it is the symmetric Nitsche form $\int \operatorname{cof}(D^2 u) \nabla w \cdot \nabla v - \int_{\partial \Omega} (\operatorname{cof} \nabla w \cdot n) v + (\operatorname{cof} \nabla v \cdot n) w + \sigma/h_e \int_{\partial \Omega} w v$ (Remark 2.2), which a test checks at quadratic solutions.
 
-The Hessians come from the elements themselves: scikit-fem's Lagrange elements give values and gradients only, so `maesolvers.fem.penalty` adds the exact second derivatives of each reference basis function, from the inverse of the element's Vandermonde matrix at its nodes in rational arithmetic, pulled back by the affine map of each cell.
+The Hessians come from the elements themselves: scikit-fem's Lagrange elements give values and gradients only, so `maesolvers.fem.penalty` adds the exact second derivatives of each reference basis function, from the inverse of the element's Vandermonde matrix at its nodes in rational arithmetic, pulled back by the affine map of each cell, and on a curved cell by the chain rule through its map.
 
-`C0IP(n=32, degree=2, penalty=None, poisson_solver="auto", poisson_rtol=1e-10)`: `penalty=None` takes the papers' $\sigma$, $100$ in 2D and $150$ in 3D.
+`C0IP(n=32, degree=2, penalty=None, curved=False, poisson_solver="auto", poisson_rtol=1e-10)`: `penalty=None` takes the papers' $\sigma$, $100$ in 2D and $150$ in 3D.
 `poisson_solver` is the linear solve of the Poisson start, the `solver` of `maesolvers.fem.poisson` (#113): `"auto"` solves directly in 2D and up to $10^5$ degrees of freedom in 3D, and by conjugate gradients with a Jacobi preconditioner above; `"direct"`, `"cg-jacobi"` and `"cg-ilu"` choose one, and `poisson_rtol` is the relative residual at which conjugate gradients stop.
 The Newton steps solve directly whatever the choice, and a result started from the Poisson solution records the solve in `info["poisson"]`.
 The preset `FEC0IP` does not take these two options, as JC ruled on #113; `MomentNewton(scheme=C0IP(..., poisson_solver="cg-ilu"))` passes them.
 It supports Dirichlet problems on a 2D or 3D `Box` and on a `Disk`, in a dimension that has the degree, and declares no equation form beyond $f(x)$ (ADR 0009).
-On a disk the cells are straight and the data are read on the inscribed polygon; the papers use isoparametric elements there; `domain_mesh(..., curved=True)` has curved cells on the disk since #176 (issue #112), and #157 tracks `C0IP` on them.
 $f$ is read at the cells' quadrature points only, so a right-hand side that is infinite at a vertex (T3, T28) is no obstacle.
+
+### Curved cells on a disk
+
+On a disk the cells are straight by default, so the mesh is the inscribed polygon and $g$ is read on its edges; `curved=True` takes the curved cells of `domain_mesh(disk, n, curved=True)` (#112), as the 2D paper's isoparametric elements on its Example 2 (T26b) do (#157).
+A curved cell is the image of the reference triangle under the quadratic map $F$ through its vertices and the nodes of its edges, the node of a boundary edge on the circle at the middle of the edge's arc; the elements of degree $k$ are mapped by $F$, isoparametric for $k = 2$, while for $k = 3$ and $4$ the geometry stays quadratic where the paper's isoparametric elements of degree $k$ would map by polynomials of degree $k$.
+A basis function is $\varphi = \Phi \circ F^{-1}$ there, and its Hessian follows by the chain rule,
+
+$$
+D^2 \varphi = DF^{-T} \Big( D^2 \Phi - \sum_c \partial_c \varphi \, D^2 F_c \Big) DF^{-1},
+$$
+
+whose second term, the map's own second derivatives, does not vanish on a curved cell; the normals and the measure of a curved boundary facet are those of its parabola, from scikit-fem's isoparametric mapping, and its $h_e$ is its diameter, the chord between its end points.
+On a curved cell a quadratic of $x$ is a quartic of the reference coordinates, so P2 and P3 hold the affine functions there and P4 the quadratics too; tests check the Hessians against the chain rule of `maesolvers.fem.functions`, and the facets' normals and measures against the divergence theorem.
+On a box the mesh is the same either way.
+The straight cells read $g$ on the polygon, which is exact when $g$ is the solution continued inside, as for T26b, and errs by $O(h^2)$ when it is not, as for T8's $g = 0$; the curved cells remove that error ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 5).
 
 ## The iteration
 
@@ -89,6 +104,7 @@ The callbacks see each Newton step's `update`, and under `MomentContinuation` it
 | `n` | $32$ | cells per side of the bounding box |
 | `degree` | $2$ | the degree $k$ of the elements: $2$ to $4$ in 2D, $2$ in 3D |
 | `penalty` | None | $\sigma$; None for $100$ in 2D and $150$ in 3D |
+| `curved` | False | whether a disk's boundary cells follow the circle (Curved cells on a disk) |
 | `epsilons` | None | the schedule of $\varepsilon$; None for the papers' in each dimension |
 | `start` | `"poisson"` | the first iterate, `"poisson"` or the papers' `"quadratic"` |
 | `max_iter` | $20$ | Newton steps per stage, at most |
@@ -102,13 +118,13 @@ For $k = 2$ the result carries the Hessian, constant on each cell and averaged a
 ## Known limits
 
 - Newton's method does not converge on every problem the papers solve.
-  On the 2D paper's Examples 1 and 2 (T26, T26b), whose Hessian has eigenvalues up to about $400$, at $(1, 1)$, it converges at $\sigma = 100$ from neither start on any mesh run; started from the interpolant of the exact solution it converges for $k = 3$ and $4$ on fine enough meshes, and for $k = 2$ only with $\sigma = 1000$ ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 2).
+  On the 2D paper's Examples 1 and 2 (T26, T26b), whose Hessian has eigenvalues up to about $400$, at $(1, 1)$, it converges at $\sigma = 100$ from neither start on any mesh run, on T26b on straight or curved cells; started from the interpolant of the exact solution it converges for $k = 3$ and $4$ on fine enough meshes, and for $k = 2$ only with $\sigma = 1000$ ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 2).
   Nor does it converge on the 3D paper's Example 1 (T9) from $h = 1/8$, where the stage at $\varepsilon = 10^{-3}$ diverges from either start, on T2, whose Hessian is unbounded at the corner $(1, 1)$, or on T23, the anisotropic quadratic with condition number $100$; a test pins T2.
   At $n = 361$ the comparison finds the same on T2, and on T20, whose $f$ vanishes on a disk, the last stage stops at `max_iter` with an error of $1.22 \times 10^{-2}$ ([`benchmarks/comparison.md`](../../benchmarks/comparison.md), Finding 17).
   The papers used COMSOL's Newton solver, whose damping and tolerance they do not state.
 - One tolerance serves every stage, and on fine meshes the stages with $\varepsilon > 0$, fourth-order problems, can stop at `max_iter` without meeting it (on T3 the first stage takes $20$ steps at $h = 1/128$); the run still converges if the last stage does, but the cost grows ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 7).
 - The mesh is not the papers': they used COMSOL's unstructured meshes, which at the same $h$ have more cells (in 3D, $943$ tetrahedra at $h = 1/4$ against our $384$), so errors at equal $h$ are larger here: on our meshes the interpolant of the exact solution already has larger $H^1$ and $H^2$ errors than the papers' discrete solutions ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 3).
-- Curved boundaries are polygons: the disk meshes have curved cells since #176 (issue #112), but `C0IP` does not use them yet (#157); T27, on an ellipsoid, is refused, and no domain but a box or a disk is meshed (#158).
+- On a disk the cells are straight unless `curved=True`, and the curved cells are quadratic at every degree, one degree below the paper's isoparametric elements for $k = 3$ (Curved cells on a disk); T27, on an ellipsoid, is refused, since there are no curved tetrahedra, and no domain but a box or a disk is meshed (#158).
 - No cubic or quartic tetrahedra, so the 3D paper's $k = 3$ rows are not computed (#158).
 - The direct solver bounds the size: each Newton step factors the Jacobian anew, and on the shared server a step took $235$ s to $307$ s in 2D at $n = 361$, from $394{,}219$ unknowns on the disk (T8) to $522{,}729$ on the square (T1), a comparison row's time over its steps, and $684$ s in 3D at $n = 20$ ($68{,}921$ unknowns, T9), the largest meshes run here; a run of $20$ or more steps there takes hours ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 6).
   An iterative solver for the Newton systems is #159; the Poisson system of the start can take conjugate gradients through `poisson_solver` since #172 (#113).
