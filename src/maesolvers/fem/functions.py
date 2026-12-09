@@ -11,15 +11,18 @@ reads the interpolant only on the shared grid (ADR 0007).
 Both take Lagrange elements on straight-edged triangles or tetrahedra (an
 affine mesh, scikit-fem's ``mesh.affine``), whose first degree of freedom at
 each vertex is the value there, such as those of
-:func:`~maesolvers.fem.lagrange_basis`, and isoparametric P2 on quadratic
-triangles (scikit-fem's ``MeshTri2`` with ``ElementTriP2``), such as
-``lagrange_basis(domain_mesh(disk, n, curved=True))``. There a function is
-``u(x) = U(xi(x))``, ``U`` the quadratic of the cell's six degrees of
-freedom on the reference triangle and ``xi`` the inverse of the cell's
-quadratic map ``F``: the cell is found on the straight triangles of the
-vertices and ``xi`` by Newton's method from the straight triangle's
-coordinates, and the derivatives follow by the chain rule. They refuse
-curved tetrahedra (``MeshTet2``).
+:func:`~maesolvers.fem.lagrange_basis`, and Lagrange triangles of degree 2 to
+4 on quadratic triangles (scikit-fem's ``MeshTri2`` with ``ElementTriP2``,
+``ElementTriP3`` or ``ElementTriP4``, or a subclass such as those of
+:mod:`maesolvers.fem.penalty`): isoparametric P2, such as
+``lagrange_basis(domain_mesh(disk, n, curved=True))``, and P3 and P4 on the
+same quadratic cells, such as ``C0IP(curved=True)`` uses. There a function is
+``u(x) = U(xi(x))``, ``U`` the polynomial of the cell's degrees of freedom
+on the reference triangle and ``xi`` the inverse of the cell's quadratic map
+``F``: the cell is found on the straight triangles of the vertices and
+``xi`` by Newton's method from the straight triangle's coordinates, and for
+P2 the derivatives follow by the chain rule. They refuse curved tetrahedra
+(``MeshTet2``).
 """
 
 from __future__ import annotations
@@ -67,6 +70,10 @@ _CORNERS = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
 
 _EDGE_MIDPOINTS = np.array([[0.5, 0.0], [0.5, 0.5], [0.0, 0.5]])
 """The midpoints of the reference triangle's edges: a rule exact for quadratics."""
+
+_CURVED_ELEMENTS = (skfem.ElementTriP2, skfem.ElementTriP3, skfem.ElementTriP4)
+"""The elements a ``MeshTri2`` takes here, subclasses included: Lagrange
+triangles of degree 2 (isoparametric) to 4, on its quadratic cells."""
 
 
 class _Locator:
@@ -322,6 +329,29 @@ class _CurvedLocator:
         hessian = np.einsum("mja,mjk,mkb->mab", inverse, curvature, inverse)
         return value, gradient, hessian
 
+    def values(
+        self,
+        basis: skfem.CellBasis,
+        dofs: np.ndarray,
+        xi: np.ndarray,
+        cells: np.ndarray,
+    ) -> np.ndarray:
+        """Value at ``xi[i]`` in cell ``cells[i]``, through the element's own basis.
+
+        ``u = U(xi(x))``, ``U`` the sum of the cell's degrees of freedom times
+        the element's reference basis functions (scikit-fem's ``lbasis``), so
+        any Lagrange element of the basis, P3 and P4 among them. Returns
+        shape ``(m,)``.
+        """
+        weights = dofs[np.asarray(basis.element_dofs)[:, cells]]  # (Nbfun, m)
+        element: Any = basis.elem  # an ElementH1, which has lbasis
+        reference = np.ascontiguousarray(xi.T)
+        value = np.zeros(len(cells))
+        for i in range(weights.shape[0]):
+            phi, _ = element.lbasis(reference, i)
+            value += weights[i] * np.asarray(phi)
+        return value
+
     def areas(self) -> np.ndarray:
         """Return each cell's area, the integral of ``|det J|`` on the reference cell.
 
@@ -336,7 +366,8 @@ class _CurvedLocator:
 def _check(basis: skfem.CellBasis, dofs: np.ndarray) -> np.ndarray:
     """Return ``dofs`` as a read-only float copy; raise if the pair is not supported.
 
-    The mesh must be affine, or a ``MeshTri2`` with ``ElementTriP2``:
+    The mesh must be affine, or a ``MeshTri2`` with ``ElementTriP2``,
+    ``ElementTriP3`` or ``ElementTriP4`` (or a subclass):
     scikit-fem's curved ``MeshTri2`` and ``MeshTet2`` are subclasses of
     ``MeshTri1`` and ``MeshTet1`` whose points include the edge nodes and
     whose cells are not mapped affinely.
@@ -348,12 +379,13 @@ def _check(basis: skfem.CellBasis, dofs: np.ndarray) -> np.ndarray:
             f"got {type(mesh).__name__}"
         )
     if not mesh.affine and not (
-        isinstance(mesh, skfem.MeshTri2) and type(basis.elem) is skfem.ElementTriP2
+        isinstance(mesh, skfem.MeshTri2) and isinstance(basis.elem, _CURVED_ELEMENTS)
     ):
         raise TypeError(
             "a finite-element result needs a mesh of affine (straight-edged) "
-            "cells, or isoparametric P2 (ElementTriP2) on a MeshTri2, got "
-            f"{type(basis.elem).__name__} on {type(mesh).__name__}"
+            "cells, or Lagrange triangles of degree 2 to 4 (ElementTriP2, P3 or "
+            f"P4) on a MeshTri2, got {type(basis.elem).__name__} on "
+            f"{type(mesh).__name__}"
         )
     elem = basis.elem
     if not (
@@ -422,18 +454,19 @@ def interpolant(basis: skfem.CellBasis, dofs: np.ndarray) -> Field:
     slivers between a disk's inscribed polygon and its circle, it is the
     polynomial of the nearest boundary cell continued, which keeps the
     order of the element there; a field of degree up to the element's is
-    reproduced exactly everywhere. On a ``MeshTri2`` the function is
-    isoparametric P2, the quadratic of each cell's degrees of freedom in its
-    reference coordinates, and continued past a curved boundary edge in
-    those coordinates; it reproduces exactly the affine fields only, since a
-    quadratic field of ``x`` is a quartic of the reference coordinates on a
-    curved cell.
+    reproduced exactly everywhere. On a ``MeshTri2`` the function is the
+    polynomial of each cell's degrees of freedom in its reference
+    coordinates (a quadratic for isoparametric P2), and continued past a
+    curved boundary edge in those coordinates; P2 and P3 reproduce exactly
+    the affine fields only, since a quadratic field of ``x`` is a quartic of
+    the reference coordinates on a curved cell, which P4 reproduces.
 
     Parameters
     ----------
     basis
         Lagrange elements on an affine mesh of triangles or tetrahedra, or
-        ``ElementTriP2`` on a ``MeshTri2``.
+        ``ElementTriP2``, ``ElementTriP3`` or ``ElementTriP4`` on a
+        ``MeshTri2``.
     dofs
         Shape ``(basis.N,)``: the degrees of freedom; copied.
 
@@ -454,6 +487,13 @@ def interpolant(basis: skfem.CellBasis, dofs: np.ndarray) -> Field:
     dofs = _check(basis, dofs)
     if not basis.mesh.affine:
         curved = _CurvedLocator(basis.mesh)
+        if basis.elem.maxdeg != 2:
+
+            def other(x: np.ndarray, cells: np.ndarray) -> np.ndarray:
+                xi = curved.reference(x, cells)
+                return curved.values(basis, dofs, xi, cells)
+
+            return _field(curved, other, ())
 
         def value(x: np.ndarray, cells: np.ndarray) -> np.ndarray:
             xi = curved.reference(x, cells)
@@ -527,12 +567,25 @@ def _curved_solution(
     unknowns: int,
     info: Mapping[str, Any] | None,
 ) -> Solution:
-    """:func:`solution` for isoparametric P2 on a ``MeshTri2``."""
+    """:func:`solution` for Lagrange triangles of degree 2 to 4 on a ``MeshTri2``."""
     mesh = basis.mesh
     curved = _CurvedLocator(mesh)
     vertices = int(mesh.nvertices)
     interior = np.ones(vertices, dtype=bool)
     interior[mesh.boundary_nodes()] = False
+    if basis.elem.maxdeg != 2:
+
+        def value(x: np.ndarray, cells: np.ndarray) -> np.ndarray:
+            return curved.values(basis, dofs, curved.reference(x, cells), cells)
+
+        return Solution(
+            u=_field(curved, value, ()),
+            nodes=np.asarray(mesh.p, dtype=float)[:, :vertices].T,
+            values=dofs[np.asarray(basis.nodal_dofs)[0]],
+            interior=interior,
+            unknowns=unknowns,
+            info=dict(info or {}),
+        )
 
     def at(x: np.ndarray, cells: np.ndarray) -> tuple[np.ndarray, ...]:
         return curved.derivatives(basis, dofs, curved.reference(x, cells), cells)
@@ -582,7 +635,8 @@ def solution(
     ----------
     basis
         Lagrange elements on an affine mesh of triangles or tetrahedra, or
-        ``ElementTriP2`` on a ``MeshTri2``.
+        ``ElementTriP2``, ``ElementTriP3`` or ``ElementTriP4`` on a
+        ``MeshTri2``.
     dofs
         Shape ``(basis.N,)``: the degrees of freedom; copied.
     unknowns

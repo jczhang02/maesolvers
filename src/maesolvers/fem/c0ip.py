@@ -31,7 +31,7 @@ import scipy.sparse as sp
 
 from maesolvers.classical.iterations import SchemeIteration
 from maesolvers.classical.schemes import Scheme
-from maesolvers.core._params import floats, integer, positive
+from maesolvers.core._params import boolean, floats, integer, positive
 from maesolvers.core.boundary import Dirichlet
 from maesolvers.core.callbacks import Callback
 from maesolvers.core.domains import Box, Disk, Field
@@ -88,6 +88,13 @@ class C0IP(Scheme):
     :class:`~maesolvers.fem.penalty.Discretization`; the unknowns are its
     degrees of freedom.
 
+    On a disk the cells are straight by default, so the mesh covers the
+    inscribed polygon and the data are read on it; with ``curved=True``
+    each boundary cell's outer edge is the parabola through three points of
+    the circle (``domain_mesh(disk, n, curved=True)``), the elements are
+    mapped by the cells' quadratic maps, isoparametric for ``k = 2``, and
+    the Hessians, normals and facet measures follow the curved cells.
+
     Parameters
     ----------
     n
@@ -102,6 +109,11 @@ class C0IP(Scheme):
         The penalty ``sigma``, positive, or None for the papers' value in
         the problem's dimension (:data:`PENALTIES`: ``100`` in 2D, ``150`` in
         3D).
+    curved
+        Whether a disk's boundary cells follow the circle (True) or are
+        straight-edged (False, the default). The geometry is quadratic at
+        every degree, so for ``k = 3`` and ``4`` the elements are of higher
+        degree than the map. A box's mesh is the same either way.
     poisson_solver
         The linear solve of the Poisson start (:meth:`poisson`), the
         ``solver`` of :func:`maesolvers.fem.poisson`: ``"auto"``, the
@@ -119,6 +131,8 @@ class C0IP(Scheme):
         On construction, for ``n`` below 1, a degree outside 2 to 4, a
         penalty or ``poisson_rtol`` that is not positive, or an unknown
         ``poisson_solver``.
+    TypeError
+        On construction, for a ``curved`` that is not a bool.
     """
 
     domains: ClassVar[tuple[type, ...]] = (Box, Disk)
@@ -128,6 +142,7 @@ class C0IP(Scheme):
     n: int = 32
     degree: int = 2
     penalty: float | None = None
+    curved: bool = False
     poisson_solver: PoissonSolve = "auto"
     poisson_rtol: float = 1e-10
 
@@ -139,6 +154,7 @@ class C0IP(Scheme):
         object.__setattr__(self, "degree", degree)
         if self.penalty is not None:
             object.__setattr__(self, "penalty", positive("penalty", self.penalty))
+        object.__setattr__(self, "curved", boolean("curved", self.curved))
         if self.poisson_solver not in get_args(PoissonSolve):
             raise ValueError(
                 f"poisson_solver must be one of {get_args(PoissonSolve)}, "
@@ -171,6 +187,10 @@ class C0IP(Scheme):
     def discretize(self, problem: Problem) -> Any:
         """Mesh the domain and set up the elements and the data.
 
+        The mesh is ``domain_mesh(problem.domain, n, curved=curved)``: on a
+        disk with ``curved=True``, a ``MeshTri2`` whose boundary cells follow
+        the circle.
+
         Parameters
         ----------
         problem
@@ -189,7 +209,7 @@ class C0IP(Scheme):
         from maesolvers.fem.meshes import domain_mesh
 
         boundary = cast(Dirichlet, problem.boundary)
-        mesh = domain_mesh(problem.domain, self.n)
+        mesh = domain_mesh(problem.domain, self.n, curved=self.curved)
         sigma = PENALTIES[problem.dim] if self.penalty is None else self.penalty
         return penalty.Discretization(
             mesh,
@@ -630,13 +650,17 @@ class _C0IPPreset(_IterationBase):
     n: int = C0IP.n
     degree: int = C0IP.degree
     penalty: float | None = C0IP.penalty
+    curved: bool = C0IP.curved
 
     def __post_init__(self) -> None:
-        scheme = C0IP(n=self.n, degree=self.degree, penalty=self.penalty)
+        scheme = C0IP(
+            n=self.n, degree=self.degree, penalty=self.penalty, curved=self.curved
+        )
         object.__setattr__(self, "scheme", scheme)
         object.__setattr__(self, "n", scheme.n)
         object.__setattr__(self, "degree", scheme.degree)
         object.__setattr__(self, "penalty", scheme.penalty)
+        object.__setattr__(self, "curved", scheme.curved)
         super().__post_init__()
 
 
@@ -644,8 +668,8 @@ class _C0IPPreset(_IterationBase):
 class FEC0IP(_C0IPPreset, MomentNewton):
     """The C0 interior penalty method of Brenner-Gudi-Neilan-Sung 2011, with its iteration.
 
-    ``FEC0IP(n=n, degree=k, penalty=sigma, ...)`` is
-    ``MomentNewton(scheme=C0IP(n=n, degree=k, penalty=sigma), ...)``:
+    ``FEC0IP(n=n, degree=k, penalty=sigma, curved=c, ...)`` is
+    ``MomentNewton(scheme=C0IP(n=n, degree=k, penalty=sigma, curved=c), ...)``:
     Newton's method on the C0 interior penalty equations, through the
     vanishing moment continuation of the papers (``eps = 1e-2, 1e-4, 1e-6,
     0`` in 2D, ``1e-1, 1e-3, 1e-5, 1e-7, 0`` in 3D) with their penalties
@@ -665,6 +689,9 @@ class FEC0IP(_C0IPPreset, MomentNewton):
         The penalty ``sigma`` of Nitsche's boundary terms and of the
         regularisation's interior facets; None for the papers' value in the
         problem's dimension.
+    curved
+        Whether a disk's boundary cells follow the circle; False, the
+        default, keeps them straight (:class:`C0IP`).
     max_iter
         Most Newton steps in each stage of the continuation.
     tol
