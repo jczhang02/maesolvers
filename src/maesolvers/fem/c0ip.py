@@ -22,6 +22,7 @@ ImportError that names the extra without it.
 # of the dataclasses below (ADR 0005), and with postponed annotations it cannot
 # evaluate those of the preset (see the note in maesolvers.classical.iterations).
 
+import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Protocol, cast, get_args
@@ -55,6 +56,23 @@ SCHEDULES: dict[int, tuple[float, ...]] = {
 PoissonSolve = Literal["auto", "direct", "cg-jacobi", "cg-ilu"]
 """The solves of the Poisson start, :func:`maesolvers.fem.poisson`'s ``solver``;
 spelled out here, since :mod:`maesolvers.fem.linear` needs scikit-fem."""
+
+NewtonSolve = Literal["direct", "gmres-lu"]
+"""The solves of the Newton systems, :class:`C0IP`'s ``newton_solver``."""
+
+GMRES_RESTART = 20
+"""Krylov vectors GMRES keeps between restarts, under ``"gmres-lu"``."""
+
+GMRES_STEPS = 20
+"""The most GMRES steps of one Newton system, one restart cycle: with the
+complete factors as the preconditioner GMRES needs one to three
+(``benchmarks/c0ip.md``, Finding 6), and more mean poor factors."""
+
+ACCEPT = 100.0
+"""A GMRES solution is kept up to a relative residual of ``ACCEPT`` times
+``newton_rtol``: at the end of a stage the right-hand side, the residual of
+the equations, is at the rounding level, where GMRES cannot always reach
+``newton_rtol`` itself."""
 
 
 def _discretization_module() -> Any:
@@ -120,17 +138,27 @@ class C0IP(Scheme):
         default, is the sparse direct solve in 2D and up to ``1e5`` degrees
         of freedom in 3D and conjugate gradients with a Jacobi preconditioner
         above; ``"direct"``, ``"cg-jacobi"`` or ``"cg-ilu"`` choose one. The
-        Newton steps solve directly whatever it is. A result started from
-        the Poisson solution records the solve in ``info["poisson"]``.
+        Newton steps solve as ``newton_solver`` says, whatever it is. A
+        result started from the Poisson solution records the solve in
+        ``info["poisson"]``.
     poisson_rtol
         Positive; the relative residual at which conjugate gradients stop.
+    newton_solver
+        The linear solve of each Newton step (:meth:`solve_linear`):
+        ``"direct"``, the default, SciPy's SuperLU in COLAMD order, or
+        ``"gmres-lu"``, SciPy's GMRES preconditioned by SuperLU's factors of
+        the Jacobian in the minimum degree order of ``A^T + A`` without
+        pivoting. A result with a system solved by GMRES records each such
+        solve in ``info["newton_solves"]``.
+    newton_rtol
+        Positive; the relative residual at which GMRES stops.
 
     Raises
     ------
     ValueError
         On construction, for ``n`` below 1, a degree outside 2 to 4, a
-        penalty or ``poisson_rtol`` that is not positive, or an unknown
-        ``poisson_solver``.
+        penalty, ``poisson_rtol`` or ``newton_rtol`` that is not positive,
+        or an unknown ``poisson_solver`` or ``newton_solver``.
     TypeError
         On construction, for a ``curved`` that is not a bool.
     """
@@ -145,6 +173,8 @@ class C0IP(Scheme):
     curved: bool = False
     poisson_solver: PoissonSolve = "auto"
     poisson_rtol: float = 1e-10
+    newton_solver: NewtonSolve = "direct"
+    newton_rtol: float = 1e-10
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "n", integer("n", self.n, 1))
@@ -162,6 +192,13 @@ class C0IP(Scheme):
             )
         rtol = positive("poisson_rtol", self.poisson_rtol)
         object.__setattr__(self, "poisson_rtol", rtol)
+        if self.newton_solver not in get_args(NewtonSolve):
+            raise ValueError(
+                f"newton_solver must be one of {get_args(NewtonSolve)}, "
+                f"got {self.newton_solver!r}"
+            )
+        rtol = positive("newton_rtol", self.newton_rtol)
+        object.__setattr__(self, "newton_rtol", rtol)
 
     def supports(self, problem: Problem) -> bool:
         """Whether the problem is a Dirichlet problem on a box or disk the degree runs on.
@@ -322,6 +359,66 @@ class C0IP(Scheme):
         """
         return grid.poisson()
 
+    def solve_linear(
+        self, grid: Any, matrix: sp.spmatrix, rhs: np.ndarray
+    ) -> np.ndarray:
+        """Solve a Newton system ``matrix x = rhs`` as ``newton_solver`` says.
+
+        :class:`MomentNewton` calls it for each step (the scheme owns the
+        linear solve, as for :class:`~maesolvers.classical.iterations.Newton`).
+        ``"direct"`` factors the matrix with SciPy's SuperLU in COLAMD order,
+        with partial pivoting, as every Newton step did before the option.
+        ``"gmres-lu"`` factors it with SuperLU in the minimum degree order of
+        ``A^T + A`` (``MMD_AT_PLUS_A``) with the diagonal as the pivots
+        (``diag_pivot_thresh=0``), and runs SciPy's GMRES from zero, at
+        most :data:`GMRES_STEPS` steps, with these factors as the
+        preconditioner on the left, until the residual is at most
+        ``newton_rtol`` times ``rhs`` in the Euclidean norm. The order
+        suits the symmetric pattern of the C0 interior penalty matrices but
+        not partial pivoting, whose row exchanges spoil it; without them the
+        factors can be inaccurate, and GMRES corrects them, as iterative
+        refinement does after the static pivoting of SuperLU_DIST
+        (``benchmarks/c0ip.md``, Finding 6).
+
+        A GMRES solution whose relative residual, computed anew, is above
+        :data:`ACCEPT` times ``newton_rtol``, or factors that meet a zero
+        pivot, are set aside with a RuntimeWarning and the system solved
+        directly. Each solve under ``"gmres-lu"`` appends to the grid's
+        ``newton_reports`` a dict with ``iterations``, the GMRES steps,
+        ``residual``, the relative residual of the GMRES solution (NaN when
+        the factors met a zero pivot), and ``direct``, whether the system was
+        then solved directly.
+
+        Parameters
+        ----------
+        grid
+            From :meth:`discretize`.
+        matrix
+            The Jacobian, square and sparse.
+        rhs
+            The right-hand side.
+
+        Returns
+        -------
+        numpy.ndarray
+            The solution.
+
+        Raises
+        ------
+        RuntimeError
+            From the direct solve, for an exactly singular matrix.
+
+        Warns
+        -----
+        RuntimeWarning
+            When ``"gmres-lu"`` falls back on the direct solve.
+        """
+        if self.newton_solver == "direct":
+            return _sparse_solve(matrix, rhs)
+        x, report = _gmres_lu(matrix, rhs, self.newton_rtol)
+        grid.newton_reports.append(report)
+        return x
+
     def solution(self, grid: Any, v: np.ndarray) -> Solution:
         """Return the finite-element function as the solution fields of the result.
 
@@ -331,6 +428,9 @@ class C0IP(Scheme):
         its ``info["poisson"]`` reports that solve: ``solver``, and for
         conjugate gradients ``rtol``, ``iterations``, ``converged`` and
         ``residual`` (the ``report`` of :func:`maesolvers.fem.poisson`).
+        After a Newton system solved by ``"gmres-lu"``, its
+        ``info["newton_solves"]`` holds the report of each such solve, in
+        order (:meth:`solve_linear`).
 
         Parameters
         ----------
@@ -373,6 +473,79 @@ def _sparse_solve(matrix: sp.spmatrix, rhs: np.ndarray) -> np.ndarray:
     return splu(sp.csc_matrix(matrix), permc_spec="COLAMD").solve(rhs)
 
 
+def _unpivoted_lu(matrix: sp.csc_matrix) -> Any:
+    """SuperLU's factors in the minimum degree order of ``A^T + A``, diagonal pivots."""
+    from scipy.sparse.linalg import splu
+
+    return splu(
+        matrix,
+        permc_spec="MMD_AT_PLUS_A",
+        diag_pivot_thresh=0.0,
+        options={"SymmetricMode": True},
+    )
+
+
+def _gmres_lu(
+    matrix: sp.spmatrix, rhs: np.ndarray, rtol: float
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Solve by GMRES preconditioned by the unpivoted factors, or directly if it fails.
+
+    Returns the solution and the report :meth:`C0IP.solve_linear` describes.
+    """
+    from scipy.sparse.linalg import LinearOperator, gmres
+
+    a = sp.csc_matrix(matrix)
+    scale = float(np.linalg.norm(rhs))
+    steps = 0
+    try:
+        factors = _unpivoted_lu(a)
+    except RuntimeError as error:  # a zero pivot
+        residual = float("nan")
+        reason = f"the factorisation without pivoting failed ({error})"
+    else:
+
+        def count(_: float) -> None:
+            nonlocal steps
+            steps += 1
+
+        x, _ = gmres(
+            a,
+            rhs,
+            rtol=rtol,
+            atol=0.0,
+            restart=GMRES_RESTART,
+            maxiter=-(-GMRES_STEPS // GMRES_RESTART),
+            M=LinearOperator(a.shape, factors.solve),
+            callback=count,
+            callback_type="pr_norm",
+        )
+        x = np.asarray(x)
+        residual = float(np.linalg.norm(rhs - a @ x)) / scale if scale else 0.0
+        if residual <= ACCEPT * rtol:
+            return x, {"iterations": steps, "residual": residual, "direct": False}
+        reason = (
+            f"GMRES stopped after {steps} steps at a relative residual of "
+            f"{residual:.3g}, above {ACCEPT:g} newton_rtol = {ACCEPT * rtol:g}"
+        )
+    warnings.warn(
+        f"{reason}; the Newton system is solved directly",
+        RuntimeWarning,
+        stacklevel=3,
+    )
+    x = _sparse_solve(matrix, rhs)
+    return x, {"iterations": steps, "residual": residual, "direct": True}
+
+
+def _solve_step(
+    scheme: object, grid: Any, matrix: sp.spmatrix, rhs: np.ndarray
+) -> np.ndarray:
+    """Solve a Newton system by the scheme's ``solve_linear``, or by SuperLU."""
+    solve_linear = getattr(scheme, "solve_linear", None)
+    if solve_linear is None:
+        return _sparse_solve(matrix, rhs)
+    return solve_linear(grid, matrix, rhs)
+
+
 @dataclass(frozen=True, kw_only=True)
 class MomentNewton(SchemeIteration):
     """Newton's method continued in the vanishing moment parameter ``eps``.
@@ -399,6 +572,11 @@ class MomentNewton(SchemeIteration):
     stage that does not converge hands its last iterate on. The run stops
     early, as diverged, when a linear solve fails or gives a step that is
     not finite.
+
+    Each Newton system is solved by the scheme's
+    ``solve_linear(grid, matrix, rhs)`` where it has that method
+    (:meth:`C0IP.solve_linear`, whose ``newton_solver`` chooses the solve),
+    and by SciPy's SuperLU in COLAMD order otherwise.
 
     Parameters
     ----------
@@ -521,7 +699,7 @@ class MomentNewton(SchemeIteration):
             residual = residual + epsilon * (moment @ iterate)
             jacobian = jacobian + epsilon * moment
         try:
-            step = _sparse_solve(jacobian, -residual)
+            step = _solve_step(self.scheme, context, jacobian, -residual)
         except RuntimeError:  # an exactly singular matrix
             return None
         if not np.all(np.isfinite(step)):

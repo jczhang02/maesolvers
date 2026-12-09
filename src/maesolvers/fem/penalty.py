@@ -583,6 +583,10 @@ class Discretization:
     poisson_report : dict or None
         The ``report`` of the last :meth:`poisson` solve
         (:func:`maesolvers.fem.poisson`), None before the first.
+    newton_reports : list of dict
+        One report per Newton system solved iteratively, appended by
+        :meth:`C0IP.solve_linear <maesolvers.fem.C0IP.solve_linear>`; empty
+        while every system is solved directly.
 
     Raises
     ------
@@ -658,6 +662,7 @@ class Discretization:
         self.poisson_solver: PoissonSolver = poisson_solver
         self.poisson_rtol = poisson_rtol
         self.poisson_report: dict[str, Any] | None = None
+        self.newton_reports: list[dict[str, Any]] = []
 
     @property
     def size(self) -> int:
@@ -788,8 +793,13 @@ class Discretization:
 
         Through :func:`maesolvers.fem.solution`, with every degree of freedom
         counted as an unknown. After a :meth:`poisson` solve, ``info`` gains
-        ``"poisson"``, its ``poisson_report``.
+        ``"poisson"``, its ``poisson_report``, and after a Newton system
+        solved iteratively ``"newton_solves"``, its ``newton_reports`` as a
+        tuple.
         """
         if self.poisson_report is not None:
             info = {**(info or {}), "poisson": dict(self.poisson_report)}
+        if self.newton_reports:
+            solves = tuple(dict(report) for report in self.newton_reports)
+            info = {**(info or {}), "newton_solves": solves}
         return fem_solution(self.basis, x, unknowns=self.size, info=info)
