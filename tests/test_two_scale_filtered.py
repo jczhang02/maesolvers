@@ -867,17 +867,21 @@ def _recording_pool(calls: list) -> type:
 @pytest.mark.parametrize("kind", ["linf", "damping"])
 def test_a_diagnostic_maps_its_solves_and_runs_no_ladder(kind, monkeypatch, tmp_path):
     """``--diagnostic`` maps :func:`run_diagnostic` over its solves, one process each
-    up to ``--processes``, and returns before the ladders and their CSV."""
+    up to ``--processes``, and returns before the ladders and their CSV. For its 4
+    solves ``--processes 3`` opens a pool of 3 and ``--processes 5`` one of 4."""
     run = _load("run_two_scale_filtered")
-    calls = []
-    monkeypatch.setattr(run, "Pool", _recording_pool(calls))
-    out = tmp_path / "two_scale_filtered.csv"
-    argv = ["run_two_scale_filtered.py", "--diagnostic", kind, "--no-mlflow"]
-    monkeypatch.setattr("sys.argv", [*argv, "--processes", "3", "--out", str(out)])
-    run.main()
     tasks = run.diagnostics(kind, False)
-    assert calls == [("Pool", 3), ("map", run.run_diagnostic, tasks, 1)]
-    assert not out.exists()
+    assert len(tasks) == 4
+    for processes, pooled in ((3, 3), (5, 4)):
+        calls = []
+        monkeypatch.setattr(run, "Pool", _recording_pool(calls))
+        out = tmp_path / "two_scale_filtered.csv"
+        argv = ["run_two_scale_filtered.py", "--diagnostic", kind, "--no-mlflow"]
+        argv += ["--processes", str(processes), "--out", str(out)]
+        monkeypatch.setattr("sys.argv", argv)
+        run.main()
+        assert calls == [("Pool", pooled), ("map", run.run_diagnostic, tasks, 1)]
+        assert not out.exists()
 
 
 def test_the_linf_diagnostic_solves_the_accurate_operator_and_samples_densely():
