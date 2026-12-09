@@ -65,7 +65,7 @@ from typing import Any, Literal
 
 import numpy as np
 
-from maesolvers import T1, T3, T9, T23, T26, T28, Disk, Problem, T26b, tracking
+from maesolvers import T1, T3, T8, T9, T23, T26, T28, Disk, Problem, T26b, tracking
 from maesolvers.fem import FEC0IP
 
 HERE = Path(__file__).parent
@@ -155,11 +155,15 @@ TABLES: dict[str, tuple[Problem, Derivatives, dict[int, tuple[int, ...]]]] = {
     "3d-table5": (T28, _radial(1.0 / 3.0, 1.5), {2: (2, 4, 8, 12, 16, 20)}),
     "start-t1": (T1, _exp, {2: (8, 16, 32)}),
     "start-t23": (T23, _quadratic(T23), {2: (8, 16, 32)}),
+    "diagnostic-t8": (T8, _quadratic(T8), {2: (4, 8, 16, 32), 3: (4, 8, 16, 32)}),
 }
 """Each table's problem, the derivatives of its exact solution and its ``1/h`` by degree.
 
-The papers' tables, and two of ours for the first iterate (c0ip.md, Finding 1):
-T1 and the quadratic T23 from either start.
+The papers' tables, two of ours for the first iterate (c0ip.md, Finding 1):
+T1 and the quadratic T23 from either start, and one for the geometric error
+of the straight cells on a disk (c0ip.md, Finding 5): T8, whose data
+``g = 0`` on the circle is not its solution continued inside, run with
+``--mesh straight`` and ``--mesh curved``.
 """
 
 
