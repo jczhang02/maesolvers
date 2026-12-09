@@ -11,7 +11,6 @@ from __future__ import annotations
 import importlib.util
 import sys
 from pathlib import Path
-from unittest import mock
 
 import numpy as np
 import pytest
@@ -20,14 +19,21 @@ ROOT = Path(__file__).parent.parent
 
 
 def _load(name: str):
-    """benchmarks/<name>.py as a module, in ``sys.modules`` while it runs."""
+    """benchmarks/<name>.py as a module, in ``sys.modules`` while it runs.
+
+    Only its own name leaves ``sys.modules`` afterwards: the modules it
+    imports stay, since numpy's extensions cannot load twice in a process.
+    """
     spec = importlib.util.spec_from_file_location(
         name, ROOT / "benchmarks" / f"{name}.py"
     )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
-    with mock.patch.dict(sys.modules, {name: module}):
+    sys.modules[name] = module
+    try:
         spec.loader.exec_module(module)
+    finally:
+        del sys.modules[name]
     return module
 
 
