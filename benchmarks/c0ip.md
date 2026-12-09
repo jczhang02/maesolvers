@@ -392,7 +392,7 @@ Here the assembly and the direct solve of the first step took $24.5$ s and $324.
 In `c0ip-time-t9-n20.py` the first `newton_step` is the first call of `grid.moment()`, at 1fbc687 as at b0bf668 and its parent, which cache the matrix the same way.
 One timing measures that assembly alone: script `w5-issue-195-moment-t9.py` and log `w5-issue-195-moment-t9-n20.log` in the logs dir, MLflow run `7aea6aed` (`diagnostic-moment-step-n=20` in `maesolvers-c0ip-T9`), at 1fbc687, clean checkout, one BLAS thread.
 It ran `setup` and `initial_guess` as `c0ip-time-t9-n20.py` does, $9.4$ s and $81.8$ s, then `grid.moment()` alone, $37.5$ s at a load of $44.9$ to $44.5$, then the first `newton_step` with the matrix cached, $371.7$ s at a load of $44.5$ to $47.5$: the direct solve $344.3$ s and the rest of the step $27.4$ s.
-It is the same step as the first of `c0ip-time-t9-n20.log`, its measure $0.00919$ and its largest $\lvert u \rvert$ $4.44$, and its set-up and assembly together, $128.6$ s, lie near the $124.2$ s above.
+It is the same step as the first of `c0ip-time-t9-n20.log`, its measure $0.00919$ and its largest $\lvert u \rvert$ $4.44$, and its set-up and assembly together, $128.6$ s from the unrounded times, lie near the $124.2$ s above.
 So the moment assembly accounts for $37.5$ s of the $335.1$ s between that first step, $683.6$ s, and the $348.5$ s above, and the other $297.6$ s are not explained here.
 The assembly and the cached step of this timing together, $409.2$ s, fall $274.4$ s short of $683.6$ s, and in `c0ip-time-t9-n20.log` the first step took $201.6$ s to $303.2$ s longer than each of the other four, also more than the assembly.
 
