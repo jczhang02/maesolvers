@@ -32,10 +32,11 @@ Since $\det$ is a polynomial of degree $d$, the linearisation at $u$ is $-\int \
 
 The Hessians come from the elements themselves: scikit-fem's Lagrange elements give values and gradients only, so `maesolvers.fem.penalty` adds the exact second derivatives of each reference basis function, from the inverse of the element's Vandermonde matrix at its nodes in rational arithmetic, pulled back by the affine map of each cell, and on a curved cell by the chain rule through its map.
 
-`C0IP(n=32, degree=2, penalty=None, curved=False, poisson_solver="auto", poisson_rtol=1e-10)`: `penalty=None` takes the papers' $\sigma$, $100$ in 2D and $150$ in 3D.
+`C0IP(n=32, degree=2, penalty=None, curved=False, poisson_solver="auto", poisson_rtol=1e-10, newton_solver="direct", newton_rtol=1e-10)`: `penalty=None` takes the papers' $\sigma$, $100$ in 2D and $150$ in 3D.
 `poisson_solver` is the linear solve of the Poisson start, the `solver` of `maesolvers.fem.poisson` (#113): `"auto"` solves directly in 2D and up to $10^5$ degrees of freedom in 3D, and by conjugate gradients with a Jacobi preconditioner above; `"direct"`, `"cg-jacobi"` and `"cg-ilu"` choose one, and `poisson_rtol` is the relative residual at which conjugate gradients stop.
-The Newton steps solve directly whatever the choice, and a result started from the Poisson solution records the solve in `info["poisson"]`.
-The preset `FEC0IP` does not take these two options, as JC ruled on #113; `MomentNewton(scheme=C0IP(..., poisson_solver="cg-ilu"))` passes them.
+A result started from the Poisson solution records the solve in `info["poisson"]`.
+`newton_solver` is the linear solve of each Newton step, through the scheme's `solve_linear(grid, matrix, rhs)`, which `MomentNewton` calls (#159): `"direct"`, the default, factors the Jacobian with SciPy's SuperLU in COLAMD order with partial pivoting, as every Newton step did before the option, and `"gmres-lu"` runs SciPy's GMRES preconditioned by SuperLU's factors in the minimum degree order of $A^T + A$ without pivoting (The linear solve of a Newton step, below); `newton_rtol` is the relative residual at which GMRES stops.
+The preset `FEC0IP` does not take these four options, as JC ruled on #113 and #159; `MomentNewton(scheme=C0IP(..., poisson_solver="cg-ilu", newton_solver="gmres-lu"))` passes them.
 It supports Dirichlet problems on a 2D or 3D `Box` and on a `Disk`, in a dimension that has the degree, and declares no equation form beyond $f(x)$ (ADR 0009).
 $f$ is read at the cells' quadrature points only, so a right-hand side that is infinite at a vertex (T3, T28) is no obstacle.
 
@@ -74,7 +75,18 @@ From $\lvert x \rvert^2$ the full Newton steps of the first stage converge at mo
 `start="quadratic"` restores the papers' start.
 
 A stage stops when the relative step $\max \lvert \delta \rvert / \max(1, \max \lvert u \rvert)$ is at most `tol` or after `max_iter` steps, and hands its iterate on either way; the run stops as diverged when a linear solve is singular or not finite.
-The linear systems are solved by SciPy's SuperLU in COLAMD order, its default ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 6); `result.info["stages"]` lists each stage's $\varepsilon$, steps and convergence, and `result.info["stop"]` says why the run ended.
+`result.info["stages"]` lists each stage's $\varepsilon$, steps and convergence, and `result.info["stop"]` says why the run ended.
+
+### The linear solve of a Newton step
+
+`MomentNewton` solves each Newton system by the scheme's `solve_linear` where it has one, as `Newton` does on the finite-difference schemes (#72), and `C0IP`'s follows `newton_solver`.
+By default it is SciPy's SuperLU in COLAMD order, SciPy's default, with partial pivoting ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 6).
+The matrices have a symmetric pattern, and the minimum degree order of $A^T + A$ (`MMD_AT_PLUS_A`) suits it, but partial pivoting exchanges rows and spoils it: with pivoting that order filled six times as much as COLAMD on T2 at $n = 64$.
+`newton_solver="gmres-lu"` takes that order with the diagonal as the pivot wherever it is nonzero (`diag_pivot_thresh=0`), and since factors without pivoting can be inaccurate, it runs GMRES from zero with them as the preconditioner, restarted every `GMRES_RESTART` $= 10$ steps and at most `GMRES_STEPS` $= 30$ in all, until the residual is at most `newton_rtol` times the right-hand side; the static pivoting of SuperLU_DIST is followed by iterative refinement for the same reason.
+A GMRES solution whose relative residual is above `ACCEPT` $= 100$ times `newton_rtol`, or a factorisation that finds the matrix exactly singular, are set aside with a `RuntimeWarning` and the system is solved directly, so a singular Jacobian still stops the run as diverged.
+Each such solve is recorded in `result.info["newton_solves"]`, one dict per Newton step with `iterations` (the GMRES steps), `residual` and `direct` (whether it fell back); a run with the default solve has no such entry.
+The incomplete LU factorisation that #159 proposed, which drops small entries, is not offered, since at the settings tried it was slower than `gmres-lu` in 2D and at best as fast as the direct solve in 3D ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 6).
+At drop tolerance $10^{-6}$ and fill factor $30$ it left GMRES far from the tolerance after $300$ steps on T2 at $n = 361$ and T9 at $n = 20$, on T2 after a factorisation that took longer than the complete one; on T9 at $n = 20$ drop tolerance $10^{-7}$ with fill factor $100$ reached the tolerance, in as long as the direct solve took.
 
 ### `MomentNewton` and `MomentContinuation`
 
@@ -111,7 +123,7 @@ The callbacks see each Newton step's `update`, and under `MomentContinuation` it
 | `max_iter` | $20$ | Newton steps per stage, at most |
 | `tol` | $10^{-10}$ | tolerance on the relative step |
 
-`C0IP`'s `poisson_solver` and `poisson_rtol` are not parameters of `FEC0IP`; the preset builds `C0IP` with their defaults (The scheme).
+`C0IP`'s `poisson_solver`, `poisson_rtol`, `newton_solver` and `newton_rtol` are not parameters of `FEC0IP`; the preset builds `C0IP` with their defaults (The scheme).
 
 The default degree is $2$, the one degree every table of both papers prints and the only one that runs in both dimensions; the papers' analysis needs $k \ge 3$.
 For $k = 2$ the result carries the Hessian, constant on each straight cell and varying over a curved one, averaged at each vertex over its cells, a curved cell's taken at the vertex through its map (`maesolvers.fem.solution`), so `evaluate` reports the convexity measures; for $k > 2$ it does not.
@@ -127,5 +139,6 @@ For $k = 2$ the result carries the Hessian, constant on each straight cell and v
 - The mesh is not the papers': they used COMSOL's unstructured meshes, which at the same $h$ have more cells (in 3D, $943$ tetrahedra at $h = 1/4$ against our $384$), so errors at equal $h$ are larger here: on our meshes the interpolant of the exact solution already has larger $H^1$ and $H^2$ errors than the papers' discrete solutions ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 3).
 - On a disk the cells are straight unless `curved=True`, and the curved cells are quadratic at every degree (Curved cells on a disk); T27, on an ellipsoid, is refused, since there are no curved tetrahedra, and no domain but a box or a disk is meshed (#158).
 - No cubic or quartic tetrahedra, so the 3D paper's $k = 3$ rows are not computed (#158).
-- The direct solver bounds the size: each Newton step factors the Jacobian anew, and on the shared server a step took $235$ s to $307$ s in 2D at $n = 361$, from $394{,}219$ unknowns on the disk (T8) to $522{,}729$ on the square (T1), a comparison row's time over its steps, and $684$ s in 3D at $n = 20$ ($68{,}921$ unknowns, T9), the largest meshes run here; a run of $20$ or more steps there takes hours ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 6).
-  An iterative solver for the Newton systems is #159; the Poisson system of the start can take conjugate gradients through `poisson_solver` since #172 (#113).
+- The factorisation bounds the size: each Newton step factors the Jacobian anew, and by default a step took $235$ s to $307$ s on the shared server in 2D at $n = 361$, from $394{,}219$ unknowns on the disk (T8) to $522{,}729$ on the square (T1), a comparison row's time over its steps, and the solve of one step $324.0$ s in 3D at $n = 20$ ($68{,}921$ unknowns, T9), the largest meshes run here; a run of $20$ or more steps there takes hours ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 6).
+  `newton_solver="gmres-lu"` (#159) cuts the cost in 2D, one step on T2 at $n = 361$ from $288.9$ s to $56.0$ s and the whole solves of T1 and T3 at $n = 128$ by half, but not in 3D, where its factorisation of T9 at $n = 20$ took $367.8$ s against $324.0$ s for the direct solve; SciPy's incomplete LU, at the settings tried, was slower than `gmres-lu` in 2D and at best as fast as the direct solve in 3D, where on T9 at $n = 20$ drop tolerance $10^{-7}$ with fill factor $100$ took $323.6$ s against $327.1$ s for the direct solve of the same run ([`benchmarks/c0ip.md`](../../benchmarks/c0ip.md), Finding 6).
+  The Poisson system of the start can take conjugate gradients through `poisson_solver` since #172 (#113).

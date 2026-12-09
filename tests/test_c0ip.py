@@ -978,3 +978,186 @@ def test_t2_with_its_infinite_corner_hessian_does_not_converge():
     """A known limit (docs/methods/c0ip.md): sigma = 100 is too small there."""
     result = FEC0IP(n=8, epsilons=(0.0,), max_iter=8).solve(T2)
     assert not result.info["converged"]
+
+
+# The linear solve of the Newton steps (issue #159)
+
+
+def _first_system(scheme, problem, epsilon):
+    """The grid and the Newton system of the first step from the Poisson start."""
+    grid = scheme.discretize(problem)
+    x = scheme.poisson(grid)
+    moment = scheme.moment(grid)
+    jacobian = scheme.jacobian(grid, x) + epsilon * moment
+    return grid, jacobian, -(scheme.residual(grid, x) + epsilon * (moment @ x))
+
+
+class _Jacobi:
+    """A poor preconditioner for ``_unpivoted_lu`` to return: GMRES needs many steps."""
+
+    def __init__(self, matrix):
+        self.diagonal = matrix.diagonal()
+
+    def solve(self, r):
+        return r / self.diagonal
+
+
+def test_the_default_newton_solve_is_superlu_in_colamd_order_bit_for_bit():
+    """The reference is SciPy's own COLAMD solve, not ``_sparse_solve``.
+
+    On this system the minimum degree order of ``A^T + A`` gives another
+    solution in the last bits, so the test pins the order.
+    """
+    import scipy.sparse as sp
+    from scipy.sparse.linalg import splu
+
+    from maesolvers.fem.c0ip import _solve_step
+
+    scheme = C0IP(n=4)
+    assert scheme.newton_solver == "direct" and scheme.newton_rtol == 1e-10
+    grid, jacobian, rhs = _first_system(scheme, T1, 1e-2)
+    reference = splu(sp.csc_matrix(jacobian), permc_spec="COLAMD").solve(rhs)
+    other = splu(sp.csc_matrix(jacobian), permc_spec="MMD_AT_PLUS_A").solve(rhs)
+    assert not np.array_equal(other, reference), (
+        "this SciPy solves the system alike in both orders, so it no longer "
+        "pins COLAMD; pick a system where they differ"
+    )
+    assert np.array_equal(scheme.solve_linear(grid, jacobian, rhs), reference)
+    assert np.array_equal(_solve_step(scheme, grid, jacobian, rhs), reference)
+    assert np.array_equal(_solve_step(object(), grid, jacobian, rhs), reference)
+    assert grid.newton_reports == []
+    start = scheme.poisson(grid)
+    stepped = MomentNewton(scheme=scheme).newton_step(grid, start, 1e-2)
+    assert stepped is not None
+    assert np.array_equal(stepped[0], start + reference)
+
+
+@pytest.mark.parametrize(("problem", "epsilon"), [(T1, 1e-2), (T1, 0.0), (T9, 1e-1)])
+def test_gmres_lu_agrees_with_the_direct_solve_within_its_tolerance(problem, epsilon):
+    from maesolvers.fem.c0ip import GMRES_STEPS, _sparse_solve
+
+    scheme = C0IP(n=6 if problem.dim == 2 else 2, newton_solver="gmres-lu")
+    grid, jacobian, rhs = _first_system(scheme, problem, epsilon)
+    x = scheme.solve_linear(grid, jacobian, rhs)
+    direct = _sparse_solve(jacobian, rhs)
+    residual = np.linalg.norm(rhs - jacobian @ x) / np.linalg.norm(rhs)
+    assert residual <= 1e-10
+    assert np.max(np.abs(x - direct)) <= 1e-8 * np.max(np.abs(direct))
+    assert not np.array_equal(x, direct)  # solved by GMRES, not directly
+    (report,) = grid.newton_reports
+    assert set(report) == {"iterations", "residual", "direct"}
+    assert 1 <= report["iterations"] <= 3 <= GMRES_STEPS and not report["direct"]
+    assert report["residual"] == pytest.approx(residual, rel=1e-6)
+
+
+def test_gmres_stops_at_the_schemes_relative_residual(monkeypatch):
+    """With a poor preconditioner GMRES needs many steps, and ``newton_rtol`` stops it."""
+    from maesolvers.fem import c0ip
+
+    monkeypatch.setattr(c0ip, "_unpivoted_lu", _Jacobi)
+    monkeypatch.setattr(c0ip, "GMRES_RESTART", 400)
+    monkeypatch.setattr(c0ip, "GMRES_STEPS", 400)
+    reports = {}
+    for rtol in (1e-4, 1e-10):
+        scheme = C0IP(n=3, newton_solver="gmres-lu", newton_rtol=rtol)
+        grid, jacobian, rhs = _first_system(scheme, T1, 0.0)
+        scheme.solve_linear(grid, jacobian, rhs)
+        (reports[rtol],) = grid.newton_reports
+    assert 1e-10 < reports[1e-4]["residual"] <= 1e-4
+    assert reports[1e-10]["residual"] <= 1e-10 * c0ip.ACCEPT
+    assert 10 < reports[1e-4]["iterations"] < reports[1e-10]["iterations"]
+    assert not reports[1e-4]["direct"] and not reports[1e-10]["direct"]
+
+
+def test_newton_takes_the_same_steps_with_gmres_lu_on_t1():
+    iterative = MomentNewton(scheme=C0IP(n=8, newton_solver="gmres-lu")).solve(T1)
+    direct = FEC0IP(n=8).solve(T1)
+    assert iterative.info["stages"] == direct.info["stages"]
+    assert iterative.info["converged"] and iterative.info["stop"] == "converged"
+    steps = np.array(iterative.info["history"])
+    reference = np.array(direct.info["history"])
+    np.testing.assert_allclose(steps, reference, rtol=1e-6, atol=1e-12)
+    assert iterative.values is not None and direct.values is not None
+    np.testing.assert_allclose(iterative.values, direct.values, rtol=0, atol=1e-10)
+    solves = iterative.info["newton_solves"]
+    assert len(solves) == iterative.info["iterations"]
+    assert not any(solve["direct"] for solve in solves)
+    assert "newton_solves" not in direct.info
+    assert iterative.info["poisson"] == direct.info["poisson"]
+
+
+def test_gmres_lu_falls_back_on_the_direct_solve_with_a_warning(monkeypatch):
+    from maesolvers.fem import c0ip
+
+    scheme = C0IP(n=4, newton_solver="gmres-lu")
+    grid, jacobian, rhs = _first_system(scheme, T1, 1e-2)
+    direct = c0ip._sparse_solve(jacobian, rhs)
+    monkeypatch.setattr(c0ip, "_unpivoted_lu", _Jacobi)
+    with pytest.warns(RuntimeWarning, match=f"GMRES stopped after {c0ip.GMRES_STEPS} "):
+        x = scheme.solve_linear(grid, jacobian, rhs)
+    assert np.array_equal(x, direct)
+    (report,) = grid.newton_reports
+    assert report["direct"] and report["iterations"] == c0ip.GMRES_STEPS
+    assert report["residual"] > c0ip.ACCEPT * scheme.newton_rtol
+
+    def zero_pivot(matrix):
+        raise RuntimeError("Factor is exactly singular")
+
+    monkeypatch.setattr(c0ip, "_unpivoted_lu", zero_pivot)
+    with pytest.warns(RuntimeWarning, match="factorisation without pivoting failed"):
+        x = scheme.solve_linear(grid, jacobian, rhs)
+    assert np.array_equal(x, direct)
+    report = grid.newton_reports[-1]
+    assert report["direct"] and report["iterations"] == 0
+    assert np.isnan(report["residual"])
+
+
+def test_the_unpivoted_factors_are_superlus_in_the_symmetric_order():
+    import scipy.sparse as sp
+    from scipy.sparse.linalg import splu
+
+    from maesolvers.fem.c0ip import _unpivoted_lu
+
+    scheme = C0IP(n=4)
+    _, jacobian, rhs = _first_system(scheme, T1, 1e-2)
+    matrix = sp.csc_matrix(jacobian)
+    factors = _unpivoted_lu(matrix)
+    assert np.array_equal(factors.perm_r, factors.perm_c)  # no row exchanges
+    x = factors.solve(rhs)
+    assert np.linalg.norm(rhs - jacobian @ x) <= 1e-12 * np.linalg.norm(rhs)
+    # the minimum degree order of A^T + A fills less than COLAMD, pivoting or not
+    for pivot in (0.0, 1.0):
+        colamd = splu(matrix, permc_spec="COLAMD", diag_pivot_thresh=pivot)
+        assert factors.L.nnz + factors.U.nnz < colamd.L.nnz + colamd.U.nnz
+
+
+def test_a_singular_jacobian_still_stops_a_run_with_gmres_lu_as_diverged():
+    problem = Problem(
+        "flat", Box((0.0, 0.0), (1.0, 1.0)), _zero, Dirichlet(_zero), note=""
+    )
+    scheme = C0IP(n=3, newton_solver="gmres-lu")
+    with pytest.warns(RuntimeWarning, match="solved directly"):
+        result = MomentNewton(scheme=scheme, epsilons=(0.0,)).solve(problem)
+    assert result.info["stop"] == "diverged" and not result.info["converged"]
+
+
+def test_the_scheme_checks_its_newton_solve():
+    from typing import get_args
+
+    from maesolvers.fem import c0ip
+
+    assert get_args(c0ip.NewtonSolve) == ("direct", "gmres-lu")
+    with pytest.raises(ValueError, match="newton_solver must be one of"):
+        C0IP(newton_solver="gmres")  # ty: ignore[invalid-argument-type]
+    with pytest.raises(ValueError, match="newton_rtol"):
+        C0IP(newton_rtol=0.0)
+    assert type(C0IP(newton_rtol=np.float64(1e-6)).newton_rtol) is float
+    assert FEC0IP().scheme.newton_solver == "direct"
+    assert FEC0IP().scheme.newton_rtol == 1e-10
+    assert not {"newton_solver", "newton_rtol"} & set(FEC0IP().hparams["init_args"])
+    pytest.importorskip("jsonargparse")
+    solve = {"newton_solver": "gmres-lu", "newton_rtol": 1e-8}
+    config = {"class_path": "C0IP", "init_args": solve}
+    assert from_config(
+        {"class_path": "MomentNewton", "init_args": {"scheme": config}}
+    ) == MomentNewton(scheme=C0IP(newton_solver="gmres-lu", newton_rtol=1e-8))
