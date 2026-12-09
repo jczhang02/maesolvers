@@ -17,6 +17,16 @@ Nitsche's method, so every degree of freedom is an unknown. The
 linearisation of ``F_h`` at the exact solution is Nitsche's method for
 ``-div(cof(D^2 u) grad .)`` (the paper's Remark 2.2).
 
+The mesh is one of straight-edged triangles or tetrahedra, or of quadratic
+triangles (scikit-fem's ``MeshTri2``, ``domain_mesh(disk, n, curved=True)``),
+whose curved cells are the images of the reference triangle under quadratic
+maps: there the elements of degree ``k`` are mapped by those maps
+(isoparametric for ``k = 2``; for ``k = 3`` and ``4`` the geometry stays
+quadratic), their Hessians follow by the chain rule through the map
+(:class:`HessianLagrange`), and the normals and the facet measure of a
+curved boundary facet are those of the parabola, from scikit-fem's
+isoparametric mapping.
+
 The vanishing moment term ``A_h`` of the paper's eq. (4.3) is the C0
 interior penalty form of the biharmonic operator,
 
@@ -31,6 +41,7 @@ This module needs scikit-fem (the ``fem`` extra); the solver classes of
 from __future__ import annotations
 
 import functools
+import hashlib
 from fractions import Fraction
 from itertools import product
 from typing import Any
@@ -39,6 +50,7 @@ import numpy as np
 import scipy.sparse as sp
 import skfem
 from skfem.element import DiscreteField
+from skfem.mapping import MappingAffine
 
 from maesolvers.core.domains import Field
 from maesolvers.core.solver import Solution
@@ -164,6 +176,101 @@ def _monomial(point: list[Fraction], exponent: list[int]) -> Fraction:
     return out
 
 
+def reference_hessian(element: type, X: np.ndarray, i: int) -> np.ndarray:
+    """Return the second derivatives of a Lagrange basis function, reference coordinates.
+
+    Parameters
+    ----------
+    element
+        A scikit-fem Lagrange element class of full degree, as
+        :func:`second_derivative_table` takes.
+    X
+        Reference points, shape ``(d, ...)``.
+    i
+        The basis function.
+
+    Returns
+    -------
+    numpy.ndarray
+        Shape ``(d, d, ...)``: ``d^2 phi_i / dX_a dX_b`` at each point.
+    """
+    lower, table = second_derivative_table(element)
+    monomials = np.prod(
+        np.asarray(X)[None, ...] ** lower.reshape(lower.shape + (1,) * (X.ndim - 1)),
+        axis=1,
+    )
+    return np.einsum("abj,j...->ab...", table[i], monomials)
+
+
+_MAP_HESSIANS = "_maesolvers_map_hessians"
+"""The attribute of an isoparametric mapping under which :func:`map_hessian`
+keeps what it computed, one entry per set of reference points and cells."""
+
+
+def _key(X: np.ndarray, tind: Any) -> tuple[Any, ...]:
+    """Return a key for reference points and cells: their shapes and digests."""
+    parts: list[Any] = [X.shape, _digest(X)]
+    if tind is not None:
+        cells = np.asarray(tind)
+        parts += [cells.shape, _digest(cells)]
+    return tuple(parts)
+
+
+def _digest(a: np.ndarray) -> str:
+    """Return the BLAKE2 digest of an array's bytes, keyed by its dtype."""
+    data = np.ascontiguousarray(a)
+    return hashlib.blake2b(
+        data.tobytes(), digest_size=16, person=data.dtype.str.encode()
+    ).hexdigest()
+
+
+def map_hessian(mapping: Any, X: np.ndarray, tind: Any = None) -> np.ndarray:
+    """Return the second derivatives of an isoparametric map at reference points.
+
+    The map of a cell is ``F(X) = sum_i P_i N_i(X)``, ``N_i`` the basis of the
+    mesh's own Lagrange element (P2 on a ``MeshTri2``) and ``P_i`` the cell's
+    nodes, so ``d^2 F / dX_j dX_k = sum_i P_i d^2 N_i / dX_j dX_k``, through
+    :func:`reference_hessian`. On a quadratic cell it is constant, and zero
+    on a cell whose edge nodes are the midpoints of its edges. Kept on the
+    mapping, since every basis function of an element asks for it at the same
+    points.
+
+    Parameters
+    ----------
+    mapping
+        scikit-fem's ``MappingIsoparametric`` of a mesh.
+    X
+        Reference points, shape ``(d, points)`` for every cell or
+        ``(d, cells, points)``, one set per cell of ``tind``.
+    tind
+        The cells, or None for every cell.
+
+    Returns
+    -------
+    numpy.ndarray
+        Shape ``(d, d, d, cells, points)``: ``out[c, j, k]`` is
+        ``d^2 F_c / dX_j dX_k``.
+    """
+    cache = mapping.__dict__.setdefault(_MAP_HESSIANS, {})
+    key = _key(X, tind)
+    if key not in cache:
+        mesh = mapping.mesh
+        nodes = np.asarray(mesh.doflocs, dtype=float)
+        dofs = np.asarray(mesh.dofs.element_dofs)
+        if tind is not None:
+            dofs = dofs[:, tind]
+        d = nodes.shape[0]
+        width = X.shape[-1]
+        out = np.zeros((d, d, d, dofs.shape[1], width))
+        for i in range(dofs.shape[0]):
+            second = reference_hessian(type(mapping.elem), X, i)
+            if X.ndim == 2:
+                second = second[:, :, None, :]
+            out += nodes[:, dofs[i]][:, None, None, :, None] * second[None]
+        cache[key] = out
+    return cache[key]
+
+
 class HessianLagrange:
     """Mixin that gives a scikit-fem Lagrange element its exact second derivatives.
 
@@ -171,10 +278,18 @@ class HessianLagrange:
     skfem.ElementTriP3)``), it adds ``hess``, the Hessian of each basis
     function in the physical coordinates, to the fields that ``gbasis``
     returns, so that a form reads ``v.hess`` and ``Basis.interpolate``
-    returns the Hessian of a finite-element function. The Hessian is the
-    reference one, from :func:`second_derivative_table`, pulled back by the
-    cell's affine map: it is exact on straight-edged cells and wrong on
-    curved ones, which :class:`Discretization` refuses.
+    returns the Hessian of a finite-element function.
+
+    On a straight-edged cell the Hessian is the reference one, from
+    :func:`second_derivative_table`, pulled back by the cell's affine map. On
+    a curved cell, the image of the reference cell under an isoparametric map
+    ``F`` (a ``MeshTri2``), a basis function is ``phi(x) = Phi(X(x))`` and the
+    chain rule gives
+
+        D^2 phi = DF^(-T) (D^2 Phi - sum_c (d phi / dx_c) D^2 F_c) DF^(-1),
+
+    whose second term, the map's own second derivatives
+    (:func:`map_hessian`), does not vanish on a curved cell.
     """
 
     doflocs: np.ndarray
@@ -195,13 +310,7 @@ class HessianLagrange:
         numpy.ndarray
             Shape ``(d, d, ...)``.
         """
-        lower, table = second_derivative_table(type(self))
-        monomials = np.prod(
-            np.asarray(X)[None, ...]
-            ** lower.reshape(lower.shape + (1,) * (X.ndim - 1)),
-            axis=1,
-        )
-        return np.einsum("abj,j...->ab...", table[i], monomials)
+        return reference_hessian(type(self), X, i)
 
     def gbasis(
         self, mapping: Any, X: np.ndarray, i: int, tind: Any = None
@@ -211,10 +320,20 @@ class HessianLagrange:
         (field,) = element.gbasis(mapping, X, i, tind=tind)
         inverse = mapping.invDF(X, tind)  # d X_i / d x_a, shape (d, d, cells, points)
         reference = self.reference_hessian(X, i)
-        if X.ndim == 2:
-            hess = np.einsum("iakl,ijl,jbkl->abkl", inverse, reference, inverse)
+        if isinstance(mapping, MappingAffine):
+            if X.ndim == 2:
+                hess = np.einsum("iakl,ijl,jbkl->abkl", inverse, reference, inverse)
+            else:
+                hess = np.einsum("iakl,ijkl,jbkl->abkl", inverse, reference, inverse)
         else:
-            hess = np.einsum("iakl,ijkl,jbkl->abkl", inverse, reference, inverse)
+            if X.ndim == 2:
+                reference = reference[:, :, None, :]
+            curvature = np.einsum(
+                "ckl,cijkl->ijkl", np.asarray(field.grad), map_hessian(mapping, X, tind)
+            )
+            hess = np.einsum(
+                "iakl,ijkl,jbkl->abkl", inverse, reference - curvature, inverse
+            )
         return (DiscreteField(value=np.asarray(field), grad=field.grad, hess=hess),)
 
 
@@ -397,7 +516,16 @@ def _inner_moment(trial: float, test: float) -> skfem.BilinearForm:
 
 
 def _facet_diameters(mesh: skfem.Mesh, facets: np.ndarray) -> np.ndarray:
-    """Return each facet's diameter, the longest distance between two of its vertices."""
+    """Return each facet's diameter, the longest distance between two of its vertices.
+
+    On a ``MeshTri2`` a curved facet is the arc of a parabola between its
+    two vertices. On an arc whose tangent turns by less than a quarter turn
+    the distance from one point to a second grows as the second moves away
+    along the arc, so no two points are further apart than its end points:
+    its diameter is the chord, which this returns. The boundary edges of
+    :func:`~maesolvers.fem.disk_mesh` span at most ``60`` degrees of the
+    circle, and their parabolas turn by about as much.
+    """
     corners = np.asarray(mesh.p)[:, np.asarray(mesh.facets)[:, facets]]  # (d, k, m)
     longest = np.zeros(len(facets))
     for a, b in product(range(corners.shape[1]), repeat=2):
@@ -424,7 +552,11 @@ class Discretization:
     Parameters
     ----------
     mesh
-        An affine mesh of triangles or tetrahedra.
+        An affine mesh of triangles or tetrahedra, or a ``MeshTri2`` of
+        quadratic triangles, such as ``domain_mesh(disk, n, curved=True)``;
+        for degrees 3 and 4 on a ``MeshTri2`` the vertices of each cell must
+        be in increasing order, as scikit-fem's ``MeshTri`` sorts them (the
+        two degrees of freedom of an edge are oriented by them).
     degree
         The degree ``k`` of the Lagrange elements, in :data:`ELEMENTS`.
     penalty
@@ -455,9 +587,12 @@ class Discretization:
     Raises
     ------
     TypeError
-        For a mesh that is not affine.
+        For a mesh that is neither affine nor a ``MeshTri2``, such as the
+        curved tetrahedra of a ``MeshTet2``.
     ValueError
-        For a degree without an element in the mesh's dimension.
+        For a degree without an element in the mesh's dimension, or a
+        degree above 2 on a ``MeshTri2`` whose cells' vertices are not in
+        increasing order.
     """
 
     def __init__(
@@ -471,16 +606,27 @@ class Discretization:
         poisson_solver: PoissonSolver = "auto",
         poisson_rtol: float = 1e-10,
     ) -> None:
-        if not mesh.affine:
+        if not mesh.affine and not isinstance(mesh, skfem.MeshTri2):
             raise TypeError(
                 "the C0 interior penalty method needs a mesh of affine "
-                f"(straight-edged) cells, got {type(mesh).__name__}"
+                "(straight-edged) cells or a MeshTri2 of quadratic triangles, "
+                f"got {type(mesh).__name__}"
             )
         element = ELEMENTS.get((mesh.dim(), degree))
         if element is None:
             raise ValueError(
                 f"no Lagrange element of degree {degree} in {mesh.dim()}D; the "
                 f"degrees are {sorted(k for d, k in ELEMENTS if d == mesh.dim())}"
+            )
+        if (
+            not mesh.affine
+            and degree > 2
+            and not np.all(np.diff(np.asarray(mesh.t), axis=0) > 0)
+        ):
+            raise ValueError(
+                f"degree {degree} on a MeshTri2 needs the vertices of each cell "
+                "in increasing order, which orient the degrees of freedom of its "
+                "edges; build the mesh from a MeshTri, which sorts them"
             )
         elem: Any = element()  # a skfem.Element, through the mixin's second base
         cell_order, facet_order = 2 * degree + 2, 3 * degree

@@ -1520,7 +1520,7 @@ Problems:
 
 - Example 1 (T26): $u = 20 \exp(x_1^6/6 + x_2)$ on $(0,1)^2$; the survey prints $x_2^2$ for $x_2$, the paper's exponent is checked on the rendered p. 1992.
   The paper prints no $f$ for it, only that it chooses "our data such that the exact solution ... is" this $u$ (p. 1992, rechecked in the text layer of the Zotero PDF, attachment EI99FN9N); $f = \det D^2 u = 2000 x_1^4 \exp(x_1^6/3 + 2 x_2)$, derived from $u$, vanishes on $x_1 = 0$.
-- Example 2 (T26b): the same $u$ on the unit disk, with isoparametric elements on the curved cells.
+- Example 2 (T26b): the same $u$ on the unit disk; on the curved cells the paper uses "polynomial functions of degree $\le k$ in the curvilinear coordinates for $T$, which in this case, are isoparametric/subparametric finite elements" (Section 4.2, p. 1993, text layer of the Zotero PDF), and does not state the degree of its maps.
 - Example 3 (T3): $u = (4 (x_1^2 + x_2^2))^{3/4} / 3 = (2 \sqrt 2 / 3) \lvert x \rvert^{3/2}$ on $(0,1)^2$, $k = 2$; the paper prints $u$ alone (p. 1993), and $f = \det D^2 u = 1 / \lvert x \rvert$ is derived from it.
 
 ### Table 1, Example 1

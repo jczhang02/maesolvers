@@ -30,16 +30,25 @@ tables run in parallel sessions; ``--penalty`` overrides the papers'
 method at ``eps = 0`` alone, for diagnostic runs, which are named apart from
 the receipts. ``--start interpolant`` solves nothing: its rows measure the
 interpolant of the exact solution on the same mesh, in the same norms, the
-yardstick for the mesh (c0ip.md).
+yardstick for the mesh (c0ip.md). ``--mesh curved`` takes the disk's curved
+cells (``FEC0IP(curved=True)``, issue #157) for its straight-edged ones; on a
+box the mesh is the same either way.
 Each row is one MLflow run in maesolvers-c0ip-<problem>, named
-<table>-k=<k>-n=<n>, unless --no-mlflow is given. The CSV grows row by row,
-so write it outside the checkout, as below, or the later runs see a dirty
-one. Run it on a100server from the repository root::
+<table>-k=<k>-n=<n>, with ``-curved`` for the curved cells, unless
+--no-mlflow is given. The CSV grows row by row, so write it outside the
+checkout, as below, or the later runs see a dirty one. Its columns
+``load_start`` and ``load_end`` hold the server's 1-minute load average when
+a row's run starts and ends, and ``mesh`` is ``straight`` or ``curved``. Run
+it on a100server from the repository root::
 
     just remote-bg c0ip-t3 env OMP_NUM_THREADS=4 python benchmarks/run_c0ip.py \\
         --table 2d-table3 --out /jczhang02/maesolvers-data/data/c0ip/2d-table3.csv
 
-``--merge`` concatenates such CSVs, in the order given, into c0ip.csv.
+``--merge`` concatenates such CSVs into c0ip.csv, in the order given, but
+that a row of a later CSV follows the last row before it of the same table
+and start, so that the curved rows of a table follow its straight ones; a
+column that a CSV lacks, such as the load and the mesh of the rows from
+before them, is left empty, and ``mesh`` is ``straight`` there.
 """
 
 from __future__ import annotations
@@ -47,6 +56,7 @@ from __future__ import annotations
 import argparse
 import csv
 import numbers
+import os
 import time
 from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass
@@ -56,7 +66,7 @@ from typing import Any, Literal
 
 import numpy as np
 
-from maesolvers import T1, T3, T9, T23, T26, T28, Disk, Problem, T26b, tracking
+from maesolvers import T1, T3, T8, T9, T23, T26, T28, Disk, Problem, T26b, tracking
 from maesolvers.fem import FEC0IP
 
 HERE = Path(__file__).parent
@@ -146,11 +156,15 @@ TABLES: dict[str, tuple[Problem, Derivatives, dict[int, tuple[int, ...]]]] = {
     "3d-table5": (T28, _radial(1.0 / 3.0, 1.5), {2: (2, 4, 8, 12, 16, 20)}),
     "start-t1": (T1, _exp, {2: (8, 16, 32)}),
     "start-t23": (T23, _quadratic(T23), {2: (8, 16, 32)}),
+    "diagnostic-t8": (T8, _quadratic(T8), {2: (4, 8, 16, 32), 3: (4, 8, 16, 32)}),
 }
 """Each table's problem, the derivatives of its exact solution and its ``1/h`` by degree.
 
-The papers' tables, and two of ours for the first iterate (c0ip.md, Finding 1):
-T1 and the quadratic T23 from either start.
+The papers' tables, two of ours for the first iterate (c0ip.md, Finding 1):
+T1 and the quadratic T23 from either start, and one for the geometric error
+of the straight cells on a disk (c0ip.md, Finding 5): T8, whose data
+``g = 0`` on the circle is not its solution continued inside, run with
+``--mesh straight`` and ``--mesh curved``.
 """
 
 
@@ -216,10 +230,12 @@ def rows(
     penalty: float | None,
     start: Literal["poisson", "quadratic", "exact", "interpolant"],
     log: bool,
+    mesh: Literal["straight", "curved"] = "straight",
 ) -> Iterator[dict[str, int | float | str]]:
     """One row of c0ip.csv per degree and ``1/h`` of the table."""
     problem, derivatives, by_degree = TABLES[table]
     scale = 2 if isinstance(problem.domain, Disk) else 1
+    curved = mesh == "curved"
     for degree, inverse_h in by_degree.items():
         if degrees is not None and degree not in degrees:
             continue
@@ -228,9 +244,14 @@ def rows(
                 continue
             n = scale * big_n
             if start in ("poisson", "quadratic"):
-                solver = FEC0IP(n=n, degree=degree, penalty=penalty, start=start)
+                solver = FEC0IP(
+                    n=n, degree=degree, penalty=penalty, start=start, curved=curved
+                )
             else:
-                solver = FromExact(n=n, degree=degree, penalty=penalty, epsilons=(0.0,))
+                solver = FromExact(
+                    n=n, degree=degree, penalty=penalty, epsilons=(0.0,), curved=curved
+                )
+            load_start = os.getloadavg()[0]
             begin = time.perf_counter()
             grid = solver.setup(problem)
             setup = time.perf_counter() - begin
@@ -262,6 +283,9 @@ def rows(
                 **errors(grid, state, problem, derivatives),
                 "setup_s": setup,
                 "solve_s": solve,
+                "load_start": load_start,
+                "load_end": os.getloadavg()[0],
+                "mesh": mesh,
             }
             print(
                 ", ".join(
@@ -308,9 +332,11 @@ def _log(
     """Log one row as an MLflow run, its name marking a penalty or start of our own."""
     import mlflow
 
-    keys = ("table", "problem", "dim", "degree", "h", "n", "penalty", "start")
+    keys = ("table", "problem", "dim", "degree", "h", "n", "penalty", "start", "mesh")
     params = {k: row[k] for k in keys}
     name = f"{table}-k={row['degree']}-n={row['n']}"
+    if row["mesh"] == "curved":
+        name += "-curved"
     if penalty:
         name += f"-sigma={row['penalty']:g}"
     if start:
@@ -322,13 +348,34 @@ def _log(
 
 
 def merge(sources: list[Path], out: Path) -> None:
-    """Concatenate CSVs with the same header, in the order given."""
+    """Concatenate CSVs, the curved rows of a table after its straight ones.
+
+    The rows of the first CSV keep their order; a row of a later one follows
+    the last row before it of the same table and start, or ends the table.
+    The columns are those of every CSV, in the order they first appear; a
+    row without one leaves it empty, but for ``mesh``, which is ``straight``
+    in the rows from before the column.
+    """
     table: list[dict[str, str]] = []
-    for source in sources:
+    columns: list[str] = []
+    for number, source in enumerate(sources):
         with source.open(newline="") as fh:
-            table.extend(csv.DictReader(fh))
+            reader = csv.DictReader(fh)
+            columns += [c for c in reader.fieldnames or () if c not in columns]
+            for row in reader:
+                if number == 0:
+                    table.append(row)
+                    continue
+                same = [
+                    i
+                    for i, r in enumerate(table)
+                    if (r["table"], r["start"]) == (row["table"], row["start"])
+                ]
+                table.insert(same[-1] + 1 if same else len(table), row)
+    for row in table:
+        row.setdefault("mesh", "straight")
     with out.open("w", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=list(table[0]))
+        writer = csv.DictWriter(fh, fieldnames=columns, restval="")
         writer.writeheader()
         writer.writerows(table)
 
@@ -353,6 +400,12 @@ def main() -> None:
         help="first iterate; exact: the interpolant of u, then Newton at eps = 0; "
         "interpolant: no solve, the interpolant's errors",
     )
+    parser.add_argument(
+        "--mesh",
+        choices=("straight", "curved"),
+        default="straight",
+        help="the disk's cells: straight-edged, or curved along the circle",
+    )
     parser.add_argument("--no-mlflow", action="store_true", help="do not log runs")
     parser.add_argument("--merge", type=Path, nargs="+", help="CSVs to concatenate")
     parser.add_argument(
@@ -371,6 +424,7 @@ def main() -> None:
         args.penalty,
         args.start,
         not args.no_mlflow,
+        args.mesh,
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w", newline="") as fh:

@@ -3,7 +3,7 @@
 Papers: Brenner, Gudi, Neilan, Sung, Math. Comp. 80 (2011), Tables 1 to 3 in 2D, and Brenner, Neilan, ESAIM: M2AN 46 (2012), Tables 1 to 5 in 3D; `sources.md`, sections 17 and 18, transcribes them with their conventions, checked against the page images.
 Both solve the $C^0$ interior penalty equations with Lagrange elements of degree $k$ in COMSOL, by Newton's method through the vanishing moment continuation from $u = \lvert x \rvert^2$, with $\sigma = 100$ in 2D and $150$ in 3D; they print $h$ but not the mesh, except for the cell counts of the 3D Table 2.
 
-Ours: `FEC0IP(n=n, degree=k)`, the preset `MomentNewton(scheme=C0IP(n=n, degree=k))` with the papers' penalty and schedule (its defaults), on the structured mesh of `domain_mesh`: $n = 1/h$ cells per side of the unit square or cube (ADR 0001), each split into $2$ triangles or $6$ tetrahedra, and on the unit disk rings $2/n$ apart, $n = 2/h$, a polygon inscribed in the circle; the method is in [`docs/methods/c0ip.md`](../docs/methods/c0ip.md).
+Ours: `FEC0IP(n=n, degree=k)`, the preset `MomentNewton(scheme=C0IP(n=n, degree=k))` with the papers' penalty and schedule (its defaults), on the structured mesh of `domain_mesh`: $n = 1/h$ cells per side of the unit square or cube (ADR 0001), each split into $2$ triangles or $6$ tetrahedra, and on the unit disk rings $2/n$ apart, $n = 2/h$, a polygon inscribed in the circle, or in the rows with `mesh` `curved` the same cells curved along the circle, `FEC0IP(n=n, degree=k, curved=True)` (Finding 5); the method is in [`docs/methods/c0ip.md`](../docs/methods/c0ip.md).
 It deviates from the papers in one setting, the first iterate: the Poisson start $\Delta u = d f^{1/d}$, $u = g$ on the boundary, for the papers' $\lvert x \rvert^2$ (Finding 1); every row below uses it unless it says otherwise.
 A stage stops when the relative Newton step is at most $10^{-10}$ or after $20$ steps; float64; SciPy's SuperLU in COLAMD order (Finding 6).
 Errors: $\lVert u - u_h \rVert_{L^2}$, $\lvert u - u_h \rvert_{H^1}$ and the broken $H^2$ seminorm by quadrature on the cells, of order $2k + 8$ in 2D and $9$, scikit-fem's highest, on tetrahedra; the $H^2$ column is the 2D paper's (each multi-index once) in 2D and the 3D paper's Frobenius norm in 3D (`sources.md`), and `h2_low` in the CSV repeats the 2D one at the scheme's own order $2k + 2$.
@@ -15,6 +15,11 @@ Every row is one MLflow run in `maesolvers-c0ip-<problem>` (T26, T26b, T3, T9, T
 The branch then merged main (e2a3c6c), which changes `src/` around `C0IP` (the right-hand side $F(x, u, \nabla u)$ of #100, read through `f_of_x`) but not its computation; the rows were not rerun after it, and the test suite and the mutants of the PR pass at e2a3c6c.
 `start` in the CSV is `poisson` (ours), `quadratic` (the papers'), `exact` (Newton at $\varepsilon = 0$ alone from the interpolant of the exact solution, a diagnostic) or `interpolant` (no solve: the interpolant of the exact solution on the same mesh, measured in the same norms).
 
+The rows with `mesh` `curved` (T26b) and those of the table `diagnostic-t8` (T8 on both meshes, Finding 5) were added for #157 at commit 23f9422 of its branch, clean checkout, with one BLAS thread (`OMP_NUM_THREADS=1`), one session `maesolvers-w5-c0ip-curved-<name>` and one log `w5-c0ip-curved-<name>.log` in the logs dir per start of T26b (per start and degree for `poisson` and `exact`) and per mesh of T8, `<name>` `t26b-<start>-k<k>`, `t26b-interpolant` or `t8-<mesh>`, their CSVs in `c0ip-curved/` of the data dir, merged by `run_c0ip.py --merge`.
+Their columns `load_start` and `load_end` hold the server's 1-minute load at the start and the end of each row, $20.3$ to $28.6$; the earlier rows have no load and `mesh` `straight`.
+Their MLflow runs are in `maesolvers-c0ip-T26b` and `maesolvers-c0ip-T8`, named as the others with `-curved` for the curved cells, the T8 ones `diagnostic-t8-k=<k>-n=<n>`.
+The straight rows were not rerun: an A/B digest of the straight-edged path at main (c1b9b87) and at 23f9422, of the residual, Jacobian and moment matrices on the square, the straight disk and the cube at every degree, of `FEC0IP` solves through `evaluate` on T1, T2, T3, T8, T9, T20 and T26b, and of the rows of this table on T26b at $h = 1/8$ from each start, is the same bit for bit (`w5-c0ip-curved-ab-main.log` and `w5-c0ip-curved-ab-head.log` in the logs dir, with the script `w5-c0ip-curved-ab.py`), and those rows equal the CSV's to every digit it keeps.
+
 The levels follow ADR 0002: order of magnitude needs the ratio ours / published in $[1/2, 2]$ at every printed $h$ and the convergence orders within $0.2$; an order is the least-squares slope of $\log \text{error}$ against $\log h$ over the printed $h$ we ran.
 
 ## Summary
@@ -23,7 +28,7 @@ The levels follow ADR 0002: order of magnitude needs the ratio ours / published 
 |---|---|---|
 | 2D, Table 3 | T3, $u = (2 \sqrt 2 / 3) \lvert x \rvert^{3/2}$ | order of magnitude in $L^2$, narrowly, and $H^2$; mismatch in $H^1$, by the ratio $2.14$ at $h = 1/128$ |
 | 2D, Table 1 | T26, $u = 20 \exp(x_1^6 / 6 + x_2)$ | mismatch: Newton's method does not converge (Finding 2) |
-| 2D, Table 2 | T26b, the same on the disk | mismatch: Newton's method does not converge (Finding 2) |
+| 2D, Table 2 | T26b, the same on the disk | mismatch: Newton's method does not converge, on straight or on curved cells (Findings 2 and 5) |
 | 3D, Tables 1 and 2 | T9, $u = \exp(\lvert x \rvert^2 / 2)$ | mismatch: Newton's method does not converge from $h = 1/8$ (Finding 1) |
 | 3D, Table 5 | T28, $u = \lvert x \rvert^{3/2} / 3$ | order of magnitude in $D^2$; mismatch in $L^2$ and $H^1$, by ratios up to $3.88$ and $2.70$ that the mesh explains (Finding 3) |
 | 3D, Tables 3 and 4 | T27 and the wide-stencil scheme | not compared |
@@ -78,16 +83,21 @@ Errors in the $H^1$ and $H^2$ seminorms are in `c0ip.csv`; they are as far off.
 
 ## 2D Table 2: T26b, the same $u$ on the unit disk
 
-Level: mismatch, as for T26 (Finding 2); $n = 2/h$, since the disk's bounding box has side $2$.
-Our boundary is the inscribed polygon, the paper's is curved (Finding 5).
+Level: mismatch, as for T26 (Finding 2), on the inscribed polygon and on the curved cells alike (Finding 5); $n = 2/h$, since the disk's bounding box has side $2$.
+On its curved cells the paper uses "polynomial functions of degree $\le k$ in the curvilinear coordinates for $T$, which in this case, are isoparametric/subparametric finite elements" (Section 4.2, p. 1993), and does not state the degree of its maps; the rows `curved` take the curved cells of `domain_mesh`, whose maps are quadratic at both degrees.
 
-| $k$ | $h$ | $n$ | steps | $L^2$, ours | published |
-|---|---|---|---|---|---|
-| $2$ | $1/8$ | $16$ | 20, 20, 20, 20 (not converged) | $11.9$ | $3.30 \times 10^{-3}$ |
-| $2$ | $1/16$ | $32$ | 20, 20, 20, 20 (not converged) | $2.22 \times 10^{3}$ | $1.03 \times 10^{-3}$ |
-| $2$ | $1/32$ | $64$ | 20, 20, 20, 20 (not converged) | $62.8$ | $1.66 \times 10^{-4}$ |
-| $3$ | $1/8$ | $16$ | 20, 20, 20, 20 (not converged) | $15.5$ | $9.40 \times 10^{-4}$ |
-| $3$ | $1/16$ | $32$ | 20, 20, 20, 20 (not converged) | $12.6$ | $7.85 \times 10^{-5}$ |
+| $k$ | $h$ | $n$ | mesh | steps | $L^2$, ours | published |
+|---|---|---|---|---|---|---|
+| $2$ | $1/8$ | $16$ | straight | 20, 20, 20, 20 (not converged) | $11.9$ | $3.30 \times 10^{-3}$ |
+| $2$ | $1/8$ | $16$ | curved | 20, 20, 20, 20 (not converged) | $36.7$ | $3.30 \times 10^{-3}$ |
+| $2$ | $1/16$ | $32$ | straight | 20, 20, 20, 20 (not converged) | $2.22 \times 10^{3}$ | $1.03 \times 10^{-3}$ |
+| $2$ | $1/16$ | $32$ | curved | 20, 20, 20, 20 (not converged) | $56.6$ | $1.03 \times 10^{-3}$ |
+| $2$ | $1/32$ | $64$ | straight | 20, 20, 20, 20 (not converged) | $62.8$ | $1.66 \times 10^{-4}$ |
+| $2$ | $1/32$ | $64$ | curved | 20, 20, 20, 20 (not converged) | $6.57$ | $1.66 \times 10^{-4}$ |
+| $3$ | $1/8$ | $16$ | straight | 20, 20, 20, 20 (not converged) | $15.5$ | $9.40 \times 10^{-4}$ |
+| $3$ | $1/8$ | $16$ | curved | 20, 20, 20, 20 (not converged) | $15.6$ | $9.40 \times 10^{-4}$ |
+| $3$ | $1/16$ | $32$ | straight | 20, 20, 20, 20 (not converged) | $12.6$ | $7.85 \times 10^{-5}$ |
+| $3$ | $1/16$ | $32$ | curved | 20, 20, 20, 20 (not converged) | $20.1$ | $7.85 \times 10^{-5}$ |
 
 ## 3D Table 1 and Table 2: T9, $u = \exp(\lvert x \rvert^2 / 2)$ on $(0, 1)^3$
 
@@ -211,7 +221,7 @@ To separate the start from the scheme, the rows with `start` `exact` start from 
 | T26b | $3$ | $100$ | $1/32$ | $64$ | 4 | $1.23 \times 10^{-6}$ | $4.63 \times 10^{-6}$ | $3.51 \times 10^{-4}$ | $5.66 \times 10^{-5}$ | $0.0895$ | $0.0489$ |
 | T26b | $3$ | $100$ | $1/64$ | $128$ | 3 | $4.27 \times 10^{-8}$ | $2.99 \times 10^{-7}$ | $2.50 \times 10^{-5}$ | $6.51 \times 10^{-6}$ | $0.0173$ | $0.0116$ |
 
-So the scheme has a discrete solution next to the exact one, and Newton's method finds it from the interpolant on T26 at $k = 3$ from $h = 1/32$ on and at $k = 4$ at every $h$ but $1/16$, where its $20$ steps end near it unconverged, and on T26b at $k = 3$ at every $h$ but $1/16$; at $k = 2$ it does not at $\sigma = 100$ on either domain, and on T26 does with $\sigma = 1000$ from $h = 1/16$ on.
+So the scheme has a discrete solution next to the exact one, and Newton's method finds it from the interpolant on T26 at $k = 3$ from $h = 1/32$ on and at $k = 4$ at every $h$ but $1/16$, where its $20$ steps end near it unconverged, and on T26b at $k = 3$ at every $h$ but $1/16$ (on the curved cells at every $h$, Finding 5); at $k = 2$ it does not at $\sigma = 100$ on either domain, nor on T26b's curved cells, and on T26 does with $\sigma = 1000$ from $h = 1/16$ on.
 At $k = 4$, $h = 1/128$ the run stops after one step, the step being below the tolerance ($10^{-10}$ relative to $\max \lvert u \rvert \approx 64$) though the iterate's $L^2$ error is $35$ times the published one.
 From the Poisson start $\sigma = 1000$ does not help (rows `sigma=1000`: the first stage converges at $h = 1/8$ and $1/16$, the later ones do not, and at $h = 1/32$ none does), so the start matters as well as the penalty.
 Where it converges, the discrete solution's errors are of the papers' size: at $k = 2$ and $\sigma = 1000$, from $h = 1/16$ to $1/64$, the three rows that converge, its errors are $0.61$ to $1.90$ times the published $L^2$, $1.77$ to $1.92$ times the $H^1$ and $1.46$ to $1.47$ times the $H^2$ errors, but its least-squares $L^2$ order over those $h$ is $2.11$, against the published $2.93$ and the interpolant's $2.99$ (with the row at $h = 1/8$, which stops unconverged at the cap of $20$ steps, ours and the published orders both come out at $2.34$, an agreement that rests on an unconverged iterate); at $k = 3$ and $4$, from $h = 1/32$ to $1/64$ ($1/128$ at $k = 3$), the $L^2$ errors are $0.34$ to $0.61$ times the published ones and the $H^1$ and $H^2$ errors $2.3$ to $9.0$ times, where the interpolant's are already $2.1$ to $5.1$ times (Finding 3).
@@ -268,7 +278,7 @@ The rows with `start` `interpolant` measure the interpolant of the exact solutio
 | T28 | $2$ | $1/16$ | $16$ | $2.32 \times 10^{-6}$ | $1.15 \times 10^{-6}$ | $2.49 \times 10^{-4}$ | $1.04 \times 10^{-4}$ | $0.0303$ | $0.0167$ |
 | T28 | $2$ | $1/20$ | $20$ | $1.22 \times 10^{-6}$ | $7.12 \times 10^{-7}$ | $1.65 \times 10^{-4}$ | $6.63 \times 10^{-5}$ | $0.025$ | $0.0132$ |
 
-On our meshes the interpolant alone has larger $H^1$ and $H^2$ errors than the papers' discrete solutions at every $h$ and degree of every table, and in 3D larger $L^2$ errors too.
+On our meshes the interpolant alone has larger $H^1$ and $H^2$ errors than the papers' discrete solutions at every $h$ and degree of every table, and in 3D larger $L^2$ errors too; on T26b's curved cells its errors are $1.01$ to $1.18$ times those above (Finding 5).
 Where our Newton's method converges, our discrete solution's $H^1$ and $H^2$ errors are $0.87$ to $1.94$ times the interpolant's, and within $2$% of them on T28, on T26 at $k = 2$ and in the $H^2$ norm on T3 up to $h = 1/64$; its $L^2$ errors are $0.73$ to $2.3$ times the interpolant's, but for T26 at $k = 2$, $\sigma = 1000$ and $h = 1/64$ ($4.3$: over the converged rows, $h = 1/16$ to $1/64$, the interpolant's $L^2$ order is $2.99$ and the scheme's $2.11$, Finding 2) and at $k = 4$, $h = 1/128$ ($175$, the run of one step in Finding 2).
 So where Newton's method converges, the gaps to the papers measure mostly the mesh, not the scheme: on T28, on T9 at $h = 1/4$, and on T3 up to $h = 1/32$; a mesh with the papers' cell counts is not something `domain_mesh` makes.
 
@@ -278,10 +288,42 @@ The research survey writes Example 1 as $u = 20 \exp(x_1^6 / 6 + x_2^2)$; the 2D
 It prints no $f$ for Example 1: the $f = 2000 x_1^4 \exp(x_1^6 / 3 + 2 x_2)$ of the catalogue and of `sources.md` is $\det D^2 u$ derived from the printed $u$, so it cannot confirm the exponent by itself, and the exponent rests on the printed $u$ alone.
 The catalogue follows the paper; the survey's entry needs the correction, which is JC's to make in the research repository.
 
-## Finding 5: T26b's boundary is a polygon here
+## Finding 5: the polygon adds no geometric error to T26b, and the curved cells change it little
 
-The 2D paper uses isoparametric elements on the disk; our cells are straight, so the domain is the inscribed polygon and the data are read on it.
-This adds an $O(h^2)$ geometric error, below the $L^2$ errors of $k = 2$ at the printed $h$ but not those of $k = 3$; the disk meshes have curved cells since #176 (issue #112), but `C0IP` does not use them yet (#157).
+On the disk the 2D paper writes: "Our finite element space is constructed such that on curved elements, we use polynomial functions of degree $\le k$ in the curvilinear coordinates for $T$, which in this case, are isoparametric/subparametric finite elements" (Section 4.2, p. 1993, read in the text layer of the Zotero PDF).
+It calls its curved elements isoparametric/subparametric and does not state the degree of their maps.
+Its definition of the space in Section 2 (p. 1984) does not either: "If $T \in \mathcal{T}_h$ has one curved edge, then $v|_T$ is a polynomial of degree $\le k$ in the curvilinear coordinates of $T$ that correspond to the rectilinear coordinates on the reference triangle (Example 2, p. 1216 of [4])", where [4] is C. Bernardi, Optimal finite element interpolation on curved domains, SIAM J. Numer. Anal. 26(5), 1989, which is not in the Zotero storage and which we have not read.
+Our straight cells cover the inscribed polygon and read $g$ on its edges; with `curved=True` (#157) each boundary cell's outer edge is the parabola through three points of the circle, and the elements of degree $k$ are mapped by the cells' quadratic maps at every $k$ (`docs/methods/c0ip.md`, Curved cells on a disk): isoparametric at $k = 2$, subparametric at $k = 3$.
+This finding said before that the polygon adds an $O(h^2)$ geometric error to T26b, below the $L^2$ errors of $k = 2$ at the printed $h$ but not those of $k = 3$.
+That holds only where $g$ is not the solution continued inside, and T26b's $f$ and $g$ are those of its exact $u = 20 \exp(x_1^6 / 6 + x_2)$, defined past the circle: on the polygon $u$ solves the problem the straight cells discretise, so there is no geometric error to remove, and the straight cells' discrete solutions, which read $g$ on the polygon, show no floor at $h^2$: from the interpolant of the exact solution at $k = 3$ their $L^2$ errors are $3.02 \times 10^{-4}$, $1.23 \times 10^{-6}$ and $4.27 \times 10^{-8}$ at $h = 1/8$, $1/32$ and $1/64$ (rows `exact`, Finding 2), of order $4.8$ over the last halving.
+
+Rerun on the curved cells (rows `curved`), T26b changes little:
+
+- From the Poisson start Newton's method converges in no row, $k = 2$ at $h = 1/8$ to $1/32$ and $k = 3$ at $1/8$ and $1/16$, as on the straight cells, so 2D Table 2 stays a mismatch.
+- The interpolant's errors are $1.01$ to $1.18$ times those on the straight cells in $L^2$, $H^1$ and $H^2$, the ratio falling with $h$ to $1.01$ to $1.02$ at $h = 1/128$.
+- From the interpolant of the exact solution at $\varepsilon = 0$ (rows `exact`), $k = 2$ converges at no $h$, as on the straight cells; $k = 3$ converges at every $h$, in $7$, $6$, $18$ and $5$ steps at $h = 1/8$ to $1/64$, where on the straight cells it does not at $h = 1/16$.
+  At the three $h$ where both converge, the curved cells' errors are $1.69$ to $2.43$ times the straight cells' in $L^2$, $1.65$ to $2.43$ in $H^1$ and $1.42$ to $2.01$ in $H^2$, and against the paper $0.29$ to $0.64$ times its $L^2$ errors, $7.1$ to $15$ times its $H^1$ and $2.1$ to $3.7$ times its $H^2$ errors, at the four $h$.
+
+Why the curved cells' discrete solution is further from the interpolant on T26b at $k = 3$ ($2.4$ to $5.2$ times its $L^2$ error, against $1.25$ to $2.29$ on the straight cells) is open.
+It is not the quadrature: with the orders of the cell and facet rules raised by $6$, the errors at $h = 1/8$ and $1/16$ change by less than $10^{-6}$ of themselves (`diagnostic-quadrature-k=3-n=16-curved-boost=6` and `-n=32-`, in `maesolvers-c0ip-T26b`).
+Nor is it the curved cells in general: on $u = \exp(\lvert x \rvert^2 / 2)$ on the unit disk, whose data are also its solution continued, Newton's method from the interpolant converges in $3$ steps on both meshes at $k = 2$ and $3$ and $n = 16$ to $64$, and the curved cells' errors are $1.02$ to $1.25$ times the straight cells' in $L^2$, $H^1$ and $H^2$, the ratio falling with $h$, both within $0.92$ to $1.56$ times their interpolants' in $L^2$ (`diagnostic-expdisk-k=<k>-n=<n>`, with `-curved`, in `maesolvers-c0ip-expdisk`; script and log `w5-c0ip-curved-diagnostic.py` and `.log` in the logs dir, run at 23f9422).
+
+Where $g$ is not the solution continued the polygon does err, and the curved cells remove it.
+T8's $g = 0$ on the circle is not its solution $(\lvert x \rvert^2 - 1) / 2$ continued, which is negative on the polygon's edges; the table `diagnostic-t8` (not a paper's) runs `FEC0IP` on it on both meshes, and every row converges:
+
+| $k$ | $h$ | $n$ | $L^2$, straight | curved | $H^1$, straight | curved | $H^2$, straight | curved |
+|---|---|---|---|---|---|---|---|---|
+| $2$ | $1/4$ | $8$ | $7.51 \times 10^{-3}$ | $1.00 \times 10^{-4}$ | $0.0464$ | $3.64 \times 10^{-3}$ | $0.742$ | $0.116$ |
+| $2$ | $1/8$ | $16$ | $1.77 \times 10^{-3}$ | $9.35 \times 10^{-6}$ | $0.0166$ | $6.54 \times 10^{-4}$ | $0.528$ | $0.0425$ |
+| $2$ | $1/16$ | $32$ | $4.27 \times 10^{-4}$ | $8.47 \times 10^{-7}$ | $5.88 \times 10^{-3}$ | $1.17 \times 10^{-4}$ | $0.375$ | $0.0153$ |
+| $2$ | $1/32$ | $64$ | $1.05 \times 10^{-4}$ | $7.57 \times 10^{-8}$ | $2.08 \times 10^{-3}$ | $2.07 \times 10^{-5}$ | $0.265$ | $5.46 \times 10^{-3}$ |
+| $3$ | $1/4$ | $8$ | $6.24 \times 10^{-3}$ | $8.77 \times 10^{-6}$ | $0.0441$ | $9.02 \times 10^{-5}$ | $0.903$ | $4.63 \times 10^{-3}$ |
+| $3$ | $1/8$ | $16$ | $1.48 \times 10^{-3}$ | $5.46 \times 10^{-7}$ | $0.0158$ | $8.06 \times 10^{-6}$ | $0.636$ | $8.37 \times 10^{-4}$ |
+| $3$ | $1/16$ | $32$ | $3.58 \times 10^{-4}$ | $3.40 \times 10^{-8}$ | $5.60 \times 10^{-3}$ | $7.16 \times 10^{-7}$ | $0.449$ | $1.50 \times 10^{-4}$ |
+| $3$ | $1/32$ | $64$ | $8.79 \times 10^{-5}$ | $2.12 \times 10^{-9}$ | $1.98 \times 10^{-3}$ | $6.35 \times 10^{-8}$ | $0.317$ | $2.66 \times 10^{-5}$ |
+
+On the straight cells the least-squares orders are $2.05$ in $L^2$, $1.49$ in $H^1$ and $0.49$ and $0.50$ in $H^2$ at both degrees, so $k = 3$ does no better than $k = 2$; on the curved cells they are $3.46$, $2.49$ and $1.47$ at $k = 2$ and $4.00$, $3.49$ and $2.48$ at $k = 3$.
+So the polygon's geometric error is of order $h^2$ in $L^2$ where $g$ is not the solution continued, and caps every degree there; the curved cells remove it; T26b, the paper's disk problem, is not such a problem, and its mismatch is Newton's method's (Finding 2), not the boundary's.
 
 ## Finding 6: the order of the sparse factorisation decides the cost
 

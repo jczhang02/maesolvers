@@ -3,10 +3,19 @@
 The parts against values computed here independently of their code:
 
 - the exact second derivatives that the elements add to scikit-fem's, on
-  every monomial of their degree, on a square, a disk and a cube;
+  every monomial of their degree, on a square, a disk and a cube, and on
+  the curved disk (issue #157) on every monomial its elements hold: on a
+  curved cell a monomial of degree ``m`` is a polynomial of degree ``2 m``
+  in the reference coordinates;
+- on the curved disk, the Hessian through the chain rule of the map against
+  the independent one of ``maesolvers.fem.functions``, on the cells and the
+  facets, the normals and measures of the curved facets against the
+  divergence theorem, and their diameters against the arcs;
 - the interior facets seen from both sides, which the jump terms need;
 - the residual: zero at the interpolant of a quadratic solution (the patch
-  test), and its Jacobian against central differences at a rough iterate;
+  test), on curved cells up to the geometric error, which falls at the
+  order ``k + 1`` and is absent from the dofs away from them, and its
+  Jacobian against central differences at a rough iterate;
 - the Jacobian at a quadratic: Nitsche's matrix for
   ``-div(cof(D^2 u) grad .)``, assembled here (the paper's Remark 2.2);
 - the moment matrix: symmetric, positive semidefinite with the affine
@@ -58,10 +67,12 @@ from maesolvers.metrics import evaluate  # noqa: E402
 pytestmark = pytest.mark.fem
 
 RNG = np.random.default_rng(0)
+OFF_DISK = Disk((0.2, -0.1), 1.3)
 MESHES = {
     "square": lambda: box_mesh(Box((0.0, 0.0), (1.0, 1.0)), 3),
-    "disk": lambda: disk_mesh(Disk((0.2, -0.1), 1.3), 4),
+    "disk": lambda: disk_mesh(OFF_DISK, 4),
     "cube": lambda: box_mesh(Box((0.0, 0.0, 0.0), (1.0, 1.0, 1.0)), 2),
+    "curved": lambda: disk_mesh(OFF_DISK, 4, curved=True),
 }
 CASES = [
     (name, k)
@@ -69,6 +80,11 @@ CASES = [
     for (d, k) in sorted(P.ELEMENTS)
     if d == (3 if name == "cube" else 2)
 ]
+STRAIGHT = [(name, k) for name, k in CASES if name != "curved"]
+EXACT = [*STRAIGHT, ("curved", 4)]
+"""The cases whose elements hold the quadratics: on a curved cell a quadratic
+of ``x`` is a quartic of the reference coordinates, which only ``k = 4`` holds.
+The quadrature is exact for the integrands of the straight cases only."""
 
 
 def _monomial(e):
@@ -92,12 +108,21 @@ def _monomial_hessian(e, x):
 
 @pytest.mark.parametrize(("mesh", "k"), CASES)
 def test_the_elements_have_the_exact_hessian_of_every_monomial(mesh, k):
+    """Every monomial the elements hold; on curved cells those of degree ``k // 2``.
+
+    On a curved cell a monomial of degree ``m`` in ``x`` is one of degree
+    ``2 m`` in the reference coordinates, so P2 and P3 hold the affine
+    functions there, whose Hessian is zero only through the map's own second
+    derivatives, and P4 the quadratics.
+    """
     mesh = MESHES[mesh]()
     element = P.ELEMENTS[(mesh.dim(), k)]()
     basis = skfem.Basis(mesh, element, intorder=2 * k + 2)
     x = np.moveaxis(np.asarray(basis.global_coordinates()), 0, -1)
     assert len(P.exponents(mesh.dim(), k)) == basis.Nbfun
-    for e in P.exponents(mesh.dim(), k):
+    held = P.exponents(mesh.dim(), k if mesh.affine else k // 2)
+    assert len(held) >= mesh.dim() + 1
+    for e in held:
         field = basis.interpolate(_monomial(e)(np.asarray(basis.doflocs).T))
         assert np.allclose(field.hess, _monomial_hessian(e, x), atol=1e-9)
         assert np.allclose(field, _monomial(e)(x), atol=1e-12)
@@ -170,7 +195,7 @@ def _quadratic(dim):
     return m, lambda x: 0.5 * np.einsum("...i,ij,...j->...", x, m, x) + x @ c + 0.3
 
 
-@pytest.mark.parametrize(("mesh", "k"), CASES)
+@pytest.mark.parametrize(("mesh", "k"), EXACT)
 def test_the_residual_vanishes_at_a_quadratic_solution(mesh, k):
     m, u = _quadratic(3 if mesh == "cube" else 2)
     f = np.linalg.det(m)
@@ -208,9 +233,15 @@ def test_the_jacobian_is_the_derivative_of_the_residual(mesh, k):
     assert error < 1e-7 * np.max(np.abs(central))
 
 
-@pytest.mark.parametrize(("mesh", "k"), CASES)
+@pytest.mark.parametrize(("mesh", "k"), STRAIGHT)
 def test_the_jacobian_at_a_quadratic_is_nitsches_matrix(mesh, k):
-    """Remark 2.2: at u the linearisation is Nitsche's method for -div(cof grad)."""
+    """Remark 2.2: at u the linearisation is Nitsche's method for -div(cof grad).
+
+    The two matrices are equal by integration by parts on every cell, which
+    the quadrature does exactly on straight cells only: on the curved cells
+    the integrands are not polynomials, so the test runs on straight cells,
+    where the two agree to ``1e-9`` of the largest entry.
+    """
     dim = 3 if mesh == "cube" else 2
     m, u = _quadratic(dim)
     f = np.linalg.det(m)
@@ -316,7 +347,7 @@ def test_the_moment_matrix_reads_the_penalty(problem, sigma):
     assert abs(difference - expected).max() < 1e-10 * abs(expected).max()
 
 
-@pytest.mark.parametrize(("mesh", "k"), CASES)
+@pytest.mark.parametrize(("mesh", "k"), STRAIGHT)
 def test_boundary_data_of_degree_2k_enter_the_residual_exactly(mesh, k):
     """The facets' quadrature, of order ``3k``, integrates the data ``g`` exactly.
 
@@ -362,11 +393,274 @@ def test_boundary_data_of_degree_2k_enter_the_residual_exactly(mesh, k):
     assert np.max(np.abs(measured - expected)) < 1e-11 * np.max(np.abs(expected))
 
 
-def test_the_discretisation_refuses_a_curved_mesh_and_a_missing_degree():
-    with pytest.raises(TypeError, match="affine"):
-        P.Discretization(skfem.MeshTri2.init_circle(1), 2, 100.0, _one, _zero)
+def test_the_discretisation_refuses_curved_tetrahedra_and_a_missing_degree():
+    with pytest.raises(TypeError, match=r"affine .* MeshTri2 .*, got MeshTet2"):
+        P.Discretization(skfem.MeshTet2.init_ball(1), 2, 100.0, _one, _zero)
     with pytest.raises(ValueError, match="degree 3 in 3D"):
         P.Discretization(MESHES["cube"](), 3, 100.0, _one, _zero)
+    curved = P.Discretization(skfem.MeshTri2.init_circle(1), 2, 100.0, _one, _zero)
+    assert curved.size == curved.basis.N
+
+
+def test_cubics_on_curved_cells_need_the_vertices_of_each_cell_in_order():
+    """scikit-fem orients the two dofs of a P3 edge by its vertices' numbers."""
+    mesh = MESHES["curved"]()
+    assert np.all(np.diff(mesh.t, axis=0) > 0)  # disk_mesh's cells, from a MeshTri
+    unsorted = skfem.MeshTri2(mesh.p, mesh.t[[1, 0, 2]])
+    for k in (3, 4):
+        with pytest.raises(ValueError, match="increasing order"):
+            P.Discretization(unsorted, k, 100.0, _one, _zero)
+    assert P.Discretization(unsorted, 2, 100.0, _one, _zero).degree == 2
+
+
+# Curved cells on the disk (issue #157)
+
+
+def _curved(n, k, f=None, g=None, sigma=100.0):
+    """The discretisation on the curved mesh of the off-centre disk."""
+    mesh = disk_mesh(OFF_DISK, n, curved=True)
+    return P.Discretization(mesh, k, sigma, f or _one, g or _zero)
+
+
+@pytest.mark.parametrize("n", [4, 8])
+def test_on_curved_cells_the_hessian_is_that_of_the_isoparametric_function(n):
+    """P2's Hessian through the map against the one of ``maesolvers.fem.functions``.
+
+    ``functions._CurvedLocator.derivatives`` (issue #112) differentiates the
+    isoparametric function through the map with its own P2 basis. The
+    elements' Hessians, interpolated on the cells and on both kinds of
+    facets, where the reference points differ from cell to cell, agree with
+    it at the same points; the map's second derivatives are a sizeable part
+    of them on the curved cells.
+    """
+    from maesolvers.fem import functions
+
+    disc = _curved(n, 2)
+    locator = functions._CurvedLocator(disc.basis.mesh)
+    assert locator.curved.any() and not locator.curved.all()
+    x = RNG.standard_normal(disc.size)
+    for basis in (disc.basis, disc.outer, *disc.inner):
+        field = P._trace(basis, x)
+        points = np.asarray(basis.global_coordinates())  # (2, cells or facets, q)
+        owner = np.arange(points.shape[1]) if basis.tind is None else basis.tind
+        cells = np.repeat(np.asarray(owner), points.shape[2])
+        flat = np.moveaxis(points, 0, -1).reshape(-1, 2)
+        xi = locator.reference(flat, cells)
+        value, gradient, hessian = locator.derivatives(disc.basis, x, xi, cells)
+        mine = np.moveaxis(np.asarray(field.hess), (0, 1), (-2, -1)).reshape(-1, 2, 2)
+        scale = np.max(np.abs(hessian))
+        assert np.max(np.abs(mine - hessian)) < 1e-12 * scale
+        grad = np.moveaxis(np.asarray(field.grad), 0, -1).reshape(-1, 2)
+        assert np.max(np.abs(grad - gradient)) < 1e-12 * np.max(np.abs(gradient))
+        assert np.max(np.abs(np.asarray(field).ravel() - value)) < 1e-12
+    # Without the map's second derivatives the Hessian of the curved cells differs.
+    field = P._trace(disc.basis, x)
+    inverse = disc.basis.mapping.invDF(disc.basis.X)
+    bent = np.flatnonzero(locator.curved)
+    pulled = sum(
+        np.einsum(
+            "iakl,ijl,jbkl->abkl",
+            inverse,
+            P.reference_hessian(type(disc.basis.elem), disc.basis.X, i),
+            inverse,
+        )
+        * x[disc.basis.element_dofs[i]][:, None]
+        for i in range(disc.basis.Nbfun)
+    )
+    gap = np.abs(np.asarray(field.hess) - pulled)[:, :, bent]
+    assert np.max(gap) > 1e-2 * np.max(np.abs(np.asarray(field.hess)))
+
+
+@pytest.mark.parametrize("k", [2, 3])
+def test_on_curved_cells_the_residual_at_a_quadratic_is_the_geometric_error(k):
+    """Zero to rounding away from the curved cells, falling at order ``k + 1`` near them.
+
+    P2 and P3 on a curved cell do not hold a quadratic of ``x``, a quartic of
+    the reference coordinates there, so its interpolant misses it by order
+    ``h^(k + 1)`` on those cells; P4 holds it, and the patch test above runs
+    on the curved mesh too. At ``n = 4, 8, 16`` the test asserts that the
+    residual is below ``1e-12 f`` away from the curved cells, and that its
+    largest entry near them falls by more than ``0.8 * 2^(k + 1)`` at each
+    halving of ``h``.
+    """
+    from maesolvers.fem import functions
+
+    m, u = _quadratic(2)
+    f = np.linalg.det(m)
+    near_errors = []
+    for n in (4, 8, 16):
+        disc = _curved(n, k, lambda x: np.full(x.shape[:-1], f), u)
+        r = disc.residual(disc.interpolate(u))
+        bent = np.flatnonzero(functions._CurvedLocator(disc.basis.mesh).curved)
+        near = np.unique(disc.basis.element_dofs[:, bent])
+        away = np.setdiff1d(np.arange(disc.size), near)
+        assert len(away) > len(near) / 4
+        assert np.max(np.abs(r[away])) < 1e-12 * f
+        near_errors.append(np.max(np.abs(r[near])))
+    assert near_errors[-1] > 1e-8 * f
+    ratios = np.array(near_errors[:-1]) / np.array(near_errors[1:])
+    assert np.all(ratios > 0.8 * 2 ** (k + 1)), ratios
+
+
+def test_on_curved_cells_the_normals_and_measures_follow_the_parabolas():
+    """The boundary terms read the curved facets' normals, measures and diameters.
+
+    By the divergence theorem the boundary of the mesh has ``int n ds = 0``
+    and ``int x . n ds = 2 |Omega_h|``, with ``|Omega_h|`` from the cells'
+    quadrature; the normals are unit, outward and tend to the circle's at
+    order 3; ``h_e`` is the diameter of the arc, its chord, shorter than the
+    arc.
+    """
+    centre = np.asarray(OFF_DISK.center)[:, None, None]
+    radial_gaps = []
+    for n in (4, 8):
+        disc = _curved(n, 3)
+        outer = disc.outer
+        normals = np.asarray(outer.normals)
+        x = np.asarray(outer.global_coordinates())
+        ds = np.asarray(outer.dx)
+        area = np.sum(np.asarray(disc.basis.dx))
+        assert abs(area - np.pi * OFF_DISK.radius**2) < 1e-3  # the slivers' order h^4
+        assert np.allclose(np.linalg.norm(normals, axis=0), 1.0, atol=1e-14)
+        assert np.max(np.abs(np.sum(normals * ds, axis=(1, 2)))) < 1e-13
+        flux = np.sum(np.sum(normals * x, axis=0) * ds)
+        assert abs(flux - 2.0 * area) < 1e-12 * area
+        radial = (x - centre) / np.linalg.norm(x - centre, axis=0)
+        assert np.all(np.sum(normals * radial, axis=0) > 0.99)
+        radial_gaps.append(np.max(np.abs(normals - radial)))
+        s = np.linspace(0.0, 1.0, 41)[None, :]
+        arc = outer.mapping.G(s, find=outer.find)  # (2, facets, 41)
+        steps = np.linalg.norm(np.diff(arc, axis=2), axis=0)
+        pairs = np.linalg.norm(arc[:, :, :, None] - arc[:, :, None, :], axis=0)
+        diameters = pairs.max(axis=(1, 2))
+        assert np.allclose(disc.outer_he, diameters[:, None], rtol=1e-14, atol=0)
+        assert np.all(steps.sum(axis=1) > diameters * (1 + 1e-4))
+    assert radial_gaps[0] / radial_gaps[1] > 6.0
+
+
+def test_the_scheme_meshes_a_disk_with_curved_cells_on_request():
+    straight = C0IP(n=4).discretize(T26b).basis.mesh
+    curved = C0IP(n=4, curved=True).discretize(T26b).basis.mesh
+    assert type(straight) is skfem.MeshTri and type(curved) is skfem.MeshTri2
+    np.testing.assert_array_equal(curved.t, straight.t)
+    np.testing.assert_array_equal(curved.p[:, : straight.p.shape[1]], straight.p)
+    box = C0IP(n=4, curved=True).discretize(T1).basis.mesh
+    assert type(box) is skfem.MeshTri
+    np.testing.assert_array_equal(box.p, C0IP(n=4).discretize(T1).basis.mesh.p)
+    assert C0IP().curved is False and FEC0IP().curved is False
+    assert FEC0IP(curved=True).scheme == C0IP(curved=True)
+    assert FEC0IP(curved=True).hparams["init_args"]["curved"] is True
+    numpy_true = np.bool_(True)
+    assert type(C0IP(curved=numpy_true).curved) is bool  # ty: ignore[invalid-argument-type]
+    assert type(FEC0IP(curved=numpy_true).curved) is bool  # ty: ignore[invalid-argument-type]
+    for wrong in (1, "yes"):
+        with pytest.raises(TypeError, match="curved must be a bool"):
+            C0IP(curved=wrong)  # ty: ignore[invalid-argument-type]
+        with pytest.raises(TypeError, match="curved must be a bool"):
+            FEC0IP(curved=wrong)  # ty: ignore[invalid-argument-type]
+
+
+@pytest.mark.parametrize("degree", [2, 3])
+def test_on_t8_curved_cells_remove_the_polygons_error(degree):
+    """T8's ``g = 0`` is not its solution continued, so the polygon errs by ``h^2``.
+
+    The straight cells read ``g`` on the inscribed polygon, where the
+    solution is not 0; the curved cells read it on the circle at the nodes.
+    The ratios asserted are of ``evaluate``'s max at the vertices; the L2
+    errors of the receipt's runs are in its table ``diagnostic-t8``
+    (benchmarks/c0ip.md, Finding 5): at ``n = 8`` and ``16``,
+    ``7.51e-3`` and ``1.77e-3`` on straight cells and ``1.00e-4`` and
+    ``9.35e-6`` on curved ones for ``k = 2``, and ``6.24e-3``, ``1.48e-3``,
+    ``8.77e-6`` and ``5.46e-7`` for ``k = 3``.
+    """
+    errors = {}
+    for curved in (False, True):
+        errors[curved] = []
+        for n in (8, 16):
+            result = FEC0IP(n=n, degree=degree, curved=curved).solve(T8)
+            assert result.info["converged"]
+            assert (result.hessian is None) is (degree > 2)
+            errors[curved].append(evaluate(result)["max"])
+    straight, curved = errors[False], errors[True]
+    assert 3.0 < straight[0] / straight[1] < 5.0
+    assert curved[0] / curved[1] > 0.8 * 2 ** (degree + 1)
+    assert curved[1] < 0.05 * straight[1]
+
+
+def _receipt():
+    """benchmarks/run_c0ip.py as a module."""
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).parent.parent / "benchmarks" / "run_c0ip.py"
+    spec = importlib.util.spec_from_file_location("run_c0ip", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_receipt_builds_curved_solvers_for_the_curved_mesh(monkeypatch):
+    receipt = _receipt()
+    built = []
+
+    class Built(Exception):
+        pass
+
+    def build(**kwargs):
+        built.append(kwargs["curved"])
+        raise Built
+
+    for start, name in (("poisson", "FEC0IP"), ("interpolant", "FromExact")):
+        monkeypatch.setattr(receipt, name, build)
+        for mesh in ("straight", "curved"):
+            rows = receipt.rows("diagnostic-t8", (2,), (4,), None, start, False, mesh)
+            with pytest.raises(Built):
+                next(rows)
+    assert built == [False, True, False, True]
+
+
+def test_the_receipt_merges_the_curved_rows_after_the_straight_ones(tmp_path):
+    import csv
+
+    receipt = _receipt()
+    old = tmp_path / "old.csv"
+    old.write_text(
+        "table,start,degree,l2\n"
+        "2d-table2,poisson,2,1.0\n"
+        "2d-table2,exact,2,2.0\n"
+        "2d-table3,poisson,2,3.0\n"
+    )
+    new = tmp_path / "new.csv"
+    new.write_text(
+        "table,start,degree,l2,load_start,load_end,mesh\n"
+        "2d-table2,poisson,2,4.0,1.5,2.5,curved\n"
+        "2d-table2,poisson,3,5.0,1.5,2.5,curved\n"
+        "2d-table2,exact,2,6.0,1.5,2.5,curved\n"
+        "diagnostic-t8,poisson,2,7.0,1.5,2.5,straight\n"
+    )
+    out = tmp_path / "out.csv"
+    receipt.merge([old, new], out)
+    with out.open(newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    assert list(rows[0]) == [
+        "table",
+        "start",
+        "degree",
+        "l2",
+        "load_start",
+        "load_end",
+        "mesh",
+    ]
+    assert [(r["l2"], r["mesh"], r["load_start"]) for r in rows] == [
+        ("1.0", "straight", ""),
+        ("4.0", "curved", "1.5"),
+        ("5.0", "curved", "1.5"),
+        ("2.0", "straight", ""),
+        ("6.0", "curved", "1.5"),
+        ("3.0", "straight", ""),
+        ("7.0", "straight", "1.5"),
+    ]
 
 
 def test_the_poisson_start_meets_the_data_and_has_the_laplacian():
@@ -619,6 +913,8 @@ def test_the_preset_is_configured_from_its_signature():
     assert from_config(
         {"class_path": "MomentNewton", "init_args": {"scheme": scheme}}
     ) == MomentNewton(scheme=C0IP(degree=4, poisson_solver="cg-ilu", poisson_rtol=1e-8))
+    curved = {"class_path": "FEC0IP", "init_args": {"n": 8, "curved": True}}
+    assert from_config(curved) == FEC0IP(n=8, curved=True)
 
 
 @pytest.mark.parametrize(

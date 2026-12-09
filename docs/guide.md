@@ -650,7 +650,7 @@ It imports without scikit-fem; its functions need the `fem` extra (`pip install 
   On a box the vertices are the nodes of `BoxGrid(box, n)`, each cell split into $2$ triangles or $6$ tetrahedra; on a disk, rings of vertices $2 R / n$ apart (for even $n$), the outer ring on the circle, so the mesh covers the inscribed polygon.
   `domain_mesh(disk, n, curved=True)` makes the same cells curved at the boundary, a scikit-fem `MeshTri2` whose boundary edges' nodes lie on the circle, so that each boundary cell's outer edge is a parabola through three points of the circle; a box's mesh is the same either way.
 - `lagrange_basis(mesh, degree)` puts P1 or P2 elements on it, a scikit-fem `Basis`.
-  On a `MeshTri2` it takes degree $2$ only, isoparametric P2, and `interpolant` and `solution` take that too: they find a point's cell and its reference coordinates by Newton's method on the cell's quadratic map, and differentiate through the map, so the Hessian of a curved cell varies over it; curved tetrahedra (`MeshTet2`) raise `TypeError`.
+  On a `MeshTri2` it takes degree $2$ only, isoparametric P2, and `interpolant` and `solution` take that and P3 and P4 on the same quadratic cells, as `C0IP(curved=True)` uses them: they find a point's cell and its reference coordinates by Newton's method on the cell's quadratic map, and for P2 differentiate through the map, so the Hessian of a curved cell varies over it; curved tetrahedra (`MeshTet2`) raise `TypeError`.
 - `poisson(basis, source, boundary)` solves $\Delta u = $ `source` with $u = $ `boundary` at the boundary degrees of freedom, and returns the degrees of freedom.
   Its keyword `solver` chooses the linear solve: `"direct"`, SciPy's sparse direct solve, or conjugate gradients preconditioned by the diagonal (`"cg-jacobi"`) or by an incomplete LU factorisation (`"cg-ilu"`), which stop at the relative residual `rtol` ($10^{-10}$ by default).
   The default `"auto"` solves directly in 2D and up to $10^5$ degrees of freedom in 3D, and by `"cg-jacobi"` above, where the direct solve of P2 on the unit cube at $n = 32$ had not finished when its run was stopped; a dict passed as `report` receives the solve used, and for conjugate gradients their steps and residual (`benchmarks/fem_poisson.md`, Finding 4).
@@ -718,14 +718,15 @@ The spline element method of Awanou 2015 is a scheme and two iterations on the s
 The vanishing moment method of Feng and Neilan needs $C^1$ elements: `argyris_basis(mesh)` puts the Argyris quintics on a mesh of triangles, in scaled local coordinates, and `argyris_solution(basis, dofs)` turns an Argyris function into a `Solution` whose `node_hessian` is its Hessian degrees of freedom at the vertices.
 Its preset `FEVanishingMoment` solves a problem like any other solver, and `MomentContinuation.levels` yields its solution at each $\varepsilon$ of the continuation ([`docs/methods/feng_neilan.md`](methods/feng_neilan.md)).
 
-The $C^0$ interior penalty method of Brenner-Gudi-Neilan-Sung is built the same way: its preset `FEC0IP` is the scheme `C0IP`, Lagrange elements on `domain_mesh` with the papers' penalty forms, under the iteration `MomentNewton` (ADR 0004), in 2D with elements of degree $2$ to $4$ and in 3D of degree $2$; on a disk it takes the straight-edged mesh:
+The $C^0$ interior penalty method of Brenner-Gudi-Neilan-Sung is built the same way: its preset `FEC0IP` is the scheme `C0IP`, Lagrange elements on `domain_mesh` with the papers' penalty forms, under the iteration `MomentNewton` (ADR 0004), in 2D with elements of degree $2$ to $4$ and in 3D of degree $2$; on a disk it takes the straight-edged mesh, or with `curved=True` the curved one:
 
 ```python
-from maesolvers import T1, FEC0IP
+from maesolvers import T1, T8, FEC0IP
 from maesolvers.metrics import evaluate
 
 result = FEC0IP(n=16).solve(T1)  # quadratic elements, sigma = 100, the papers' schedule
 print(evaluate(result)["max"], result.info["stages"])
+on_the_circle = FEC0IP(n=16, curved=True).solve(T8)  # boundary cells follow the circle
 ```
 
 `docs/methods/c0ip.md` gives its mathematics and parameters, and `benchmarks/c0ip.md` its reproduction.
