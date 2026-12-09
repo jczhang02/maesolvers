@@ -4,6 +4,10 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ## Unreleased
 
+### Documentation
+
+- `.github/release-template.md` is the fixed template of the release notes: a one-sentence lead, then Highlights, New methods and problems (with their reproduction levels), Breaking changes, Comparison table and Full changelog, without formulas; the notes of 0.5.0 are rewritten with it.
+
 ## 0.5.0 (2026-12-09)
 
 This release covers the merges after 0.4.0, most of them the triage round of December 2026: `compare` and `Comparison` for solvers of one's own beside the presets, one-shot solvers that override `finalize` alone, the quick start of the guide, ADR 0010 and its two checks for problems without an exact solution, the filtered two-scale scheme (`FETwoScaleFiltered`), curved P2 cells on the disk and `C0IP` on them, iterative solves for `poisson` and for the Newton steps of `C0IP`, the MA-LBR paper's own solver, `Howard`'s linear solve through the scheme, `DiskUnionSquare` for the neural presets and `Standard9`, and T14, T15a and T15b with their exact solutions.
