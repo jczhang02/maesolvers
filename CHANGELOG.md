@@ -7,7 +7,7 @@ Every change to the public interface is listed here; 0.x may break the interface
 ## 0.5.0 (2026-12-09)
 
 This release covers the merges after 0.4.0, most of them the triage round of December 2026: `compare` and `Comparison` for solvers of one's own beside the presets, one-shot solvers that override `finalize` alone, the quick start of the guide, ADR 0010 and its two checks for problems without an exact solution, the filtered two-scale scheme (`FETwoScaleFiltered`), curved P2 cells on the disk and `C0IP` on them, iterative solves for `poisson` and for the Newton steps of `C0IP`, the MA-LBR paper's own solver, `Howard`'s linear solve through the scheme, `DiskUnionSquare` for the neural presets and `Standard9`, and T14, T15a and T15b with their exact solutions.
-The comparison table gains the column of `FETwoScaleFiltered` (#154), and every preset keeps its rows from its own run, as the release audit in `benchmarks/comparison.md` finds them current.
+The comparison table gains the column of `FETwoScaleFiltered` (#154), and every preset keeps its rows from its own run, as the release audit (0.5.0) in `benchmarks/comparison.md` finds them current.
 `Problem`, `Result` and `evaluate` keep the fields of 0.1 (ADR 0007).
 
 ### Added
@@ -255,7 +255,7 @@ The comparison table gains a column for each new preset and keeps the rows of ev
   `Hybrid`, `Filtered`, `FDHybrid` and `FDFiltered` keep their $17$-point default, as their standard scheme is 2D.
   With an explicit `stencil=17` a 3D problem is still refused.
 - The notes under the comparison table say that a time is that of its row's own run, at the commit `comparison.csv` records for it, so that times compare only roughly across presets; `notes` in `benchmarks/comparison.py` adds the note when the runs span more than one commit.
-  Every row stays as each preset's own run wrote it, as the release audit in `benchmarks/comparison.md` finds (#41, #48).
+  Every row stays as each preset's own run wrote it, as the release audit (0.4.0) in `benchmarks/comparison.md` finds (#41, #48).
 
 ### Removed
 
