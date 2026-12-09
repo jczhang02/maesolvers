@@ -489,10 +489,28 @@ def _log(
             mlflow.log_text(text, "reference.txt")
 
 
+def _check(name: str) -> str:
+    """``name`` if it is one of :data:`CHECKS`.
+
+    Checked here rather than by ``choices``: before Python 3.12, argparse
+    checks the empty list of ``nargs="*"`` against ``choices`` and refuses a
+    command line without checks.
+    """
+    if name not in CHECKS:
+        raise argparse.ArgumentTypeError(
+            f"invalid choice: {name!r} (choose from {', '.join(CHECKS)})"
+        )
+    return name
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "checks", nargs="*", choices=CHECKS, help="the checks to run; by default all"
+        "checks",
+        nargs="*",
+        type=_check,
+        metavar="check",
+        help=f"the checks to run, of {', '.join(CHECKS)}; by default all",
     )
     parser.add_argument("--no-mlflow", action="store_true", help="do not log runs")
     args = parser.parse_args(argv)
