@@ -94,6 +94,15 @@ def test_the_gaussian_constants_meet_their_closed_forms(gaussian, capsys):
 
 @pytest.mark.slow
 def test_the_gaussian_quadrature_check_meets_the_reference(gaussian, capsys):
+    """T15a's quadrature of the map against the reference of ``exact`` at 30 digits.
+
+    Slow, so neither CI nor ``just remote-pins`` runs it. Run it after a
+    change to the catalogue's Gaussians, T14, T15a or T15b, or to
+    ``benchmarks/check_gaussian_references.py``: on a100server with one BLAS
+    thread, after ``just push``, ``just remote env OMP_NUM_THREADS=1
+    MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 pytest --slow
+    tests/test_reference_checks.py`` (#192).
+    """
     gaussian.main(["--no-mlflow", "quadrature"])
     out = capsys.readouterr().out
     rows = re.findall(r"T15a N=\s*(\d+): max \|du - ref\| (\S+),.* (\S+)\n", out)

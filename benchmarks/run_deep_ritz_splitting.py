@@ -75,8 +75,8 @@ at its defaults (Finding 4), with a callback that measures the relative
 Hessian error of the network being trained every --every steps on the
 same grid, and writes one row per seed to deep_ritz_splitting_pinn.csv (or
 --out): the first step and time at which the error falls below 5%, the
-time without the callback's own; ``--pinn --summary`` prints its rows of
-Table 2.
+measure at the end of the training counting as a last one, the time without
+the callback's own; ``--pinn --summary`` prints its rows of Table 2.
 """
 
 from __future__ import annotations
@@ -718,9 +718,10 @@ class HessianProbe(Callback):
 
     It measures the module that :class:`Probed` built last, at the points
     of a :class:`Measure` (the shared grid of the splitting's errors), after
-    every ``every``-th step and once more at the end of the solve. A time is
-    the seconds since the solve started less the probes' own, so the probes
-    cost the training nothing.
+    every ``every``-th step and once more at the end of the solve, which
+    :meth:`first_below` counts as a last probe. A time is the seconds since
+    the solve started less the probes' own, so the probes cost the training
+    nothing.
 
     Attributes
     ----------
@@ -768,9 +769,14 @@ class HessianProbe(Callback):
     def first_below(self, threshold: float = THRESHOLD) -> int | None:
         """The index of the first probe whose error is below ``threshold``, None if none.
 
-        A non-finite error is never below.
+        The measure at the end of the solve, :attr:`final` at :attr:`end`,
+        counts as a last probe, of index ``len(errors)``: a solve that stops
+        off a multiple of ``every`` can first fall below there. A solve that
+        stops on one measured the same network at its last probe, so there
+        the final measure adds nothing. A non-finite error is never below.
         """
-        return next((i for i, e in enumerate(self.errors) if e < threshold), None)
+        errors = [*self.errors, self.final]
+        return next((i for i, e in enumerate(errors) if e < threshold), None)
 
 
 def pinn_row(
@@ -801,20 +807,24 @@ def pinn_row(
     dict
         The fields of :data:`PINN_FIELDS`: ``steps_to_threshold`` and
         ``time_to_threshold`` those of the first probe below
-        :data:`THRESHOLD`, empty if none; ``steps`` and ``time`` those of the
+        :data:`THRESHOLD` (:meth:`HessianProbe.first_below`; the end of the
+        solve, a last probe, at ``info["iterations"]`` steps and
+        ``probe.end``), empty if none; ``steps`` and ``time`` those of the
         whole training, the cap; ``relative_hessian_error`` the measure at
         the end of the solve and ``min_relative_hessian_error`` the smallest
-        finite probe.
+        finite probe taken every ``every`` steps.
     """
     first = probe.first_below(THRESHOLD)
+    steps = [*probe.steps, info["iterations"]]  # the end of the solve, a last probe
+    times = [*probe.times, probe.end]
     finite = [e for e in probe.errors if np.isfinite(e)]
     return {
         "problem": problem,
         "seed": seed,
         "every": every,
         "reached": int(first is not None),
-        "steps_to_threshold": "" if first is None else probe.steps[first],
-        "time_to_threshold": "" if first is None else probe.times[first],
+        "steps_to_threshold": "" if first is None else steps[first],
+        "time_to_threshold": "" if first is None else times[first],
         "steps": info["iterations"],
         "stop": info["stop"],
         "time": probe.end,
@@ -873,7 +883,15 @@ def pinn_seed(problem: str, seed: int, every: int, name: str) -> dict[str, Any]:
             for step, value in zip(probe.steps, values, strict=True)
         ]
         mlflow.MlflowClient().log_batch(active.info.run_id, metrics=curve)
-        row = pinn_row(problem, seed, every, probe, result.info, load_start, load_end)
+        row = pinn_row(
+            problem,
+            seed,
+            every,
+            probe,
+            result.info,
+            load_start=load_start,
+            load_end=load_end,
+        )
         mlflow.log_metrics(pinn_metrics(row))
         mlflow.log_params({"every": every})
     return row

@@ -4,25 +4,32 @@ Each test pins one part of what the script adds for the diagnostics of the
 start (Finding 3) and the PINN baseline (Finding 4) with a check that a
 plausible slip there fails: the settings that reach the preset, the problem
 of ``u / c`` and its measure, the point sets and their weights, the file of
-each point set, the first measure below the threshold, the row and the
-metrics of a PINN run, the PINN's rows of Table 2, a probe that measures the
-network being trained without changing its training, also in the second
-solve of a process, and the errors themselves, on a module whose errors are
-known in closed form.
+each point set, the first measure below the threshold, the end of the
+training among them, the row and the metrics of a PINN run, the PINN's rows
+of Table 2, a probe that measures the network being trained without changing
+its training, also in the second solve of a process, and the errors
+themselves, on a module whose errors are known in closed form. A run with a
+scale trains on and measures against the problem of ``u / c``, and a PINN run
+records each load in its own column; these two call the script's runs
+themselves, with MLflow stubbed (#192).
 """
 
 import csv
 import importlib.util
 import sys
 import time
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 from unittest import mock
 
 import numpy as np
 import pytest
 from narrow import dirichlet_of, present
 
-from maesolvers import T1, DeepRitzSplitting, DirichletICNN, T1b
+from maesolvers import T1, Callback, DeepRitzSplitting, DirichletICNN, Problem, T1b
 from maesolvers.core import f_of_x
 
 ROOT = Path(__file__).parent.parent
@@ -199,6 +206,24 @@ def test_a_pinn_row_takes_the_first_probe_below_the_threshold():
     assert row["time_to_threshold"] == drs.pinn_metrics(row)["wall_time"] == 1.0
 
 
+def test_a_run_that_first_falls_below_the_threshold_at_its_end_reaches_it_there():
+    # 130 steps: probes at steps 25 to 125, all above 5%, then the measure at
+    # the end of the solve, below it, at step 130 and 5.5 s (#192).
+    probe = _probed([0.4, 0.2, 0.09, 0.07, 0.06], end=5.5, final=0.045)
+    assert probe.first_below(0.05) == 5
+    row = drs.pinn_row("T1", 2, 25, probe, _INFO, 12.0, 14.0)
+    assert row["reached"] == 1
+    assert (row["steps_to_threshold"], row["time_to_threshold"]) == (130, 5.5)
+    assert drs.pinn_metrics(row)["wall_time"] == 5.5
+    assert row["min_relative_hessian_error"] == 0.06  # the probes' alone
+    # A probe below the threshold comes first, and the end at it is not below.
+    probe.errors[2] = 0.04
+    assert probe.first_below(0.05) == 2
+    probe.errors[2], probe.final = 0.09, 0.05
+    assert probe.first_below(0.05) is None
+    assert drs.pinn_row("T1", 2, 25, probe, _INFO, 12.0, 14.0)["reached"] == 0
+
+
 def test_a_pinn_row_that_never_reaches_the_threshold_takes_the_cap():
     probe = _probed([0.4, 0.2, 0.06], end=3.5, final=0.055)
     row = drs.pinn_row("T1b", 0, 25, probe, _INFO, 12.0, 14.0)
@@ -358,3 +383,139 @@ def test_a_network_of_u_over_c_has_the_relative_hessian_error_of_its_multiple():
     )
     assert divided["hessian_error"] == pytest.approx(plain["hessian_error"] / 10.0)
     assert divided["l2_error"] == pytest.approx(plain["l2_error"] / 10.0)
+
+
+# The runs themselves, MLflow stubbed (torch)
+
+
+def _stub_mlflow(monkeypatch) -> dict[str, Any]:
+    """Stand in for mlflow and the script's ``tracking``; return what a run logs."""
+    logged: dict[str, Any] = {"runs": [], "metrics": {}, "params": {}, "steps": []}
+
+    class Client:
+        def log_metric(self, run_id, key, value, step=0):
+            logged["steps"].append((key, step, value))
+
+        def log_batch(self, run_id, metrics=()):
+            logged["steps"].extend((m.key, m.step, m.value) for m in metrics)
+
+    @contextmanager
+    def run(
+        experiment, params=None, run_name=None
+    ) -> Generator[SimpleNamespace, None, None]:
+        logged["runs"].append((experiment, run_name))
+        yield SimpleNamespace(info=SimpleNamespace(run_id="stub"))
+
+    def metric(key, value, timestamp, step):
+        return SimpleNamespace(key=key, value=value, step=step)
+
+    fake = SimpleNamespace(
+        MlflowClient=Client,
+        log_metrics=logged["metrics"].update,
+        log_params=logged["params"].update,
+        set_tags=lambda tags: None,
+    )
+    monkeypatch.setitem(sys.modules, "mlflow", fake)
+    monkeypatch.setitem(sys.modules, "mlflow.entities", SimpleNamespace(Metric=metric))
+    monkeypatch.setattr(
+        drs, "tracking", SimpleNamespace(run=run, MLflowLogger=Callback)
+    )
+    return logged
+
+
+def _exact_splitting(torch):
+    """A stand-in for the preset whose every iterate solves the problem it is given.
+
+    Its network is T1b's exact solution ``exp(2 |x|^2)`` times its one
+    parameter, and its solve records that parameter as ``u_c / u`` of the
+    problem it solved, so its iterates are that problem's exact solution.
+    """
+
+    class Multiple(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.factor = torch.nn.Parameter(torch.tensor(1.0, dtype=torch.float64))
+
+        def forward(self, x):
+            return self.factor * torch.exp(2.0 * torch.sum(x**2, dim=-1))
+
+    class Exact:
+        network = SimpleNamespace(build=lambda problem, collocation: Multiple())
+
+        def __init__(self):
+            self.solved: list[Problem] = []
+
+        def collocation(self, problem):
+            return None
+
+        def solve(self, problem, callbacks=()):
+            self.solved.append(problem)
+            x = np.array([[0.3, 0.6]])
+            factor = present(problem.exact)(x)[0] / present(T1b.exact)(x)[0]
+            records = [
+                {"iteration": k, "epochs": 226 + 192 * k, "steps": 10, "time": 1.0 + k,
+                 "stop": "max_steps", "loss": 1.0, "parameters": [float(factor)]}
+                for k in (0, 1)
+            ]  # fmt: skip
+            return SimpleNamespace(info={"splitting": records, "device": "cpu"})
+
+    return Exact()
+
+
+@pytest.mark.neural
+def test_the_iterates_are_measured_against_the_solution_of_the_scaled_problem():
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("lightning")
+    # u / 10, (1 + eps) u / 10 and u against the solution u / 10 of T1b / 10.
+    eps = 0.01
+    rows = drs.iterate_errors(
+        "T1b", _exact_splitting(torch), [[0.1], [0.1 * (1 + eps)], [1.0]], scale=10.0
+    )
+    assert rows[0]["relative_hessian_error"] < 1e-12 and rows[0]["l2_error"] < 1e-12
+    assert rows[1]["relative_hessian_error"] == pytest.approx(eps, rel=1e-10)
+    assert rows[2]["relative_hessian_error"] == pytest.approx(9.0, rel=1e-10)
+
+
+@pytest.mark.neural
+def test_a_run_with_a_scale_trains_on_and_measures_the_problem_of_u_over_c(monkeypatch):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("lightning")
+    logged = _stub_mlflow(monkeypatch)
+    monkeypatch.setattr(torch, "set_num_threads", lambda threads: None)
+    solver = _exact_splitting(torch)
+    monkeypatch.setattr(drs, "preset", lambda *args: solver)
+    options = drs.schedule_options(1, [226, 192], [70], None)
+    rows, _ = drs.run_seed("T1b", 0, 3, "cpu", "cells={} seed={}", options, scale=10.0)
+    (problem,) = solver.solved
+    assert np.allclose(f_of_x(problem)(_X), f_of_x(T1b)(_X) / 100.0, rtol=1e-14)
+    # Its iterates solve T1b / 10, and are measured against u / 10.
+    assert [r["iteration"] for r in rows["grid"]] == [0, 1]
+    assert max(r["relative_hessian_error"] for r in rows["grid"]) < 1e-12
+    assert logged["metrics"]["final_relative_hessian_error"] < 1e-12
+    assert logged["metrics"]["success"] == 1.0
+    assert logged["params"]["scale"] == 10.0
+    assert logged["runs"] == [("maesolvers-deep-ritz-splitting-T1b", "cells=0 seed=3")]
+
+
+@pytest.mark.neural
+def test_a_pinn_run_records_each_load_in_its_own_column(monkeypatch):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("lightning")
+    logged = _stub_mlflow(monkeypatch)
+    monkeypatch.setattr(torch, "set_num_threads", lambda threads: None)
+    monkeypatch.setattr(drs, "_BUILT", [])
+    monkeypatch.setattr(
+        drs,
+        "DirichletICNN",
+        lambda seed: DirichletICNN(
+            seed=seed, max_steps=4, interior_points=40, boundary_points=16
+        ),
+    )
+    loads = [3.0, 7.0]  # before the solve, after it
+    monkeypatch.setattr(drs.os, "getloadavg", lambda: (loads.pop(0), 0.0, 0.0))
+    row = drs.pinn_seed("T1", 0, 2, "pinn seed={}")
+    assert loads == []
+    assert (row["load_start"], row["load_end"]) == (3.0, 7.0)
+    metrics = logged["metrics"]
+    assert (metrics["load_start"], metrics["load_end"]) == (3.0, 7.0)
+    assert row["steps"] == 4 and [s for _, s, _ in logged["steps"]] == [2, 4, 2, 4]
