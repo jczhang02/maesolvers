@@ -11,6 +11,7 @@ solve, the solution fields with the filter's band, the preset's wiring and
 the constants of the run script.
 """
 
+import csv
 import dataclasses
 import importlib.util
 import math
@@ -749,6 +750,10 @@ def test_the_dense_error_is_the_max_over_both_samplings_and_its_point():
     middle = run.dense_error(zero, bumps(2.0), 32)
     assert middle["max_dense"] == middle["max_square"] == pytest.approx(2.0)
     assert (middle["x"], middle["y"]) == (0.5, 0.5)
+    # The size of the error: a dip of depth 2 beats the corner's bump of height 1.
+    dip = run.dense_error(zero, bumps(-2.0), 32)
+    assert dip["max_dense"] == dip["max_square"] == pytest.approx(2.0)
+    assert (dip["x"], dip["y"]) == (0.5, 0.5)
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
@@ -809,3 +814,91 @@ def test_the_damping_diagnostic_runs_the_presets_newton_with_either_norm():
             solver = run.damped(name, n, damping)
             assert type(solver) is newton and solver.scheme == preset.scheme
             assert (solver.max_iter, solver.tol) == (preset.max_iter, preset.tol)
+
+
+def test_the_damping_rows_are_solves_of_the_receipt_that_stop_short():
+    """Finding 9 reruns T1 at h = 2^-7 and T2 at h = 2^-5, two solves of the preset
+    from Delta u_0 = 2 sqrt(f) that stopped short of the tolerance in the receipt."""
+    run = _load("run_two_scale_filtered")
+    assert run.DAMPING == (("T1", 128), ("T2", 32))
+    with (run.HERE / "two_scale_filtered.csv").open(newline="") as file:
+        rows = {
+            (r["problem"], int(r["n"])): r
+            for r in csv.DictReader(file)
+            if (r["operator"], r["setting"]) == ("filtered", "start=2sqrt(f)")
+        }
+    for name, n in run.DAMPING:
+        assert rows[name, n]["converged"] == "False", (name, n)
+
+
+def test_the_diagnostics_are_t2_on_every_grid_and_both_norms_on_the_damping_rows():
+    run = _load("run_two_scale_filtered")
+    assert run.diagnostics("linf", False) == [
+        ("linf", "T2", n, "", False) for n in (32, 64, 128, 256)
+    ]
+    assert run.diagnostics("damping", True) == [
+        ("damping", name, n, damping, True)
+        for name, n in (("T1", 128), ("T2", 32))
+        for damping in ("max", "l2")
+    ]
+
+
+def _recording_pool(calls: list) -> type:
+    """A ``multiprocessing.Pool`` that appends what it is given to ``calls`` and runs
+    nothing."""
+
+    class Recorder:
+        def __init__(self, processes):
+            calls.append(("Pool", processes))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return None
+
+        def map(self, function, tasks, chunksize=None):
+            calls.append(("map", function, list(tasks), chunksize))
+            return []
+
+    return Recorder
+
+
+@pytest.mark.parametrize("kind", ["linf", "damping"])
+def test_a_diagnostic_maps_its_solves_and_runs_no_ladder(kind, monkeypatch, tmp_path):
+    """``--diagnostic`` maps :func:`run_diagnostic` over its solves, one process each
+    up to ``--processes``, and returns before the ladders and their CSV."""
+    run = _load("run_two_scale_filtered")
+    calls = []
+    monkeypatch.setattr(run, "Pool", _recording_pool(calls))
+    out = tmp_path / "two_scale_filtered.csv"
+    argv = ["run_two_scale_filtered.py", "--diagnostic", kind, "--no-mlflow"]
+    monkeypatch.setattr("sys.argv", [*argv, "--processes", "3", "--out", str(out)])
+    run.main()
+    tasks = run.diagnostics(kind, False)
+    assert calls == [("Pool", 3), ("map", run.run_diagnostic, tasks, 1)]
+    assert not out.exists()
+
+
+def test_the_linf_diagnostic_solves_the_accurate_operator_and_samples_densely():
+    """At h = 2^-5 the receipt's row of the accurate operator on T2 from the paper's
+    start (two_scale_filtered.csv: 1.061150e-01 at the vertices, 1.209919e-01 on
+    the half grid), and the dense sampling, whose lattice holds both grids."""
+    run = _load("run_two_scale_filtered")
+    m = run.run_diagnostic(("linf", "T2", 32, "", False))
+    assert m["converged"]
+    assert m["max"] == pytest.approx(1.061150e-01, rel=1e-5)
+    assert m["max_half"] == pytest.approx(1.209919e-01, rel=1e-5)
+    assert m["max_dense"] == max(m["max_square"], m["max_corner"])
+    assert m["max_dense"] >= max(m["max_half"], m["max"])  # h/4 holds h/2 and h
+
+
+def test_the_l2_damping_converges_on_t2_to_the_root_of_the_papers_start():
+    """Finding 9: on T2 at h = 2^-5 the l2 line search converges, to the solution
+    of the paper's start (two_scale_filtered.csv: 1.100196e-02, 8 active vertices),
+    where the receipt's max-norm search from Delta u_0 = 2 sqrt(f) stops short."""
+    run = _load("run_two_scale_filtered")
+    m = run.run_diagnostic(("damping", "T2", 32, "l2", False))
+    assert m["converged"]
+    assert m["max"] == pytest.approx(1.100196e-02, rel=1e-5)
+    assert m["active"] == 8

@@ -116,6 +116,20 @@ class FailsOnOdd(Seeded):
         return math.nan if self.seed % 2 else super().shift()
 
 
+@frozen
+class AnyDim(Offset):
+    """``Offset`` in 2D and in 3D."""
+
+    dims: ClassVar = (2, 3)
+
+
+@frozen
+class SeededAnyDim(Seeded):
+    """``Seeded`` in 2D and in 3D."""
+
+    dims: ClassVar = (2, 3)
+
+
 def factory(problem: Problem, seed: int | None) -> Solver:
     """A grid per problem: n = 8 on T1, 10 elsewhere."""
     return FDNewton(n=8 if problem.name == "T1" else 10)
@@ -365,6 +379,51 @@ def test_workers_give_the_rows_of_a_run_in_this_process():
     assert [r["time"] is None for r in there.rows] == [
         r["status"] == "unsupported" for r in here.rows
     ]
+
+
+def test_workers_take_the_seeded_runs_first_then_the_higher_dimensions(monkeypatch):
+    """#179: the workers get the seeded runs (neural, minutes each) first and, among
+    runs alike in that, those of higher dimension first, whatever the order of the
+    solvers and the problems; the rows come back in the order given."""
+    order = []
+
+    class InOrder:
+        """A ProcessPoolExecutor that runs the tasks here and records their order."""
+
+        def __init__(self, workers, mp_context=None):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return None
+
+        def map(self, function, tasks):
+            tasks = list(tasks)
+            order.extend((task.name, task.problem, task.seed) for task in tasks)
+            return [function(task) for task in tasks]
+
+    monkeypatch.setattr(library, "ProcessPoolExecutor", InOrder)
+    solvers = {"Once": AnyDim(), "Seeded": SeededAnyDim()}
+    comparison = compare(solvers, ["T1", "T9"], seeds=[0, 1], workers=2)
+    assert order == [
+        ("Seeded", "T9", 0),
+        ("Seeded", "T9", 1),
+        ("Seeded", "T1", 0),
+        ("Seeded", "T1", 1),
+        ("Once", "T9", None),
+        ("Once", "T1", None),
+    ]
+    assert [(r["problem"], r["solver"], r["seed"]) for r in comparison.rows] == [
+        ("T1", "Once", None),
+        ("T1", "Seeded", 0),
+        ("T1", "Seeded", 1),
+        ("T9", "Once", None),
+        ("T9", "Seeded", 0),
+        ("T9", "Seeded", 1),
+    ]
+    assert all(r["status"] == "ok" for r in comparison.rows)
 
 
 def test_workers_need_tasks_that_pickle():

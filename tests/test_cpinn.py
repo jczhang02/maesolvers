@@ -729,9 +729,13 @@ def test_the_diagnosis_summary_reads_the_checks_csv(tmp_path, capsys):
         "abs_weight median not_pd / pd": share(
             "abs_weight_not_pd_median", "abs_weight_pd_median"
         ),
+        "abs_weight max not_pd / pd": share(
+            "abs_weight_not_pd_max", "abs_weight_pd_max"
+        ),
         "abs_weight_not_pd_q75": [
             at[seed, "all"]["abs_weight_not_pd_q75"] for seed in (0, 1)
         ],
+        "weight_not_pd_max": [at[seed, "all"]["weight_not_pd_max"] for seed in (0, 1)],
     }
     for name, values in expected.items():
         assert line(name, values) in step2, name

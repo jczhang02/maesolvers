@@ -562,6 +562,31 @@ def test_the_frame_hessian_has_the_maximising_frames_differences_as_eigenvalues(
     np.testing.assert_allclose(np.einsum("mi,mij,mj->m", s1, hess, s1), d1, atol=1e-12)
 
 
+def test_the_frame_measures_evaluate_the_frame_hessian_not_the_results_own():
+    """#178: ``fit_measures`` passes the frame Hessian to ``evaluate`` in place of
+    the result's node Hessian. A node Hessian of 7 I stands in for the result's
+    own, so the frame measures cannot come from it: their smallest eigenvalue is
+    the smallest second difference of the maximising frames, and their non-convex
+    share that of the frame Hessian, most of the nodes on T40's kink."""
+    runner = _runner()
+    scheme = SemiLagrangian(n=12, stencil_factor=4.0)
+    result = FDSemiLagrangian(n=12, stencil_factor=4.0).solve(T40)
+    assert result.node_hessian is not None and result.interior is not None
+    sevens = np.broadcast_to(7.0 * np.eye(2), result.node_hessian.shape).copy()
+    measured = runner.fit_measures(
+        scheme, T40, dataclasses.replace(result, node_hessian=sevens)
+    )
+    assert measured["frame_eigmin"] == pytest.approx(
+        measured["frame_min_difference"], rel=0, abs=1e-12
+    )
+    grid = scheme.discretize(T40)
+    d = scheme.second_differences(grid, present(result.values)[result.interior])
+    hess, _ = runner.frame_hessian(grid.directions, d, grid.f)
+    smallest = np.linalg.eigvalsh(hess)[:, 0]
+    assert measured["frame_nonconvex_fraction"] == np.mean(smallest < 0)
+    assert measured["frame_nonconvex_fraction"] > 0.5
+
+
 @pytest.mark.parametrize(("a", "b"), [(0, 0), (1, 0), (3, 5), (8, 0), (2, 6)])
 def test_the_triangle_rule_is_exact_to_degree_8(a, b):
     points, weights = _runner().triangle_rule(5)

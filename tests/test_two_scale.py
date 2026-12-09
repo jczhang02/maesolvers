@@ -307,6 +307,57 @@ def test_the_locate_diagnostic_splits_the_error_at_delta_from_the_boundary():
     )
 
 
+def test_the_locate_diagnostic_solves_t1_with_the_main_constants():
+    """``run_locate`` at h = 2^-5: the receipt's row of T1 (two_scale.csv, the max
+    error 6.995245e-03), located: it is the larger of the two sides of delta."""
+    run = _load("run_two_scale")
+    found = run.run_locate((32, False))
+    assert found["n"] == 32
+    assert found["max"] == pytest.approx(6.995245e-03, rel=1e-5)
+    assert found["max"] == max(found["max_layer"], found["max_beyond"])
+    assert found["distance_over_delta"] > 1.0 and found["max_beyond"] == found["max"]
+
+
+def _recording_pool(calls: list) -> type:
+    """A ``multiprocessing.Pool`` that appends what it is given to ``calls`` and runs
+    nothing."""
+
+    class Recorder:
+        def __init__(self, processes):
+            calls.append(("Pool", processes))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return None
+
+        def map(self, function, tasks, chunksize=None):
+            calls.append(("map", function, list(tasks), chunksize))
+            return []
+
+    return Recorder
+
+
+def test_locate_maps_t1_at_h_2_to_the_minus_8_and_9_and_writes_no_csv(
+    monkeypatch, tmp_path
+):
+    """``--locate`` runs Finding 6's two solves, h = 2^-8 and 2^-9, in a pool of
+    two, and returns before the receipt's solves and its CSV."""
+    run = _load("run_two_scale")
+    calls = []
+    monkeypatch.setattr(run, "Pool", _recording_pool(calls))
+    out = tmp_path / "two_scale.csv"
+    argv = ["run_two_scale.py", "--locate", "--no-mlflow", "--out", str(out)]
+    monkeypatch.setattr("sys.argv", argv)
+    run.main()
+    assert calls == [
+        ("Pool", 2),
+        ("map", run.run_locate, [(256, False), (512, False)], 1),
+    ]
+    assert not out.exists()
+
+
 def test_the_reach_is_delta_or_the_distance_to_the_boundary_for_every_direction():
     grid = TwoScale(n=16, delta=0.2).discretize(T1)
     x = grid.nodes[grid.interior]

@@ -495,6 +495,45 @@ def test_an_iterative_solver_with_a_wrong_run_is_named_too():
         Restarted()
 
 
+class _WrongRun:
+    """A mixin, never constructed, whose ``run`` misses ``callbacks``."""
+
+    def run(self, problem, context):
+        raise AssertionError("run must not be called")
+
+
+@dataclass(frozen=True, kw_only=True)
+class _WrongRunBase(Solver):
+    """An abstract base, never constructed (no ``finalize``), whose ``run`` misses
+    ``callbacks``."""
+
+    domains: ClassVar = (Box,)
+    boundaries: ClassVar = (Dirichlet,)
+
+    def run(self, problem, context):  # ty: ignore[incompatible-method-override]
+        raise AssertionError("run must not be called")
+
+
+def test_a_wrong_hook_inherited_from_a_base_is_named_on_the_subclass():
+    """The check reads the hook a class inherits, not only those of its own body
+    (#162): neither subclass defines ``run``, and the base that does is never
+    constructed, so only the subclass's construction can name it."""
+
+    @dataclass(frozen=True, kw_only=True)
+    class Mixed(_WrongRun, ExactSpline):  # ty: ignore[incompatible-method-override]
+        pass
+
+    @dataclass(frozen=True, kw_only=True)
+    class Finished(_WrongRunBase):
+        def finalize(self, problem, context, state):
+            return Solution(u=_zero)
+
+    for cls in (Mixed, Finished):
+        assert "run" not in cls.__dict__
+        with pytest.raises(TypeError, match=rf"{cls.__name__}\.run must be def run\("):
+            cls()
+
+
 @pytest.mark.parametrize(
     "hook",
     [
