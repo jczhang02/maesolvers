@@ -441,7 +441,10 @@ def test_a_context_that_gives_a_mapping_adds_its_columns_to_the_row():
 
 
 @pytest.mark.parametrize("column", ["max", "status", "u_origin"])
-def test_a_context_may_not_give_a_column_of_the_row(column):
+@pytest.mark.parametrize("solver", [Offset(), Raises()], ids=["ok", "failed"])
+def test_a_context_may_not_give_a_column_of_the_row(column, solver):
+    # A failed run is checked too: else a context's status or reason would
+    # overwrite the failed row's own.
     @contextmanager
     def clash(name, problem, seed):
         yield {column: 1.0}
@@ -455,7 +458,7 @@ def test_a_context_may_not_give_a_column_of_the_row(column):
         observables={"u_origin": lambda u: float(u(np.zeros(2)))},
     )
     with pytest.raises(ValueError, match=rf"named like the row's own: \['{column}'\]"):
-        compare({"Mine": Offset()}, [observed], context=clash)
+        compare({"Mine": solver}, [observed], context=clash)
 
 
 def test_workers_give_the_rows_of_a_run_in_this_process():
