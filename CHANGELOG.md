@@ -106,6 +106,7 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ### Fixed
 
+- `benchmarks/run_deep_ritz_splitting.py --pinn` counts the measure at the end of a training as a last probe (`HessianProbe.first_below`), so a run that first falls below $5$% after its last multiple of `--every` steps reaches the threshold there, at the training's last step and time; no row of `deep_ritz_splitting_pinn.csv` changes (#192).
 - `benchmarks/run_c0ip.py`, `run_feng_neilan.py` and `run_nd_grids.py` log a column of a row that is a numpy integer, or a numpy float of another width than `np.float64` (such as `np.float32`), as an MLflow metric, which the filter `isinstance(v, (int, float))` dropped (`np.float64` subclasses `float`, so it was logged), and raise on a column that is neither a number nor logged otherwise, as `run_fem_poisson.py` does (#183).
 - The `git.branch` tag of `maesolvers.tracking` is no longer empty for runs on a100server (#137): `just push` checks the server worktree out at a detached HEAD, so `git_tags` now takes the branch of a detached HEAD from the environment variable `MAESOLVERS_GIT_BRANCH` (`tracking.BRANCH_VARIABLE`), which `just remote` and `just remote-bg` set; a checked-out branch still wins, and outside a checkout the tag stays `unknown`.
 - A `SplineFunction` evaluated without the `fem` extra raises the ImportError that names the extra, not a bare `ModuleNotFoundError` for scikit-fem (#135).
