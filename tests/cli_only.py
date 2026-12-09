@@ -3,11 +3,11 @@
 ``python tests/cli_only.py -q tests/test_guide.py`` is a step of CI's ``test``
 job and of ``just check`` (#191). ``tests/test_guide.py`` fails a quick-start
 block that stops on a missing extra, unless it stops on the ``cli`` extra under a
-heading marked as needing it; so a block under such a heading that needs torch or
-scikit-fem fails the test only where jsonargparse imports and torch, lightning or
-scikit-fem does not. No CI job installs that set: the ``core`` job has no extra,
-so such a block stops on the ``cli`` extra first, and the ``test`` job has every
-extra, so no block stops.
+heading marked as needing it. A block under such a heading that needs torch or
+scikit-fem after the line that needs jsonargparse fails the test only where
+jsonargparse imports and torch, lightning or scikit-fem does not, and no CI job
+installs that set: the ``core`` job has no extra, so the block stops on the
+``cli`` extra first, and the ``test`` job has every extra, so no block stops.
 
 This script sets torch, lightning and skfem to None in ``sys.modules``, so that
 importing them fails as if they were missing, before pytest or the package is
