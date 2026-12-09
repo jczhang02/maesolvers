@@ -23,7 +23,7 @@ Python library of solvers for the Monge-Ampere equation $\det D^2 u = f$, classi
 ## Interface
 
 - A `Problem`, a solver with `solve(problem) -> Result`, and `evaluate(result)` in `maesolvers.metrics`.
-- The design is fixed in `docs/adr/` 0003 to 0010; read the ADR before you change a solver, `Problem`, `Result`, `evaluate`, the measures beside it or the training loop:
+- The design is fixed in `docs/adr/` 0003 to 0010; read the ADR before you change a solver, `Problem`, `Result`, `evaluate` or the training loop:
   - one solver lifecycle modelled on LightningModule, in plain numpy (0003);
   - solvers composed of a scheme and an iteration, or a network, a loss and a sampler, with presets (0004);
   - parameters from constructor signatures through jsonargparse (0005);
