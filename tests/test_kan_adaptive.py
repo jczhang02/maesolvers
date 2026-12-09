@@ -208,7 +208,7 @@ def test_it_trains_as_neural_solver_until_the_first_draw(run_kan):
 
 def test_a_run_is_converged_only_when_it_stops_on_its_tolerance(run_kan):
     """``converged`` is the training's stop (#177): False at ``max_steps``, True
-    when the loss meets ``tol``, as for ``NeuralSolver``."""
+    when the largest gradient component meets ``tol``, as for ``NeuralSolver``."""
     solver = _solver(run_kan, every=3, max_steps=2)
     capped = solver.solve(T1)
     assert capped.info["stop"] == "max_steps" and capped.info["converged"] is False
