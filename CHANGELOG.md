@@ -4,6 +4,12 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ## Unreleased
 
+## 0.5.0 (2026-12-09)
+
+This release covers the merges after 0.4.0, most of them the triage round of December 2026: `compare` and `Comparison` for solvers of one's own beside the presets, one-shot solvers that override `finalize` alone, the quick start of the guide, ADR 0010 and its two checks for problems without an exact solution, the filtered two-scale scheme (`FETwoScaleFiltered`), curved P2 cells on the disk and `C0IP` on them, iterative solves for `poisson` and for the Newton steps of `C0IP`, the MA-LBR paper's own solver, `Howard`'s linear solve through the scheme, `DiskUnionSquare` for the neural presets and `Standard9`, and T14, T15a and T15b with their exact solutions.
+The comparison table gains the column of `FETwoScaleFiltered` (#154), and every preset keeps its rows from its own run, as the release audit in `benchmarks/comparison.md` finds them current.
+`Problem`, `Result` and `evaluate` keep the fields of 0.1 (ADR 0007).
+
 ### Added
 
 - `equation_residual(result)` and `grid_refinement(results, ratio=2.0)` in `maesolvers.metrics`, to judge a result without the exact solution, as ADR 0010 defines them (#102); `evaluate` is unchanged.
@@ -81,6 +87,8 @@ Every change to the public interface is listed here; 0.x may break the interface
 
 ### Documentation
 
+- `benchmarks/comparison.md` records the release audit of 0.5.0: every preset's path changed since its rows were last shown current (v0.4.0, or 4444ac3 for `FETwoScaleFiltered`), so each was checked at c8c081e on a100server, $78$ runs of $21$ presets rerun through `run_comparison.py` and `DirichletKAN`, `CPINN`, `FEC0IP` and `FEVanishingMoment` by A/B digests of v0.4.0 against the head.
+  Every check is equal, so no row is stale, and `comparison.csv` and README's block are unchanged.
 - Claims of the code and the receipts that could mislead, from the reviews of #161 to #179, are corrected (#183): the `report` argument of `maesolvers.fem.poisson` says that `converged` can hold with `residual` a little above `rtol`, since SciPy stops on its recursive residual and the report gives the one computed anew; `compare`, `Comparison` and `RELATIVE_THRESHOLD` say that $10^{-2}$ is the convention of README's comparison table; `benchmarks/oliker_prussner.md`, Finding 8, says that at the low end of its printed digit Example 3's agreement may be two offsets of one run too; `benchmarks/fem_poisson.md`, Finding 2, records the curved mesh's `max_grid` order of $3.45$ at $n = 256$ as not explained; and the load averages of `benchmarks/two_scale.md` and `benchmarks/deep_ritz_splitting.md` that no record holds are removed.
 - ADR 0010 says why `FDMonotone`'s Newton iteration on T7 stops after $40$ of its $200$ iterations at $n = 256$ (#183); `GLOSSARY.md` gains 方程残差 (equation residual) and 网格加密检查 (grid-refinement check), and `CLAUDE.md` names ADRs 0003 to 0010.
 - The reference checks that `benchmarks/sources.md` (section 20), `maesolvers.catalogue` and `benchmarks/deep_ritz_splitting.md` (Finding 3) cited as scripts and logs in the data directory are committed as `benchmarks/check_gaussian_references.py` and `benchmarks/check_splitting_loss_ratio.py` and rerun as MLflow runs named `diagnostic-...`, which those documents now cite (#110).
