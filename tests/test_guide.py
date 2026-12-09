@@ -13,8 +13,8 @@ heading marked as needing the ``cli`` extra, which need that extra and no
 other, so a block of it that stops on a missing extra fails the test, whichever
 extras are missing, unless it stops on the ``cli`` extra under such a heading.
 The quick start's comparison table is the first table of the
-``comparison.markdown()`` that its block prints, row for row, but for the row
-of T8 (see :func:`_check_the_quick_start_table`).
+``comparison.markdown()`` that its block prints, row for row, but for the errors
+of T8, which are rounding error (see :func:`_check_the_quick_start_table`).
 """
 
 import importlib.util
@@ -35,7 +35,12 @@ COMMAND = re.compile(r"^(?:python -m )?maesolvers (.*)$")
 HEADING = re.compile(r"^(#{2,6}) (.+)$", re.M)
 QUICK_START = "Quick start: your method in five minutes"
 NEEDS_CLI = "(needs the `cli` extra)"
-ROUNDING = "T8"  # the problem whose row of the quick start's table is rounding error
+ROUNDING = (
+    "T8"  # the problem whose errors in the quick start's table are rounding error
+)
+ROUNDING_LEVEL = 1e-10  # an error below it is rounding error
+# an error cell as comparison.markdown() writes it: three digits, or 0 if exact
+ERROR = re.compile(r"\$(?:(\d\.\d\d) \\times 10\^\{(-?\d+)\}|0)\$")
 
 
 def _blocks():
@@ -121,21 +126,37 @@ def _row_id(row):
     return row.split("|")[1].strip()
 
 
+def _mask_rounding(row):
+    """The row, but for ROUNDING's errors below ROUNDING_LEVEL, written ``<rounding>``."""
+    if _row_id(row) != ROUNDING:
+        return row
+
+    def mask(error):
+        mantissa, exponent = error.groups()
+        value = 0.0 if mantissa is None else float(f"{mantissa}e{exponent}")
+        return "<rounding>" if value < ROUNDING_LEVEL else error.group(0)
+
+    return ERROR.sub(mask, row)
+
+
 def _check_the_quick_start_table(comparison, line, table):
     """The table at this line of the guide is the first of ``comparison.markdown()``.
 
-    Row for row, header and separator included, but for the row of ROUNDING:
+    Row for row, header and separator included, every cell but the errors of
+    ROUNDING below ROUNDING_LEVEL, in the guide and in the printed table alike:
     T8's exact solution is a quadratic, so the errors of ``FDPoisson`` and
-    ``FDNewton`` there are at the level of rounding error (9.11e-13 and 9.44e-16
-    on a100server), which another BLAS, CPU or Python may change.
+    ``FDNewton`` there are rounding error (9.11e-13 and 9.44e-16 on a100server),
+    which another BLAS, CPU or Python may change. T8's row itself, its reason
+    cell and its grids are compared, and so is an error of it that is not
+    rounding error.
     """
     _, printed = _first_table(comparison.markdown().splitlines())
     shown, expected = (
-        [row for row in rows if _row_id(row) != ROUNDING] for rows in (table, printed)
+        [_mask_rounding(row) for row in rows] for rows in (table, printed)
     )
     assert shown == expected, (
         f"guide line {line}: the quick start's table is not the first table of"
-        " comparison.markdown(), the row of T8 aside"
+        f" comparison.markdown(), the rounding errors of {ROUNDING} aside"
     )
 
 
