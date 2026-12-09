@@ -1018,7 +1018,10 @@ def test_the_default_newton_solve_is_superlu_in_colamd_order_bit_for_bit():
     grid, jacobian, rhs = _first_system(scheme, T1, 1e-2)
     reference = splu(sp.csc_matrix(jacobian), permc_spec="COLAMD").solve(rhs)
     other = splu(sp.csc_matrix(jacobian), permc_spec="MMD_AT_PLUS_A").solve(rhs)
-    assert not np.array_equal(other, reference)
+    assert not np.array_equal(other, reference), (
+        "this SciPy solves the system alike in both orders, so it no longer "
+        "pins COLAMD; pick a system where they differ"
+    )
     assert np.array_equal(scheme.solve_linear(grid, jacobian, rhs), reference)
     assert np.array_equal(_solve_step(scheme, grid, jacobian, rhs), reference)
     assert np.array_equal(_solve_step(object(), grid, jacobian, rhs), reference)

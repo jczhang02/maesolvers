@@ -480,7 +480,10 @@ def _sparse_solve(matrix: sp.spmatrix, rhs: np.ndarray) -> np.ndarray:
 
 
 def _unpivoted_lu(matrix: sp.csc_matrix) -> Any:
-    """SuperLU's factors in the order of ``A^T + A``, pivots on the nonzero diagonal."""
+    """SuperLU's factors in the minimum degree order of ``A^T + A``.
+
+    The pivots are the diagonal wherever it is nonzero (``diag_pivot_thresh=0``).
+    """
     from scipy.sparse.linalg import splu
 
     return splu(
