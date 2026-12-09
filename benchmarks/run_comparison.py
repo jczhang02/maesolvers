@@ -7,10 +7,10 @@ classical preset once, on the grid ``n = 361``, the largest N of the papers
 9 (ADR 0008). A pair the preset does not support gets one row with status
 ``unsupported`` and the reason. Each row holds the library's columns
 (:func:`~maesolvers.metrics.evaluate`, the run's convergence and the preset's
-``hparams``) and the receipt's (the machine and the commit); the columns, the
-grid and the options each preset takes are those of comparison.py
-(:class:`comparison.Preset` builds each run's preset), which turns the CSV
-into the README table.
+``hparams``) and the receipt's (the machine, and the commit each run started
+at); the columns, the grid and the options each preset takes are those of
+comparison.py (:class:`comparison.Preset` builds each run's preset), which
+turns the CSV into the README table.
 
 Every run is one MLflow run in maesolvers-<preset>-<problem> (the preset's name
 in lower case), named ``comparison`` and its grid or seed, tagged
@@ -119,19 +119,22 @@ def share(rows: list[dict[str, Any]], workers: int) -> list[dict[str, Any]]:
 def machine(row: Mapping[str, Any]) -> dict[str, Any]:
     """A row of :func:`maesolvers.compare` with the receipt's columns of its run.
 
-    A run gets its threads (one), the CPU, the commit and the GPU's model (for
-    a run on a GPU; ``shared`` is set by :func:`share`); an unsupported pair
+    A run gets its threads (one) and the GPU's model (for a run on a GPU;
+    ``shared`` is set by :func:`share`); it has its CPU and commit from
+    :class:`Environment`, stamped in its worker as it started, and only a
+    run whose context never started (its factory or its context raised) gets
+    them here, after :func:`maesolvers.compare` returns. An unsupported pair
     gets none.
     """
     if row["status"] == "unsupported":
         return dict(row)
+    stamps = {"cpu": cpu(), "commit": commit()} if not row.get("commit") else {}
     return {
         **row,
         "gpu": gpu_model(row["device"]),
         "shared": "",
         "threads": 1,
-        "cpu": cpu(),
-        "commit": commit(),
+        **stamps,
     }
 
 
@@ -139,9 +142,11 @@ def machine(row: Mapping[str, Any]) -> dict[str, Any]:
 class Environment:
     """The context of each run of the table, which :func:`maesolvers.compare` enters.
 
-    In the worker that runs it: one torch thread for a neural run (the
-    workers inherit one thread for the BLAS libraries from :func:`main`), and,
-    with ``log``, the run's MLflow run, in the experiment
+    In the worker that runs it: the run's CPU and commit, as the run starts,
+    given on entering as the columns ``cpu`` and ``commit`` of its row (as the
+    MLflow run tags its commit); one torch thread for a neural run (the
+    workers inherit one thread for the BLAS libraries from :func:`main`);
+    and, with ``log``, the run's MLflow run, in the experiment
     ``maesolvers-<preset in lower case>-<problem>``, named ``comparison`` and
     the preset's options and tagged ``benchmark=comparison``. A module-level
     class, so that a worker unpickles it.
@@ -161,13 +166,14 @@ def _environment(
     seed: int | None,
     options: Mapping[str, Any],
     log: bool,
-) -> Generator[None, None, None]:
+) -> Generator[dict[str, str], None, None]:
+    stamps = {"cpu": cpu(), "commit": commit()}
     if seed is not None:
         import torch
 
         torch.set_num_threads(1)
     if not log:
-        yield
+        yield stamps
         return
     kwargs = preset_options(name, {**options, "seed": seed}, problem.name)
     label = " ".join(f"{k}={v}" for k, v in kwargs.items())
@@ -176,7 +182,7 @@ def _environment(
         run_name=f"comparison {label}",
         tags={"benchmark": "comparison"},
     ):
-        yield
+        yield stamps
 
 
 def gather(paths: list[Path], solvers: list[str]) -> list[dict[str, Any]]:

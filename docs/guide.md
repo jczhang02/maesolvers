@@ -607,7 +607,7 @@ assert [f"{row['max']:.2e}" for row in comparison.rows[:2]] == ["6.70e-05"] * 2
 ```
 
 A pair whose solver does not support the problem is not run: its row has the status `unsupported` and the reason.
-A run that raises, stops as `"diverged"` or ends with a non-finite error is a row with the status `failed` and the reason, never dropped.
+A run that raises, in its factory, its context, its solve or `evaluate`, stops as `"diverged"` or ends with a non-finite error is a row with the status `failed` and the reason, never dropped, and the other runs go on.
 A solver with a parameter `seed`, as every neural preset has, runs once per seed, $0$ to $9$ by default (ADR 0008); its cell is the median of its seeds' errors, their $5$% to $95$% band and the share of seeds that succeeded, a failed seed counting as an infinite error (ADR 0007), and `comparison.summary(solver, problem)` returns these numbers.
 A row carries every field of `evaluate`, the grid $n$, the iterations, whether the run converged, the seed and the solver's `hparams`, so the CSV reruns.
 
@@ -632,7 +632,8 @@ print([(row["problem"], row["n"], f"{row['max']:.2e}") for row in fine.rows])
 ```
 
 `callbacks` go to every solve, and `context`, a function of the solver's name, the problem and the seed that returns a context manager, wraps each one, so that a `tracking.MLflowLogger` logs each run into an MLflow run of its own; `workers=8` runs the solves in eight processes, for which the factories and callbacks must pickle, so define them in a module rather than in a session.
-`benchmarks/run_comparison.py` makes README's table this way: `compare` over every preset, with the grids of the papers, one MLflow run per solve, and the machine's columns added to the CSV.
+A context manager that gives a mapping on entering (`with ... as columns`) adds its items to the run's row, failed or not, as they stand when it exits.
+`benchmarks/run_comparison.py` makes README's table this way: `compare` over every preset, with the grids of the papers, one MLflow run per solve, and the machine's columns added to the CSV, the commit and the CPU from each run's context as the run starts.
 
 With the `cli` extra, `maesolvers compare` runs the same from the command line and prints the tables: `--solver` configures your solver as `maesolvers solve` does and names it by its class, `--with` names presets of `SOLVERS`, run with their defaults, `--problems` and `--seeds` take lists separated by commas, `--workers` the number of processes, and `--output` writes the CSV.
 
