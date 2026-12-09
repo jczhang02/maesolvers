@@ -61,3 +61,8 @@ jobs:
       - run: uv run pyright
       - run: uv run ty check
       - run: uv run pytest -q  # the neural tests among them, on CPU
+      # The guide's test once more with the cli extra and without the neural and
+      # fem extras, blocked in sys.modules (#191): a quick-start block marked as
+      # needing the cli extra that needs another extra after its cli line fails
+      # only here (the core job stops it on the cli extra first).
+      - run: uv run python tests/cli_only.py -q tests/test_guide.py
