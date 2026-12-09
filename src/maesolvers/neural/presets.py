@@ -572,8 +572,9 @@ class DeepRitzSplitting(SplittingSolver):
       (Section 5).
 
     The defaults are the paper's where it gives them: a 4 x 10 softplus
-    input convex network, ``C = 100`` and 3000 interior and 300 boundary
-    points (Section 6.1), L-BFGS with 25 curvature pairs, 20 iterations per
+    input convex network, ``C = 100`` (our reading of its ``lambda``, see
+    :class:`~maesolvers.neural.RitzLoss`) and 3000 interior and 300
+    boundary points (Section 6.1), L-BFGS with 25 curvature pairs, 20 iterations per
     epoch and the gradient tolerance ``1e-7`` (Table 1), 70 L-BFGS epochs
     in the first trainings and 4 in the later ones (Section 5), and ``S =
     30`` seeds, the smallest of Table 2. What it does not give is read from
