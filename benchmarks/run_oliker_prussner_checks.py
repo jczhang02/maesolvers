@@ -39,11 +39,12 @@ parts and logs one MLflow run per configuration, named
 Every timed configuration logs the 1-minute load average at its start and
 end (``load_start``, ``load_end``), the number ``uptime`` prints. Nothing
 is written to the checkout. Run one check per call on a100server, from the
-repository root::
+repository root, as the receipt's runs did (``--processes 3`` for
+``poisson-start`` and ``fallback``)::
 
-    just remote-bg op-checks-poisson-start env OMP_NUM_THREADS=1 \\
-        MKL_NUM_THREADS=1 python benchmarks/run_oliker_prussner_checks.py \\
-        poisson-start --processes 3
+    just remote-bg w4-oliker-prussner-poisson-start env OMP_NUM_THREADS=1 \\
+        MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \\
+        python benchmarks/run_oliker_prussner_checks.py poisson-start --processes 3
 """
 
 from __future__ import annotations

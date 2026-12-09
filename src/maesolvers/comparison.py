@@ -71,7 +71,8 @@ SEEDS: tuple[int, ...] = tuple(range(10))
 RELATIVE_THRESHOLD = 1e-2
 """A seed succeeds when its max error is below this share of the oscillation
 ``max u - min u`` of the exact solution on the shared evaluation grid, which
-a constant added to ``u`` does not change."""
+a constant added to ``u`` does not change: the convention of README's
+comparison table, and the default of :func:`compare` and :class:`Comparison`."""
 
 FIELDS = (
     "solver",
@@ -105,8 +106,9 @@ fields of :func:`~maesolvers.metrics.evaluate`, None where it does not
 report one; ``converged``, ``stop`` and ``device`` come from ``Result.info``
 (``device`` is ``"cpu"`` for a solver that does not say); ``hparams`` is
 ``Solver.hparams`` as JSON. An unsupported pair has only its names, status and
-reason; a run that raised has its names, seed, grid, status, reason and
-``hparams``."""
+reason; a run whose factory raised has its names, seed, status and reason, and
+one that raised later also its grid and ``hparams``. A run's row also holds
+the columns its context gave (``context`` of :func:`compare`)."""
 
 STATUSES = ("ok", "failed", "unsupported")
 """``ok``: a finite error; ``failed``: the run raised, stopped as
@@ -140,7 +142,8 @@ SolverSpec: TypeAlias = "Solver | type[Solver] | Factory"
 
 Context: TypeAlias = "Callable[[str, Problem, int | None], AbstractContextManager[Any]]"
 """Gives, from a solver's name, the problem and the seed, the context entered
-around that run's solve."""
+around that run's solve; a mapping it gives on entering adds columns to the
+run's row."""
 
 
 # Support and the success threshold
@@ -265,7 +268,11 @@ def _seeded(solver: Solver) -> bool:
 
 def _build(name: str, factory: Factory, problem: Problem, seed: int | None) -> Solver:
     """Build the solver of ``factory`` for ``problem`` and ``seed``, and check it."""
-    solver = factory(problem, seed)
+    return _check(name, factory(problem, seed), seed)
+
+
+def _check(name: str, solver: Any, seed: int | None) -> Solver:
+    """Return what the factory of ``name`` gave for ``seed``, if it is a solver with that seed."""
     if not isinstance(solver, Solver):
         raise TypeError(
             f"the factory of {name} gave a {type(solver).__name__}, not a Solver"
@@ -297,36 +304,74 @@ class _Task:
     verbose: bool
 
 
+def _failed(
+    row: dict[str, Any], error: Exception, label: str, verbose: bool
+) -> dict[str, Any]:
+    """Return ``row`` as a failed run's: the status ``failed`` and the error as the reason."""
+    message = " ".join(f"{type(error).__name__}: {error}".split())
+    if verbose:
+        print(f"{label}: failed, {message}", flush=True)
+    return {**row, "status": "failed", "reason": message[:200]}
+
+
+def _columns(name: str, problem: Problem, entered: Any) -> dict[str, Any]:
+    """Return the columns a run's context gave: ``entered`` if a mapping, else none.
+
+    Raises
+    ------
+    ValueError
+        For a column named like one of :data:`FIELDS` or an observable.
+    """
+    if not isinstance(entered, Mapping):
+        return {}
+    columns = dict(entered)
+    if clash := sorted(set(columns) & {*FIELDS, *problem.observables}):
+        raise ValueError(
+            f"the context of {name} on {problem.name} gave columns named like the "
+            f"row's own: {clash}"
+        )
+    return columns
+
+
 def _execute(task: _Task) -> dict[str, Any]:
-    """Build the task's solver, run it on the problem, return its row."""
+    """Build the task's solver, run it on the problem, return its row.
+
+    A factory, a context, a solve or an evaluation that raises gives a failed
+    row, never an error (ADR 0007); a factory that gives no solver, or one
+    with another seed, raises, as at the check of support.
+    """
     problem = task.problem
     if isinstance(problem, str):
         problem = CATALOGUE[problem]
-    solver = _build(task.name, task.factory, problem, task.seed)
     row: dict[str, Any] = {
         "solver": task.name,
         "problem": problem.name,
         "seed": task.seed,
-        "n": _grid(solver),
-        "hparams": json.dumps(solver.hparams, sort_keys=True),
     }
     label = f"{task.name} on {problem.name}"
     if task.seed is not None:
         label += f", seed {task.seed}"
-    context = (
-        nullcontext()
-        if task.context is None
-        else task.context(task.name, problem, task.seed)
-    )
     try:
-        with context:
+        built = task.factory(problem, task.seed)
+    except Exception as error:  # a failed run is a row, never dropped (ADR 0007)
+        return _failed(row, error, label, task.verbose)
+    solver = _check(task.name, built, task.seed)
+    row["n"] = _grid(solver)
+    row["hparams"] = json.dumps(solver.hparams, sort_keys=True)
+    entered: Any = None
+    try:
+        context = (
+            nullcontext()
+            if task.context is None
+            else task.context(task.name, problem, task.seed)
+        )
+        with context as entered:
             result = solver.solve(problem, callbacks=task.callbacks)
         metrics = evaluate(result)
     except Exception as error:  # a failed run is a row, never dropped (ADR 0007)
-        message = " ".join(f"{type(error).__name__}: {error}".split())
-        if task.verbose:
-            print(f"{label}: failed, {message}", flush=True)
-        return {**row, "status": "failed", "reason": message[:200]}
+        columns = _columns(task.name, problem, entered)
+        return {**_failed(row, error, label, task.verbose), **columns}
+    columns = _columns(task.name, problem, entered)
     info = result.info
     stop = info.get("stop", "")
     error = metrics.get("max")
@@ -343,6 +388,7 @@ def _execute(task: _Task) -> dict[str, Any]:
         stop=stop,
         device=info.get("device", "cpu"),
     )
+    row.update(columns)
     if task.verbose:
         print(f"{label}: {status}, max {row.get('max', 'n/a')}", flush=True)
     return row
@@ -382,9 +428,10 @@ def compare(
     support the problem (``solver.supports(problem)`` False) is not run and
     gets one row with the status ``unsupported`` and
     :func:`unsupported_reason`. Every run is measured with
-    :func:`~maesolvers.metrics.evaluate`; a run that raises, stops as
-    ``"diverged"`` or has a non-finite max error is a row with the status
-    ``failed`` (ADR 0007).
+    :func:`~maesolvers.metrics.evaluate`; a run that raises, in its factory,
+    its context, its solve or its evaluation, stops as ``"diverged"`` or has
+    a non-finite max error is a row with the status ``failed`` and the
+    reason (ADR 0007), and the other runs go on.
 
     Parameters
     ----------
@@ -395,6 +442,9 @@ def compare(
         compares every preset), or a factory, a callable of the problem and
         the seed (None for a solver run once, and for the check of support)
         that returns the solver, so that each pair gets its own grid, say.
+        The check of support calls each factory in this process before any
+        run, so a factory that raises there raises from ``compare``; one
+        that raises in a run fails that run.
     problems
         The problems, by T id or as :class:`~maesolvers.Problem`; by default
         the shared test set, README's rows.
@@ -408,7 +458,10 @@ def compare(
         context manager it returns is entered around the solve, such as an
         MLflow run (:func:`maesolvers.tracking.run`), inside which a
         :class:`~maesolvers.tracking.MLflowLogger` among ``callbacks`` logs.
-        None for none.
+        If it gives a mapping on entering (``with ... as columns``), its
+        items are added to the run's row, failed or not, as they stand when
+        the context exits: the machine or the commit a run ran on, say, which
+        a context records as the run starts. None for none.
     workers
         None runs every solve in this process; an integer runs them in that
         many worker processes, started with ``spawn`` (CUDA cannot be
@@ -419,7 +472,9 @@ def compare(
         ``OMP_NUM_THREADS`` and the like before the call to bound its threads.
     relative_threshold
         The success threshold of a seed, as a share of the exact solution's
-        oscillation (:func:`threshold`), which :class:`Comparison` uses.
+        oscillation (:func:`threshold`), which :class:`Comparison` uses; by
+        default :data:`RELATIVE_THRESHOLD`, ``1e-2``, the convention of
+        README's comparison table.
     verbose
         Print a line when each run ends.
 
@@ -433,12 +488,15 @@ def compare(
     ------
     ValueError
         For no solver, problem or seed, a repeated seed or problem name, an
-        unknown T id, an observable named like a column, or a factory whose
-        solver has another seed than it was given.
+        unknown T id, an observable named like a column, a factory whose
+        solver has another seed than it was given, or a context that gives a
+        column named like a column of :data:`FIELDS` or an observable.
     TypeError
         For a solver that is none of the three kinds, a factory that does
         not return a :class:`~maesolvers.Solver`, or, with ``workers``, a task
         that does not pickle.
+    Exception
+        Whatever a factory raises at the check of support.
 
     Examples
     --------
@@ -695,7 +753,9 @@ class Comparison:
         those of ``rows`` in their order.
     relative_threshold
         A seed succeeds when its max error is below this share of the exact
-        solution's oscillation (:func:`threshold`).
+        solution's oscillation (:func:`threshold`); by default
+        :data:`RELATIVE_THRESHOLD`, ``1e-2``, the convention of README's
+        comparison table.
 
     Attributes
     ----------
@@ -945,7 +1005,7 @@ class Comparison:
                         named.append(problem.name)
         if reasons:
             lines.append(
-                "A cell with a reason marks a preset that does not support the "
+                "A cell with a reason marks a solver that does not support the "
                 "problem: "
                 + "; ".join(
                     f"{_quoted(r)} on {_listing(p)}" for r, p in reasons.items()

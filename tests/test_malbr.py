@@ -658,7 +658,9 @@ def test_positive_newton_tries_powers_up_to_80():
     is positive from k = 76 on, and the residual |v - 1| falls to k = 78 and rises at
     k = 79, so footnote 2 takes k = 78, v = 1.1727. With the Jacobian 0.7^80 it takes
     k = 80, v = 1, the largest power it tries; with 0.7^81 it would need k = 81 and
-    stops. The flat test and T20 admit powers up to 70 (benchmarks/ma_lbr.md)."""
+    stops. The paper's solver, PositiveNewton from ConvexExtension, admits powers up
+    to 70 on the flat test, and 63 from its 34th step on T20 (benchmarks/ma_lbr.md,
+    Finding 8 and the section on the paper's solver)."""
     stepped = PositiveNewton(scheme=_Line(slope=1e-12)).step(T1, None, np.array([2.0]))
     assert stepped is not None
     new, residual = stepped
@@ -723,3 +725,40 @@ def test_positive_newton_needs_the_operator_and_takes_no_equation_form():
 def test_the_damping_is_between_0_and_1(damping):
     with pytest.raises(ValueError, match="damping"):
         PositiveNewton(scheme=MALBR(n=4), damping=damping)
+
+
+def test_positive_newton_damps_by_the_powers_of_its_own_damping():
+    """With delta = 0.5 from v = 2 the step -4 gives v = 2 - 4 (0.5)^k: not positive
+    for k = 0, 1, the root 1 at k = 2 and a residual that rises at k = 3, so the
+    rule takes k = 2, where the paper's 0.7 would take k = 4, v = 1.0396 (#175)."""
+    solver = PositiveNewton(scheme=_Line(slope=0.25), damping=0.5)
+    stepped = solver.step(T1, None, np.array([2.0]))
+    assert stepped is not None
+    np.testing.assert_array_equal(stepped[0], [1.0])
+    assert stepped[1] == 0.0
+
+
+def test_positive_newton_takes_the_smaller_power_at_a_tie_of_the_residual():
+    """r(k) <= r(k + 1) holds at a tie: with f = 3.5 and the Jacobian 0.75, the step
+    from v = 8 is -6, and delta = 0.5 gives v = 2 and 5 at k = 0 and 1, both positive
+    with the residual 1.5 exactly; the rule takes k = 0 where r(0) < r(1) would go on
+    to k = 1, whose residual is below r(2) = 3 (#175)."""
+    residuals = [abs(8.0 - 6.0 * 0.5**k - 3.5) for k in range(3)]
+    assert residuals == [1.5, 1.5, 3.0]
+    solver = PositiveNewton(scheme=_Line(f=3.5, slope=0.75), damping=0.5)
+    stepped = solver.step(T1, None, np.array([8.0]))
+    assert stepped is not None
+    np.testing.assert_array_equal(stepped[0], [2.0])
+    assert stepped[1] == 1.5
+
+
+def test_the_convex_extension_takes_its_epsilon_fraction():
+    """A quarter of the largest epsilon is half the default's half (#175)."""
+    grid = BoxGrid(T24.domain.bbox, 12)
+    g = dirichlet_of(T24).g
+    values, epsilon = convex_extension(grid, g, epsilon_fraction=0.25)
+    _, default = convex_extension(grid, g)
+    assert epsilon == pytest.approx(0.5 * default, rel=1e-12)
+    result = ConvexExtension(scheme=MALBR(n=12), epsilon_fraction=0.25).solve(T24)
+    assert result.info["epsilon"] == epsilon
+    np.testing.assert_array_equal(present(result.values)[result.interior], values)

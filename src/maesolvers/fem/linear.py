@@ -114,7 +114,10 @@ def poisson(
         A dict, or None. If given, it is updated with the solve used:
         ``solver``, with ``"auto"`` resolved; for conjugate gradients also
         ``rtol``, ``iterations``, ``converged`` and ``residual``, the
-        relative residual reached.
+        relative residual of the solution returned, computed anew from it.
+        SciPy stops on the residual its recursion updates, which drifts from
+        the true one by rounding, so ``converged`` can hold with ``residual``
+        a little above ``rtol``.
 
     Returns
     -------

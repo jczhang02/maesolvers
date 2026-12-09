@@ -841,7 +841,13 @@ class RitzLoss(Loss):
     Parameters
     ----------
     boundary_weight
-        ``C``, positive (the paper's ``lambda``, 100 in Section 6.1).
+        ``C``, positive: the paper's ``lambda``. The default, 100, which the
+        preset :class:`~maesolvers.neural.DeepRitzSplitting` keeps, is our
+        reading of Section 6.1, whose ``lambda = 100`` may set the weight of
+        the PINN it compares with alone; Section 6.4 sets ``lambda = 1000``
+        for the same loss on Pucci's equation. The reading was fixed before
+        the runs, and ``benchmarks/deep_ritz_splitting.md``, Finding 3,
+        records what 1000 and 10000 give (#186).
 
     Raises
     ------

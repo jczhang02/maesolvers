@@ -16,6 +16,7 @@ from maesolvers import (
     SOLVERS,
     T1,
     T12,
+    T14,
     T16,
     Box,
     CutQuarterDisk,
@@ -25,6 +26,8 @@ from maesolvers import (
     Newton,
     Problem,
     SecondBoundary,
+    T15a,
+    T15b,
     Transport,
     UnsupportedProblemError,
 )
@@ -486,6 +489,21 @@ def test_the_preset_reaches_t12_and_t16():
     # Within 3 % of BFO 2014, Table 1 (0.0220, 0.0127) at N = 32.
     assert t16["gradient_max"] == pytest.approx(0.02137, abs=5e-5)
     assert t16["gradient_rms"] == pytest.approx(0.01264, abs=5e-5)
+
+
+@pytest.mark.parametrize("problem", [T14, T15a, T15b], ids=lambda p: p.name)
+def test_the_preset_solves_the_gaussian_transports_to_first_order(problem):
+    """#166: the Gaussian transports, T15a onto its target density, against their
+    separable exact solutions (#182). The mass balance is checked and holds, the
+    solves converge and the max error about halves from n = 8 to 16, to at most
+    3.2e-2 (T15a)."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        results = [FDTransport(n=n).solve(problem) for n in (8, 16)]
+    assert all(result.info["converged"] for result in results)
+    coarse, fine = (evaluate(result)["max"] for result in results)
+    assert fine < 0.6 * coarse
+    assert fine < 0.04
 
 
 # A target density (ADR 0009, #99)

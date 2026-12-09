@@ -334,6 +334,18 @@ def test_disk_union_square_pieces_get_points_in_proportion_to_their_length():
     np.testing.assert_allclose(np.mean(x[y == 1.0] < 0.5), 0.5, atol=0.1)
 
 
+def test_disk_union_square_sides_are_uniform_in_every_quarter():
+    """A quarter of each side's points in each quarter of the side, which halves
+    alone do not check: a side squeezed into its middle half keeps half of its
+    points on either half (#169). About 1190 points per side, so a share within
+    0.05 of 1/4 is four standard deviations."""
+    points = DiskUnionSquare().sample_boundary(8000, np.random.default_rng(0))
+    x, y = points[:, 0], points[:, 1]
+    for along in (y[x == 1.0], x[y == 1.0]):
+        quarters = np.histogram(along, bins=4, range=(0.0, 1.0))[0]
+        np.testing.assert_allclose(quarters / along.size, 0.25, atol=0.05)
+
+
 def test_polygon_edges_get_points_in_proportion_to_their_length():
     points = HEXAGON.sample_boundary(1000, np.random.default_rng(0))
     x, y = points[:, 0], points[:, 1]

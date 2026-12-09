@@ -88,10 +88,12 @@ remote-bg name +cmd:
     @echo "attach: ssh -t {{ server }} tmux attach -t maesolvers-{{ name }}; log: {{ data }}/logs/{{ name }}.log"
 
 # CI and `check` skip the tests marked slow, such as the Test 1a pin of
-# Feng-Neilan (about 200 s on one thread): run remote-pins after a change
-# under src/maesolvers/fem/. The default NAME holds the branch and the commit; a second
-# run at the same commit needs a new NAME, since remote-bg appends to its log
-# and tmux refuses a session name in use.
+# Feng-Neilan (155 to 199 s on one thread in the pin logs of the data dir,
+# longer under load): run remote-pins after a change under src/maesolvers/fem/.
+# The default NAME holds the branch and the local HEAD's commit while the run
+# uses the server worktree, so run `just push` first. A second run at the same
+# commit needs a new NAME, since remote-bg appends to its log and tmux refuses
+# a session name in use.
 
 # Run the reproduction pins with --slow on a100server, one thread, through remote-bg
 remote-pins name=("pins-" + replace(current_branch, "/", "-") + "-" + `git rev-parse --short HEAD`): (remote-bg name "env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 pytest -v -rs --slow -p no:cacheprovider --durations=0 tests/test_reproduction.py")

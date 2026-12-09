@@ -94,7 +94,8 @@ C1_3D = Problem(
         "or the shared test-set specification, so not in the catalogue."
     ),
 )
-"""The 3D C^1 example (15), a test-local problem (issue #27)."""
+"""The 3D C^1 example (15), a test-local problem until the shared test set
+registers its T id (#156)."""
 
 PROBLEMS: dict[str, Problem] = {"T9": T9, "C1-3D": C1_3D, "T22": T22}
 

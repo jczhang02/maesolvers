@@ -334,6 +334,7 @@ def test_the_order_follows_the_ratio():
     results = [_perturbed(T1, n) for n in (8, 24, 72)]
     out = grid_refinement(results, ratio=3.0)
     assert out["refinement_order_max"] == pytest.approx(2.0, abs=1e-9)
+    assert out["refinement_order_rms"] == pytest.approx(2.0, abs=1e-9)
 
 
 def test_the_difference_of_a_transport_problem_is_up_to_a_constant():

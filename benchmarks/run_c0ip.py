@@ -55,9 +55,10 @@ from __future__ import annotations
 
 import argparse
 import csv
+import numbers
 import os
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
@@ -298,6 +299,29 @@ def rows(
             yield row
 
 
+def metrics(row: Mapping[str, Any], logged: Collection[str]) -> dict[str, float]:
+    """The columns of a row that are numbers, as MLflow metrics, but those of ``logged``.
+
+    Every Python or numpy real number is a metric (a bool as 0 or 1);
+    ``logged`` names the columns logged otherwise, as params or tags, and any
+    other column that is not a real number raises, so that no column, such as
+    a numpy integer, is dropped without a word (#120, #183).
+
+    Raises
+    ------
+    TypeError
+        For a column that is neither a real number nor one of ``logged``.
+    """
+    out: dict[str, float] = {}
+    for key, value in row.items():
+        if key in logged:
+            continue
+        if not isinstance(value, numbers.Real):
+            raise TypeError(f"column {key} = {value!r} is neither a number nor logged")
+        out[key] = float(value)
+    return out
+
+
 def _log(
     problem: Problem,
     table: str,
@@ -319,13 +343,7 @@ def _log(
         name += f"-start={row['start']}"
     experiment = f"maesolvers-c0ip-{problem.name}"
     with tracking.run(experiment, params, run_name=name):
-        mlflow.log_metrics(
-            {
-                k: float(v)
-                for k, v in row.items()
-                if isinstance(v, (int, float)) and k not in params
-            }
-        )
+        mlflow.log_metrics(metrics(row, {*params, "stages", "stop"}))
         mlflow.set_tags({"stages": str(row["stages"]), "stop": str(row["stop"])})
 
 

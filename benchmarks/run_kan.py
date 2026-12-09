@@ -594,7 +594,10 @@ ADAPTIVE_FIELDS = (
 """The columns of a diagnostic's CSV: the paper's errors over the grown points
 (``paper_*``) and over the sampler's (``start_*``), the number of draws and
 of added points, and the 1-minute load average at the start and end of the
-seed."""
+seed. The final ``loss``, ``equation``, ``boundary`` and ``interior_points``
+are, as in a table's CSV, those of ``Result.info``, over the sampler's
+points, not over the grown set: the added points count in ``added_points``
+only."""
 
 ERRORS = ("paper_max", "paper_mean", "start_max", "start_mean")
 

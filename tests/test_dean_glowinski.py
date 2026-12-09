@@ -540,8 +540,9 @@ def test_the_presets_solve_on_the_disk_and_measure_convexity():
 def test_the_presets_are_second_order_on_the_disk(preset):
     # On the ring mesh of disk_mesh the stars of the vertices differ in area,
     # so these pin the weight 1/(A_k/3) of eqs. (55)-(56) vertex by vertex: a
-    # common weight, the median, makes both errors about ten times larger and
-    # the order 1.73 (log w4-splines-dg-disk-explore.log on a100server).
+    # common weight, the median, makes the max error 10.3 times larger at n = 8
+    # and 16, the RMS error 7.4 and 8.4 times, and the order 1.73 (log
+    # w4-splines-dg-disk-explore.log on a100server).
     rms = {}
     for n, max_error, rms_error in ((8, 2.09e-3, 8.99e-4), (16, 7.59e-4, 2.36e-4)):
         result = preset(n=n).solve(T8)
