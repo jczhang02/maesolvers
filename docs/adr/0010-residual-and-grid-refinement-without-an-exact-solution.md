@@ -28,7 +28,7 @@ For the standard 9-point scheme, whose node Hessian is the one it solves with, i
 Where $F$ depends on $\nabla u$, it also holds the difference between $F$ at the scheme's gradient and at the interpolant's: on test problem 2 of #97 at $R = 2$ it falls from $1.6 \times 10^{-3}$ at $n = 16$ to $1.1 \times 10^{-5}$ at $n = 256$.
 For the monotone schemes, which report the centred Hessian, it is the consistency error of their root measured by that Hessian, and it is what shows that `FDMonotone`'s solutions converge to a limit off the solution: on T1 it rises from $0.34$ at $n = 16$ to $0.43$ at $n = 256$, while the refinement check below sees second order.
 Where the solution is not classical the residual need not fall: on T7, which has no classical solution at the corners, `FDMonotone`'s grows from $26$ at $n = 16$ to $1960$ at $n = 128$, and its centred Hessian is non-convex at $7$% to $10$% of the nodes, while its solutions settle at first order (refinement orders $1.10$ and $1.04$ in the max norm); there the residual and convexity say that the solution is not classical, and cannot tell a failure of the method from the problem's own singularity.
-At $n = 256$ its Newton iteration stops after $40$ iterations without converging, so that solve is left out here.
+At $n = 256$ its Newton iteration stops after $40$ of its $200$ iterations without converging: its max residual reaches $1.40 \times 10^{-10}$ at the $39$th and $1.36 \times 10^{-10}$ at the $40$th, above the tolerance of $10^{-10}$, and `Newton` stops short of `max_iter` only when no halving of its next step decreases the residual enough (the residuals of the MLflow run `diagnostic-metrics-n=256` in `maesolvers-fdmonotone-T7`); that solve is left out here.
 
 ## The grid-refinement check
 

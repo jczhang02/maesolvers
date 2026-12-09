@@ -135,6 +135,14 @@ def factory(problem: Problem, seed: int | None) -> Solver:
     return FDNewton(n=8 if problem.name == "T1" else 10)
 
 
+@contextmanager
+def stamp(name: str, problem: Problem, seed: int | None):
+    """A context that gives a column as its run starts and one as it ends."""
+    columns = {"started": f"{name} {problem.name} {seed}"}
+    yield columns
+    columns["ended"] = "yes"
+
+
 def _strip(rows):
     """The rows without the time, which differs between two runs."""
     return [{k: v for k, v in row.items() if k != "time"} for row in rows]
@@ -370,12 +378,98 @@ def test_a_context_that_raises_fails_the_run():
     assert (row["status"], row["reason"]) == ("failed", "OSError: no server")
 
 
+def test_a_factory_that_raises_in_a_run_fails_that_run_only():
+    def flaky(problem, seed):
+        if seed == 1:  # in the run of seed 1, not at the check of support
+            raise MemoryError("no  room")
+        return Seeded() if seed is None else Seeded(seed=seed)
+
+    comparison = compare({"Flaky": flaky}, [T1], seeds=[0, 1, 2], verbose=True)
+    assert [(r["seed"], r["status"]) for r in comparison.rows] == [
+        (0, "ok"),
+        (1, "failed"),
+        (2, "ok"),
+    ]
+    failed = comparison.rows[1]
+    assert failed["reason"] == "MemoryError: no room"
+    kept = {k: v for k, v in failed.items() if v not in (None, "")}
+    assert set(kept) == {"solver", "problem", "seed", "status", "reason"}
+
+
+def test_a_factory_that_raises_at_the_check_of_support_raises():
+    def broken(problem, seed):
+        raise MemoryError("no room")
+
+    with pytest.raises(MemoryError, match="no room"):
+        compare({"Broken": broken}, [T1])
+
+
+def test_a_context_whose_call_raises_fails_the_run():
+    def broken(name, problem, seed):  # raises when called, not when entered
+        raise OSError("no server")
+
+    rows = compare({"Mine": Offset(), "Seeded": Seeded()}, [T1], [0], context=broken)
+    assert [(r["status"], r["reason"]) for r in rows.rows] == [
+        ("failed", "OSError: no server"),
+        ("failed", "OSError: no server"),
+    ]
+    assert json.loads(rows.rows[0]["hparams"]) == Offset().hparams
+
+
+def test_a_context_that_gives_a_mapping_adds_its_columns_to_the_row():
+    comparison = compare(
+        {"Seeded": Seeded(), "Broken": Raises(), "Other": Offset()},
+        [T1, T9],
+        seeds=[0, 1],
+        context=stamp,
+    )
+    columns = [
+        (r["solver"], r["status"], r.get("started"), r.get("ended"))
+        for r in comparison.rows
+    ]
+    assert columns == [
+        ("Seeded", "ok", "Seeded T1 0", "yes"),
+        ("Seeded", "ok", "Seeded T1 1", "yes"),
+        # the solve raised inside the context: its start is kept, no end
+        ("Broken", "failed", "Broken T1 None", None),
+        ("Other", "ok", "Other T1 None", "yes"),
+        ("Seeded", "unsupported", None, None),
+        ("Broken", "unsupported", None, None),
+        ("Other", "unsupported", None, None),
+    ]
+    assert "started" in comparison.columns() and "ended" in comparison.columns()
+
+
+@pytest.mark.parametrize("column", ["max", "status", "u_origin"])
+@pytest.mark.parametrize("solver", [Offset(), Raises()], ids=["ok", "failed"])
+def test_a_context_may_not_give_a_column_of_the_row(column, solver):
+    # A failed run is checked too: else a context's status or reason would
+    # overwrite the failed row's own.
+    @contextmanager
+    def clash(name, problem, seed):
+        yield {column: 1.0}
+
+    observed = Problem(
+        "OBSERVED",
+        T1.domain,
+        T1.f,
+        T1.boundary,
+        exact=T1.exact,
+        observables={"u_origin": lambda u: float(u(np.zeros(2)))},
+    )
+    with pytest.raises(ValueError, match=rf"named like the row's own: \['{column}'\]"):
+        compare({"Mine": solver}, [observed], context=clash)
+
+
 def test_workers_give_the_rows_of_a_run_in_this_process():
     solvers = {"Seeded": Seeded(), "FDNewton": factory}
     problems = ["T1", "T8", "T9"]
-    here = compare(solvers, problems, seeds=[0, 1])
-    there = compare(solvers, problems, seeds=[0, 1], workers=2)
+    here = compare(solvers, problems, seeds=[0, 1], context=stamp)
+    there = compare(solvers, problems, seeds=[0, 1], workers=2, context=stamp)
     assert _strip(there.rows) == _strip(here.rows)
+    assert [r.get("ended") for r in there.rows] == [
+        None if r["status"] == "unsupported" else "yes" for r in here.rows
+    ]
     assert [r["time"] is None for r in there.rows] == [
         r["status"] == "unsupported" for r in here.rows
     ]
@@ -788,7 +882,7 @@ def test_markdown_writes_three_tables_and_their_notes():
     assert notes[2].startswith("The non-convex fraction and the time")
     assert notes[3] == "A note of my own."
     assert notes[4] == (
-        "A cell with a reason marks a preset that does not support the problem: "
+        "A cell with a reason marks a solver that does not support the problem: "
         "`not on a Disk` on T8."
     )
     assert len(notes) == 5

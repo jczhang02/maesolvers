@@ -774,8 +774,8 @@ _C2 = 8.0 / (np.pi * erf(1.0 / _SQRT2) * (erf(3.2 * _SQRT2) + erf(0.8 * _SQRT2))
 _GAUSSIANS = ("T14", "T15a", "T15b")
 
 # c1 and c2 by mpmath.quad over the square at 30 digits, to 12 significant
-# digits (/jczhang02/maesolvers-data/logs/w4-catalogue-gaussians-reference.log
-# on a100server, with its script).
+# digits (benchmarks/check_gaussian_references.py, the MLflow runs
+# diagnostic-constants in maesolvers-catalogue-<problem>).
 C1_REFERENCE = 1.63154599017
 C2_REFERENCE = 1.97316254030
 
@@ -1012,9 +1012,9 @@ def test_gaussian_exact_map_takes_each_side_of_the_square_onto_itself(name):
 # u - u(1/2, 1/2), grad u and the diagonal of D^2 u, by mpmath at 30 digits
 # from the definitions alone (F by quadrature of the factor, G^-1 by root
 # finding, the potential by quadrature of the map, D^2 u by differentiation
-# of the map), to 15 significant digits
-# (/jczhang02/maesolvers-data/logs/w4b-gaussian-exact-reference.log on
-# a100server, with its script).
+# of the map), to 15 significant digits (benchmarks/check_gaussian_references.py,
+# the artifact reference.txt of the MLflow runs diagnostic-exact in
+# maesolvers-catalogue-<problem>).
 GAUSSIAN_EXACT_REFERENCE = [
     (
         "T14",
@@ -1119,7 +1119,8 @@ def test_gaussian_exact_solutions_match_an_independent_reference(
 
 def test_t15a_exact_solution_is_defined_where_its_map_is():
     """``x1 > -0.100374`` and ``x2 < 1.100374``, where erfinv's argument is in
-    ``(-1, 1)`` (w4b-gaussian-exact-quadrature.log); NaN beyond, though the
+    ``(-1, 1)`` (the MLflow run diagnostic-quadrature in
+    maesolvers-catalogue-T15a, metric map_lower_end); NaN beyond, though the
     points of the quadrature stop short of the point itself. T14's and
     T15b's are defined everywhere."""
     exact = present(CATALOGUE["T15a"].exact)

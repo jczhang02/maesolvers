@@ -425,19 +425,73 @@ def test_gpu_model_is_empty_off_the_gpu():
 
 def test_machine_adds_the_receipt_columns_to_a_run_only(monkeypatch):
     monkeypatch.setattr(run_comparison, "gpu_model", lambda device: f"model {device}")
-    monkeypatch.setattr(run_comparison, "commit", lambda: "abc")
-    monkeypatch.setattr(run_comparison, "cpu", lambda: "Some CPU")
+    monkeypatch.setattr(run_comparison, "commit", lambda: "later")
+    monkeypatch.setattr(run_comparison, "cpu", lambda: "Later CPU")
     run = {"status": "ok", "device": "cuda", "max": 1e-3}
+    stamped = {**run, "cpu": "Some CPU", "commit": "abc"}
+    assert run_comparison.machine(stamped) == {
+        **stamped,
+        "gpu": "model cuda",
+        "shared": "",
+        "threads": 1,
+    }
+    # a run whose context never started has no stamps: they come from here
     assert run_comparison.machine(run) == {
         **run,
         "gpu": "model cuda",
         "shared": "",
         "threads": 1,
-        "cpu": "Some CPU",
-        "commit": "abc",
+        "cpu": "Later CPU",
+        "commit": "later",
     }
     unsupported = {"status": "unsupported", "device": "", "reason": "2D only"}
     assert run_comparison.machine(unsupported) == unsupported
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class _Breaks(FDNewton):
+    """FDNewton whose solve raises as it starts."""
+
+    def setup(self, problem):
+        raise RuntimeError("broken")
+
+
+def test_each_run_keeps_the_commit_and_cpu_it_started_at(monkeypatch):
+    # The context stamps a run as it starts, in the process that runs it, so
+    # a checkout that moves on while compare runs does not restamp it.
+    clock = iter(range(100))
+    monkeypatch.setattr(run_comparison, "commit", lambda: f"run {next(clock)}")
+    monkeypatch.setattr(run_comparison, "cpu", lambda: "Some CPU")
+    calls: dict[str, int] = {}
+
+    def factory(problem, seed):
+        calls[problem.name] = calls.get(problem.name, 0) + 1
+        if problem.name == "T2" and calls["T2"] > 1:  # in its run, not at the check
+            raise MemoryError("no room")
+        return _Breaks(n=8) if problem.name == "T8" else FDNewton(n=8)
+
+    comparison = compare(
+        {"FDNewton": factory},
+        ["T1", "T8", "T2"],
+        context=run_comparison.Environment({}, False),
+    )
+    monkeypatch.setattr(run_comparison, "commit", lambda: "after")
+    monkeypatch.setattr(run_comparison, "cpu", lambda: "Later CPU")
+    rows = [run_comparison.machine(row) for row in comparison.rows]
+    assert [(r["problem"], r["status"]) for r in rows] == [
+        ("T1", "ok"),
+        ("T8", "failed"),
+        ("T2", "failed"),
+    ]
+    assert rows[1]["reason"] == "RuntimeError: broken"
+    assert rows[2]["reason"] == "MemoryError: no room"
+    # T1 and T8 in the order they ran, the failed solve too; T2's factory
+    # raised before its context started, so machine stamps it afterwards
+    assert [(r["commit"], r["cpu"]) for r in rows] == [
+        ("run 0", "Some CPU"),
+        ("run 1", "Some CPU"),
+        ("after", "Later CPU"),
+    ]
 
 
 def test_the_environment_opens_the_runs_mlflow_run(monkeypatch):
@@ -449,19 +503,21 @@ def test_the_environment_opens_the_runs_mlflow_run(monkeypatch):
         yield
 
     monkeypatch.setattr(run_comparison.tracking, "run", run)
+    monkeypatch.setattr(run_comparison, "commit", lambda: "abc")
+    monkeypatch.setattr(run_comparison, "cpu", lambda: "Some CPU")
     environment = run_comparison.Environment(
         {"n": comparison.N, "max_steps": None}, True
     )
-    with environment("FDMonotone", T9, None):
-        pass
+    with environment("FDMonotone", T9, None) as columns:
+        assert columns == {"cpu": "Some CPU", "commit": "abc"}
     assert opened == [
         (
             "maesolvers-fdmonotone-T9",
             {"run_name": "comparison n=31", "tags": {"benchmark": "comparison"}},
         )
     ]
-    with run_comparison.Environment({}, False)("FDNewton", T1, None):
-        pass
+    with run_comparison.Environment({}, False)("FDNewton", T1, None) as columns:
+        assert columns == {"cpu": "Some CPU", "commit": "abc"}
     assert len(opened) == 1
 
 
